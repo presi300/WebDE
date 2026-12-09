@@ -1,8 +1,10 @@
 // One session's windows, with notices when the session isn't here.
 
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
+import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
+import { Button, cls, Icon, type LucideIcon } from '../kit';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { FileDialogs } from './FileDialog';
 
@@ -25,43 +27,57 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
   );
 }
 
+/** A card over the session's windows: what happened, and what to do. */
+function NoticeCard({ icon, tone, title, children, actions }: {
+  icon: LucideIcon; tone: 'neutral' | 'critical'; title: string; children?: ReactNode; actions: ReactNode;
+}) {
+  return (
+    <div className="session-notice blocking">
+      <div className="k-panel notice-card" role="alertdialog" aria-label={title}>
+        <span className={cls('notice-icon', tone === 'critical' && 'critical')}><Icon icon={icon} size={22} /></span>
+        <h2>{title}</h2>
+        {children}
+        <div className="notice-actions">{actions}</div>
+      </div>
+    </div>
+  );
+}
+
 function SessionNotice({ s }: { s: Session }) {
   switch (s.status) {
     case 'replaced':
       return (
-        <div className="session-notice blocking">
-          <div className="panel notice-card">
-            <h2>“{s.name}” is open in another tab</h2>
-            <p>The session keeps running there. Bring it back to show it here again.</p>
-            <div className="row">
-              <button className="primary" onClick={() => manager.attach(s.id)}>Bring it here</button>
-              <button onClick={() => manager.detach(s.id)}>Close in this tab</button>
-            </div>
-          </div>
-        </div>
+        <NoticeCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open in another tab`}
+          actions={<>
+            <Button onClick={() => manager.detach(s.id)}>Close in this tab</Button>
+            <Button variant="primary" onClick={() => manager.attach(s.id)}>Bring it here</Button>
+          </>}>
+          <p>It keeps running there. Bring it here to use it in this tab instead.</p>
+        </NoticeCard>
       );
     case 'ended': {
       // Its windows can come back: it was saved (or it's been started
       // again already).
       const back = !!s.crash && (manager.restorable.some((r) => r.id === s.id) || !!manager.info(s.id));
+      const running = !!manager.info(s.id);
       return (
-        <div className="session-notice blocking">
-          <div className="panel notice-card">
-            <h2>{s.crash ? `“${s.name}” stopped unexpectedly` : `“${s.name}” has ended`}</h2>
-            {s.crash?.reason && <p>{s.crash.reason}</p>}
-            <div className="row">
-              {s.crash && <button onClick={() => window.open(`/api/logs/crashes/${encodeURIComponent(s.crash!.name)}`, '_blank')}>Crash report</button>}
-              {back && <button className="primary" onClick={() => manager.restore(s.id)}>{manager.info(s.id) ? 'Reconnect' : 'Restore'}</button>}
-              <button className={back ? '' : 'primary'} onClick={() => manager.detach(s.id)}>Close</button>
-            </div>
-          </div>
-        </div>
+        <NoticeCard icon={s.crash ? TriangleAlert : CircleStop} tone={s.crash ? 'critical' : 'neutral'}
+          title={s.crash ? `“${s.name}” stopped unexpectedly` : `“${s.name}” has ended`}
+          actions={<>
+            {s.crash && <Button variant="plain" icon={FileText} onClick={() => window.open(`/api/logs/crashes/${encodeURIComponent(s.crash!.name)}`, '_blank')}>Crash report</Button>}
+            <span className="spacer" />
+            <Button variant={back ? 'secondary' : 'primary'} onClick={() => manager.detach(s.id)}>Close</Button>
+            {back && <Button variant="primary" icon={RotateCcw} onClick={() => manager.restore(s.id)}>{running ? 'Reconnect' : 'Restore'}</Button>}
+          </>}>
+          {s.crash?.reason && <p className="notice-reason">{s.crash.reason}</p>}
+          {s.crash && <p>{running ? 'It has been started again.' : back ? 'Its apps were closed. Restore starts it again, with the apps and windows it had.' : 'Its apps were closed.'}</p>}
+        </NoticeCard>
       );
     }
     case 'offline':
-      return <div className="session-notice"><div className="panel notice-pill">Connection lost — reconnecting…</div></div>;
+      return <div className="session-notice"><div className="k-panel notice-pill" role="status"><Icon icon={WifiOff} size="sm" />Connection lost. Reconnecting…</div></div>;
     case 'connecting':
-      return s.wins.size ? null : <div className="session-notice"><div className="panel notice-pill">Connecting to “{s.name}”…</div></div>;
+      return s.wins.size ? null : <div className="session-notice"><div className="k-panel notice-pill" role="status">Connecting to “{s.name}”…</div></div>;
     default:
       return null;
   }

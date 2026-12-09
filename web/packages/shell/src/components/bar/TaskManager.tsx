@@ -4,7 +4,7 @@
 // forward or (several) lists them. As an option, a button per window.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Pin as PinIcon, PinOff as PinOffIcon, Plus as PlusIcon, X } from 'lucide-react';
 import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { anchorOf, cls, IconButton, Popover, type Anchor } from '../../kit';
@@ -98,11 +98,11 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
   };
   const menu = (): MenuItem[] => {
     const items: MenuItem[] = [];
-    if (g.cmd) items.push({ label: n ? 'New window' : 'Open', icon: '+', action: start });
-    if (g.pinned) items.push({ label: 'Unpin from the bar', icon: '📌', action: () => unpin(g.pinned!.id) });
-    else if (g.cmd) items.push({ label: 'Pin to the bar', icon: '📌', action: () => pin({ id: '', name: g.name, cmd: g.cmd!, icon: g.iconName || '' }) });
+    if (g.cmd) items.push({ label: n ? 'New window' : 'Open', icon: PlusIcon, action: start });
+    if (g.pinned) items.push({ label: 'Unpin from the bar', icon: PinOffIcon, action: () => unpin(g.pinned!.id) });
+    else if (g.cmd) items.push({ label: 'Pin to the bar', icon: PinIcon, action: () => pin({ id: '', name: g.name, cmd: g.cmd!, icon: g.iconName || '' }) });
     if (n === 1 && s) items.push({ separator: true }, ...windowMenu(s, g.windows[0]));
-    else if (n > 1 && s) items.push({ separator: true }, { label: `Close ${n} windows`, icon: '×', danger: true, action: () => g.windows.forEach((w) => s.close(w)) });
+    else if (n > 1 && s) items.push({ separator: true }, { label: `Close ${n} windows`, icon: X, danger: true, action: () => g.windows.forEach((w) => s.close(w)) });
     return items;
   };
   const title = n === 0 ? g.name : n === 1 ? `${g.name}: ${g.windows[0].title}` : `${g.name}: ${n} windows`;

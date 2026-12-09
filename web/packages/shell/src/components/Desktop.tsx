@@ -1,6 +1,10 @@
 // The desktop behind the windows: wallpaper, icons and widgets.
 
 import { useRef, useState } from 'react';
+import {
+  Image as ImageIcon, LayoutDashboard as LayoutDashboardIcon, LayoutGrid as LayoutGridIcon, Pencil as PencilIcon, Play as PlayIcon,
+  Plus as PlusIcon, Settings as SettingsIcon, SquareTerminal as SquareTerminalIcon, X as XIcon,
+} from 'lucide-react';
 import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
@@ -41,14 +45,14 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
   const area = useRef<HTMLDivElement>(null);
 
   const desktopMenu: MenuItem[] = [
-    { label: 'Add shortcut…', icon: '+', action: () => addShortcut() },
+    { label: 'Add shortcut…', icon: PlusIcon, action: () => addShortcut() },
     ...(Object.keys(DESKTOP_WIDGET_INFO) as DesktopWidgetType[]).map((t) => ({
-      label: `Add ${DESKTOP_WIDGET_INFO[t].name.toLowerCase()} widget`, icon: '▣', action: () => addDesktopWidget(t),
+      label: `Add ${DESKTOP_WIDGET_INFO[t].name.toLowerCase()} widget`, icon: LayoutDashboardIcon, action: () => addDesktopWidget(t),
     })),
     { separator: true },
-    { label: cfg.desktop.showIcons ? 'Hide icons' : 'Show icons', icon: '◫', action: () => shell.update((c) => { c.desktop.showIcons = !c.desktop.showIcons; return c; }) },
-    { label: 'Change wallpaper…', icon: '🖼', action: () => openSettings(undefined, 'theme.wallpaper') },
-    { label: 'Settings…', icon: '⚙', action: () => openSettings() },
+    { label: cfg.desktop.showIcons ? 'Hide icons' : 'Show icons', icon: LayoutGridIcon, action: () => shell.update((c) => { c.desktop.showIcons = !c.desktop.showIcons; return c; }) },
+    { label: 'Change wallpaper…', icon: ImageIcon, action: () => openSettings(undefined, 'theme.wallpaper') },
+    { label: 'Settings…', icon: SettingsIcon, action: () => openSettings() },
   ];
 
   return (
@@ -110,17 +114,17 @@ function Icon({ icon, size, selected, select }: { icon: DesktopIcon; size: numbe
       onKeyDown={(e) => { if (e.key === 'Enter') launch(); }}
       tabIndex={0}
       onContextMenu={(e) => { select(); openMenu(e, [
-        { label: 'Open', icon: '▶', action: launch },
-        { label: 'Rename…', icon: '✎', action: async () => {
+        { label: 'Open', icon: PlayIcon, action: launch },
+        { label: 'Rename…', icon: PencilIcon, action: async () => {
           const name = await ask('Rename', icon.name, 'Rename');
           if (name) shell.update((c) => { c.desktop.icons = c.desktop.icons.map((i) => (i.id === icon.id ? { ...i, name } : i)); return c; });
         } },
-        { label: 'Change command…', icon: '❯', action: async () => {
+        { label: 'Change command…', icon: SquareTerminalIcon, action: async () => {
           const cmd = await ask('Command', icon.cmd, 'Save');
           if (cmd) shell.update((c) => { c.desktop.icons = c.desktop.icons.map((i) => (i.id === icon.id ? { ...i, cmd } : i)); return c; });
         } },
         { separator: true },
-        { label: 'Remove from desktop', icon: '×', danger: true, action: () => shell.update((c) => { c.desktop.icons = c.desktop.icons.filter((i) => i.id !== icon.id); return c; }) },
+        { label: 'Remove from desktop', icon: XIcon, danger: true, action: () => shell.update((c) => { c.desktop.icons = c.desktop.icons.filter((i) => i.id !== icon.id); return c; }) },
       ]); }}>
       <AppIcon name={icon.icon} label={icon.name} size={size} />
       <Elsewhere cmd={icon.cmd} icon={icon.icon} dot />
@@ -160,7 +164,7 @@ function DesktopWidgetView({ w }: { w: DesktopWidget }) {
           });
         });
       }}
-      onContextMenu={(e) => openMenu(e, [{ label: 'Remove widget', icon: '×', danger: true, action: remove }])}>
+      onContextMenu={(e) => openMenu(e, [{ label: 'Remove widget', icon: XIcon, danger: true, action: remove }])}>
       {w.type === 'clock' && <ClockFace />}
       {w.type === 'note' && <Note w={w} />}
       {w.type === 'stats' && <StreamMonitor />}

@@ -108,7 +108,11 @@ are.
   - A new kind of control goes into the kit (with its hover, pressed, focus and disabled
     looks) and the gallery, then into the screen that needs it.
   - Anything floating (menus, popovers, dialogs) uses the kit's overlays: they keep keys
-    away from apps while open and give the keyboard back when they close.
+    away from apps while open and give the keyboard back when they close. Escape goes to
+    the innermost: a control that uses it (a search clearing its text) stops it; overlays
+    act on it after that, and only on keys from inside themselves.
+  - Right-click menus: `openMenu(e, items)` (`components/ui.tsx`) with the kit's
+    `MenuItem` (Lucide icons). Questions: `ask`, `confirmDialog`, `choose`.
   - The page's main script stays under 500 KB (`tests/all.sh` checks). Big parts that are
     seldom needed load on demand (`import()`), like the gallery.
 

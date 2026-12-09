@@ -32,4 +32,9 @@ export const toasts = new (class extends Emitter {
       this.changed();
     }, ms);
   }
+  /** Takes one away before its time. */
+  dismiss(id: number) {
+    this.items = this.items.filter((t) => t.id !== id);
+    this.changed();
+  }
 })();

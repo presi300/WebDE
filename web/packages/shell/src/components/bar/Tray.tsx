@@ -2,7 +2,7 @@
 // those without windows).
 
 import { useEffect } from 'react';
-import { AppWindow, MoreHorizontal } from 'lucide-react';
+import { AppWindow, CircleStop as CircleStopIcon, MoreHorizontal, TriangleAlert as TriangleAlertIcon, X as XIcon } from 'lucide-react';
 import { type RunningApp, type Session, type TrayItem, type TrayMenuItem } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, IconButton, Popover, usePopover } from '../../kit';
@@ -30,7 +30,7 @@ function trayMenuItems(s: Session, id: string, items: TrayMenuItem[]): MenuItem[
   return items.map((m) => m.separator ? { separator: true } : {
     label: m.label,
     disabled: !m.enabled,
-    icon: m.checked ? (m.toggle === 'radio' ? '●' : '✓') : undefined,
+    checked: m.toggle ? m.checked : undefined,
     submenu: m.children.length ? trayMenuItems(s, id, m.children) : undefined,
     action: () => s.trayMenuEvent(id, m.id),
   });
@@ -93,12 +93,12 @@ export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
   const row = (a: RunningApp) => {
     const menu: MenuItem[] = [
       ...(a.windows.length ? [
-        { label: 'Show', icon: '▢', action: () => { const w = s.wins.get(a.windows[0].id); if (w) { s.minimize(w, false); s.focus(w.id); close?.(); } } },
-        { label: a.windows.length > 1 ? 'Close windows' : 'Close window', icon: '×', action: () => a.windows.forEach((x) => { const w = s.wins.get(x.id); if (w) s.close(w); }) },
+        { label: 'Show', icon: AppWindow, action: () => { const w = s.wins.get(a.windows[0].id); if (w) { s.minimize(w, false); s.focus(w.id); close?.(); } } },
+        { label: a.windows.length > 1 ? 'Close windows' : 'Close window', icon: XIcon, action: () => a.windows.forEach((x) => { const w = s.wins.get(x.id); if (w) s.close(w); }) },
         { separator: true },
       ] : []),
-      { label: 'End', icon: '⏹', action: () => s.endApp(a.pid) },
-      { label: 'Force quit…', icon: '⚠', danger: true, action: async () => {
+      { label: 'End', icon: CircleStopIcon, action: () => s.endApp(a.pid) },
+      { label: 'Force quit…', icon: TriangleAlertIcon, danger: true, action: async () => {
         if (await confirmDialog(`Force quit ${a.name}?`, 'Unsaved work in it will be lost.', 'Force quit', true)) s.endApp(a.pid, true);
       } },
     ];

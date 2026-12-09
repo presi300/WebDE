@@ -4,6 +4,7 @@
 // the screen between the bars.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Monitor as MonitorIcon, Play as PlayIcon, Star as StarIcon } from 'lucide-react';
 import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { logOut } from '../shell/logout';
@@ -110,9 +111,9 @@ export function HomeScreen({ s }: { s: Session }) {
     // The app's window hides the home screen when it appears.
   };
   const appMenu = (a: App): MenuItem[] => [
-    { label: 'Open', icon: '▶', action: () => launch(a.name, launcherOf(a).cmd, a.icon || a.id) },
-    { label: 'Add to favourites', icon: '★', action: () => pin(launcherOf(a)) },
-    { label: 'Add to the desktop (desktop sessions)', icon: '🖥', action: () => addToDesktop(launcherOf(a)) },
+    { label: 'Open', icon: PlayIcon, action: () => launch(a.name, launcherOf(a).cmd, a.icon || a.id) },
+    { label: 'Add to favourites', icon: StarIcon, action: () => pin(launcherOf(a)) },
+    { label: 'Add to the desktop (desktop sessions)', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
   ];
   return (
     <div className="m-home">

@@ -43,12 +43,20 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
       const t = e.target as Element;
       if (ref.current && !ref.current.contains(t) && !t.closest?.('[data-popover-anchor]')) onClose();
     };
-    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    // After what's inside had its turn (a field clearing itself, a dialog
+    // on top): those stop the key. Escape in another overlay is its own.
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target as Element;
+      if (t.closest?.('[data-overlay]') && !ref.current?.contains(t)) return;
+      e.stopPropagation();
+      onClose();
+    };
     document.addEventListener('pointerdown', down, true);
-    if (escape) window.addEventListener('keydown', key, true);
+    if (escape) window.addEventListener('keydown', key);
     return () => {
       document.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keydown', key);
     };
   }, [ref, onClose, escape]);
 }

@@ -1,6 +1,7 @@
 // Bars (panels) on the screen edges, each a row of modules.
 
 import './bar.css';
+import { Pencil as PencilIcon, Plus as PlusIcon } from 'lucide-react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { cls } from '../../kit';
@@ -20,8 +21,8 @@ export function Bar({ bar }: { bar: BarT }) {
       onContextMenu={(e) => {
         if ((e.target as Element).closest('button, input')) return;
         openMenu(e, [
-          { label: 'Edit bars and widgets…', icon: '✎', action: () => openSettings(undefined, 'bars') },
-          { label: 'Add a bar', icon: '+', action: () => addBar() },
+          { label: 'Edit bars and widgets…', icon: PencilIcon, action: () => openSettings(undefined, 'bars') },
+          { label: 'Add a bar', icon: PlusIcon, action: () => addBar() },
         ]);
       }}>
       {bar.widgets.map((w) => <Module key={w.id} w={w} {...{ s, vertical, bar }} size={bar.size} />)}

@@ -359,5 +359,8 @@ folders; none touches a running WebDE or anything user-wide.
   setting; the kiosk's settings (with its answers faked in the page) show and send changes;
   the task manager starts a pinned app, marks its windows, opens another on a middle-click,
   shows the windows with stills on hover (without taking the keyboard) and lists them on a
-  click, closes one from its preview, and switches to a button per window; no page errors. Other changes to the default shell are also checked by running it in a
+  click, closes one from its preview, and switches to a button per window; window buttons
+  sit on the left and leave the keyboard with the app; the title bar's menu works by
+  keyboard; a rename dialog takes Enter and Escape; an app's notification shows its actions
+  and can be dismissed; no page errors. Other changes to the default shell are also checked by running it in a
   browser against a WebDE on a spare port.

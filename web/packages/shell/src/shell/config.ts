@@ -119,7 +119,7 @@ export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; desc
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', radius: 8, buttons: 'right', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', radius: 8, buttons: 'left', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   bars: [
     {
       id: 'main',

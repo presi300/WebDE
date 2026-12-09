@@ -84,7 +84,8 @@ export function SearchField({ value, onChange, onEnter, onEscape, onKeyDown, cla
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); }
-          else if (e.key === 'Escape') {
+          else if (e.key === 'Escape' && (value || onEscape)) {
+            // (Empty, with nothing of its own to do: what holds it closes.)
             e.preventDefault();
             e.stopPropagation();
             if (value) onChange('');

@@ -2,7 +2,10 @@
 // the mobile shell).
 
 import { useEffect } from 'react';
-import { Layers, MoreHorizontal, Plus, Smartphone } from 'lucide-react';
+import {
+  Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
+  Trash2 as Trash2Icon,
+} from 'lucide-react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, IconButton, Popover, usePopover } from '../../kit';
@@ -34,13 +37,13 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
         const where = manager.whereIs(info.id);
         const isActive = manager.activeId === info.id && where === 'here';
         const menu: MenuItem[] = [
-          { label: 'Rename…', icon: '✎', action: async () => {
+          { label: 'Rename…', icon: PencilIcon, action: async () => {
             const name = await ask('Rename session', info.name, 'Rename');
             if (name) manager.rename(info.id, name);
           } },
-          ...(where === 'here' ? [{ label: 'Close in this tab (keeps running)', icon: '⏏', action: () => manager.detach(info.id) }] : []),
+          ...(where === 'here' ? [{ label: 'Close in this tab (keeps running)', icon: LogOutIcon, action: () => manager.detach(info.id) }] : []),
           { separator: true },
-          { label: 'End session…', icon: '⏻', danger: true, action: async () => {
+          { label: 'End session…', icon: PowerIcon, danger: true, action: async () => {
             if (await confirmDialog(`End “${info.name}”?`, 'Its apps will be closed, in every tab.', 'End session', true)) manager.end(info.id);
           } },
         ];
@@ -69,9 +72,9 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
       {!manager.list.length && <div className="k-weak pad">No sessions are running.</div>}
       {manager.restorable.map((r) => {
         const menu: MenuItem[] = [
-          { label: 'Restore', icon: '↺', action: () => { manager.restore(r.id); close?.(); } },
+          { label: 'Restore', icon: RotateCcwIcon, action: () => { manager.restore(r.id); close?.(); } },
           { separator: true },
-          { label: 'Forget', icon: '✕', danger: true, action: () => manager.forget(r.id) },
+          { label: 'Forget', icon: Trash2Icon, danger: true, action: () => manager.forget(r.id) },
         ];
         const apps = r.apps.length > 3 ? `${r.apps.slice(0, 3).join(', ')} and ${r.apps.length - 3} more` : r.apps.join(', ');
         return (

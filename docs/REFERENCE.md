@@ -671,7 +671,8 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   searches; the arrows move through the Frequent row and the list (PageUp/PageDown,
   Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (pin, add to
   the desktop); Tab goes to the categories (the arrows pick one, typing searches again);
-  Escape clears the search, then closes.- **Task manager**: an icon per app, pinned and running together, with a mark for each
+  Escape clears the search, then closes.
+- **Task manager**: an icon per app, pinned and running together, with a mark for each
   open window (a count past three). Hovering over an icon shows the app's windows, each
   with a still of it, its title and a close button; clicking starts the app, brings its
   window forward (or minimizes it, if it's in front), or with several lists them to choose
@@ -704,6 +705,17 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   moves. Each window's place, size before maximizing, stacking, and whether it's
   minimized, maximized or fullscreen are kept by the session: a tab that reconnects (or
   another device) shows the windows as they were, kept within its own screen.
+  The title bar's buttons are on the left by default (close, minimize, maximize; on the
+  right: minimize, maximize, close), set in Appearance → Window buttons; pressing one
+  leaves the keyboard with the app. Right-clicking a title bar gives the window's menu.
+- **Menus, dialogs and messages**: right-click menus work by keyboard (arrows, Enter,
+  Escape; Right and Left open and leave submenus, such as tray apps' own). Escape closes
+  the innermost thing open: a search's text first, then a dialog, then the menu or panel
+  under it. Short messages (toasts) appear at the bottom and can be dismissed. Apps'
+  notifications show at the top right with their actions and a Dismiss button.
+- **A session that ends** shows why: stopped by the user, or crashed (with the reason and
+  its crash report, and Restore, which starts it again with its apps and windows, when it
+  was saved).
 - **Touch screens**: a finger taps, drags and scrolls in apps as a touchscreen (Wayland
   touch; X11 apps get it through Xwayland), and moves and resizes windows by their title
   bars and (larger) edges. The on-screen keyboard doesn't pop up on every tap: the

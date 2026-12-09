@@ -7,7 +7,7 @@ default shell in headless Chromium through the DevTools protocol:
 
   desktop    a login link opens the desktop, connected
   menu       the app menu opens with its search focused; typing filters
-             the apps; Escape closes it
+             the apps; Escape clears the search, then closes it
   status     the status menu shows the connection; it opens Settings
   settings   every section of Settings shows
   search     the search finds settings across sections, with the words
@@ -27,6 +27,13 @@ default shell in headless Chromium through the DevTools protocol:
              clicking lists them to choose from; a preview's close button
              closes its window; Escape hides them
   pills      the option "A button per window" shows the old window list
+  frames     window buttons are on the left, close first; pressing one
+             leaves the keyboard with the app; the title bar's menu (kit
+             icons) moves by the arrows and closes with Escape
+  dialogs    renaming a session asks in a dialog with the name in its
+             field: Enter renames, Escape cancels
+  notify     an app's notification shows with its actions, and Dismiss
+             takes it away
   launcher   Alt+F1 opens the launcher; Tab and the arrows pick a category,
              typing searches again; Enter starts the app found, which then
              shows in the Frequent row; the arrows move from it to the list;
@@ -186,9 +193,12 @@ def main():
             tab.until("[...document.querySelectorAll('.app-menu .app-item b')].every(b => /foot/i.test(b.closest('.app-item').innerText))", 5, "the apps filtered")
             tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
             tab.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
+            time.sleep(0.2)
+            check(tab.js("document.querySelector('.app-menu input[type=search]')?.value") == "", "the first Escape clears the search")
+            check(tab.js("!!document.querySelector('.app-menu')"), "and leaves it open")
             tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
             tab.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
-            tab.until("!document.querySelector('.app-menu')", 5, "Escape to close it (the first clears the search)")
+            tab.until("!document.querySelector('.app-menu')", 5, "the second Escape to close it")
 
         def status():
             tab.js("document.querySelector('.status-btn').click()")
@@ -381,6 +391,67 @@ def main():
             press("Meta", "MetaLeft", 91, modifiers=4)
             tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
 
+        def frames():
+            check(tab.js("document.querySelector('.window .titlebar.buttons-left .wbtns > .wbtn')?.classList.contains('close')"), "buttons on the left, close first")
+            tab.js("""document.querySelector('.window .titlebar .title').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 400, clientY: 80}))""")
+            tab.until("document.querySelector('.k-context-menu')", 5, "the title bar's menu")
+            check(tab.js("document.querySelectorAll('.k-context-menu .k-menu-item svg').length") >= 4, "its items have icons")
+            check(tab.js("document.querySelector('.k-context-menu').contains(document.activeElement)"), "the menu has the keyboard")
+            first = tab.js("document.activeElement.textContent")
+            press("ArrowDown", "ArrowDown", 40)
+            check(tab.js("document.activeElement.textContent") != first, "the arrows move through it")
+            shot("window-menu")
+            press("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.k-context-menu')", 5, "Escape to close it")
+            x, y = center(".window .wbtn.min")
+            before = tab.js("document.querySelectorAll('.window.minimized').length")
+            tab.mouse("mousePressed", x, y, 1)
+            tab.mouse("mouseReleased", x, y)
+            tab.until(f"document.querySelectorAll('.window.minimized').length === {before + 1}", 5, "Minimize")
+            check(not tab.js("document.activeElement?.classList.contains('wbtn')"), "the button didn't take the keyboard")
+
+        def session_name():
+            return tab.js("document.querySelector('.sessions-btn span')?.textContent")
+
+        def dialogs():
+            was = session_name()
+            for cancel in (True, False):
+                tab.js("if (!document.querySelector('.sessions-menu')) document.querySelector('.sessions-btn').click()")
+                tab.until("document.querySelector('.session-row')", 5, "the sessions")
+                tab.js("document.querySelector('.session-row').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 900, clientY: 600}))")
+                tab.until("document.querySelector('.k-context-menu')", 5, "the session's menu")
+                tab.js("[...document.querySelectorAll('.k-context-menu .k-menu-item')].find(b => b.textContent.startsWith('Rename')).click()")
+                tab.until("document.querySelector('.k-dialog input')", 5, "the rename dialog")
+                check(tab.js("document.activeElement === document.querySelector('.k-dialog input')"), "its field has the keyboard")
+                v = tab.js("document.querySelector('.k-dialog input').value"); check(v == was, f"with the name in it ({v!r}, {was!r})")
+                if cancel:
+                    shot("dialog")
+                    press("Escape", "Escape", 27)
+                    tab.until("!document.querySelector('.k-dialog')", 5, "Escape to cancel")
+                    continue
+                tab.js("""(() => { const i = document.querySelector('.k-dialog input');
+                  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Renamed');
+                  i.dispatchEvent(new Event('input', {bubbles: true})); })()""")
+                tab.type("\n")
+                tab.until("!document.querySelector('.k-dialog')", 5, "Enter to rename")
+            tab.until("document.querySelector('.sessions-btn span')?.textContent === 'Renamed'", 10, "the session renamed")
+
+        def notify():
+            cmd = ("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
+                   "--method org.freedesktop.Notifications.Notify Test 0 '' Hello 'A test notification' "
+                   "'[\"default\", \"Open\", \"reply\", \"Reply\"]' '{}' 0")
+            tab.js(f"webde.manager.active.spawn({json.dumps(cmd)})")
+            tab.until("document.querySelector('.notification .notification-summary')?.textContent === 'Hello'", 15, "the notification")
+            check(tab.js("[...document.querySelectorAll('.notification-actions button')].map(b => b.textContent)") == ["Reply"], "with its action")
+            shot("notification")
+            tab.js("document.querySelector('.notification-close').click()")
+            tab.until("!document.querySelector('.notification')", 5, "Dismiss to take it away")
+            if args.shots:
+                # The crash screen, faked (for the screenshot only).
+                tab.js("(() => { const s = webde.manager.active; s.crash = {name: 'x', reason: 'The compositor stopped (signal 11).'}; s.status = 'ended'; s.changed(); })()")
+                time.sleep(0.3)
+                shot("crash")
+
         def errors():
             bad = []
             for m in tab.events:
@@ -396,7 +467,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         for name, fn in (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("launcher", launcher), ("errors", errors)):
+                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify), ("errors", errors)):
             step(name, fn)
     except (Failed, OSError, EOFError):
         pass

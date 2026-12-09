@@ -4,8 +4,8 @@
 
 import { useRef, useState, type ComponentType } from 'react';
 import {
-  AppWindow, Clock, ClipboardPaste, Gauge, Keyboard, LayoutGrid, Layers, Minus, MoveHorizontal, Music, Pin, Settings as SettingsIcon,
-  SquareTerminal, Volume2,
+  AppWindow, ClipboardPaste, Clock, Gauge, Keyboard, Layers, LayoutGrid, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
+  Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SquareTerminal, Volume2, X as XIcon,
 } from 'lucide-react';
 import { launch, type Session } from '@webde/client';
 import { cls, Icon, type LucideIcon } from '../../kit';
@@ -107,14 +107,14 @@ function PinnedModule({ s, bar }: ModuleProps) {
       {pinned.map((p) => (
         <button key={p.id} className="bar-btn icon pinned-app" title={p.name} onClick={() => launch(s, p.cmd, p.name, p.icon)}
           onContextMenu={(e) => openMenu(e, [
-            { label: 'Open', icon: '▶', action: () => launch(s, p.cmd, p.name, p.icon) },
-            { label: 'Add to desktop', icon: '🖥', action: () => addToDesktop(p) },
-            { label: 'Rename…', icon: '✎', action: async () => {
+            { label: 'Open', icon: PlayIcon, action: () => launch(s, p.cmd, p.name, p.icon) },
+            { label: 'Add to desktop', icon: MonitorIcon, action: () => addToDesktop(p) },
+            { label: 'Rename…', icon: PencilIcon, action: async () => {
               const name = await ask('Rename', p.name, 'Rename');
               if (name) shell.update((c) => { c.pinned = c.pinned.map((x) => (x.id === p.id ? { ...x, name } : x)); return c; });
             } },
             { separator: true },
-            { label: 'Unpin', icon: '×', danger: true, action: () => unpin(p.id) },
+            { label: 'Unpin', icon: XIcon, danger: true, action: () => unpin(p.id) },
           ])}>
           <AppIcon name={p.icon} label={p.name} size={20} />
           <Elsewhere cmd={p.cmd} icon={p.icon} dot />

@@ -9,7 +9,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
    Scrolling lists still scroll (each scroll container decides for itself). */
 html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 /* …but lists and panels that scroll do scroll. */
-.settings-body, .popover, .app-list, .context-menu, .session-list, .running-apps, .notifications { touch-action: pan-x pan-y; }
+.settings-body, .session-list, .running-apps, .notifications { touch-action: pan-x pan-y; }
 body {
   font: var(--font-size)/1.4 var(--font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
   color: var(--fg);
@@ -26,7 +26,7 @@ button:hover:not(:disabled) { background: var(--hover-strong); }
 button:disabled { opacity: 0.45; }
 button.primary { background: var(--accent); color: var(--on-accent); }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #fff); }
-button.danger:hover:not(:disabled), .menu-item.danger:hover { background: var(--danger); color: #fff; }
+button.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
 input, select, textarea {
   border: 1px solid var(--panel-border); border-radius: 6px; padding: 5px 8px;
   background: var(--input); outline: none; user-select: text; -webkit-user-select: text;
@@ -133,7 +133,6 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 
 /* ---------------------------------------------------------------- popovers, menus */
 
-.popover { position: fixed; z-index: 150000; border-radius: 12px; box-shadow: var(--shadow); padding: 6px; max-height: calc(100vh - 12px); overflow: auto; }
 .app-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; background: transparent; text-align: left; }
 .app-item.selected { background: var(--hover-strong); }
 .app-text { display: flex; flex-direction: column; min-width: 0; }
@@ -145,10 +144,6 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
   background: color-mix(in srgb, var(--accent) 55%, #333); color: #fff; font-weight: 600;
 }
 
-.context-menu { position: fixed; z-index: 160000; min-width: 190px; padding: 5px; border-radius: 10px; box-shadow: var(--shadow); }
-.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; background: transparent; text-align: left; }
-.menu-icon { width: 16px; text-align: center; opacity: 0.8; }
-.menu-sep { height: 1px; margin: 4px 6px; background: var(--panel-border); }
 
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-variant-numeric: tabular-nums; }
 .cal-grid span { padding: 4px 0; border-radius: 6px; }
@@ -179,7 +174,7 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 .toasts { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 180000; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
-.toast { max-width: min(600px, 90vw); text-align: center; padding: 7px 14px; border-radius: 18px; box-shadow: var(--shadow); color: var(--fg); animation: toast-in 0.18s ease-out; }
+.toasts .k-toast { max-width: min(560px, 90vw); pointer-events: auto; animation: toast-in 0.18s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* ---------------------------------------------------------------- desktop */
@@ -208,11 +203,16 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .session-notice { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; pointer-events: none !important; z-index: 95000; }
 .session-notice.blocking { align-items: center; padding: 0; pointer-events: auto !important; background: rgba(0, 0, 0, 0.45); }
 .session-notice.blocking.soft { background: rgba(0, 0, 0, 0.2); }
-.notice-card { padding: 22px 26px; border-radius: 16px; box-shadow: var(--shadow); max-width: 460px; }
-.notice-card h2 { margin: 0 0 6px; font-size: 1.3em; font-weight: 600; }
-.notice-card p { margin: 0 0 12px; color: var(--fg-muted); }
+.notice-card { display: flex; flex-direction: column; gap: var(--space-2); width: min(460px, calc(100vw - 32px)); padding: var(--space-5); box-shadow: var(--shadow-lg); }
+.notice-card h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-strong); }
+.notice-card p { margin: 0; color: var(--text-weak); }
+.notice-card .notice-reason { color: var(--text); overflow-wrap: anywhere; }
+.notice-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--space-1); border-radius: 50%; background: var(--surface-sunken); color: var(--text-weak); }
+.notice-icon.critical { background: color-mix(in srgb, var(--critical) 18%, transparent); color: var(--critical); }
+.notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.notice-actions .spacer { flex: 1; }
 .notice-card.picker { width: 460px; }
-.notice-pill { padding: 7px 16px; border-radius: 18px; box-shadow: var(--shadow); }
+.notice-pill { display: flex; align-items: center; gap: var(--space-2); padding: 7px 16px; border-radius: 999px; box-shadow: var(--shadow-sm); }
 
 /* ---------------------------------------------------------------- windows */
 
@@ -229,16 +229,23 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 10px; flex: none;
   border-radius: var(--radius) var(--radius) 0 0; background: var(--titlebar);
 }
-.titlebar.buttons-left { padding: 0 10px 0 6px; }
+.titlebar.buttons-left { padding: 0 10px 0 8px; }
 .window.focused .titlebar { background: var(--titlebar-focused); }
 .window.maximized .titlebar { border-radius: 0; }
 .titlebar .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
 .titlebar.buttons-left .title { text-align: center; }
 .wicon { display: inline-flex; }
-.wbtns { display: flex; gap: 6px; }
-.wbtn { width: 22px; height: 22px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
-.wbtn svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.3; }
-.wbtn.close:hover { background: var(--danger) !important; color: #fff; }
+.wicon { color: var(--text-weak); }
+.wbtns { display: flex; gap: 4px; }
+.wbtn {
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-weak);
+}
+.window.focused .wbtn { color: var(--text); }
+.wbtn:hover { background: var(--hover-strong); color: var(--text); }
+.wbtn.close:hover { background: var(--critical) !important; color: #fff; }
+.titlebar .title { color: var(--text-weak); }
+.window.focused .titlebar .title { color: var(--text); }
 
 /* The content box is exactly the client's window geometry. The canvas is
    the whole buffer, offset so the geometry lines up (CSD shadows clipped). */
@@ -319,7 +326,6 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .tray.vertical { flex-direction: column; }
 .tray-item img { display: block; object-fit: contain; }
 .tray-item.attention { box-shadow: inset 0 -2px 0 var(--accent); }
-.menu-arrow { margin-left: auto; padding-left: 16px; opacity: 0.7; }
 .running-apps h4 { margin: 8px 10px 4px; font-size: 0.85em; font-weight: 600; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.04em; }
 .running-apps .small { font-size: 0.85em; }
 .app-row { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 10px; border-radius: 8px; }
@@ -331,19 +337,23 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 
 /* App notifications */
 .notifications { position: fixed; top: 12px; right: 12px; z-index: 170000; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 24px)); }
-.notification { display: flex; gap: 10px; align-items: flex-start; padding: 10px 8px 10px 12px; border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow); animation: toast-in 0.18s ease-out; }
+.notification {
+  display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); animation: toast-in 0.18s ease-out;
+}
+.notification:hover { border-color: var(--border-strong); }
 .notification.clickable { cursor: var(--cur-pointer, pointer); }
-.notification.critical { box-shadow: inset 3px 0 0 var(--danger), var(--shadow); }
+.notification.critical { border-color: var(--critical); box-shadow: inset 3px 0 0 var(--critical), var(--shadow-lg); }
 .notification-icon { width: 32px; height: 32px; object-fit: contain; flex: none; }
-.notification-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.notification-head { display: flex; gap: 8px; align-items: baseline; }
-.notification-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notification-head small { margin-left: auto; opacity: 0.6; white-space: nowrap; }
-.notification-body { opacity: 0.85; white-space: pre-line; overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
-.notification-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-.notification-actions button { padding: 3px 10px; }
-.notification-close { background: transparent; padding: 0 6px; font-size: 16px; line-height: 1; opacity: 0.6; }
-.notification-close:hover { opacity: 1; }
+.notification-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.notification-head small { font-size: var(--text-sm); color: var(--text-weak); }
+.notification-summary { font-weight: var(--weight-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notification-body { color: var(--text-weak); white-space: pre-line; overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
+.notification-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.notification-close { margin-top: -4px; opacity: 0; }
+.notification:hover .notification-close, .notification-close:focus-visible { opacity: 1; }
+@media (hover: none) { .notification-close { opacity: 1; } }
 
 /* ---------------------------------------------------------------- mobile sessions */
 
@@ -467,7 +477,7 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; border: 1px solid
 @keyframes win-out { to { opacity: 0; scale: 0.95; } }
 .windows:not(.hidden) { animation: fade-in 0.15s ease-out; }
 
-.popover, .context-menu { animation: pop-in 0.13s ease-out; }
+.k-popover { animation: pop-in 0.13s ease-out; }
 @keyframes pop-in { from { opacity: 0; scale: 0.97; translate: 0 4px; } }
 .dialog-backdrop { animation: fade-in 0.15s ease-out; }
 .dialog { animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
@@ -475,7 +485,7 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; border: 1px solid
 @keyframes fade-in { from { opacity: 0; } }
 .task { animation: task-in 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes task-in { from { opacity: 0; scale: 0.8; } }
-.bar-btn, .task, .app-item, .menu-item, .m-app, .m-tile, button { transition: background-color 0.12s, color 0.12s, opacity 0.12s, scale 0.1s; }
+.bar-btn, .task, .app-item, .m-app, .m-tile, button { transition: background-color 0.12s, color 0.12s, opacity 0.12s, scale 0.1s; }
 .bar-btn:active, .m-app:active, .m-tile:active, .media-buttons button:active { scale: 0.94; }
 
 /* Mobile */
@@ -648,3 +658,7 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .login-services a.button:not(.primary) { background: var(--hover); color: inherit; }
 /* System settings: a control the system or a launch option sets. */
 .set-fixed { display: contents; border: 0; margin: 0; padding: 0; }
+
+/* The shell's own questions (ui.tsx: ask, confirmDialog, choose). */
+.ask-dialog .k-field { display: flex; width: 100%; }
+.ask-dialog p { margin: 0 0 var(--space-2); }

@@ -2,7 +2,10 @@
 // used most, search, running a command; all of it by keyboard too.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Activity, Clock, Layers, LayoutGrid, LogOut, Settings as SettingsIcon, Terminal, type LucideIcon } from 'lucide-react';
+import {
+  Activity, Clock, Layers, LayoutGrid, LogOut, Monitor as MonitorIcon, Pin as PinIcon, Play as PlayIcon, Settings as SettingsIcon,
+  Terminal, type LucideIcon,
+} from 'lucide-react';
 import { type App, manager, type Session, launch as launchApp } from '@webde/client';
 import { anchorOf, Button, cls, Highlight, Icon, Popover, SearchField, type Anchor } from '../../kit';
 import { logOut } from '../../shell/logout';
@@ -99,9 +102,9 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
     else run(e.run);
   };
   const itemMenu = (a: App): MenuItem[] => [
-    { label: 'Open', icon: '▶', action: () => start(a) },
-    { label: 'Pin to the bar', icon: '📌', action: () => pin(launcherOf(a)) },
-    { label: 'Add to the desktop', icon: '🖥', action: () => addToDesktop(launcherOf(a)) },
+    { label: 'Open', icon: PlayIcon, action: () => start(a) },
+    { label: 'Pin to the bar', icon: PinIcon, action: () => pin(launcherOf(a)) },
+    { label: 'Add to the desktop', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
   ];
   const menuAtSelected = () => {
     const e = entries[sel];

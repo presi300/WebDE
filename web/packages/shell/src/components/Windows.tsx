@@ -2,6 +2,11 @@
 // shell windows like Settings), plus popups and X11 menus.
 
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  Activity as ActivityIcon, AppWindow as AppWindowIcon, Copy as CopyIcon, Expand as ExpandIcon, Minus as MinusIcon, Settings as SettingsIcon,
+  Square as SquareIcon, X as XIcon,
+} from 'lucide-react';
+import { Icon, type LucideIcon } from '../kit';
 import { type Session, type Win } from '@webde/client';
 import { useShell } from '../shell/config';
 import { AppIcon, openMenu } from './ui';
@@ -59,16 +64,19 @@ export function LayerSurface({ s, w }: { s: Session; w: Win }) {
   );
 }
 
+/** Icons of the shell's own windows. */
+const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon };
+
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];
 
 function windowMenu(s: Session, w: Win) {
   return [
-    { label: 'Minimize', icon: '–', action: () => s.minimize(w, true) },
-    { label: w.maximized ? 'Restore' : 'Maximize', icon: '□', action: () => s.maximize(w, !w.maximized) },
-    { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: '⛶', action: () => s.setFullscreen(w, !w.fullscreen) },
+    { label: 'Minimize', icon: MinusIcon, action: () => s.minimize(w, true) },
+    { label: w.maximized ? 'Restore' : 'Maximize', icon: SquareIcon, action: () => s.maximize(w, !w.maximized) },
+    { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
     { separator: true },
-    { label: 'Close', icon: '×', danger: true, action: () => s.close(w) },
+    { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) },
   ];
 }
 
@@ -94,18 +102,16 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
   const cls = ['window', w.kind === 'web' ? 'web' : '', focused ? 'focused' : '', w.ssd ? '' : 'csd',
     w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', blocked ? 'blocked' : '', theme.titleAlign === 'center' ? 'title-center' : '', w.preview ? 'resize-preview' : ''].join(' ');
 
-  const buttons: ReactNode[] = [
-    <button key="min" className="wbtn min" title="Minimize" onClick={() => s.minimize(w, true)}>
-      <svg viewBox="0 0 10 10"><path d="M2 5h6" /></svg>
-    </button>,
-    <button key="max" className="wbtn max" title={w.maximized ? 'Restore' : 'Maximize'} onClick={() => s.maximize(w, !w.maximized)}>
-      <svg viewBox="0 0 10 10">{w.maximized ? <path d="M3 2.5h4.5V7M2.5 3.5h4v4h-4z" /> : <path d="M2.5 2.5h5v5h-5z" />}</svg>
-    </button>,
-    <button key="close" className="wbtn close" title="Close" onClick={() => s.close(w)}>
-      <svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" /></svg>
-    </button>,
-  ];
-  if (theme.buttons === 'left') buttons.reverse();
+  // Pressing one leaves the keyboard with the app (no focus on the button).
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  const min = <button key="min" className="wbtn min" title="Minimize" aria-label="Minimize" onMouseDown={keep} onClick={() => s.minimize(w, true)}><Icon icon={MinusIcon} size={14} /></button>;
+  const max = (
+    <button key="max" className="wbtn max" title={w.maximized ? 'Restore' : 'Maximize'} aria-label={w.maximized ? 'Restore' : 'Maximize'} onMouseDown={keep}
+      onClick={() => s.maximize(w, !w.maximized)}><Icon icon={w.maximized ? CopyIcon : SquareIcon} size={12} /></button>
+  );
+  const close = <button key="close" className="wbtn close" title="Close" aria-label="Close" onMouseDown={keep} onClick={() => s.close(w)}><Icon icon={XIcon} size={14} /></button>;
+  // On the left as on macOS (close first); on the right as on Windows.
+  const buttons: ReactNode[] = theme.buttons === 'left' ? [close, min, max] : [min, max, close];
 
   return (
     <div ref={ref} className={cls} data-id={w.id} style={{ left: w.x, top: w.y, zIndex: w.z, ...(fit < 1 ? { transform: `scale(${fit})`, transformOrigin: '0 0' } : {}) }}
@@ -133,7 +139,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
           }}
           onContextMenu={(e) => openMenu(e, windowMenu(s, w))}>
           {theme.buttons === 'left' && <div className="wbtns">{buttons}</div>}
-          <span className="wicon">{w.kind === 'web' ? <span className="glyph">⚙</span> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />}</span>
+          <span className="wicon">{w.kind === 'web' ? <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindowIcon} size={14} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />}</span>
           <span className="title">{w.title}</span>
           {theme.buttons === 'right' && <div className="wbtns">{buttons}</div>}
         </div>
