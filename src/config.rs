@@ -56,6 +56,11 @@ pub struct Config {
     pub lock_after_days: u32,
     /// The kiosk locks after this long without input (minutes).
     pub kiosk_lock_minutes: u32,
+    /// Serve the shell (the web page) from this folder instead of the
+    /// built-in one: a shell's build output, with its index.html (see
+    /// docs/SHELLS.md). Read at start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shell_dir: Option<PathBuf>,
 }
 
 /// The kiosk: WebDE on this machine's own screen, in a browser on sway
@@ -327,6 +332,7 @@ impl Default for Config {
             password_hash: String::new(),
             lock_after_days: 14,
             kiosk_lock_minutes: 10,
+            shell_dir: None,
         }
     }
 }
@@ -462,6 +468,9 @@ pub struct Cli {
     /// Print a code to pair a login service (WebDE-auth) with and exit
     #[arg(long)]
     pub pair: bool,
+    /// Serve the shell from this folder (a shell's build output) instead of the built-in one
+    #[arg(long, env = "WEBDE_SHELL_DIR", value_name = "DIR")]
+    pub shell_dir: Option<PathBuf>,
     /// A file holding the WebDE password (WEBDE_PASSWORD also works, and is removed from the environment)
     #[arg(long, env = "WEBDE_PASSWORD_FILE", value_name = "FILE")]
     pub password_file: Option<PathBuf>,
@@ -577,6 +586,7 @@ impl Cli {
         add("device_links", "device_links", val(&self.device_links));
         add("password_file", "password_file", val(&self.password_file));
         add("password_hash", "password_hash", val(&self.password_hash));
+        add("shell_dir", "shell_dir", val(&self.shell_dir));
         out
     }
 }

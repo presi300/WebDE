@@ -1,6 +1,7 @@
 //! HTTP plumbing: the connection type (TCP or the plain side of a TLS
-//! relay), reading a request's head and body, writing responses, the
-//! embedded web client, and what counts as a local request.
+//! relay), reading a request's head and body, writing responses, serving
+//! the shell's files (shell.rs has them), and what counts as a local
+//! request.
 
 use super::*;
 
@@ -9,10 +10,6 @@ const HEAD_POLL: Duration = Duration::from_millis(5);
 /// After the response, unread request data is drained for at most this
 /// long before closing.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
-
-pub(super) mod assets {
-    include!(concat!(env!("OUT_DIR"), "/assets.rs"));
-}
 
 pub(super) const MAX_BODY: usize = 4 << 20;
 
@@ -200,17 +197,16 @@ pub(super) fn respond(stream: &mut Conn, status: &str, ctype: &str, body: &[u8],
 
 /// The web client's files. `hsts`: also tell the browser to use only HTTPS
 /// here from now on.
-pub(super) fn serve_static(stream: &mut Conn, req: &Req, hsts: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let path = if req.path == "/" { "/index.html" } else { req.path.as_str() };
-    match assets::get(path) {
+pub(super) fn serve_static(stream: &mut Conn, req: &Req, shell: &ShellFiles, hsts: bool) -> Result<(), Box<dyn std::error::Error>> {
+    match shell.get(&req.path) {
         Some((ctype, body)) => {
             // Vite's hashed file names never change content.
-            let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+            let cache = if req.path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
             let mut extra = vec![("Cache-Control", cache)];
             if hsts {
                 extra.push(("Strict-Transport-Security", HSTS));
             }
-            respond(stream, "200 OK", ctype, body, &extra)
+            respond(stream, "200 OK", ctype, &body, &extra)
         }
         None => respond(stream, "404 Not Found", "text/plain", b"not found", &[]),
     }

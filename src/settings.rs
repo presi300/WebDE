@@ -29,10 +29,10 @@ use serde_json::{Map, Value};
 use crate::config::{Cli, Config, expand};
 
 /// Settings that, once the system sets them, only the system changes.
-pub const DEPLOYMENT: &[&str] = &["listen", "tls", "tls_cert", "tls_key", "password_file", "password_hash"];
+pub const DEPLOYMENT: &[&str] = &["listen", "tls", "tls_cert", "tls_key", "password_file", "password_hash", "shell_dir"];
 
 /// Settings that are absent unless set (not in the built-in layer).
-const OPTIONAL: &[&str] = &["password_file", "password_hash"];
+const OPTIONAL: &[&str] = &["password_file", "password_hash", "shell_dir"];
 
 /// Environment variables naming a setting by its path:
 /// `WEBDE__STREAM__MAX_FPS` is `stream.max_fps`.
@@ -464,6 +464,7 @@ fn normalise(c: &mut Config) {
     c.tls_cert = c.tls_cert.take().map(expand);
     c.tls_key = c.tls_key.take().map(expand);
     c.password_file = c.password_file.take().map(expand);
+    c.shell_dir = c.shell_dir.take().map(expand);
     c.session.drop_dir = expand(std::mem::take(&mut c.session.drop_dir));
     c.session.render_node = c.session.render_node.take().map(expand);
     c.session.single_instance_apps = c.session.single_instance_apps.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();

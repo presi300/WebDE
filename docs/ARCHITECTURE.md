@@ -149,7 +149,8 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | File | What it does |
 |---|---|
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
-| `http.rs` | connections, request heads and bodies, responses and their headers, the embedded client |
+| `http.rs` | connections, request heads and bodies, responses and their headers |
+| `shell.rs` | the shell's files: built in (the `embedded-shell` feature) or from `shell_dir` |
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |

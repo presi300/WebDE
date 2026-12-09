@@ -162,6 +162,8 @@ The flake builds WebDE (`packages.webde`, also the default package) and has a Ni
 ```sh
 nix run github:you/webde             # try it (or `nix run .` in a checkout)
 nix build .#webde                    # ./result/bin/webde
+nix build .#webde-server             # without the shell built in (serves one from shell_dir)
+nix build .#webde-shell              # the default shell's files on their own
 ```
 
 (A flake in a git checkout only sees files git knows about: `git add` new files before
@@ -234,6 +236,7 @@ with `user`.
 | `settings` | `{ }` | system defaults for any setting, as in config.toml, plus `shell` (see Options): e.g. `{ keyboard.layout = "de"; stream.quality = "balanced"; }`. Users change them in Settings; deployment settings set here are fixed |
 | `environment` | `{ }` | extra environment (`WEBDE__STREAM__QUALITY`, … see Options) |
 | `extraArgs` | `[ ]` | extra command-line options |
+| `shell` | `null` | a shell to serve instead of the package's own: a folder or package with a shell's build output (sets `shell_dir`; see [SHELLS.md](SHELLS.md)). Required with `webde-server` |
 | `package` | the flake's | |
 
 Without NixOS, `webde-session` (in the flake's `nix/session.nix`) is the same login-screen
@@ -279,7 +282,7 @@ and options in the table, any setting can be given by its name: `WEBDE__STREAM__
 names are warned about and ignored (`--set` refuses them).
 
 **Deployment settings** (`listen`, `tls`, `tls_cert`, `tls_key`, `password_file`,
-`password_hash`) set by the system (defaults file or environment) can't be changed in
+`password_hash`, `shell_dir`) set by the system (defaults file or environment) can't be changed in
 config.toml or Settings: the login session and services rely on them. Settings → System
 marks them, and settings the command line sets, and disables them.
 
@@ -331,6 +334,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--pair` | | | prints a code to pair a login service with (see Logging in) and exits |
 | `--password-file FILE` | `WEBDE_PASSWORD_FILE` | `password_file` | none (the WebDE password, see Logging in; `WEBDE_PASSWORD` also works) |
 | `--password-hash HASH` | `WEBDE_PASSWORD_HASH` | `password_hash` | none (an Argon2id hash: `webde --hash-password`) |
+| `--shell-dir DIR` | `WEBDE_SHELL_DIR` | `shell_dir` | the built-in shell (serve a shell's build output from this folder instead; read at start; see [SHELLS.md](SHELLS.md)) |
 | | | `lock_after_days` | `14` (a paired device unused this long locks; each device can have its own) |
 | | | `kiosk_lock_minutes` | `10` (the kiosk locks after this long without input) |
 | `--set-password` | | | sets the WebDE password (asks for it) and exits |
@@ -810,13 +814,22 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md) (how the parts fit, where things l
 [CONVENTIONS.md](CONVENTIONS.md) (the rules for new code, and the checks before calling work
 done).
 
+The web client is two npm workspaces in `web/`: the client library (`packages/client`) and
+the default shell (`packages/shell`). To work on the shell with hot reload, run a WebDE of
+your own on a spare port (not the one you use) and point the dev server at it:
+
 ```sh
-cd web && npm run dev    # client with hot reload on http://localhost:5173
+WEBDE_LISTEN=127.0.0.1:18080 WEBDE_RUNTIME_DIR=/tmp/webde-dev/run \
+  WEBDE_CONFIG=/tmp/webde-dev/config.toml cargo run --release
+cd web && WEBDE_DEV_TARGET=127.0.0.1:18080 npm run dev
+# open the login link WebDE printed with the dev server's address instead
+# (http://localhost:5173/login?t=…)
 ```
 
-The dev server forwards the API and session sockets to a running WebDE
+The dev server forwards the API, the session sockets and the login pages
 (`WEBDE_DEV_TARGET`, default `127.0.0.1:8080`). `WEBDE_SKIP_WEB_BUILD=1 cargo build` skips
-rebuilding the client. In the browser console, `webde.manager` and `webde.shell` give access
+rebuilding the client; `cargo build --no-default-features` builds WebDE without it (no npm),
+to run with `--shell-dir`. In the browser console, `webde.manager` and `webde.shell` give access
 to the sessions and the shell settings.
 
 Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of its own (own

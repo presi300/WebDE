@@ -20,6 +20,9 @@
   dbus,
   pulseaudio,
   bash,
+  # Build the default shell into the binary. Without it (`webde-server`),
+  # WebDE serves a shell from `shell_dir` (the module's `shell` option).
+  embedShell ? true,
 }:
 
 let
@@ -61,8 +64,9 @@ let
   };
 in
 rustPlatform.buildRustPackage {
-  pname = "webde";
+  pname = if embedShell then "webde" else "webde-server";
   inherit version src;
+  buildNoDefaultFeatures = !embedShell;
 
   cargoLock.lockFile = ../Cargo.lock;
 
@@ -83,9 +87,10 @@ rustPlatform.buildRustPackage {
     libva
   ];
 
-  env = {
+  env = lib.optionalAttrs embedShell {
     # The web client, built above (build.rs embeds it instead of running npm).
     WEBDE_WEB_DIST = "${web}";
+  } // {
     # Link the system libjpeg-turbo instead of building a copy.
     TURBOJPEG_SOURCE = "pkg-config";
     TURBOJPEG_DYNAMIC = "1";
@@ -108,7 +113,8 @@ rustPlatform.buildRustPackage {
       --suffix PATH : ${lib.makeBinPath [ xwayland dbus pulseaudio bash ]}
   '';
 
-  passthru = { inherit web; };
+  # `web`: the default shell's files (the `webde-shell` package).
+  passthru = { inherit web embedShell; };
 
   meta = {
     description = "A Wayland compositor whose desktop runs in the browser";

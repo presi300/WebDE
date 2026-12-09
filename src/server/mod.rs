@@ -52,11 +52,13 @@ const LIMIT_WARN_EVERY: Duration = Duration::from_secs(60);
 
 mod api;
 mod http;
+mod shell;
 mod login;
 pub(crate) mod parse;
 mod proxy;
 
 use self::http::*;
+use self::shell::ShellFiles;
 use self::parse::*;
 use self::login::*;
 pub use self::login::link_urls;
@@ -97,6 +99,8 @@ struct Server {
     /// Paired login services (see trust.rs).
     trust: crate::trust::Trust,
     port: u16,
+    /// The web page: the built-in shell or one from a folder.
+    shell: ShellFiles,
     /// Open session connections per device, to cut them off when the
     /// device is logged out.
     conns: Mutex<HashMap<String, Vec<(u64, Conn)>>>,
@@ -107,6 +111,13 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     // it starts.
     kiosk::write(&config.kiosk);
     crate::logging::raise_file_limit();
+    let shell = match ShellFiles::open(config.shell_dir.as_deref()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("webde: {e}");
+            std::process::exit(1);
+        }
+    };
     let dir = cli.runtime_dir.clone().unwrap_or_else(sessions::default_dir);
     sessions::ensure_dir(&dir)?;
     let listener = match TcpListener::bind(&config.listen) {
@@ -153,6 +164,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         access,
         trust,
         port,
+        shell,
         conns: Mutex::default(),
         hsts: tls.is_some() && config.tls_cert.is_some(),
         tls,
@@ -182,6 +194,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
             tracing::warn!("sessions are already running, so {:?} weren't started (launch them from a session)", config.apps);
         }
     }
+    tracing::info!("serving {}", server.shell.describe());
     if server.tls.is_some() {
         tracing::info!("web client at https://{0} (and http://{0}; other devices are sent to https)", config.listen);
     } else {
@@ -338,7 +351,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     let api = req.path.strip_prefix("/api/").map(String::from);
     if !upgrade && api.is_none() {
         consume(&mut stream, req.head_len)?;
-        return serve_static(&mut stream, &req, secure && server.hsts);
+        return serve_static(&mut stream, &req, &server.shell, secure && server.hsts);
     }
     let (config, status, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);

@@ -6,6 +6,8 @@
 //! (`web/packages/shell/dist`) is embedded; it's rebuilt here (with npm,
 //! from the devshell) when its sources are newer. Packagers build it
 //! separately and point `WEBDE_WEB_DIST` at the output (no npm here then).
+//! Without the `embedded-shell` feature nothing is built or embedded: the
+//! server then serves a shell from `shell_dir`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -31,23 +33,6 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn mime(p: &Path) -> &'static str {
-    match p.extension().and_then(|e| e.to_str()).unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" | "map" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "woff2" => "font/woff2",
-        "ico" => "image/x-icon",
-        "txt" => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
-
 fn run(cmd: &mut Command) {
     let status = cmd.status().unwrap_or_else(|e| {
         panic!("can't run {cmd:?} ({e}); building the web client needs Node.js and npm (run `nix develop`)")
@@ -61,6 +46,11 @@ fn main() {
     let t = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
     println!("cargo:rustc-env=WEBDE_BUILD={}-{t:x}", std::env::var("CARGO_PKG_VERSION").unwrap());
     println!("cargo:rerun-if-env-changed=WEBDE_WEB_DIST");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("assets.rs");
+    if std::env::var_os("CARGO_FEATURE_EMBEDDED_SHELL").is_none() {
+        std::fs::write(out, "pub const EMBEDDED: bool = false;\npub fn get(_path: &str) -> Option<&'static [u8]> {\n    None\n}\n").unwrap();
+        return;
+    }
     let web = Path::new("web");
     let prebuilt = std::env::var_os("WEBDE_WEB_DIST").map(PathBuf::from);
     let dist = prebuilt.clone().unwrap_or_else(|| web.join("packages/shell/dist"));
@@ -95,12 +85,12 @@ fn main() {
     let mut list = Vec::new();
     files(&dist, &mut list);
     list.sort();
-    let mut code = String::from("pub fn get(path: &str) -> Option<(&'static str, &'static [u8])> {\n    match path {\n");
+    let mut code = String::from("pub const EMBEDDED: bool = true;\npub fn get(path: &str) -> Option<&'static [u8]> {\n    match path {\n");
     for f in &list {
         let rel = f.strip_prefix(&dist).unwrap().to_string_lossy().replace('\\', "/");
         let abs = std::fs::canonicalize(f).unwrap();
-        code.push_str(&format!("        {:?} => Some(({:?}, include_bytes!({:?}))),\n", format!("/{rel}"), mime(f), abs));
+        code.push_str(&format!("        {:?} => Some(include_bytes!({:?})),\n", format!("/{rel}"), abs));
     }
     code.push_str("        _ => None,\n    }\n}\n");
-    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("assets.rs"), code).unwrap();
+    std::fs::write(out, code).unwrap();
 }

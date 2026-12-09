@@ -18,6 +18,8 @@ Checks, in order:
   settings  the layers: system defaults (a defaults file, environment),
             your changes (PATCH /api/config, Reset), deployment settings
             the system sets, the command line; migrating an old config.toml
+  shell dir a second WebDE serving a shell from a folder (shell_dir), and
+            refusing a folder that isn't one
   fuzz      mangled requests to everything reachable without a login
             (tests/fuzz_http.py; last, as they count as failed logins)
 
@@ -425,6 +427,42 @@ def check_settings(w, cookie):
     check(migrated == {"keyboard": {"layout": "fr"}}, f"the migrated config.toml keeps only the change: {migrated}")
 
 
+def check_shell_dir(w):
+    d = f"{w.tmp}/shell2"
+    os.makedirs(f"{d}/shell/assets")
+    with open(f"{d}/shell/index.html", "w") as f:
+        f.write("<!doctype html><title>test shell</title>")
+    with open(f"{d}/shell/assets/app-1.js", "w") as f:
+        f.write("console.log(1)")
+    with open(f"{d}/secret.txt", "w") as f:
+        f.write("not served")
+    other = WebDE(w.binary, d, free_port(), False)
+    other.env["WEBDE_SHELL_DIR"] = f"{d}/shell"
+    try:
+        other.start()
+        status, body, _, _ = other.get("/")
+        check(status == 200 and "test shell" in str(body), f"the folder's index.html: {status} {body!r}"[:200])
+        conn = http.client.HTTPSConnection("127.0.0.1", other.port, context=other.ctx, timeout=10)
+        conn.request("GET", "/assets/app-1.js", headers={"Host": f"127.0.0.1:{other.port}"})
+        r = conn.getresponse(); data = r.read(); conn.close()
+        check(r.status == 200 and data == b"console.log(1)" and "javascript" in r.getheader("Content-Type", "") and "immutable" in r.getheader("Cache-Control", ""), f"a file of the folder: {r.status}")
+        for bad in ("/../secret.txt", "/assets/../../secret.txt", "/%2e%2e/secret.txt"):
+            status, body, _, _ = other.get(bad)
+            check(status == 404, f"{bad}: {status}")
+        status, info, _, _ = other.get("/api/ping")
+        check(status == 200, f"the API next to it: {status}")
+    finally:
+        other.stop()
+    # A folder that isn't a shell: WebDE says so and stops.
+    bad = WebDE(w.binary, f"{d}/bad", free_port(), False)
+    bad.env["WEBDE_SHELL_DIR"] = f"{d}/shell/assets"
+    os.makedirs(f"{d}/bad/cfg", exist_ok=True)
+    with open(f"{d}/bad/cfg/defaults.toml", "w") as f:
+        f.write(DEFAULTS)
+    r = subprocess.run([w.binary], env=bad.env, capture_output=True, text=True, timeout=30)
+    check(r.returncode != 0 and "index.html" in r.stderr, f"a folder without index.html: {r.returncode} {r.stderr[-200:]}")
+
+
 def check_fuzz(w):
     import fuzz_http
     problems = fuzz_http.run(w.port, 1500, seed=int(os.environ.get("WEBDE_FUZZ_SEED", "1")),
@@ -551,6 +589,7 @@ def main():
             w.main = main_cookie
             step("security", check_security, w, main_cookie)
             step("settings", check_settings, w, main_cookie)
+            step("shell dir", check_shell_dir, w)
             sid = step("session", check_session, w, main_cookie)
         if sid:
             opened = step("socket", open_socket, w, main_cookie, sid)

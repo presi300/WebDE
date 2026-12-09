@@ -23,6 +23,7 @@ let
   } // lib.optionalAttrs (cfg.logLevel != null) { WEBDE_LOG = cfg.logLevel; }
     // lib.optionalAttrs (cfg.settings != { }) { WEBDE_DEFAULTS = "${toml.generate "webde-defaults.toml" cfg.settings}"; }
     // lib.optionalAttrs (cfg.passwordFile != null) { WEBDE_PASSWORD_FILE = cfg.passwordFile; }
+    // lib.optionalAttrs (cfg.shell != null) { WEBDE_SHELL_DIR = "${cfg.shell}"; }
     // lib.optionalAttrs (cfg.singleInstanceApps != null) {
       WEBDE_SINGLE_INSTANCE_APPS = if cfg.singleInstanceApps == [ ] then "none" else lib.concatStringsSep "," cfg.singleInstanceApps;
     }
@@ -39,6 +40,18 @@ in
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.webde;
       defaultText = lib.literalExpression "webde.packages.\${system}.webde";
       description = "The WebDE package.";
+    };
+
+    shell = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = lib.literalExpression "webde.packages.\${system}.webde-shell";
+      description = ''
+        A shell to serve instead of the one built into the package: a
+        folder (or package) holding a shell's build output, with its
+        `index.html` (see docs/SHELLS.md). Required with the `webde-server`
+        package, which has none built in.
+      '';
     };
 
     user = mkOption {
@@ -225,6 +238,9 @@ in
       assertions = [{
         assertion = cfg.mode == "login" || cfg.user != null;
         message = "services.webde.user must be set for mode \"${cfg.mode}\".";
+      } {
+        assertion = cfg.shell != null || (cfg.package.embedShell or true);
+        message = "services.webde.shell must be set: the package (${cfg.package.name}) has no shell built in.";
       }];
       environment.systemPackages = [ cfg.package ];
       networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ port ];

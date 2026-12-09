@@ -29,6 +29,10 @@
         runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva ];
       in {
         packages.webde = pkgs.callPackage ./nix/package.nix { };
+        # Without the shell built in, and the default shell on its own (for
+        # `services.webde.shell`, or `--shell-dir`).
+        packages.webde-server = pkgs.callPackage ./nix/package.nix { embedShell = false; };
+        packages.webde-shell = self.packages.${system}.webde.web;
         packages.default = self.packages.${system}.webde;
         apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };
 
