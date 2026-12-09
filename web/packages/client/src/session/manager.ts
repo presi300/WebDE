@@ -9,6 +9,7 @@ import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type SessionInfo } from '../api';
 import { Session } from './Session';
 import { setServerSettings } from './prefs';
+import { checkProtocol } from '../protocol';
 
 /** The session list is refreshed this often, and this soon after this
  * tab starts or ends one (the server has caught up by then). */
@@ -40,6 +41,7 @@ class Manager extends Emitter {
   }
 
   async init() {
+    fetch('/api/ping').then((r) => r.json()).then((p) => checkProtocol('The WebDE server', p.protocol, 'restart WebDE')).catch(() => { /* offline: the connection says so */ });
     await Promise.all([this.refresh(), this.loadDefaults()]);
     let saved: { attached: string[]; active: string | null } | null = null;
     try { saved = JSON.parse(sessionStorage.getItem(TAB_KEY) || 'null'); } catch { /* none */ }

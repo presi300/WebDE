@@ -333,7 +333,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     // Is WebDE up? (The login session's start script asks.) Nothing else.
     if req.path == "/api/ping" {
         consume(&mut stream, req.head_len)?;
-        return json_response(&mut stream, "200 OK", &json!({"ok": true}));
+        return json_response(&mut stream, "200 OK", &json!({"ok": true, "protocol": web::PROTOCOL}));
     }
     // From a login service, server to server: checked by the pairing code
     // or the service's signature, not a cookie.

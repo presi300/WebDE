@@ -14,6 +14,15 @@ use smithay::reexports::calloop::channel::Sender as LoopSender;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::{Message, Utf8Bytes};
 
+/// The version of what pages and the server say to each other: the HTTP
+/// API (docs/REFERENCE.md) and the session's wire protocol, together.
+/// Raised only for a change that breaks something existing (a message,
+/// field or endpoint removed, renamed or given another meaning); adding
+/// one doesn't. The client library has the same number
+/// (web/packages/client/src/protocol.ts) and checks it against
+/// `/api/ping` and each session's `hello`.
+pub const PROTOCOL: u32 = 1;
+
 /// Events sent from the WebSocket threads to the compositor.
 pub enum WebEvent {
     Connected(u64, mpsc::Sender<Message>),

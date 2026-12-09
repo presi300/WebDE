@@ -220,6 +220,7 @@ In `packages/client/src/`:
 | `session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
 | `net-worker.js` | the network worker: socket, decoding, drawing |
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
+| `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |

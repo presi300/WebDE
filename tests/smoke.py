@@ -31,6 +31,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -489,6 +490,12 @@ def open_socket(w, cookie, sid):
     ws.send({"t": "output", "w": 1280, "h": 800, "scale": 1})
     ws.send({"t": "visible", "on": True})
     hello = ws.wait(lambda k, m: k == "text" and m.get("t") == "hello", 15, "hello")[1]
+    # The protocol version: the server's, the session's and the client
+    # library's agree.
+    ping = w.get("/api/ping")[1]
+    with open(os.path.join(ROOT, "web/packages/client/src/protocol.ts")) as f:
+        lib = int(re.search(r"export const PROTOCOL = (\d+);", f.read()).group(1))
+    check(ping.get("protocol") == hello.get("protocol") == lib, f"protocol versions: server {ping.get('protocol')}, session {hello.get('protocol')}, library {lib}")
     return ws, hello
 
 

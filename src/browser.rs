@@ -178,7 +178,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.visible = true;
             // A new viewer: fresh estimate; it sends its caps and settings.
             state.net = crate::stream::Net::new(state.config.stream.clone());
-            state.send_json(json!({"t": "hello", "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile}));
+            state.send_json(json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile}));
             tray(state, crate::tray::Cmd::Refresh);
             if let Some(m) = &state.media {
                 m.send(crate::media::Cmd::Refresh);

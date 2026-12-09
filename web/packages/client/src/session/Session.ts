@@ -26,6 +26,7 @@ import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
 import { look } from '../look';
+import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
 import { Keyboard } from './keyboard';
 import { keysink } from './page';
@@ -134,6 +135,7 @@ export class Session extends Keyboard {
     const w = this.wins.get(m.id);
     switch (m.t) {
       case 'hello':
+        checkProtocol(`Session “${this.name}”`, m.protocol, 'end it and start a new one');
         this.socketName = m.socket;
         this.audioAvailable = !!m.audio;
         this.trayAvailable = !!m.tray;

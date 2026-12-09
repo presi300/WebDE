@@ -41,6 +41,9 @@ export { EVDEV } from './session/evdev';
 export { look, type Look } from './look';
 export { setPrompts, type Prompts, type Choice } from './prompts';
 
+// The protocol version this library speaks (checked against the server's).
+export { PROTOCOL } from './protocol';
+
 // Where the page runs.
 export { kiosk, forwardControllers } from './kiosk';
 

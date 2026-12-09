@@ -842,8 +842,17 @@ targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's s
 
 ## HTTP API (JSON)
 
-Every request needs a login cookie (see Logging in), except `GET /api/ping` (`{ok}`: is
-WebDE up?), `GET /login?t=<token>[&to=kiosk]` (use a login link; sets the cookie and goes
+**Versions.** The API and the wire protocol below have one version number, `protocol`
+(`/api/ping` and each session's `hello` report it; now 1). It goes up only for a change that
+breaks something existing: a message, field or endpoint removed, renamed or given another
+meaning. Adding one doesn't change it, so a shell ignores what it doesn't know. The client
+library (`@webde/client`) checks the version against the server and each session and says
+when one is older; shells use the library rather than the protocol directly (see
+[SHELLS.md](SHELLS.md)). Not for shells: the login service's calls (`/api/pair`,
+`/api/auth/drop`) and the server's own pages (`/login`, `/handoff`).
+
+Every request needs a login cookie (see Logging in), except `GET /api/ping` (`{ok,
+protocol}`: is WebDE up, and which protocol version), `GET /login?t=<token>[&to=kiosk]` (use a login link; sets the cookie and goes
 to the page), `GET /login?ticket=<ticket>` (the same with a login service's ticket),
 `GET|POST /handoff?to=<origin>` (the hand-off between addresses) and the login service's two
 calls below. Without one: `401 {error: "login", local, services: [{name, url, instance}],
@@ -932,7 +941,7 @@ index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how t
 Browser → session (binary): clipboard image `u8 1 | PNG`; microphone `u8 2 | s16le mono
 48 kHz`; dropped file data `u8 3 | u32 file index | bytes`.
 
-Session → browser (JSON): `hello`, `new_toplevel` (X11 windows carry `x11` and their
+Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API), `new_toplevel` (X11 windows carry `x11` and their
 requested `x`/`y`), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
 and tooltips, desktop coordinates), `set_position` (an X11 app moved its window), `title`,
 `geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
