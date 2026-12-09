@@ -361,6 +361,7 @@ folders; none touches a running WebDE or anything user-wide.
   shows the windows with stills on hover (without taking the keyboard) and lists them on a
   click, closes one from its preview, and switches to a button per window; window buttons
   sit on the left and leave the keyboard with the app; the title bar's menu works by
-  keyboard; a rename dialog takes Enter and Escape; an app's notification shows its actions
+  keyboard; a rename dialog takes Enter and Escape; an app's file dialog lists, selects by
+  keyboard, finds a folder below by searching, opens it, goes up and returns the file; an app's notification shows its actions
   and can be dismissed; no page errors. Other changes to the default shell are also checked by running it in a
   browser against a WebDE on a spare port.

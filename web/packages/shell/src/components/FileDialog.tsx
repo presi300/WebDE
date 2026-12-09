@@ -1,13 +1,21 @@
 // File dialogs apps ask for (the FileChooser portal): open, save, or pick a
-// folder, among the session's files. "Upload from this device" puts files
+// folder, among the session's files. The search finds names in the folder
+// shown and in the folders below it. "Upload from this device" puts files
 // from the browser's machine in the folder shown and picks them.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderPlus,
+  HardDrive, House, Image as ImageIcon, Monitor, Music, Pencil, Upload, Video, X, type LucideIcon,
+} from 'lucide-react';
 import { type FileDialogReq, type Session, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
+import { Button, cls, Highlight, Icon, IconButton, SearchField, Select, TextField, Toggle } from '../kit';
 import { ask, confirmDialog } from './ui';
 
-interface Entry { name: string; dir: boolean; size: number; mtime: number }
+/** A file or folder: in the folder shown (`path` is its name), or found
+ * by the search below it (`path` is relative to the folder shown). */
+interface Entry { name: string; path: string; dir: boolean; size: number; mtime: number }
 interface Place { name: string; path: string; icon: string; bookmark?: boolean }
 
 export function FileDialogs({ s }: { s: Session }) {
@@ -47,40 +55,28 @@ function matcher(f: FileDialogReq['filters'][number] | undefined): ((name: strin
   return (name) => res.some((r) => r.test(name)) || exts.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
 }
 
-/** Simple drawn icons (icon themes name these inconsistently). */
-function FileIcon({ kind, size = 20 }: { kind: string; size?: number }) {
-  if (kind === 'folder' || kind.startsWith('folder') || kind === 'user-home' || kind === 'user-desktop' || kind === 'drive-harddisk') {
-    const glyph: Record<string, string> = { 'user-home': '⌂', 'user-desktop': '▭', 'folder-download': '↓', 'folder-documents': '≡', 'folder-music': '♪', 'folder-pictures': '▣', 'folder-videos': '▶', 'drive-harddisk': '◉' };
-    return (
-      <svg className="fd-icon" viewBox="0 0 24 24" width={size} height={size}>
-        <path d="M2 6.5A2.5 2.5 0 0 1 4.5 4h4.6l2 2h8.4A2.5 2.5 0 0 1 22 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5z" fill="var(--accent)" opacity=".85" />
-        {glyph[kind] && <text x="12" y="17" textAnchor="middle" fontSize="9" fill="#fff" fontWeight="700">{glyph[kind]}</text>}
-      </svg>
-    );
-  }
-  const color: Record<string, string> = { 'image-x-generic': '#4fb37c', 'audio-x-generic': '#d58a3a', 'video-x-generic': '#c8556a', 'application-pdf': '#d9534f', 'package-x-generic': '#a1887f' };
-  return (
-    <svg className="fd-icon" viewBox="0 0 24 24" width={size} height={size}>
-      <path d="M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z" fill={color[kind] || 'var(--fg-muted)'} opacity=".9" />
-      <path d="M14 2.5v5h5" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="1.2" />
-    </svg>
-  );
-}
+/** Lucide icons for places (by their XDG icon name) and kinds of file. */
+const PLACE_ICONS: Record<string, LucideIcon> = {
+  'user-home': House, 'user-desktop': Monitor, 'folder-documents': FileText, 'folder-download': Download,
+  'folder-music': Music, 'folder-pictures': ImageIcon, 'folder-videos': Video, 'drive-harddisk': HardDrive,
+};
+const KIND_ICONS: Record<string, LucideIcon> = {
+  folder: Folder, image: FileImage, audio: FileAudio, video: FileVideo, pdf: FileText, archive: FileArchive, text: FileText, file: File,
+};
 
-function iconFor(e: Entry) {
+function kindOf(e: { name: string; dir: boolean }) {
   if (e.dir) return 'folder';
   const ext = e.name.slice(e.name.lastIndexOf('.') + 1).toLowerCase();
+  if (['zip', 'tar', 'gz', 'xz', 'zst', '7z', 'rar', 'bz2'].includes(ext)) return 'archive';
   for (const [m, list] of Object.entries(MIME_EXT)) {
-    if (list.includes(ext)) {
-      if (m === 'application/pdf') return 'application-pdf';
-      if (m.startsWith('image')) return 'image-x-generic';
-      if (m.startsWith('audio')) return 'audio-x-generic';
-      if (m.startsWith('video')) return 'video-x-generic';
-      if (m === 'application/zip') return 'package-x-generic';
-    }
+    if (!list.includes(ext)) continue;
+    if (m === 'application/pdf') return 'pdf';
+    if (m.startsWith('image')) return 'image';
+    if (m.startsWith('audio')) return 'audio';
+    if (m.startsWith('video')) return 'video';
+    if (m.startsWith('text')) return 'text';
   }
-  if (['zip', 'tar', 'gz', 'xz', 'zst', '7z', 'rar', 'bz2'].includes(ext)) return 'package-x-generic';
-  return 'text-x-generic';
+  return 'file';
 }
 
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(0)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / (1 << 30)).toFixed(1)} GB`);
@@ -88,6 +84,9 @@ const when = (t: number) => {
   const d = new Date(t * 1000), now = new Date();
   return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString();
 };
+
+/** Waiting this long after the last key before searching. */
+const SEARCH_DELAY_MS = 250;
 
 function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
   const save = d.mode !== 'open';
@@ -103,22 +102,39 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
   const [typedPath, setTypedPath] = useState<string | null>(null);
   const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(d.choices.map((c) => [c.id, c.default])));
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ query: string; entries: Entry[]; complete: boolean } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
 
+  const go = (path: string) => { setQuery(''); setDir(path); };
   const load = (path: string) => {
     setEntries(null);
     setError('');
-    s.rpc<{ path: string; entries: Entry[]; error?: string }>({ t: 'fs_list', path, hidden }).then((r) => {
+    s.rpc<{ path: string; entries: Omit<Entry, 'path'>[]; error?: string }>({ t: 'fs_list', path, hidden }).then((r) => {
       if (r.error) { setError(r.error); setEntries([]); return; }
-      setEntries(r.entries);
+      setEntries(r.entries.map((e) => ({ ...e, path: e.name })));
     }, (e) => setError(String(e.message || e)));
   };
   useEffect(() => { load(dir); setSel([]); }, [dir, hidden]);
   useEffect(() => { s.rpc<{ places: Place[] }>({ t: 'fs_places' }).then((r) => setPlaces(r.places), () => {}); }, []);
+  // The search: in the folder shown and below it (the session looks).
+  useEffect(() => {
+    const q = query.trim();
+    setSel([]);
+    if (!q) { setFound(null); return; }
+    let stale = false;
+    const t = setTimeout(() => {
+      s.rpc<{ entries: Entry[]; complete: boolean }>({ t: 'fs_find', path: dir, query: q, hidden })
+        .then((r) => { if (!stale) setFound({ query: q, entries: r.entries, complete: r.complete }); }, () => {});
+    }, SEARCH_DELAY_MS);
+    return () => { stale = true; clearTimeout(t); };
+  }, [query, dir, hidden]);
   // Saving: the name is selected but for its extension, ready to type over.
   useEffect(() => {
-    if (!save || pickDir) return;
+    if (!save || pickDir) { listRef.current?.focus({ preventScroll: true }); return; }
     const el = nameRef.current;
     if (!el) return;
     el.focus();
@@ -127,15 +143,25 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
   }, []);
 
   const test = useMemo(() => matcher(d.filters[filter]), [d.filters, filter]);
-  const shown = useMemo(() => (entries || [])
+  const searching = !!query.trim();
+  const shown = useMemo(() => ((searching ? found?.entries : entries) || [])
     .filter((e) => e.dir || (!pickDir && (!test || test(e.name))))
-    .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) : a.dir ? -1 : 1)), [entries, test, pickDir]);
+    .sort((a, b) => {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1;
+      // Found ones: nearest first.
+      const depth = (e: Entry) => e.path.split('/').length;
+      return depth(a) - depth(b) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    }), [entries, found, searching, test, pickDir]);
+  useEffect(() => { listRef.current?.querySelector('.fd-entry.selected')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
 
   const finish = (paths: string[] | null) => s.fileDialogDone(d.id, paths, choices, d.filters.length ? filter : null);
+  const full = (e: Entry) => join(dir, e.path);
+  const byPath = (p: string) => shown.find((e) => e.path === p);
 
   const accept = async () => {
     if (pickDir) {
-      const folder = sel.length === 1 && shown.find((e) => e.name === sel[0] && e.dir) ? join(dir, sel[0]) : dir;
+      const one = sel.length === 1 ? byPath(sel[0]) : undefined;
+      const folder = one?.dir ? full(one) : dir;
       if (d.mode === 'save_files') {
         const clash = (d.files || []).filter((f) => entries?.some((e) => e.name === f));
         if (clash.length && folder === dir && !(await confirmDialog('Replace files?', `${clash.join(', ')} already exist${clash.length === 1 ? 's' : ''} in this folder.`, 'Replace', true))) return;
@@ -146,31 +172,61 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     if (save) {
       const n = name.trim();
       if (!n) { nameRef.current?.focus(); return; }
-      if (n.includes('/')) { toasts.show('a name can’t contain “/”'); return; }
+      if (n.includes('/')) { toasts.show('A name can’t contain “/”.'); return; }
       const existing = entries?.find((e) => e.name === n);
-      if (existing?.dir) { setDir(join(dir, n)); return; }
-      if (existing && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name already exists in this folder.', 'Replace', true))) return;
+      if (existing?.dir) { go(join(dir, n)); return; }
+      if (existing && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name is already in this folder.', 'Replace', true))) return;
       finish([join(dir, n)]);
       return;
     }
-    const files = sel.filter((n) => shown.some((e) => e.name === n && !e.dir));
-    if (sel.length === 1 && shown.find((e) => e.name === sel[0])?.dir) { setDir(join(dir, sel[0])); return; }
-    if (files.length) finish(files.map((n) => join(dir, n)));
+    const one = sel.length === 1 ? byPath(sel[0]) : undefined;
+    if (one?.dir) { go(full(one)); return; }
+    const files = sel.map(byPath).filter((e): e is Entry => !!e && !e.dir);
+    if (files.length) finish(files.map(full));
   };
 
   const click = (e: Entry, ev: React.MouseEvent) => {
-    if (d.multiple && (ev.ctrlKey || ev.metaKey)) setSel((x) => (x.includes(e.name) ? x.filter((n) => n !== e.name) : [...x, e.name]));
+    if (d.multiple && (ev.ctrlKey || ev.metaKey)) setSel((x) => (x.includes(e.path) ? x.filter((n) => n !== e.path) : [...x, e.path]));
     else if (d.multiple && ev.shiftKey && sel.length) {
-      const names = shown.map((x) => x.name);
-      const a = names.indexOf(sel[sel.length - 1]), b = names.indexOf(e.name);
-      setSel(names.slice(Math.min(a, b), Math.max(a, b) + 1));
-    } else setSel([e.name]);
-    if (save && !e.dir && !pickDir) setName(e.name);
+      const paths = shown.map((x) => x.path);
+      const a = paths.indexOf(sel[sel.length - 1]), b = paths.indexOf(e.path);
+      setSel(paths.slice(Math.min(a, b), Math.max(a, b) + 1));
+    } else setSel([e.path]);
+    if (save && !e.dir && !pickDir) {
+      setName(e.name);
+      // A file found below: saving goes next to it.
+      if (e.path !== e.name) go(parentOf(full(e)));
+    }
   };
   const open = (e: Entry) => {
-    if (e.dir) setDir(join(dir, e.name));
-    else if (!save) finish([join(dir, e.name)]);
+    if (e.dir) go(full(e));
+    else if (!save) finish([full(e)]);
     else { setName(e.name); setTimeout(accept, 0); }
+  };
+
+  // The list's keys: arrows move (Shift: select a range), Enter opens,
+  // Backspace goes up, typing searches.
+  const listKeys = (e: React.KeyboardEvent) => {
+    const i = sel.length ? shown.findIndex((x) => x.path === sel[sel.length - 1]) : -1;
+    const move = (to: number) => {
+      e.preventDefault();
+      const t = shown[Math.max(0, Math.min(shown.length - 1, to))];
+      if (!t) return;
+      if (e.shiftKey && d.multiple && sel.length) {
+        const a = shown.findIndex((x) => x.path === sel[0]), b = shown.indexOf(t);
+        setSel([...shown.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.path).filter((p) => p !== t.path), t.path]);
+      } else setSel([t.path]);
+      if (save && !t.dir && !pickDir) setName(t.name);
+    };
+    if (e.key === 'ArrowDown') move(i + 1);
+    else if (e.key === 'ArrowUp') move(i < 0 ? 0 : i - 1);
+    else if (e.key === 'Home') move(0);
+    else if (e.key === 'End') move(shown.length - 1);
+    else if (e.key === 'PageDown') move(i + 10);
+    else if (e.key === 'PageUp') move(i - 10);
+    else if (e.key === 'Enter' && i >= 0 && sel.length === 1) { e.preventDefault(); open(shown[i]); }
+    else if (e.key === 'Backspace') { e.preventDefault(); go(parentOf(dir)); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ') searchRef.current?.focus();
   };
 
   const newFolder = async () => {
@@ -178,7 +234,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     if (!n) return;
     const r = await s.rpc<{ error?: string }>({ t: 'fs_mkdir', path: join(dir, n) });
     if (r.error) toasts.show(r.error, 4000);
-    else setDir(join(dir, n));
+    else go(join(dir, n));
   };
 
   const uploadFiles = async (files: FileList) => {
@@ -196,7 +252,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
       }
       finish(paths);
     } catch (e: any) {
-      toasts.show(`upload failed: ${e.message || e}`, 5000);
+      toasts.show(`The upload failed: ${e.message || e}`, 5000);
       load(dir);
     } finally {
       setBusy(false);
@@ -204,100 +260,121 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
   };
 
   const crumbs = dir === '/' ? [''] : dir.split('/');
+  const here = dir === '/' ? '/' : crumbs[crumbs.length - 1];
   const title = d.title || (pickDir ? 'Choose a folder' : save ? 'Save' : d.multiple ? 'Open files' : 'Open');
   const acceptLabel = (d.accept || (pickDir ? 'Select' : save ? 'Save' : 'Open')).replace(/_/g, '');
   const canAccept = pickDir || (save ? !!name.trim() : sel.length > 0);
+  const empty = searching
+    ? (found ? `Nothing called “${query.trim()}” in ${here} or below` : null)
+    : (pickDir ? 'No folders here' : 'Nothing here');
 
   return (
-    <div className="dialog-backdrop file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(null); }}>
-      <div className="dialog panel file-dialog" onKeyDown={(e) => {
-        if (e.key === 'Escape') { e.stopPropagation(); finish(null); }
-        else if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'BUTTON' && typedPath === null) { e.preventDefault(); accept(); }
-        else if (e.key === 'Backspace' && (e.target as HTMLElement).tagName !== 'INPUT') { e.preventDefault(); setDir(parentOf(dir)); }
+    <div className="file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(null); }}>
+      <div className="k-dialog file-dialog" data-overlay role="dialog" aria-modal aria-label={title} onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); finish(null); }
+        else if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName === 'INPUT' && typedPath === null && e.target !== searchRef.current) { e.preventDefault(); accept(); }
       }}>
-        <div className="fd-head">
-          <h3>{title}</h3>
-          <small className="muted">{d.app}</small>
-        </div>
+        <header className="fd-head">
+          <h2>{title}</h2>
+          <span className="k-weak">{d.app}</span>
+          <span className="spacer" />
+          <IconButton icon={X} size="sm" label="Cancel" onClick={() => finish(null)} />
+        </header>
         <div className="fd-bar">
-          <button title="Up" onClick={() => setDir(parentOf(dir))} disabled={dir === '/'}>↑</button>
+          <IconButton icon={ArrowUp} size="sm" label="Up a folder (Backspace)" onClick={() => go(parentOf(dir))} disabled={dir === '/'} />
           {typedPath === null ? (
-            <div className="fd-crumbs" onDoubleClick={() => setTypedPath(dir)}>
+            <div className="fd-crumbs" onDoubleClick={() => setTypedPath(dir)} title="Double-click to type a path">
               {crumbs.map((c, i) => {
                 const path = i === 0 ? '/' : crumbs.slice(0, i + 1).join('/');
-                return <button key={i} className="fd-crumb" onClick={() => setDir(path)}>{i === 0 ? '/' : c}</button>;
+                return (
+                  <span key={i} className="fd-crumb-wrap">
+                    {i > 0 && <Icon icon={ChevronRight} size="sm" className="fd-crumb-sep" />}
+                    <button type="button" className={cls('fd-crumb', i === crumbs.length - 1 && 'k-on')} onClick={() => go(path)}>{i === 0 ? <Icon icon={HardDrive} size="sm" /> : c}</button>
+                  </span>
+                );
               })}
             </div>
           ) : (
-            <input className="fd-path" autoFocus value={typedPath} spellCheck={false}
-              onChange={(e) => setTypedPath(e.target.value)} onBlur={() => setTypedPath(null)}
+            <TextField className="fd-path" value={typedPath} onChange={setTypedPath} onBlur={() => setTypedPath(null)} aria-label="Path" data-autofocus autoFocus
               onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); const p = typedPath.trim().replace(/^~(?=\/|$)/, d.home); setTypedPath(null); if (p) setDir(p.length > 1 ? p.replace(/\/$/, '') : p); }
-                else if (e.key === 'Escape') { e.stopPropagation(); setTypedPath(null); }
+                if (e.key === 'Enter') { e.preventDefault(); const p = typedPath.trim().replace(/^~(?=\/|$)/, d.home); setTypedPath(null); if (p) go(p.length > 1 ? p.replace(/\/$/, '') : p); }
+                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTypedPath(null); }
               }} />
           )}
-          <button title="Type a path" onClick={() => setTypedPath(dir)}>✎</button>
-          {(save || pickDir) && <button title="New folder" onClick={newFolder}>＋📁</button>}
-          <label className="fd-hidden" title="Show hidden files"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Hidden</label>
+          <IconButton icon={Pencil} size="sm" label="Type a path" onClick={() => setTypedPath(dir)} />
+          {(save || pickDir) && <IconButton icon={FolderPlus} size="sm" label="New folder" onClick={newFolder} />}
+          <IconButton icon={hidden ? Eye : EyeOff} size="sm" label={hidden ? 'Hide hidden files' : 'Show hidden files'} active={hidden} onClick={() => setHidden(!hidden)} />
+          <SearchField ref={searchRef} className="fd-search" placeholder={`Search ${here}`} value={query} onChange={setQuery}
+            onKeyDown={(e) => { if (e.key === 'ArrowDown' || (e.key === 'Enter' && shown.length)) { e.preventDefault(); listRef.current?.focus(); if (!sel.length && shown[0]) setSel([shown[0].path]); } }} />
         </div>
         <div className="fd-main">
-          <nav className="fd-places">
+          <nav className="fd-places" aria-label="Places">
             {places.map((p) => (
-              <button key={p.path} className={p.path === dir ? 'active' : ''} onClick={() => setDir(p.path)} title={p.path}>
-                <FileIcon kind={p.icon} size={18} /><span>{p.name}</span>
+              <button key={p.path} type="button" className={cls('fd-place', p.path === dir && !searching && 'k-on')} onClick={() => go(p.path)} title={p.path}>
+                <Icon icon={PLACE_ICONS[p.icon] ?? Folder} /><span>{p.name}</span>
               </button>
             ))}
           </nav>
-          <div className="fd-list" tabIndex={0} ref={(el) => { if (el && !save && !document.activeElement?.closest('.file-dialog')) el.focus({ preventScroll: true }); }}>
-            {error && <div className="fd-empty error">{error}</div>}
-            {!entries && !error && <div className="fd-empty muted">Loading…</div>}
-            {entries && !error && !shown.length && <div className="fd-empty muted">{pickDir ? 'No folders here' : 'Nothing here'}</div>}
-            {shown.map((e) => (
-              <button key={e.name} className={`fd-entry${sel.includes(e.name) ? ' selected' : ''}`}
-                onClick={(ev) => click(e, ev)} onDoubleClick={() => open(e)}>
-                <FileIcon kind={iconFor(e)} />
-                <span className="fd-name">{e.name}</span>
-                <span className="fd-size muted">{e.dir ? '' : size(e.size)}</span>
-                <span className="fd-time muted">{when(e.mtime)}</span>
-              </button>
-            ))}
+          <div ref={listRef} className="fd-list" tabIndex={0} role="listbox" aria-multiselectable={d.multiple || undefined}
+            aria-label={searching ? 'Search results' : here} onKeyDown={listKeys}>
+            <div className="fd-cols" aria-hidden><span />
+              <span>{searching ? `Found in ${here} and below` : 'Name'}</span><span>Size</span><span>Modified</span>
+            </div>
+            {error && !searching && <div className="fd-empty fd-error">{error}</div>}
+            {((!searching && !entries && !error) || (searching && !found)) && <div className="fd-empty k-weak">{searching ? 'Searching…' : 'Loading…'}</div>}
+            {empty && !shown.length && (searching ? found : entries && !error) && <div className="fd-empty k-weak">{empty}</div>}
+            {shown.map((e) => {
+              const where = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '';
+              return (
+                <button key={e.path} type="button" tabIndex={-1} role="option" aria-selected={sel.includes(e.path)}
+                  className={cls('fd-entry', sel.includes(e.path) && 'selected', e.dir && 'dir')}
+                  onClick={(ev) => click(e, ev)} onDoubleClick={() => open(e)}>
+                  <Icon icon={KIND_ICONS[kindOf(e)]} size={18} className={cls('fd-kind', `fd-${kindOf(e)}`)} />
+                  <span className="fd-name">
+                    <span><Highlight text={e.name} query={searching ? query : ''} /></span>
+                    {where && <small className="k-weak">in {where}</small>}
+                  </span>
+                  <span className="fd-size k-weak">{e.dir ? '' : size(e.size)}</span>
+                  <span className="fd-time k-weak">{when(e.mtime)}</span>
+                </button>
+              );
+            })}
+            {searching && found && !found.complete && <div className="fd-more k-weak">Showing the nearest matches. Type more to narrow it down.</div>}
           </div>
         </div>
-        {d.mode === 'save_files' && d.files && <p className="muted small">Saves {d.files.join(', ')} in the folder chosen.</p>}
+        {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">Saves {d.files.join(', ')} in the folder chosen.</p>}
         {save && !pickDir && (
-          <label className="fd-row">Name
-            <input ref={nameRef} value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} />
+          <label className="fd-row fd-name-row"><span>Name</span>
+            <TextField ref={nameRef} value={name} onChange={setName} aria-label="File name" />
           </label>
         )}
         {(d.filters.length > 1 || d.choices.length > 0) && (
           <div className="fd-row wrap">
             {d.filters.length > 1 && (
-              <select value={filter} onChange={(e) => setFilter(Number(e.target.value))}>
-                {d.filters.map((f, i) => <option key={i} value={i}>{f.name}</option>)}
-              </select>
+              <Select size="sm" label="File types" value={String(filter)} options={d.filters.map((f, i) => [String(i), f.name] as const)} onChange={(v) => setFilter(Number(v))} />
             )}
             {d.choices.map((c) => c.options.length ? (
-              <label key={c.id}>{c.label}
-                <select value={choices[c.id]} onChange={(e) => setChoices({ ...choices, [c.id]: e.target.value })}>
-                  {c.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
+              <label key={c.id} className="fd-choice"><span>{c.label}</span>
+                <Select size="sm" label={c.label} value={choices[c.id]} options={c.options} onChange={(v) => setChoices({ ...choices, [c.id]: v })} />
               </label>
             ) : (
-              <label key={c.id}><input type="checkbox" checked={choices[c.id] === 'true'} onChange={(e) => setChoices({ ...choices, [c.id]: e.target.checked ? 'true' : 'false' })} /> {c.label}</label>
+              <label key={c.id} className="fd-choice">
+                <Toggle value={choices[c.id] === 'true'} label={c.label} onChange={(on) => setChoices({ ...choices, [c.id]: on ? 'true' : 'false' })} /><span>{c.label}</span>
+              </label>
             ))}
           </div>
         )}
-        <div className="dialog-buttons">
+        <footer className="k-dialog-actions fd-actions">
           {!save && !pickDir && <>
             <input ref={upload} type="file" hidden multiple={d.multiple} onChange={(e) => { if (e.target.files?.length) uploadFiles(e.target.files); }} />
-            <button className="fd-upload" disabled={busy} title={`Copies files from this device into ${dir} and opens them`} onClick={() => upload.current?.click()}>
-              {busy ? 'Uploading…' : 'Upload from this device…'}
-            </button>
+            <Button variant="plain" icon={Upload} disabled={busy} title={`Copies files from this device into ${dir} and opens them`} onClick={() => upload.current?.click()}>
+              {busy ? 'Uploading…' : 'From this device…'}
+            </Button>
           </>}
           <span className="spacer" />
-          <button onClick={() => finish(null)}>Cancel</button>
-          <button className="primary" disabled={!canAccept || busy} onClick={accept}>{acceptLabel}</button>
-        </div>
+          <Button onClick={() => finish(null)}>Cancel</Button>
+          <Button variant="primary" disabled={!canAccept || busy} onClick={accept}>{acceptLabel}</Button>
+        </footer>
       </div>
     </div>
   );

@@ -734,6 +734,58 @@ pub fn list_dir(path: &str, hidden: bool) -> Json {
     json!({"path": path, "parent": p.parent().map(|q| q.display().to_string()), "entries": entries})
 }
 
+/// How deep below the folder shown the file dialog's search looks.
+const FIND_DEPTH: usize = 6;
+/// It stops after this many matches (the page says there are more)...
+const FIND_MAX: usize = 200;
+/// ...or after reading this many folders, or after this long: a search
+/// from / or a huge tree answers quickly with what it found.
+const FIND_DIRS: usize = 20_000;
+const FIND_TIME: std::time::Duration = std::time::Duration::from_millis(1500);
+/// Folders not worth searching (a project's thousands of dependencies).
+const FIND_SKIP: &[&str] = &["node_modules"];
+
+/// Files and folders under `root` whose names contain every word of
+/// `query` (any case), nearest first. Links are listed but not followed.
+pub fn find(root: &str, query: &str, hidden: bool) -> Json {
+    let words: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+    let started = std::time::Instant::now();
+    let mut found: Vec<Json> = Vec::new();
+    let mut queue = std::collections::VecDeque::from([(PathBuf::from(root), 0usize)]);
+    let (mut dirs, mut complete) = (0, true);
+    while let Some((dir, depth)) = queue.pop_front() {
+        if found.len() >= FIND_MAX || dirs >= FIND_DIRS || started.elapsed() > FIND_TIME {
+            complete = false;
+            break;
+        }
+        dirs += 1;
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !hidden && name.starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() && depth + 1 < FIND_DEPTH && !FIND_SKIP.contains(&name.as_str()) {
+                queue.push_back((e.path(), depth + 1));
+            }
+            let lower = name.to_lowercase();
+            if words.is_empty() || !words.iter().all(|w| lower.contains(w.as_str())) {
+                continue;
+            }
+            let md = std::fs::metadata(e.path()).or_else(|_| e.metadata());
+            let Ok(md) = md else { continue };
+            let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            let rel = e.path().strip_prefix(root).map(|r| r.display().to_string()).unwrap_or(name.clone());
+            found.push(json!({"path": rel, "name": name, "dir": md.is_dir(), "size": md.len(), "mtime": mtime}));
+            if found.len() >= FIND_MAX {
+                break;
+            }
+        }
+    }
+    json!({"path": root, "query": query, "entries": found, "complete": complete && queue.is_empty()})
+}
+
 /// The places shown beside the file list: home, the XDG user folders and
 /// GTK bookmarks.
 pub fn places() -> Json {
@@ -813,4 +865,39 @@ pub fn file_uri(path: &str) -> String {
         }
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_options_are_paths() {
+        // Apps send folders as NUL-terminated byte arrays (`ay`), sometimes in a variant.
+        let bytes = b"/tmp/some folder\0".to_vec();
+        for v in [Value::from(bytes.clone()), Value::Value(Box::new(Value::from(bytes.clone())))] {
+            let o = HashMap::from([("current_folder".to_string(), OwnedValue::try_from(v).unwrap())]);
+            assert_eq!(bytes_path(&o, "current_folder").as_deref(), Some("/tmp/some folder"));
+        }
+    }
+
+    #[test]
+    fn find_looks_below_nearest_first() {
+        let root = std::env::temp_dir().join(format!("webde-find-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for d in ["a/Photos 2024", "b/c/photos-old", ".hidden/photos", "node_modules/photos"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::fs::write(root.join("photos.txt"), "").unwrap();
+        let r = find(&root.display().to_string(), "PHOTOS", false);
+        let paths: Vec<&str> = r["entries"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["photos.txt", "a/Photos 2024", "b/c/photos-old"]);
+        assert_eq!(r["complete"], true);
+        // Every word, hidden folders when asked.
+        let r = find(&root.display().to_string(), "photos 2024", true);
+        assert_eq!(r["entries"].as_array().unwrap().len(), 1);
+        let r = find(&root.display().to_string(), "photos", true);
+        assert_eq!(r["entries"].as_array().unwrap().len(), 4);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

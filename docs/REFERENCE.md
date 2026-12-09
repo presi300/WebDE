@@ -602,9 +602,13 @@ choice, every GTK Flatpak waited 25 s at start). WebDE's backend, served by the 
 - **Settings**: apps follow the shell's dark/light theme, accent colour, animations setting
   and cursor (libadwaita, GTK 4, Qt 6, Flatpaks), live.
 - **File chooser**: a file dialog in the page, with your places (home, XDG folders, GTK
-  bookmarks), filters, new folders, hidden files and a typed path. **Upload from this
-  device** copies files from the machine the browser runs on into the folder shown and
-  opens them.
+  bookmarks), filters, new folders, hidden files and a typed path (double-click the path,
+  or the pencil). Its search finds files and folders by name in the folder shown and below
+  it (nearest first, each with the folder it's in; up to 6 levels, without hidden folders
+  unless they're shown, or `node_modules`); a folder found opens with a double click.
+  Keys: the arrows (Shift for a range when several can be picked), Enter, Backspace for
+  the folder above, typing to search, Escape. **From this device** copies files from the
+  machine the browser runs on into the folder shown and opens them.
 - **Inhibit**: an app keeping the screen on keeps the browser's screen on (Wake Lock).
 - **Notification**: portal notifications (Flatpaks, GApplication) appear with WebDE's own.
 
@@ -1029,7 +1033,7 @@ typed as keys otherwise), `drag_start`, `drag_cancel`, `drop_begin`, `drop_end`,
 `context`), `tray_scroll`, `tray_menu`, `tray_menu_event`, `notification_closed`,
 `notification_action`, `appearance` (dark, accent, animations, cursor: for the Settings
 portal and XCURSOR_*), `file_chooser_done` (id, paths or none, choices, filter), `fs_list`,
-`fs_places`, `fs_mkdir` (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
+`fs_places`, `fs_mkdir`, `fs_find` (path, query, hidden: names below a folder) (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
 index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window: kept for the next page, which gets it back as `wm` in `new_toplevel`), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
 `stop`/`seek` + `position` s), `volume` (mixer: `target` `sink`/`source`/`sink_input`/`source_output`,
 `id` for app streams, `volume` percent, `mute`). `configure` also carries `fullscreen`.
@@ -1047,7 +1051,7 @@ took the session), `pointer_lock`, `wake_lock`, `modal`, `bell`, `ime` (caret re
 every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
 none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify`, `notify_close`, `file_chooser` / `file_chooser_close` (an app's
-file dialog), `fs_list` / `fs_places` / `fs_mkdir` (answers, by `req`), `spawn_exit` (a
+file dialog), `fs_list` / `fs_places` / `fs_mkdir` / `fs_find` (answers, by `req`; `fs_find`: entries with paths relative to the folder, and `complete`), `spawn_exit` (a
 launch ended within seconds: `cmd`, `code`, `secs`), `error` (something failed: `msg`, shown to the user), `rumble` (controller, strong/weak 0..1, ms), `pad_error`,
 `mixer` (the session's `output` and `input` volume/mute, and the app streams playing (`apps`)
 and recording (`recording`): id, name, title, icon, pid, volume, mute, corked), `media` (the players, the one to show

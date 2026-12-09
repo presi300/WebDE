@@ -34,6 +34,11 @@ default shell in headless Chromium through the DevTools protocol:
              field: Enter renames, Escape cancels
   notify     an app's notification shows with its actions, and Dismiss
              takes it away
+  files      an app's file dialog (the FileChooser portal, called by
+             gdbus) lists the folder, folders first; the arrows select;
+             typing searches the folder and the ones below it, and a
+             folder found is opened by a double click; Backspace goes up;
+             the file chosen goes back to the app
   launcher   Alt+F1 opens the launcher; Tab and the arrows pick a category,
              typing searches again; Enter starts the app found, which then
              shows in the Frequent row; the arrows move from it to the list;
@@ -86,6 +91,7 @@ def main():
     ap.add_argument("--binary", default=os.path.join(smoke.ROOT, "target/release/webde"))
     ap.add_argument("--keep", action="store_true", help="keep the temporary folder (logs) afterwards")
     ap.add_argument("--shots", metavar="DIR", help="save screenshots of the steps there")
+    ap.add_argument("--only", metavar="STEP,…", help="run only these steps (after desktop), to work on them")
     ap.add_argument("--dark", action="store_true", help="in the dark theme (the test's defaults have the light one)")
     args = ap.parse_args()
     if not shutil.which("chromium"):
@@ -452,6 +458,50 @@ def main():
                 time.sleep(0.3)
                 shot("crash")
 
+        def files():
+            root = f"{tmp}/files"
+            for d in ("Projects/alpha", "Projects/beta/Photos 2024"):
+                os.makedirs(f"{root}/{d}")
+            for f in ("Projects/alpha/notes.txt", "photo.png", "readme.md"):
+                open(f"{root}/{f}", "w").close()
+            with open(f"{tmp}/pick.sh", "w") as f:
+                f.write("gdbus call --session --timeout 120 --dest org.freedesktop.impl.portal.desktop.webde "
+                        "--object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.OpenFile "
+                        f"/org/freedesktop/portal/desktop/request/1_1/t1 test '' 'Pick a file' \"{{'current_folder': <@ay {list(root.encode()) + [0]}>}}\" "
+                        f"> {tmp}/picked.txt\n")
+            tab.js(f"webde.manager.active.spawn({json.dumps(f'sh {tmp}/pick.sh')})")
+            tab.until("document.querySelector('.file-dialog')", 15, "the file dialog")
+            tab.until("document.querySelectorAll('.file-dialog .fd-entry').length === 3", 15, "the file dialog with the folder")
+            names = tab.js("[...document.querySelectorAll('.fd-entry .fd-name > span')].map(e => e.textContent)")
+            check(names == ["Projects", "photo.png", "readme.md"], f"folders first: {names}")
+            check(tab.js("document.activeElement === document.querySelector('.fd-list')"), "the list has the keyboard")
+            press("ArrowDown", "ArrowDown", 40)
+            check(tab.js("document.querySelector('.fd-entry.selected .fd-name > span')?.textContent") == "Projects", "the arrows select")
+            tab.type("photos")
+            tab.until("document.querySelector('.fd-search input')?.value === 'photos'", 5, "typing to search")
+            tab.until("document.querySelector('.fd-entry .fd-name small')", 10, "a folder found below")
+            found = tab.js("[...document.querySelectorAll('.fd-entry')].map(e => e.innerText.split('\\n').slice(0, 2).join(' | '))")
+            check(found == ["Photos 2024 | in Projects/beta"], f"found: {found}")
+            shot("file-search")
+            tab.js("document.querySelector('.fd-entry').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
+            tab.until("document.querySelector('.fd-crumb.k-on')?.textContent === 'Photos 2024'", 5, "the folder found opened")
+            check(tab.js("document.querySelector('.fd-search input').value") == "", "and the search cleared")
+            tab.js("document.querySelector('.fd-list').focus()")
+            press("Backspace", "Backspace", 8)
+            tab.until("document.querySelector('.fd-crumb.k-on')?.textContent === 'beta'", 5, "Backspace to go up")
+            tab.js("[...document.querySelectorAll('.fd-crumb')].find(b => b.textContent === 'files').click()")
+            tab.until("document.querySelectorAll('.file-dialog .fd-entry').length === 3", 5, "back in the first folder")
+            tab.js("[...document.querySelectorAll('.fd-entry')].find(e => e.innerText.startsWith('photo.png')).click()")
+            shot("file-dialog")
+            tab.js("[...document.querySelectorAll('.fd-actions button')].find(b => b.textContent === 'Open').click()")
+            tab.until("!document.querySelector('.file-dialog')", 5, "the dialog to close")
+            deadline = time.time() + 10
+            while time.time() < deadline and not os.path.getsize(f"{tmp}/picked.txt"):
+                time.sleep(0.2)
+            with open(f"{tmp}/picked.txt") as f:
+                out = f.read()
+            check("photo.png" in out, f"the app got the file: {out!r}")
+
         def errors():
             bad = []
             for m in tab.events:
@@ -466,9 +516,12 @@ def main():
                     bad.append(json.dumps(m["params"]["args"])[:200])
             check(not bad, f"page errors: {bad[:3]}")
 
-        for name, fn in (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify), ("errors", errors)):
-            step(name, fn)
+        steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
+                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify), ("errors", errors))
+        only = set(args.only.split(",")) if args.only else None
+        for name, fn in steps:
+            if only is None or name == "desktop" or name in only:
+                step(name, fn)
     except (Failed, OSError, EOFError):
         pass
     finally:

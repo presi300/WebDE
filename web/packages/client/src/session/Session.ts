@@ -210,7 +210,7 @@ export class Session extends Keyboard {
       case 'tray': this.tray = m.items; this.changed(); break;
       case 'file_chooser': this.fileDialogs = [...this.fileDialogs.filter((d) => d.id !== m.id), m]; this.changed(); break;
       case 'file_chooser_close': this.fileDialogs = this.fileDialogs.filter((d) => d.id !== m.id); this.changed(); break;
-      case 'fs_list': case 'fs_places': case 'fs_mkdir': {
+      case 'fs_list': case 'fs_places': case 'fs_mkdir': case 'fs_find': {
         const r = this.rpcs.get(m.req);
         if (r) { this.rpcs.delete(m.req); r(m); }
         break;

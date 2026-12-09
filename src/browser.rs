@@ -80,6 +80,7 @@ enum In {
     FsList { req: u32, path: String, #[serde(default)] hidden: bool },
     FsPlaces { req: u32 },
     FsMkdir { req: u32, path: String },
+    FsFind { req: u32, path: String, query: String, #[serde(default)] hidden: bool },
     /// Media control: play_pause, play, pause, next, previous, stop, seek.
     Media { player: String, action: String, #[serde(default)] position: Option<f64> },
     Button { button: u32, pressed: bool },
@@ -436,6 +437,18 @@ fn handle_msg(state: &mut State, msg: In) {
             state.send_json(v);
         }
         In::FsPlaces { req } => state.send_json(json!({"t": "fs_places", "req": req, "places": crate::portal::places()})),
+        In::FsFind { req, path, query, hidden } => {
+            // Off the main loop: a big tree takes a moment.
+            let tx = state.to_page.clone();
+            std::thread::spawn(move || {
+                let mut v = crate::portal::find(&path, &query, hidden);
+                v["t"] = "fs_find".into();
+                v["req"] = req.into();
+                if let Some(tx) = tx {
+                    let _ = tx.send(v);
+                }
+            });
+        }
         In::FsMkdir { req, path } => {
             let error = std::fs::create_dir(&path).err().map(|e| e.to_string());
             state.send_json(json!({"t": "fs_mkdir", "req": req, "path": path, "error": error}));
