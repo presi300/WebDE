@@ -180,6 +180,9 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         started: Instant::now(),
     });
 
+    if login_session().is_none() {
+        crate::polkit::check_logout();
+    }
     let running = sessions::list(&server.dir);
     if running.is_empty() {
         match sessions::start_first(&server.dir, &config) {

@@ -487,6 +487,58 @@ fn login_session(conn: &zbus::blocking::Connection) -> Option<(String, bool)> {
     (!id.is_empty()).then_some((id, false))
 }
 
+/// Logging out of the machine can end WebDE and its sessions; say so at
+/// start-up (a thread: the system bus may be slow). Not for the login's
+/// own WebDE (`WEBDE_LOGIN_SESSION`), which is meant to end with it.
+pub fn check_logout() {
+    std::thread::spawn(|| {
+        let Ok(conn) = zbus::blocking::Connection::system() else { return };
+        let kills = get_prop(&conn, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "KillUserProcesses").and_then(|v| bool::try_from(v).ok()).unwrap_or(false);
+        // SAFETY: getuid has no preconditions.
+        let uid = unsafe { libc::getuid() };
+        let linger = conn
+            .call_method(Some("org.freedesktop.login1"), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "GetUser", &(uid,))
+            .ok()
+            .and_then(|r| r.body().deserialize::<zbus::zvariant::OwnedObjectPath>().ok())
+            .and_then(|user| get_prop(&conn, user.as_str(), "org.freedesktop.login1.User", "Linger"))
+            .and_then(|v| bool::try_from(v).ok())
+            .unwrap_or(false);
+        // Our cgroup: a login's (session-N.scope) or the user's service
+        // manager's (user@UID.service).
+        let cgroup = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+        let scope = cgroup.lines().filter_map(|l| l.rsplit('/').next()).find(|u| u.starts_with("session-") && u.ends_with(".scope")).map(String::from);
+        let service = cgroup.contains("/user@");
+        match logout_risk(kills, linger, scope.as_deref(), service) {
+            Some(Logout::WithLogin(scope)) => tracing::warn!(
+                "WebDE runs in your login ({scope}), and logind ends a login's processes when it logs out (KillUserProcesses): \
+                 its sessions and their apps will end when you log out. To keep them, run WebDE as a systemd user service \
+                 (the NixOS module's mode = \"user\") with `loginctl enable-linger` (see docs/REFERENCE.md)"
+            ),
+            Some(Logout::WithLastLogin) => tracing::info!(
+                "WebDE stops when you log out of your last login (logind then stops your user services); \
+                 `loginctl enable-linger` keeps it running"
+            ),
+            None => {}
+        }
+    });
+}
+
+#[derive(Debug, PartialEq)]
+enum Logout<'a> {
+    /// Logging out of this login ends it.
+    WithLogin(&'a str),
+    /// Logging out of every login ends it.
+    WithLastLogin,
+}
+
+fn logout_risk<'a>(kill_user_processes: bool, linger: bool, scope: Option<&'a str>, user_service: bool) -> Option<Logout<'a>> {
+    match scope {
+        Some(s) if kill_user_processes => Some(Logout::WithLogin(s)),
+        None if user_service && !linger => Some(Logout::WithLastLogin),
+        _ => None,
+    }
+}
+
 fn get_prop(conn: &zbus::blocking::Connection, path: &str, iface: &str, name: &str) -> Option<OwnedValue> {
     let r = conn.call_method(Some("org.freedesktop.login1"), path, Some("org.freedesktop.DBus.Properties"), "Get", &(iface, name)).ok()?;
     let v: OwnedValue = r.body().deserialize().ok()?;
@@ -610,5 +662,24 @@ impl Agent {
 
     async fn cancel_authentication(&self, cookie: String) {
         self.auth.cancel_cookie(&cookie);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logging_out_ends_webde_when() {
+        // Started in a login, with KillUserProcesses: with that login.
+        assert_eq!(logout_risk(true, false, Some("session-3.scope"), false), Some(Logout::WithLogin("session-3.scope")));
+        assert_eq!(logout_risk(true, true, Some("session-3.scope"), false), Some(Logout::WithLogin("session-3.scope")));
+        // Without it (the default on NixOS), it outlives the login.
+        assert_eq!(logout_risk(false, false, Some("session-3.scope"), false), None);
+        // A user service: with the last login, unless lingering.
+        assert_eq!(logout_risk(true, false, None, true), Some(Logout::WithLastLogin));
+        assert_eq!(logout_risk(false, true, None, true), None);
+        // A system service: neither.
+        assert_eq!(logout_risk(true, false, None, false), None);
     }
 }
