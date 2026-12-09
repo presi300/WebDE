@@ -36,6 +36,7 @@ mod frame;
 mod gpu;
 mod protocols;
 mod restart;
+mod watchdog;
 mod state;
 mod web;
 mod xwayland;
@@ -468,6 +469,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         config,
         session: own,
     };
+    watchdog::start(&state.session.dir, &state.session.id);
     state.report_session();
     // The session's own portal setup (XDG_CURRENT_DESKTOP=WebDE…), for its
     // bus and apps.
@@ -516,6 +518,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     }
 
     event_loop.run(None, &mut state, |state| {
+        watchdog::tick();
         let _ = state.dh.flush_clients();
     })?;
     drop(state); // unloads the audio devices

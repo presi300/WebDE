@@ -14,6 +14,8 @@ by the marker in their environment):
               does): the page is told, the devices are set up again, and an
               app playing shows in the mixer. Only the test session's own
               devices are touched.
+  hang        the session frozen (SIGSTOP): the session list says it's not
+              responding; resumed, it is again
 """
 
 import argparse
@@ -122,6 +124,32 @@ def check_sound(page, hello):
     page.send({"t": "audio", "on": False})
 
 
+def session_info(w, cookie, sid):
+    return next((s for s in w.get("/api/sessions", cookie=cookie)[1].get("sessions", []) if s["id"] == sid), {})
+
+
+def check_hang(w, cookie, sid, page):
+    info = session_info(w, cookie, sid)
+    check(info.get("responding") is True and info.get("pid"), f"responding to begin with: {info}")
+    pid = info["pid"]
+    check(pid in w.ours(), "the session is the test's own")
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        end = time.time() + 20
+        while time.time() < end and session_info(w, cookie, sid).get("responding") is not False:
+            time.sleep(0.5)
+        info = session_info(w, cookie, sid)
+        check(info.get("responding") is False, f"marked not responding while frozen: {info}")
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    end = time.time() + 10
+    while time.time() < end and session_info(w, cookie, sid).get("responding") is not True:
+        page.pump(0.5)
+    check(session_info(w, cookie, sid).get("responding") is True, "responding again once resumed")
+    # (A loop stuck while the process runs is what the session's watchdog
+    # logs; it can't be caused from outside, so its unit tests cover it.)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary", default=os.path.join(smoke.ROOT, "target/release/webde"))
@@ -145,6 +173,7 @@ def main():
             ("xwayland", lambda: check_xwayland(w, page, tmp)),
             ("bus", lambda: check_bus(w, page, tmp)),
             ("sound", lambda: check_sound(page, hello)),
+            ("hang", lambda: check_hang(w, cookie, sid, page)),
         ]
         only = set(args.only.split(",")) if args.only else None
         for name, fn in checks:

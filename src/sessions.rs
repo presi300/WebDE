@@ -11,7 +11,8 @@
 //! - `<id>.run.json`: pid and display names, written by the session;
 //! - `<id>.sock`: where the session accepts browser connections (the server
 //!   proxies the tab's WebSocket to it);
-//! - `<id>.bus`: the session's private D-Bus session bus.
+//! - `<id>.bus`: the session's private D-Bus session bus;
+//! - `<id>.alive`: its heartbeat, written by its watchdog (watchdog.rs).
 //!
 //! Its log is kept elsewhere, so it survives the session (see logging.rs).
 
@@ -63,6 +64,9 @@ pub struct Info {
     pub meta: Meta,
     /// "running" or "starting".
     pub state: &'static str,
+    /// False when its main loop is stuck, or the process is frozen (see
+    /// watchdog.rs).
+    pub responding: bool,
     #[serde(flatten)]
     pub run: Option<Run>,
 }
@@ -138,7 +142,7 @@ fn alive(pid: u32) -> bool {
 }
 
 fn remove_files(dir: &Path, id: &str) {
-    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf"))] {
+    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf")), crate::watchdog::alive_path(dir, id)] {
         let _ = std::fs::remove_file(p);
     }
     let _ = std::fs::remove_dir_all(dir.join(format!("{id}.services")));
@@ -157,9 +161,12 @@ pub fn list(dir: &Path) -> Vec<Info> {
         let Some(id) = name.strip_suffix(".json").filter(|id| !id.ends_with(".run") && valid_id(id)) else { continue };
         let Some(meta) = read_json::<Meta>(&e.path()) else { continue };
         match read_json::<Run>(&run_path(dir, id)) {
-            Some(run) if alive(run.pid) => out.push(Info { meta, state: "running", run: Some(run) }),
+            Some(run) if alive(run.pid) => {
+                let responding = crate::watchdog::responding(dir, id);
+                out.push(Info { meta, state: "running", responding, run: Some(run) });
+            }
             // Just created; the process hasn't reported in yet.
-            None if now().saturating_sub(meta.created) < 15 => out.push(Info { meta, state: "starting", run: None }),
+            None if now().saturating_sub(meta.created) < 15 => out.push(Info { meta, state: "starting", responding: true, run: None }),
             _ => {
                 // It died without cleaning up after itself: a crash, unless
                 // the server that saw it exit already recorded it.
@@ -250,7 +257,7 @@ pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io:
     for _ in 0..200 {
         if std::os::unix::net::UnixStream::connect(&sock).is_ok() {
             tracing::info!("session {id} ({:?}) started, pid {pid}", meta.name);
-            return Ok(get(dir, &id).unwrap_or(Info { meta, state: "starting", run: None }));
+            return Ok(get(dir, &id).unwrap_or(Info { meta, state: "starting", responding: true, run: None }));
         }
         if !alive(pid) {
             break;

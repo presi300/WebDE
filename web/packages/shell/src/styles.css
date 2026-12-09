@@ -208,6 +208,7 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .session-text { display: flex; flex-direction: column; min-width: 0; }
 .session-text small { color: var(--fg-muted); }
 .session-text small.outdated { color: #f2c94c; }
+.session-text small.not-responding { color: #ff6b6b; }
 .session-more { background: transparent; padding: 0 10px; }
 .session-list.big .session-main { padding: 10px 12px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #888; }

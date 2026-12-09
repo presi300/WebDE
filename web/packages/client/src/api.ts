@@ -5,6 +5,8 @@ export interface SessionInfo {
   name: string;
   created: number;
   state: 'running' | 'starting';
+  /** False when it's stuck (its main loop doesn't run) or frozen. */
+  responding?: boolean;
   pid?: number;
   wayland_display?: string;
   x_display?: number | null;

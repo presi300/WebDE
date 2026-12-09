@@ -366,6 +366,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
                   {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? 'open in another tab — click to move here' : 'running in the background'}
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
+                {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from ⋯.">not responding</small>}
                 {manager.outdated(info.id) && <small className="outdated" title="Started before WebDE was updated. End it and start a new session to get the update.">older WebDE version</small>}
               </span>
             </button>
