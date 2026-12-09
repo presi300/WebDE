@@ -1,8 +1,8 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
 # the release build without warnings, clippy, the unit tests, the web
-# client's typecheck, then the smoke test, the session test and the shell
-# test (each a WebDE of its own on a spare port). Run inside `nix develop`:
+# client's typecheck, then the smoke test, the session test, the recovery
+# test and the shell test (each a WebDE of its own on a spare port). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
 # It runs everything and lists what failed at the end.
 cd "$(dirname "$0")/.."
@@ -35,6 +35,7 @@ run unit cargo test --workspace --quiet
 run typecheck sh -c 'cd web && npm run typecheck --silent'
 run smoke ./tests/smoke.sh
 run session ./tests/session.sh
+run recovery ./tests/recovery.sh
 run shell ./tests/shell.sh
 
 if [ -n "$failed" ]; then

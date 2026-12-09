@@ -115,8 +115,9 @@ are.
      clean;
    - `cargo test --workspace`;
    - `cd web && npm run typecheck`;
-   - the smoke test, the session test and the shell test (`tests/smoke.sh`,
-     `tests/session.sh`, `tests/shell.sh`; each runs alone too, `--keep` keeps its logs).
+   - the smoke test, the session test, the recovery test and the shell test
+     (`tests/smoke.sh`, `tests/session.sh`, `tests/recovery.sh`, `tests/shell.sh`; each
+     runs alone too, `--keep` keeps its logs).
 2. A new thing a session does for apps gets a check in the session test (with a test app
    in `tests/apps/` if needed); a fixed bug gets one where it can.
 3. Anything the default shell does: run it in a browser against a WebDE on a spare port.

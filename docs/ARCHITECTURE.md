@@ -86,6 +86,14 @@ Other ways to run it:
    devices, removes its files and exits, and its apps lose their display. A session that
    dies unexpectedly leaves a crash report (`src/logging.rs`).
 
+While it runs, helpers that die are started again (`src/restart.rs`: Xwayland, the bus,
+the sound devices), a watchdog thread notices a stuck main loop and keeps the
+`<id>.alive` heartbeat the server reads for `responding` (`src/watchdog.rs`), and the
+layout (apps and windows) is saved every 10 s for restoring it after a crash or a
+shutdown (`src/layout.rs`). A restored session has its old id, and `WEBDE_SESSION_RESTORE`
+set: it starts the saved apps again and gives their windows, as they appear, their saved
+size and `wm`.
+
 Window state the page decides (position, stacking, maximized…) is sent to the session
 (`wm`) and kept there. The next tab gets it back with each window, so a reload or another
 device shows the desktop as it was.
@@ -184,6 +192,9 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, …) |
 | `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
 | `procs.rs` | the session's running apps, including ones without windows |
+| `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
+| `watchdog.rs` | noticing a stuck main loop; the heartbeat behind `responding` |
+| `layout.rs` | saving the session's apps and windows, and bringing them back |
 
 **Used by the server, or by both** (`src/`):
 
@@ -266,7 +277,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 - `contrib/`: a systemd unit
 - `tests/`: every check in one command (`tests/all.sh`), the smoke test, HTTP fuzzer,
   session test (`tests/session.sh`, `tests/session_test.py`) and its apps (`tests/apps/`),
-  and the shell test (`tests/shell.sh`, `tests/shell_test.py`)
+  the recovery test (`tests/recovery.sh`, `tests/recovery_test.py`) and the shell test
+  (`tests/shell.sh`, `tests/shell_test.py`)
 - `web/examples/minimal-shell/`: the example shell (see SHELLS.md)
 - `fuzz/`: the cargo-fuzz target for `parse.rs`
 - `examples/`: encoder benchmarks
@@ -304,9 +316,21 @@ folders; none touches a running WebDE or anything user-wide.
   - a second session, independent of the first, ending
 
   `--only windows,x11` runs some checks; `--keep` keeps the logs.
+- **`nix develop -c ./tests/recovery.sh`**: a session getting over failures, caused on
+  purpose to the test's own processes only. It checks:
+  - Xwayland killed: started again on the same display, a new X11 app works
+  - the session's bus killed: started again, a new tray icon shows
+  - the session's own speaker removed (as a sound server restart does): set up again, an
+    app playing shows in the mixer
+  - the session frozen (SIGSTOP): "not responding", then responding again
+  - a session killed: offered for restoring, restored with its windows' places and sizes;
+    ended, not offered; with `session.restore = "always"`, back by itself, but not in a loop
+
+  `--only`, `--keep` as above.
 - **`cargo test --workspace`**: unit tests: logins and locking, passwords, pairing and
   tickets, request parsing, logging, the kiosk's sway snippet, the settings' layers
-  (`src/settings/tests.rs`).
+  (`src/settings/tests.rs`), restart limits, the watchdog, matching restored windows, the
+  logout check.
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
 - **`nix develop -c ./tests/shell.sh`** builds the example shell and WebDE, serves the

@@ -314,6 +314,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--audio[=BOOL]` | `WEBDE_AUDIO` | `session.audio` | `true` |
 | `--dbus[=BOOL]` | `WEBDE_DBUS` | `session.dbus` | `true` (a private D-Bus bus per session) |
 | | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
+| | | `session.restore` | `ask` (a session that crashed, or was stopped by a shutdown, can be started again with its apps and windows: `ask` offers it, `always` does it by itself, `never` saves nothing; see Sessions) |
 | `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
 | `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on this machine's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
 | `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
@@ -508,6 +509,36 @@ display, audio devices and apps), independent of browser tabs and of other sessi
   there, after any question it asks, and started here), or open another one here.
   Terminals aren't asked about. Sessions report their apps (window app ids and program
   names) every few seconds.
+
+### When something fails
+
+- **A session's helpers** come back when they die, up to 3 times a minute each, and the
+  page says so: Xwayland (on the same display; X11 apps that were open lose their windows),
+  the session's D-Bus bus (with the tray, notifications, media players and portal on it;
+  apps connected to the old bus lose it) and the sound devices (when the sound server
+  restarts, or they're removed: set up again as soon as it's back).
+- **A session that stops responding** (its main loop stuck for 5 s, or the process frozen)
+  is marked "not responding" in the Sessions widget; its log says where it's stuck. It's
+  left running: it may recover, or it can be ended.
+- **Windows come back** after a session crashed, or the computer was shut down with it
+  running. A session saves its apps and windows every 10 s (how each app was started; each
+  window's app id, title, size and place on the page) to `layouts/` next to the logs. Started
+  again, its apps start again and each window that comes back within 2 minutes gets its
+  saved size and place, matched by app id and title (else app id, in order). Apps restore
+  their own contents (browsers their tabs; a terminal starts afresh). With `session.restore
+  = "ask"`, the crash screen has a **Restore** button, and stopped sessions are listed in the
+  Sessions widget (click to restore; ⋯ → Forget). With `"always"`, WebDE restores them by
+  itself: at start-up instead of a new session, and after a crash (but not after a second
+  crash within 2 minutes of being restored). A session ended by the user isn't saved.
+- **Logging out of the machine** ends a WebDE started in that login if logind's
+  `KillUserProcesses` is on (it's off by default on NixOS and many distributions; WebDE
+  warns at start-up when it applies). A session stopped this way is saved, so it can be
+  restored. To keep sessions running across logouts, run WebDE as a service: a systemd
+  user service (the NixOS module's `mode = "user"`) with `loginctl enable-linger $USER`,
+  which keeps your user services running with no one logged in (otherwise they stop when
+  your last login ends; WebDE says so at start-up), or a system service in a login of its
+  own (`mode = "session"`, or [`contrib/webde@.service`](../contrib/webde@.service), see
+  Authentication prompts).
 
 ### Mobile sessions
 
@@ -840,7 +871,9 @@ app with keyboard input, sound, reconnecting, the security headers, the settings
 and fuzzes everything
 reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/session.sh` checks
 what a session does for apps (windows, X11, layer-shell, clipboard, D-Bus, input) with the
-test apps in tests/apps; `nix develop -c ./tests/shell.sh` runs the example shell in
+test apps in tests/apps; `nix develop -c ./tests/recovery.sh` breaks a session's helpers
+on purpose (Xwayland, its D-Bus bus, its sound devices, freezing it, killing it) and checks
+it recovers and restores; `nix develop -c ./tests/shell.sh` runs the example shell in
 headless Chromium (see ARCHITECTURE.md's Testing). `cargo test` runs the unit tests.
 `nix develop -c ./tests/all.sh` runs all of them, the build and clippy. The fuzz
 targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
@@ -890,9 +923,13 @@ loopback host names are accepted (against DNS rebinding).
   `crates/webde-ticket` (`cargo run -p webde-ticket --example fake_auth` plays a login
   service for testing).
 
-- `GET /api/sessions`: `{sessions: [{id, name, created, state, pid, wayland_display,
-  x_display, build, attached, mobile, apps}], build}` (`apps`: names of its running
-  apps); `POST /api/sessions {name?, mobile?}`: start one;
+- `GET /api/sessions`: `{sessions: [{id, name, created, state, responding, pid,
+  wayland_display, x_display, build, attached, mobile, apps}], restorable: [{id, name,
+  saved, mobile, apps}], build}` (`apps`: names of its running apps; `responding`: false
+  while it's stuck; `restorable`: stopped sessions with a saved layout, newest first);
+  `POST /api/sessions {name?, mobile?}`: start one; `POST /api/sessions/<id>/restore`:
+  start a stopped one again from its layout (409 while it runs);
+  `DELETE /api/sessions/<id>/layout`: forget a saved layout;
   `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
   `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
 - `GET /api/config`: `{path, defaults_file, user, effective, defaults, sources, locked,
