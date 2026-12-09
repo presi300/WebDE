@@ -38,6 +38,6 @@ export const animationsOn = () => !document.documentElement.classList.contains('
 export function isTyping() {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el.id === 'keysink') return false;
-  if (el.closest?.('.dialog, .popover, .context-menu')) return true;
+  if (el.closest?.('.dialog, .popover, .context-menu, [data-overlay]')) return true;
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }

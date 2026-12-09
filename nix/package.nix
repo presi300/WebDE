@@ -57,7 +57,7 @@ let
     pname = "webde-web";
     inherit version;
     src = "${src}/web";
-    npmDepsHash = "sha256-wCi7HlKgwW6aw+3kMuP+JshxqHIGBGaiMcbjZr94bHU=";
+    npmDepsHash = "sha256-CnV9RDJmLhcY89VcdcH6ml0SG4j8dECJztCsFr8qkTA=";
     installPhase = ''
       runHook preInstall
       cp -r packages/shell/dist $out

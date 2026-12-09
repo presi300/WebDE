@@ -50,6 +50,18 @@ const DEFAULT_CURSOR_SIZE = 24;
 
 /** The session receiving keyboard input and global events. */
 let active: Session | null = null;
+
+/** Give the keyboard back to the focused app window of the session in
+ * front, as after a shell's menu, popover or dialog closes. Only if the
+ * keyboard isn't somewhere else that wants it: nowhere (the page), or
+ * inside `from` (the element closing). */
+export function returnFocusToApp(from?: Element | null) {
+  const el = document.activeElement;
+  const idle = !el || el === document.body || !el.isConnected || (!!from && from.contains(el));
+  const s = active;
+  if (!idle || !s || s.focusedId === null || s.wins.get(s.focusedId)?.kind === 'web') return;
+  keysink().focus({ preventScroll: true });
+}
 export const activeSession = () => active;
 
 export class Session extends Keyboard {

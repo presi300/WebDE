@@ -1,42 +1,7 @@
-/* WebDE shell. Theme values come from CSS variables set by the shell
-   settings (App.tsx: --accent, --radius, --font-size; .light / .no-blur). */
+/* WebDE shell: the screens not yet rebuilt on the kit (kit/). Theme
+   values come from kit/tokens.css and kit/theme.ts. */
 
-:root {
-  --accent: #8ca0ff;
-  --radius: 8px;
-  --font-size: 13px;
-  --fg: #e6e6eb;
-  --fg-muted: rgba(230, 230, 235, 0.6);
-  --panel: rgba(22, 22, 30, 0.82);
-  --panel-solid: #1c1c25;
-  --panel-border: rgba(255, 255, 255, 0.09);
-  --hover: rgba(255, 255, 255, 0.08);
-  --hover-strong: rgba(255, 255, 255, 0.16);
-  --input: rgba(0, 0, 0, 0.28);
-  --frame: #1e1e26;
-  --titlebar: #2a2a35;
-  --titlebar-focused: #34344a;
-  --danger: #e5534b;
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-  --blur: blur(18px) saturate(1.3);
-  color-scheme: dark;
-}
-:root.light {
-  --fg: #1d1d22;
-  --fg-muted: rgba(29, 29, 34, 0.6);
-  --panel: rgba(250, 250, 252, 0.82);
-  --panel-solid: #f6f6f8;
-  --panel-border: rgba(0, 0, 0, 0.1);
-  --hover: rgba(0, 0, 0, 0.06);
-  --hover-strong: rgba(0, 0, 0, 0.12);
-  --input: rgba(255, 255, 255, 0.8);
-  --frame: #f0f0f3;
-  --titlebar: #e4e4ea;
-  --titlebar-focused: #d9dbe8;
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
-  color-scheme: light;
-}
-:root.no-blur { --blur: none; --panel: var(--panel-solid); }
+/* Colours, sizes and the theme's values: kit/tokens.css. */
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
@@ -59,7 +24,7 @@ button {
 }
 button:hover:not(:disabled) { background: var(--hover-strong); }
 button:disabled { opacity: 0.45; }
-button.primary { background: var(--accent); color: #fff; }
+button.primary { background: var(--accent); color: var(--on-accent); }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #fff); }
 button.danger:hover:not(:disabled), .menu-item.danger:hover { background: var(--danger); color: #fff; }
 input, select, textarea {
@@ -198,7 +163,7 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-variant-numeric: tabular-nums; }
 .cal-grid span { padding: 4px 0; border-radius: 6px; }
 .cal-dow { color: var(--fg-muted); font-size: 0.85em; }
-.cal-grid .today { background: var(--accent); color: #fff; }
+.cal-grid .today { background: var(--accent); color: var(--on-accent); }
 
 .sessions-menu { width: 340px; }
 .session-list { display: flex; flex-direction: column; gap: 2px; }
@@ -466,7 +431,7 @@ input.wide { width: 100%; }
 .m-nav-btn.on, .m-nav-btn.open, .m-nav-btn:active { background: var(--hover-strong) !important; }
 /* Touch screens keep :hover on whatever was tapped last. */
 @media (hover: none) { button:hover:not(:disabled):not(.primary) { background: var(--hover); } .m-app:hover, .m-nav-btn:hover, .m-card-close:hover { background: none !important; } }
-.m-count { position: absolute; top: 3px; right: 12px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; line-height: 16px; }
+.m-count { position: absolute; top: 3px; right: 12px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px; line-height: 16px; }
 .m-handle { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: 120px; height: 18px; z-index: 120000; }
 .m-handle::after { content: ''; position: absolute; left: 30px; right: 30px; bottom: 6px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
 .m-peek { position: fixed; left: 0; right: 0; bottom: 0; z-index: 120001; }

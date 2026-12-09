@@ -1,0 +1,115 @@
+/* The shell's design tokens: every size, colour and corner comes from
+   here. Components use these names only; no raw pixel sizes or colours
+   elsewhere. The theme settings set --accent, --radius, --font-size and
+   --font-family, and the colours worked out from the accent (theme.ts:
+   --on-accent, --accent-text, --accent-weak); .light switches the palette. */
+
+:root {
+  /* Spacing: one scale. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Type: one scale, from the base size (Appearance → Text size). */
+  --font-size: 13px;
+  --text-xs: calc(var(--font-size) * 0.85);
+  --text-sm: calc(var(--font-size) * 0.92);
+  --text-md: var(--font-size);
+  --text-lg: calc(var(--font-size) * 1.15);
+  --text-xl: calc(var(--font-size) * 1.4);
+  --text-xxl: calc(var(--font-size) * 1.85);
+  --weight-normal: 400;
+  --weight-strong: 600;
+  --line: 1.4;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', monospace;
+
+  /* Corners, from Appearance → Corner radius: panels and windows; small
+     things (inputs, list rows); round things (buttons, toggles). */
+  --radius: 8px;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-round: calc(var(--radius) * 3);
+
+  /* Control sizes. */
+  --control-h: calc(var(--font-size) * 2.35);
+  --control-h-sm: calc(var(--font-size) * 1.9);
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+
+  /* Motion: short and plain (Appearance → Animations turns it off). */
+  --ease: 0.12s ease-out;
+
+  /* Colours: dark. The accent's companions are set by theme.ts. */
+  --accent: #8ca0ff;
+  --on-accent: #000;
+  --accent-text: #8ca0ff;
+  --accent-weak: rgba(140, 160, 255, 0.2);
+  --bg: #121218;
+  --surface: rgba(28, 28, 36, 0.86);
+  --surface-solid: #1d1d26;
+  --surface-raised: #272732;
+  --surface-sunken: rgba(0, 0, 0, 0.28);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --text: #ececf1;
+  --text-weak: rgba(236, 236, 241, 0.64);
+  --text-disabled: rgba(236, 236, 241, 0.38);
+  --hover: rgba(255, 255, 255, 0.07);
+  --pressed: rgba(255, 255, 255, 0.13);
+  --critical: #ff5c5c;
+  --ok: #3ccf8e;
+  --warning: #ffb547;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --blur: blur(18px) saturate(1.3);
+  --window-bg: #1e1e26;
+  --titlebar: #2a2a35;
+  --titlebar-focused: #34344a;
+  /* Visible keyboard focus: a ring outside the control. */
+  --focus-ring: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent-text);
+  color-scheme: dark;
+
+  /* The names the shell used before the tokens (until each screen is
+     rebuilt on the kit). */
+  --fg: var(--text);
+  --fg-muted: var(--text-weak);
+  --panel: var(--surface);
+  --panel-solid: var(--surface-solid);
+  --panel-border: var(--border);
+  --hover-strong: var(--pressed);
+  --input: var(--surface-sunken);
+  --danger: var(--critical);
+  --shadow: var(--shadow-lg);
+  --frame: var(--window-bg);
+}
+
+:root.light {
+  --bg: #e6e6ec;
+  --surface: rgba(251, 251, 253, 0.86);
+  --surface-solid: #fafafc;
+  --surface-raised: #ffffff;
+  --surface-sunken: rgba(0, 0, 0, 0.045);
+  --border: rgba(0, 0, 0, 0.12);
+  --border-strong: rgba(0, 0, 0, 0.26);
+  --text: #1b1b21;
+  --text-weak: rgba(27, 27, 33, 0.62);
+  --text-disabled: rgba(27, 27, 33, 0.36);
+  --hover: rgba(0, 0, 0, 0.05);
+  --pressed: rgba(0, 0, 0, 0.1);
+  --critical: #d23434;
+  --ok: #17935c;
+  --warning: #a86400;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.22);
+  --window-bg: #f0f0f3;
+  --titlebar: #e4e4ea;
+  --titlebar-focused: #d9dbe8;
+  color-scheme: light;
+}
+
+:root.no-blur { --blur: none; --surface: var(--surface-solid); }
+:root.no-anim { --ease: 0s; }
+@media (prefers-reduced-motion: reduce) { :root { --ease: 0s; } }

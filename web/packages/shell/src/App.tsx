@@ -5,24 +5,13 @@ import { AuthHost } from './components/Auth';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { useShell, type Edge, type Theme } from './shell/config';
+import { useShell, type Edge } from './shell/config';
+import { applyTheme } from './kit';
 import { Bar, SessionList } from './components/Bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
 import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
-
-function applyTheme(t: Theme) {
-  const root = document.documentElement;
-  root.classList.toggle('light', t.mode === 'light');
-  root.classList.toggle('no-blur', !t.blur);
-  root.classList.toggle('no-anim', t.animations === false);
-  if (t.fontFamily) root.style.setProperty('--font-family', `${t.fontFamily}, system-ui, sans-serif`);
-  else root.style.removeProperty('--font-family');
-  root.style.setProperty('--accent', t.accent);
-  root.style.setProperty('--radius', `${t.radius}px`);
-  root.style.setProperty('--font-size', `${t.fontSize}px`);
-}
 
 export function App() {
   const cfg = useShell();

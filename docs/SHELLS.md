@@ -73,7 +73,10 @@ don't draw or take input properly.
 
 **The keyboard.** While an app window has focus, keys go to a hidden textarea, the
 keysink (`#keysink`). The library makes it if the page has none; a page may put its own in
-`index.html` (the default shell does, so phone keyboards behave from the start).
+`index.html` (the default shell does, so phone keyboards behave from the start). A shell's
+own menus and dialogs: while one has focus, keys stay with it (the library leaves alone
+fields, `.dialog`, `.popover`, `.context-menu` and anything marked `data-overlay`); when it
+closes, `returnFocusToApp(element)` gives the keyboard back to the app window that had it.
 
 ## What the shell supplies
 
@@ -138,7 +141,10 @@ rules.
 
 ## Beyond the example
 
-The default shell does much more, all through the library; look there for how:
+The default shell does much more, all through the library; look there for how. Its UI is
+built from a small component kit (`packages/shell/src/kit/`: buttons, fields, lists, menus,
+popovers, dialogs, setting rows, and the tokens they're styled with); open `#gallery` on a
+WebDE page to see them all.
 
 | Feature | Library | Default shell |
 |---|---|---|

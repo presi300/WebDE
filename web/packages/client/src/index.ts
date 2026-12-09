@@ -27,6 +27,7 @@ export {
   type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
+export { returnFocusToApp } from './session/Session';
 export { installGlobalInput } from './session/globalInput';
 export { setWindowPolicy, type WindowPolicy, type DesktopInfo, type Point } from './session/policy';
 export { TITLEBAR_H, type Rect, type Size } from './session/types';

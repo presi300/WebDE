@@ -9,6 +9,7 @@ import { manager, launch, installGlobalInput, toasts, installErrorReporting, api
 import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
 import '@webde/client/base.css';
+import './kit';
 import './styles.css';
 
 installErrorReporting();
@@ -37,9 +38,11 @@ if (!window.isSecureContext) {
   setTimeout(() => toasts.show(`Not a secure page: no video (games come as still images), no microphone or clipboard sync, and choppier sound. Open ${https} instead (WebDE serves HTTPS unless it's turned off).`, 15000), 1500);
 }
 
-// Logged in? Otherwise the page says how, and nothing else runs.
+// Logged in? Otherwise the page says how, and nothing else runs. (#gallery:
+// the component gallery, which needs no login.)
 const root = createRoot(document.getElementById('root')!);
-api.me().then((me) => {
+if (location.hash === '#gallery') import('./Gallery').then(({ Gallery }) => root.render(<Gallery />));
+else api.me().then((me) => {
   if (me.state !== 'ok') root.render(<LockScreen me={me} />);
   else {
     if (me.device.kind === 'kiosk') reportKioskInput();

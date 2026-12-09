@@ -96,6 +96,19 @@ are.
   (`t: 'new_toplevel'`), and their fields are short.
 - **Text people read** (UI, errors shown in the page, docs) is plain and short. It says what
   happens, not how it's built (backlog item 25 is the full pass).
+- **The default shell's UI** is built from its component kit (`web/packages/shell/src/kit/`,
+  shown at `#gallery` on the page):
+  - Sizes, colours and corners come from the tokens in `kit/tokens.css` (`--space-*`,
+    `--text-*`, `--radius*`, `--surface*`, `--text*`, `--accent*`): no raw pixel sizes or
+    colours in new CSS. Text on the accent uses `--on-accent`; the accent as text uses
+    `--accent-text` (both worked out for contrast in `kit/theme.ts`).
+  - Icons are Lucide (`lucide-react`) through the kit's `Icon`, never emoji.
+  - A new kind of control goes into the kit (with its hover, pressed, focus and disabled
+    looks) and the gallery, then into the screen that needs it.
+  - Anything floating (menus, popovers, dialogs) uses the kit's overlays: they keep keys
+    away from apps while open and give the keyboard back when they close.
+  - The page's main script stays under 500 KB (`tests/all.sh` checks). Big parts that are
+    seldom needed load on demand (`import()`), like the gallery.
 
 ## Tests
 

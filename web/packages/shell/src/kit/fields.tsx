@@ -1,0 +1,168 @@
+// Inputs: text, search, choices, switches, sliders, tabs.
+
+import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
+import { cls, Icon, type LucideIcon } from './Button';
+
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'size'>;
+
+export interface TextFieldProps extends InputProps {
+  value: string;
+  /** Every change, as it's typed. */
+  onChange?: (v: string) => void;
+  /** The value once it's done: Enter, or leaving the field (for settings
+   * that shouldn't apply half-typed). */
+  onCommit?: (v: string) => void;
+  icon?: LucideIcon;
+  invalid?: boolean;
+  size?: 'sm' | 'md';
+  ref?: React.Ref<HTMLInputElement>;
+}
+
+/** A line of text. With only `onCommit`, it keeps its own draft until
+ * Enter or blur. */
+export function TextField({ value, onChange, onCommit, icon, invalid, size = 'md', className, onKeyDown, onBlur, ref, ...rest }: TextFieldProps) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => { if (onCommit && draft !== value) onCommit(draft); };
+  return (
+    <span className={cls('k-field', size === 'sm' && 'k-sm', invalid && 'k-invalid', className)}>
+      {icon && <Icon icon={icon} size="sm" className="k-field-icon" />}
+      <input ref={ref} value={draft} aria-invalid={invalid || undefined} spellCheck={false}
+        onChange={(e) => { setDraft(e.target.value); onChange?.(e.target.value); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); onKeyDown?.(e); }}
+        onBlur={(e) => { commit(); onBlur?.(e); }}
+        {...rest} />
+    </span>
+  );
+}
+
+export interface SearchFieldProps extends Omit<InputProps, 'onKeyDown'> {
+  value: string;
+  onChange: (v: string) => void;
+  /** Enter: usually "open the first result". */
+  onEnter?: () => void;
+  /** Escape on an empty field: usually "close". (With text, Escape
+   * clears it first.) */
+  onEscape?: () => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  ref?: React.Ref<HTMLInputElement>;
+}
+
+/** A search box: a magnifier, and a button that clears it. */
+export function SearchField({ value, onChange, onEnter, onEscape, onKeyDown, className, placeholder = 'Search', ref, ...rest }: SearchFieldProps) {
+  const own = useRef<HTMLInputElement>(null);
+  const setRef = (el: HTMLInputElement | null) => {
+    own.current = el;
+    if (typeof ref === 'function') ref(el);
+    else if (ref) (ref as React.RefObject<HTMLInputElement | null>).current = el;
+  };
+  return (
+    <span className={cls('k-field', 'k-search', className)}>
+      <Icon icon={Search} size="sm" className="k-field-icon" />
+      <input ref={setRef} type="search" role="searchbox" value={value} placeholder={placeholder} spellCheck={false} autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); }
+          else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (value) onChange('');
+            else onEscape?.();
+          }
+          onKeyDown?.(e);
+        }}
+        {...rest} />
+      {value && (
+        <button type="button" className="k-field-clear" title="Clear" aria-label="Clear" tabIndex={-1}
+          onClick={() => { onChange(''); own.current?.focus(); }}>
+          <Icon icon={X} size="sm" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** One of a few choices, in a drop-down. */
+export function Select<T extends string>({ value, options, onChange, disabled, label, size = 'md' }: {
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (v: T) => void;
+  disabled?: boolean;
+  /** For screen readers, when there's no visible label next to it. */
+  label?: string;
+  size?: 'sm' | 'md';
+}) {
+  return (
+    <span className={cls('k-field', 'k-select', size === 'sm' && 'k-sm')}>
+      <select value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+      <Icon icon={ChevronDown} size="sm" className="k-select-arrow" />
+    </span>
+  );
+}
+
+/** On or off. */
+export function Toggle({ value, onChange, disabled, label }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={value} aria-label={label} disabled={disabled}
+      className={cls('k-toggle', value && 'k-on')} onClick={() => onChange(!value)}>
+      <span className="k-toggle-knob" />
+    </button>
+  );
+}
+
+/** A number in a range. `format` shows the value next to it. */
+export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit, label, format, disabled }: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (v: number) => void;
+  /** When it's let go (for settings that are costly to apply). */
+  onCommit?: (v: number) => void;
+  label: string;
+  format?: (v: number) => string;
+  disabled?: boolean;
+}) {
+  const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <span className="k-slider">
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} disabled={disabled}
+        style={{ '--k-fill': `${fill}%` } as React.CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))} />
+      {format && <span className="k-slider-value">{format(value)}</span>}
+    </span>
+  );
+}
+
+/** A few views or modes side by side; one is chosen. Arrow keys move
+ * between them. */
+export function Tabs<T extends string>({ value, options, onChange, label }: {
+  value: T;
+  options: readonly { value: T; label: string; icon?: LucideIcon }[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  const move = (e: KeyboardEvent, by: number) => {
+    e.preventDefault();
+    const i = options.findIndex((o) => o.value === value);
+    const next = options[(i + by + options.length) % options.length];
+    onChange(next.value);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
+  };
+  return (
+    <div className="k-tabs" role="tablist" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="tab" data-value={o.value} aria-selected={o.value === value} tabIndex={o.value === value ? 0 : -1}
+          className={cls('k-tab', o.value === value && 'k-on')} onClick={() => onChange(o.value)}
+          onKeyDown={(e) => { if (e.key === 'ArrowRight') move(e, 1); else if (e.key === 'ArrowLeft') move(e, -1); }}>
+          {o.icon && <Icon icon={o.icon} size="sm" />}{o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

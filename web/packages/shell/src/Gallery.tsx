@@ -1,0 +1,184 @@
+// Every kit component in every state, in light and dark, with any accent:
+// for checking the look (and for shell developers to see what there is).
+// Opened at #gallery; loaded only then, so it costs the shell nothing.
+
+import { useLayoutEffect, useState } from 'react';
+import { AppWindow, Bell, Copy, FolderOpen, Monitor, Moon, Pencil, Plus, Settings, Sun, Trash2, Volume2 } from 'lucide-react';
+import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
+import './gallery.css';
+import {
+  accentColors, applyTheme, Badge, Button, ContextMenu, contrast, Dialog, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, Slider, Tabs, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
+} from './kit';
+
+const DEFAULT_THEME = DEFAULT_CONFIG.theme;
+
+const MENU: MenuItem[] = [
+  { label: 'Open', icon: FolderOpen, shortcut: 'Enter', action: () => {} },
+  { label: 'Copy', icon: Copy, action: () => {} },
+  { label: 'Show hidden files', checked: true, action: () => {} },
+  { label: 'More', icon: Settings, submenu: [{ label: 'Rename…', icon: Pencil, action: () => {} }, { label: 'Disabled', disabled: true }] },
+  { separator: true },
+  { label: 'Delete', icon: Trash2, danger: true, action: () => {} },
+];
+
+export function Gallery() {
+  const [dark, setDark] = useState(true);
+  const [accent, setAccent] = useState(ACCENTS[0]);
+  const [radius, setRadius] = useState(DEFAULT_THEME.radius);
+  const [text, setText] = useState('Hello');
+  const [search, setSearch] = useState('');
+  const [on, setOn] = useState(true);
+  const [vol, setVol] = useState(64);
+  const [tab, setTab] = useState<'one' | 'two' | 'three'>('one');
+  const [choice, setChoice] = useState<'auto' | 'lossless' | 'low'>('auto');
+  const [dialog, setDialog] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, toggle, close] = usePopover();
+  const [picked, setPicked] = useState(1);
+  useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
+  return (
+    <div className="gallery">
+      <header className="gallery-head">
+        <h1>Components</h1>
+        <Tabs label="Mode" value={dark ? 'dark' : 'light'} onChange={(v) => setDark(v === 'dark')}
+          options={[{ value: 'dark', label: 'Dark', icon: Moon }, { value: 'light', label: 'Light', icon: Sun }]} />
+        <div className="gallery-accents">
+          {ACCENTS.map((a) => <button key={a} type="button" className={a === accent ? 'on' : ''} style={{ background: a }} title={a} aria-label={`Accent ${a}`} onClick={() => setAccent(a)} />)}
+        </div>
+        <Slider label="Corner radius" value={radius} min={0} max={16} onChange={setRadius} format={(v) => `${v} px`} />
+      </header>
+
+      <div className="gallery-grid">
+        <Panel>
+          <Section title="Buttons" description="Primary for the main action, secondary for the rest, plain in toolbars and lists.">
+            <div className="gallery-row">
+              <Button variant="primary">Save</Button>
+              <Button>Cancel</Button>
+              <Button variant="plain">Plain</Button>
+              <Button variant="danger" icon={Trash2}>Delete</Button>
+            </div>
+            <div className="gallery-row">
+              <Button variant="primary" icon={Plus} size="sm">New</Button>
+              <Button size="sm">Small</Button>
+              <Button variant="primary" disabled>Disabled</Button>
+              <Button disabled>Disabled</Button>
+              <Button variant="plain" active icon={Monitor}>Active</Button>
+            </div>
+            <div className="gallery-row">
+              <IconButton icon={Settings} label="Settings" />
+              <IconButton icon={Bell} label="Notifications" variant="secondary" />
+              <IconButton icon={Volume2} label="Sound" size="sm" />
+              <Tooltip text="A tooltip: hover a moment, or focus with the keyboard"><Button>Hover me</Button></Tooltip>
+            </div>
+            <div className="gallery-row">
+              <Badge>3</Badge><Badge tone="accent">New</Badge><Badge tone="ok">Running</Badge><Badge tone="warning">Older version</Badge><Badge tone="critical">Not responding</Badge>
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Fields">
+            <div className="gallery-col">
+              <TextField value={text} onChange={setText} placeholder="Type here" />
+              <TextField value="Wrong" invalid onChange={() => {}} />
+              <TextField value="" placeholder="With an icon" icon={FolderOpen} onChange={() => {}} />
+              <SearchField value={search} onChange={setSearch} placeholder="Search settings" />
+              <div className="gallery-row">
+                <Select label="Quality" value={choice} onChange={setChoice} options={[['auto', 'Automatic'], ['lossless', 'Lossless'], ['low', 'Low bandwidth']]} />
+                <Select label="Disabled" value="auto" onChange={() => {}} disabled options={[['auto', 'Disabled']]} />
+              </div>
+              <div className="gallery-row">
+                <Toggle label="On" value={on} onChange={setOn} />
+                <Toggle label="Off" value={!on} onChange={(v) => setOn(!v)} />
+                <Toggle label="Disabled" value disabled onChange={() => {}} />
+              </div>
+              <Slider label="Volume" value={vol} onChange={setVol} format={(v) => `${v}%`} />
+              <Tabs label="Example" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Windows' }, { value: 'two', label: 'Apps' }, { value: 'three', label: 'Files' }]} />
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Setting rows" description="With a search's words marked.">
+            <SettingRow id="g-restore" label="Restore after a crash" description="Start a session that crashed or was shut down again, with its apps and windows" highlight="restore crash">
+              <Select label="Restore after a crash" value="ask" onChange={() => {}} options={[['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']]} />
+            </SettingRow>
+            <SettingRow label="X11 apps" description="Run apps made for X11 through Xwayland" badge={<Badge>System default</Badge>}>
+              <Toggle label="X11 apps" value onChange={() => {}} />
+            </SettingRow>
+            <SettingRow label="Shown after following a link" description="A row a link led to" target>
+              <Toggle label="Example" value={false} onChange={() => {}} />
+            </SettingRow>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Lists">
+            <List label="Example list">
+              {[{ t: 'Terminal', s: 'foot', i: AppWindow }, { t: 'Files', s: 'Browse your folders', i: FolderOpen }, { t: 'Settings', s: 'WebDE', i: Settings }].map((x, n) => (
+                <ListItem key={x.t} icon={x.i} title={x.t} subtitle={x.s} selected={picked === n} onClick={() => setPicked(n)} highlight={search}
+                  trailing={n === 0 ? <Badge tone="ok">2</Badge> : undefined} />
+              ))}
+            </List>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Menus and overlays">
+            <div className="gallery-row">
+              <Button data-popover-anchor onClick={toggle}>Popover</Button>
+              <Button onContextMenu={(e) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }} onClick={(e) => setMenuAt({ x: e.clientX, y: e.clientY })}>Context menu</Button>
+              <Button variant="primary" onClick={() => setDialog(true)}>Dialog</Button>
+            </div>
+            <div className="gallery-menu"><Menu items={MENU} onDone={() => {}} label="Example menu" /></div>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Toasts">
+            <div className="gallery-col">
+              <Toast>Settings saved.</Toast>
+              <Toast onClose={() => {}}>Couldn't start the session: no free display.</Toast>
+              <Toast tone="critical" onClose={() => {}}>Xwayland stopped; starting it again.</Toast>
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel className="gallery-wide">
+          <Section title="Accent contrast" description="Text on the accent, and the accent as text on panels, for each preset in both modes (4.5:1 is the minimum for text).">
+            <table className="gallery-table">
+              <thead><tr><th>Accent</th><th>On it (dark)</th><th>As text, dark</th><th>As text, light</th></tr></thead>
+              <tbody>
+                {ACCENTS.map((a) => {
+                  const d = accentColors(a, true), l = accentColors(a, false);
+                  const ratio = (fg: string, bg: string) => contrast(parseHex(fg)!, parseHex(bg)!).toFixed(1);
+                  return (
+                    <tr key={a}>
+                      <td><span className="gallery-swatch" style={{ background: a }} />{a}</td>
+                      <td><span className="gallery-chip" style={{ background: a, color: d.onAccent }}>Save</span> {ratio(d.onAccent, a)}:1</td>
+                      <td><span className="gallery-chip" style={{ background: '#1d1d26', color: d.accentText }}>Link</span> {ratio(d.accentText, '#1d1d26')}:1</td>
+                      <td><span className="gallery-chip" style={{ background: '#fafafc', color: l.accentText }}>Link</span> {ratio(l.accentText, '#fafafc')}:1</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Section>
+        </Panel>
+      </div>
+
+      {anchor && <Popover anchor={anchor} onClose={close} label="Example popover">
+        <div style={{ padding: 'var(--space-2)', width: 260 }}>
+          <Section title="A popover"><p className="k-weak">Escape or a click outside closes it; the keyboard goes back to the app.</p><SearchField value="" onChange={() => {}} autoFocus /></Section>
+        </div>
+      </Popover>}
+      {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} items={MENU} onClose={() => setMenuAt(null)} />}
+      {dialog && <Dialog title="End “Session 1”?" onClose={() => setDialog(false)}
+        actions={<><Button onClick={() => setDialog(false)}>Cancel</Button><Button variant="danger" onClick={() => setDialog(false)}>End session</Button></>}>
+        <p>Its apps will be closed, in every tab.</p>
+      </Dialog>}
+      <p className="gallery-foot k-weak"><Icon icon={Settings} size="sm" /> Icons: Lucide, 2 px strokes, 14/16/20 px.</p>
+    </div>
+  );
+}

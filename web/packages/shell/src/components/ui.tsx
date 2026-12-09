@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { iconUrl, manager, Emitter, toasts, type Choice } from '@webde/client';
+import { iconUrl, manager, Emitter, returnFocusToApp, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
@@ -55,6 +55,8 @@ export function Popover({ anchor, onClose, children, className = '' }: { anchor:
       window.removeEventListener('keydown', key, true);
     };
   }, [onClose]);
+  // Closed: the keyboard goes back to the app (the focus rule, kit/overlays.tsx).
+  useEffect(() => { const el = ref.current; return () => { setTimeout(() => returnFocusToApp(el), 0); }; }, []);
   return createPortal(
     <div ref={ref} className={`popover panel ${className}`} style={pos ? pos : { left: -9999, top: -9999 }}>{children}</div>,
     document.body,
@@ -104,6 +106,7 @@ export function openMenu(e: { clientX: number; clientY: number; preventDefault()
 function closeMenu() {
   menuState.menu = null;
   menuState.changed();
+  setTimeout(() => returnFocusToApp(), 0);
 }
 
 export function ContextMenuHost() {
@@ -209,6 +212,7 @@ export function DialogHost() {
     dialogState.current = null;
     dialogState.changed();
     d.resolve(v);
+    setTimeout(() => returnFocusToApp(), 0);
   };
   return createPortal(
     <div className="dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) done(null); }}>
