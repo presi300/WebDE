@@ -76,6 +76,8 @@ export interface Win {
   bell: number;
   /** Mobile: the size last asked for to fill the screen (fillScreen). */
   fitAsked?: string;
+  /** Check at the next geometry that it fits the desktop (fitDesktop). */
+  fitPending?: boolean;
 }
 
 export type Status = 'connecting' | 'open' | 'offline' | 'replaced' | 'ended';

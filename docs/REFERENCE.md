@@ -488,7 +488,8 @@ display, audio devices and apps), independent of browser tabs and of other sessi
 - A session shows in one tab at a time. Opening it in another tab moves it there; the first
   tab offers to bring it back. Closing a tab, or "Close in this tab", leaves the session
   running in the background. A new tab opens a session no other tab is showing, or lets you
-  choose.
+  choose. Windows keep their places and sizes from the other tab; ones too big for this
+  screen (or for the tab after it shrinks) are made to fit and moved into view.
 - Sessions outlive the server: stopping and restarting WebDE (even after an update) finds
   them again. Sessions started by an older build are marked as such; end them and start
   new ones to get updates. A session that crashes takes its helpers along (sound capture,

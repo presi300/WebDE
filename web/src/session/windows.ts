@@ -78,6 +78,7 @@ export abstract class Windows extends Connection {
           if (w.fullscreen) this.setFullscreen(w, true);
           else if (w.maximized) this.maximize(w, true);
           else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
+          else this.fitDesktop(w);
         }
       });
     });
@@ -122,6 +123,7 @@ export abstract class Windows extends Connection {
       this.placeMobile(w);
     }
     if (this.mobile && w.maximized && !w.fullscreen && w.kind === 'toplevel') this.fillScreen(w);
+    if (w.fitPending) { w.fitPending = false; this.fitDesktop(w); }
     // Dialogs: centre on the parent once their size is known.
     if (w.centerOn) {
       const p = this.wins.get(w.centerOn);
@@ -222,6 +224,8 @@ export abstract class Windows extends Connection {
       w.z = num(st.z, 0);
       this.zTop = Math.max(this.zTop, w.z);
       w.centerOn = undefined;
+      // It may have been sized for a bigger screen.
+      w.fitPending = true;
     }
     this.makeSurface(w);
     this.wins.set(w.id, w);
@@ -484,6 +488,30 @@ export abstract class Windows extends Connection {
       w.sizeOverride = null;
       if (w.kind === 'web') w.geo = { x: 0, y: 0, w: w.restore.w, h: w.restore.h };
       else this.send({ t: 'configure', id: w.id, w: w.restore.w, h: w.restore.h, maximized: false });
+    }
+    this.layout(w);
+  }
+
+  /** A window bigger than the desktop (it was sized on a bigger screen:
+   * another tab's, or before this one shrank) is made to fit and moved into
+   * view; one that fits is kept within reach. Asked once per change: an app
+   * that can't be that small keeps its size. */
+  private fitDesktop(w: Win) {
+    if (w.kind !== 'toplevel' || this.mobile || w.maximized || w.fullscreen) return;
+    if (!w.geo) { w.fitPending = true; return; }
+    const a = this.workArea, t = this.hasTitlebar(w) ? TITLEBAR_H : 0, g = w.geo, lim = w.limits;
+    const size = {
+      w: Math.max(Math.min(g.w, a.w), lim?.minW || 0),
+      h: Math.max(Math.min(g.h, a.h - t), lim?.minH || 0),
+    };
+    if (size.w < g.w || size.h < g.h) {
+      this.send({ t: 'configure', id: w.id, ...size, maximized: false });
+      w.x = Math.max(a.x, Math.min(w.x, a.x + a.w - size.w));
+      w.y = Math.max(a.y, Math.min(w.y, a.y + a.h - t - size.h));
+    } else {
+      // A window that fits may stay partly off screen, if it can be reached.
+      w.x = Math.max(0, Math.min(w.x, this.width - KEEP_ON_SCREEN.x));
+      w.y = Math.max(0, Math.min(w.y, this.height - KEEP_ON_SCREEN.y));
     }
     this.layout(w);
   }
