@@ -1,0 +1,410 @@
+// One session attached to this tab: its connection, its windows, and the
+// input, clipboard, audio and drag-and-drop bridges.
+//
+// The browser is the window manager: it owns window positions, stacking,
+// focus, decorations and sizes. The session's compositor streams window
+// contents and forwards protocol requests (move/resize/maximize) here.
+//
+// The window model lives here and React renders it (components watch the
+// session's Emitter). What must stay fast is imperative: each window's
+// canvas is drawn by the network worker, and pointer input goes straight
+// from the window's hit area to the socket.
+//
+// The class is built in layers, one file each, every one extending the
+// one before:
+//   connection.ts  the WebSocket (in the network worker), reconnecting
+//   windows.ts     window state, focus, maximize/fullscreen, mobile layout
+//   move.ts        moving and resizing
+//   pointer.ts     mouse/touch input, pointer lock, drag and drop, drops
+//   keyboard.ts    keys, input methods, on-screen keyboard, clipboard
+//   Session.ts     (this) messages from the host, sound, tray, apps,
+//                  notifications, media, file dialogs
+// A layer that needs something from a later one declares it abstract.
+// Types are in types.ts; page helpers (the keysink…) in page.ts.
+
+import { toasts } from '../store';
+import { syncMediaSession } from './media';
+import { audioPref, audioRunning } from './audio';
+import { shell } from '../shell/config';
+import { padError, rumble } from './gamepads';
+import { Keyboard } from './keyboard';
+import { keysink } from './page';
+import { TITLEBAR_H, type AppNotification, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
+  type RunningApp, type TrayItem, type TrayMenuItem } from './types';
+
+export * from './types';
+export { animationsOn, isTyping } from './page';
+export { retryClipboardWrite } from './keyboard';
+
+/** The host answers requests (rpc) and tray menus at once; these only
+ * stop a stuck one from waiting forever. */
+const RPC_TIMEOUT = 15000;
+const TRAY_MENU_TIMEOUT = 4000;
+/** While someone looks at running apps, they're asked for this often. */
+const APPS_POLL = 2000;
+/** How long a notification shows when its app leaves it to us. */
+const NOTIFICATION_TIME = 6000;
+/** Cursor size when the theme doesn't say. */
+const DEFAULT_CURSOR_SIZE = 24;
+
+/** The session receiving keyboard input and global events. */
+let active: Session | null = null;
+export const activeSession = () => active;
+
+export class Session extends Keyboard {
+  /** The session hosts a system tray (it has a private D-Bus bus). */
+  trayAvailable = false;
+  tray: TrayItem[] = [];
+  /** File dialogs apps asked for (the FileChooser portal). */
+  fileDialogs: FileDialogReq[] = [];
+  private rpcs = new Map<number, (m: any) => void>();
+  private nextRpc = 1;
+  /** Media players, the one to show first (playing, or played last). */
+  media: MediaPlayer[] = [];
+  /** When `media` arrived (positions are as of then). */
+  mediaAt = 0;
+  /** Volumes of the session's sound output, microphone and app streams. */
+  mixer: MixerState | null = null;
+  /** Running apps, while someone is looking (see watchApps). */
+  apps: RunningApp[] | null = null;
+  private appsWatchers = 0;
+  private appsTimer = 0;
+  /** App notifications being shown. */
+  notifications: AppNotification[] = [];
+  private notifyTimers = new Map<number, number>();
+  private trayMenuWaiters = new Map<string, (items: TrayMenuItem[]) => void>();
+  private wakeSentinel: WakeLockSentinel | null = null;
+  private wakeWanted = false;
+
+  constructor(id: string, name: string) {
+    super(id, name);
+    this.dnd.icon.className = 'dnd-icon hidden';
+    document.body.append(this.dnd.icon);
+    this.connect();
+  }
+
+  /** Disconnect for good (detach from this tab). The session keeps running. */
+  destroy() {
+    this.destroyed = true;
+    clearTimeout(this.retryTimer);
+    this.setActive(false);
+    this.worker.postMessage({ t: 'close' });
+    this.worker.terminate();
+    this.mic.stop();
+    this.player.close();
+    this.dnd.icon.remove();
+    this.stopDesktop();
+    for (const w of [...this.wins.values()]) if (w.icon) URL.revokeObjectURL(w.icon);
+  }
+
+  /** In front in this tab (gets the keyboard and plays sound). */
+  setActive(on: boolean) {
+    if (on === this.isActive) return;
+    this.isActive = on;
+    if (on) {
+      active?.setActive(false);
+      active = this;
+      this.startAudio();
+      if (this.focusedId !== null && this.wins.get(this.focusedId)?.kind !== 'web') keysink().focus({ preventScroll: true });
+    } else {
+      if (active === this) active = null;
+      this.releaseKeys();
+      this.send({ t: 'audio', on: false });
+      if (this.lockWin) this.pointerLock(null);
+      this.send({ t: 'release_buttons' });
+    }
+    this.updateVisible();
+    this.changed();
+  }
+
+  get activeInTab() { return this.isActive; }
+
+  /** Streamed only while shown (in front, tab visible). */
+  updateVisible() {
+    const on = this.isActive && document.visibilityState === 'visible';
+    if (on === this.visible) return;
+    this.visible = on;
+    this.send({ t: 'visible', on });
+    if (on) this.sendOutput();
+  }
+
+  // ------------------------------------------------------------ messages
+
+  protected onMessage(m: any) {
+    const w = this.wins.get(m.id);
+    switch (m.t) {
+      case 'hello':
+        this.socketName = m.socket;
+        this.audioAvailable = !!m.audio;
+        this.trayAvailable = !!m.tray;
+        this.mobile = !!m.mobile;
+        if (this.appsWatchers) this.send({ t: 'list_apps' });
+        this.sendAppearance();
+        this.mic.stop();
+        if (this.isActive) this.startAudio();
+        break;
+      case 'replaced': this.status = 'replaced'; break;
+      case 'clipboard': this.onClipboardText(m.text); break;
+      case 'clipboard_cleared': this.lastClip = null; break;
+      case 'new_toplevel': this.newToplevel(m); break;
+      case 'decorations': if (w) { w.ssd = m.ssd; this.layout(w); } break;
+      case 'activate': if (w) this.focus(w.id); break;
+      case 'new_popup': this.newPopup(m); break;
+      case 'new_override': this.newOverride(m); break;
+      case 'override_moved': if (w) { w.ox = m.x; w.oy = m.y; this.layout(w); } break;
+      case 'new_layer': this.newLayer(m); break;
+      case 'layer_moved': if (w) { Object.assign(w, { ox: m.x, oy: m.y, layer: m.layer, keyboard: m.keyboard }); this.layout(w); } break;
+      case 'work_area': {
+        const full = m.w <= 0 || m.h <= 0;
+        this.work = full ? null : { x: m.x, y: m.y, w: m.w, h: m.h };
+        for (const x of this.wins.values()) if (x.maximized && !x.fullscreen) this.maximize(x, true);
+        break;
+      }
+      case 'set_position':
+        // An X11 app moved itself. (m.x/m.y = content origin.)
+        if (w && w.kind === 'toplevel' && !w.maximized) {
+          w.x = m.x;
+          w.y = m.y - (w.ssd ? TITLEBAR_H : 0);
+          w.sentX = m.x; w.sentY = m.y; // the host already knows
+          this.layout(w);
+        } else if (w && w.kind === 'toplevel') {
+          // Refused: make sure X knows where the window really is.
+          w.sentX = w.sentY = null;
+          this.layout(w);
+        }
+        break;
+      case 'destroy': this.destroyWin(m.id); break;
+      case 'title':
+        if (w) { w.title = m.title || m.app_id || 'untitled'; w.appId = m.app_id; this.changed(); }
+        break;
+      case 'geometry':
+        if (w) this.onGeometry(w, m);
+        break;
+      case 'popup_moved':
+        if (w) { w.px = m.x; w.py = m.y; this.layout(w); }
+        break;
+      case 'cursor': this.setCursor(m.name); break;
+      case 'focused': this.focus(m.id, false); break;
+      case 'move_request': if (w) this.startMove(w, true); break;
+      case 'resize_request': if (w) this.startResize(w, m.edges, true); break;
+      case 'maximize_request': if (w) this.maximize(w, m.on); break;
+      case 'fullscreen_request': if (w) this.setFullscreen(w, m.on); break;
+      case 'minimize_request': if (w) this.minimize(w, true); break;
+      case 'modal': if (w) { w.modal = m.on; this.changed(); } break;
+      case 'bell': this.ringBell(w); break;
+      case 'wake_lock': this.wakeLock(m.on); break;
+      case 'tray': this.tray = m.items; this.changed(); break;
+      case 'file_chooser': this.fileDialogs = [...this.fileDialogs.filter((d) => d.id !== m.id), m]; this.changed(); break;
+      case 'file_chooser_close': this.fileDialogs = this.fileDialogs.filter((d) => d.id !== m.id); this.changed(); break;
+      case 'fs_list': case 'fs_places': case 'fs_mkdir': {
+        const r = this.rpcs.get(m.req);
+        if (r) { this.rpcs.delete(m.req); r(m); }
+        break;
+      }
+      case 'rumble': rumble(m.pad, m.strong, m.weak, m.ms); break;
+      case 'pad_error': padError(m.error); break;
+      case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { cmd: m.cmd, code: m.code, secs: m.secs } })); break;
+      case 'mixer': this.mixer = { output: m.output, input: m.input, apps: m.apps || [], recording: m.recording || [] }; this.changed(); break;
+      case 'media': this.media = m.players; this.mediaAt = performance.now(); this.changed(); syncMediaSession(); break;
+      case 'tray_menu': this.trayMenuWaiters.get(m.id)?.(m.items); this.trayMenuWaiters.delete(m.id); break;
+      case 'apps_running': this.apps = m.apps; this.changed(); break;
+      case 'notify': this.addNotification(m); break;
+      case 'error': toasts.show(String(m.msg), 8000); break;
+      case 'notify_close': this.dropNotification(m.id); break;
+      case 'pointer_lock': this.onHostPointerLock(m.on ? w || null : null); break;
+      case 'dnd': this.setDnd(m.on); break;
+      case 'ime': this.setIme(m); break;
+      case 'net': this.net = m; this.changed(); break;
+    }
+  }
+
+  /** Ask the host something (file dialog: list a folder…). */
+  rpc<T = any>(msg: Record<string, unknown>): Promise<T> {
+    const req = this.nextRpc++;
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => { this.rpcs.delete(req); reject(new Error('no answer')); }, RPC_TIMEOUT);
+      this.rpcs.set(req, (m) => { clearTimeout(timer); resolve(m); });
+      this.send({ ...msg, req });
+    });
+  }
+
+  /** Answer a file dialog (no paths: cancelled). */
+  fileDialogDone(id: number, paths: string[] | null, choices: Record<string, string> = {}, filter: number | null = null) {
+    this.fileDialogs = this.fileDialogs.filter((d) => d.id !== id);
+    this.send({ t: 'file_chooser_done', id, paths, choices, filter });
+    this.changed();
+  }
+
+  /** The shell's look, for apps (Settings portal: dark mode, accent…). */
+  sendAppearance() {
+    const t = shell.get().theme;
+    this.send({ t: 'appearance', dark: t.mode !== 'light', accent: t.accent, animations: t.animations !== false, cursor_theme: t.cursorTheme || '', cursor_size: t.cursorSize || DEFAULT_CURSOR_SIZE });
+  }
+
+  /** Control the session's (first) media player. */
+  mediaAction(action: string, player = this.media[0], position?: number) {
+    if (!player) return;
+    this.send({ t: 'media', player: player.id, action, ...(position !== undefined ? { position } : {}) });
+  }
+
+  // ------------------------------------------------------------ audio
+
+  /** Start playback (browsers allow it only after a user gesture). */
+  async startAudio() {
+    if (!this.audioAvailable || !audioPref.on || !this.isActive) return;
+    try {
+      if (await this.player.start()) this.send({ t: 'audio', on: true });
+    } catch { /* needs a gesture first */ }
+  }
+
+  /** First click or key press: unlock playback. */
+  onGesture() {
+    if (this.audioAvailable && audioPref.on && this.isActive && !audioRunning()) this.startAudio();
+  }
+
+  async toggleAudio() {
+    audioPref.on = !audioPref.on;
+    if (audioPref.on) await this.startAudio();
+    else this.send({ t: 'audio', on: false });
+    this.changed();
+  }
+
+  /** Mixer: change a volume (percent) or mute. Shown at once; the
+   * session's report confirms it. */
+  setVolume(target: MixerTarget, change: { volume?: number; mute?: boolean }, id?: number) {
+    const m = this.mixer;
+    if (m) {
+      const item = target === 'sink' ? m.output : target === 'source' ? m.input
+        : (target === 'sink_input' ? m.apps : m.recording).find((x) => x.id === id);
+      if (item) Object.assign(item, change);
+      this.changed();
+    }
+    this.send({ t: 'volume', target, ...(id !== undefined ? { id } : {}), ...change });
+  }
+
+  /** Restart the microphone (other device or settings). */
+  async restartMic() {
+    if (!this.mic.on) return;
+    this.mic.stop();
+    try { await this.mic.start((msg) => this.sendBinary(msg)); } catch (err: any) {
+      this.send({ t: 'mic_off' });
+      toasts.show(`microphone unavailable: ${err?.message || err}`);
+    }
+    this.changed();
+  }
+
+  async toggleMic() {
+    if (this.mic.on) {
+      this.mic.stop();
+      this.send({ t: 'mic_off' });
+    } else {
+      try {
+        await this.mic.start((msg) => this.sendBinary(msg));
+      } catch (err: any) {
+        toasts.show(`microphone unavailable: ${err?.message || err}`);
+      }
+    }
+    this.changed();
+  }
+
+  /** Keep the screen on while an app asks (idle-inhibit), via Screen Wake Lock. */
+  private async wakeLock(on: boolean) {
+    this.wakeWanted = on;
+    if (!('wakeLock' in navigator)) return;
+    if (on && !this.wakeSentinel && document.visibilityState === 'visible') {
+      try {
+        this.wakeSentinel = await navigator.wakeLock.request('screen');
+        this.wakeSentinel.addEventListener('release', () => { this.wakeSentinel = null; });
+      } catch { /* not allowed right now */ }
+    } else if (!on && this.wakeSentinel) {
+      this.wakeSentinel.release();
+      this.wakeSentinel = null;
+    }
+  }
+
+  onVisibilityChange() {
+    // The browser drops wake locks when the tab is hidden; take it back.
+    if (this.wakeWanted) this.wakeLock(true);
+    this.updateVisible();
+  }
+
+  // ------------------------------------------------------------ tray and apps
+
+  trayActivate(id: string, kind: 'primary' | 'secondary' | 'context', x = 0, y = 0) {
+    this.send({ t: 'tray_activate', id, kind, x: Math.round(x), y: Math.round(y) });
+  }
+
+  trayScroll(id: string, delta: number, horizontal = false) {
+    this.send({ t: 'tray_scroll', id, delta: Math.round(delta), horizontal });
+  }
+
+  /** The item's menu, fetched from the app. */
+  trayMenu(id: string): Promise<TrayMenuItem[]> {
+    return new Promise((resolve) => {
+      this.trayMenuWaiters.get(id)?.([]);
+      this.trayMenuWaiters.set(id, resolve);
+      this.send({ t: 'tray_menu', id });
+      setTimeout(() => { if (this.trayMenuWaiters.get(id) === resolve) { this.trayMenuWaiters.delete(id); resolve([]); } }, TRAY_MENU_TIMEOUT);
+    });
+  }
+
+  trayMenuEvent(id: string, item: number) {
+    this.send({ t: 'tray_menu_event', id, item });
+  }
+
+  /** Keep `apps` up to date while the returned function isn't called. */
+  watchApps(): () => void {
+    if (this.appsWatchers++ === 0) {
+      const poll = () => this.send({ t: 'list_apps' });
+      poll();
+      this.appsTimer = window.setInterval(poll, APPS_POLL);
+    }
+    return () => {
+      if (--this.appsWatchers === 0) clearInterval(this.appsTimer);
+    };
+  }
+
+  endApp(pid: number, kill = false) {
+    this.send({ t: 'app_signal', pid, kill });
+  }
+
+  private addNotification(n: AppNotification) {
+    const i = this.notifications.findIndex((x) => x.id === n.id);
+    if (i >= 0) this.notifications[i] = n; // replaces an earlier one
+    else this.notifications = [...this.notifications, n].slice(-5);
+    clearTimeout(this.notifyTimers.get(n.id));
+    // -1: the server decides; critical ones stay until dismissed.
+    const ms = n.timeout > 0 ? n.timeout : n.timeout === 0 || n.urgency >= 2 ? 0 : NOTIFICATION_TIME;
+    if (ms) this.notifyTimers.set(n.id, window.setTimeout(() => this.closeNotification(n.id, 1), ms));
+    // In a background tab, the browser's own notifications (if allowed).
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(n.summary || n.app, { body: n.body, icon: n.image || undefined, tag: `webde-${n.id}` }); } catch { /* not allowed here */ }
+    }
+    this.changed();
+  }
+
+  private dropNotification(id: number) {
+    clearTimeout(this.notifyTimers.get(id));
+    this.notifyTimers.delete(id);
+    this.notifications = this.notifications.filter((x) => x.id !== id);
+    this.changed();
+  }
+
+  /** reason: 1 expired, 2 dismissed by the user. */
+  closeNotification(id: number, reason: 1 | 2) {
+    this.dropNotification(id);
+    this.send({ t: 'notification_closed', id, reason });
+  }
+
+  notificationAction(n: AppNotification, key: string) {
+    this.send({ t: 'notification_action', id: n.id, action: key });
+    if (!n.resident) this.closeNotification(n.id, 2);
+  }
+
+  // ------------------------------------------------------------ apps
+
+  spawn(cmd: string) {
+    if (!this.connected) { toasts.show('not connected'); return; }
+    this.send({ t: 'spawn', cmd });
+  }
+}

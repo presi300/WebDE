@@ -1,0 +1,231 @@
+//! HTTP plumbing: the connection type (TCP or the plain side of a TLS
+//! relay), reading a request's head and body, writing responses, the
+//! embedded web client, and what counts as a local request.
+
+use super::*;
+
+/// While a request's head is incomplete, look again after this long.
+const HEAD_POLL: Duration = Duration::from_millis(5);
+/// After the response, unread request data is drained for at most this
+/// long before closing.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+
+pub(super) mod assets {
+    include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+}
+
+pub(super) const MAX_BODY: usize = 4 << 20;
+
+/// A browser connection: TCP, or (for HTTPS) the plain side of a TLS relay.
+pub(super) enum Conn {
+    Tcp(TcpStream),
+    Unix(std::os::unix::net::UnixStream),
+}
+
+impl Conn {
+    pub(super) fn peek(&self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Tcp(s) => s.peek(buf),
+            Conn::Unix(s) => {
+                use std::os::fd::AsRawFd;
+                // SAFETY: recv into a buffer we own; MSG_PEEK leaves the data queued.
+                let n = unsafe { libc::recv(s.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), libc::MSG_PEEK) };
+                if n < 0 { Err(std::io::Error::last_os_error()) } else { Ok(n as usize) }
+            }
+        }
+    }
+    pub(super) fn try_clone(&self) -> std::io::Result<Conn> {
+        Ok(match self {
+            Conn::Tcp(s) => Conn::Tcp(s.try_clone()?),
+            Conn::Unix(s) => Conn::Unix(s.try_clone()?),
+        })
+    }
+    pub(super) fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()> {
+        match self {
+            Conn::Tcp(s) => s.shutdown(how),
+            Conn::Unix(s) => s.shutdown(how),
+        }
+    }
+    pub(super) fn set_read_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Conn::Tcp(s) => s.set_read_timeout(t),
+            Conn::Unix(s) => s.set_read_timeout(t),
+        }
+    }
+    pub(super) fn set_write_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Conn::Tcp(s) => s.set_write_timeout(t),
+            Conn::Unix(s) => s.set_write_timeout(t),
+        }
+    }
+    pub(super) fn set_nodelay(&self) {
+        if let Conn::Tcp(s) = self {
+            let _ = s.set_nodelay(true);
+        }
+    }
+}
+
+impl Read for Conn {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Tcp(s) => s.read(buf),
+            Conn::Unix(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for Conn {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Tcp(s) => s.write(buf),
+            Conn::Unix(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Conn::Tcp(s) => s.flush(),
+            Conn::Unix(s) => s.flush(),
+        }
+    }
+}
+
+/// How long a request may take to arrive, and each write of its answer.
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Notice a browser that vanished without closing (sleep, lost network,
+/// a VPN that dropped): keepalive probes on a quiet connection, and a
+/// limit on unacknowledged data on a busy one. About two minutes either way.
+pub(super) fn keepalive(stream: &TcpStream) {
+    use std::os::fd::AsRawFd;
+    let fd = stream.as_raw_fd();
+    let set = |level: i32, name: i32, value: i32| {
+        // SAFETY: an int option on a socket we own.
+        let r = unsafe { libc::setsockopt(fd, level, name, (&raw const value).cast(), size_of::<i32>() as libc::socklen_t) };
+        if r != 0 {
+            tracing::debug!("setsockopt {level}/{name}: {}", std::io::Error::last_os_error());
+        }
+    };
+    set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1);
+    set(libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, 60);
+    set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 15);
+    set(libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 4);
+    set(libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, 120_000);
+}
+
+/// Peek at the request head without consuming it, so a WebSocket upgrade
+/// can be passed on untouched.
+pub(super) fn peek_head(stream: &Conn) -> std::io::Result<Req> {
+    let mut buf = [0u8; MAX_HEAD];
+    for _ in 0..400 {
+        let n = stream.peek(&mut buf)?;
+        if n == 0 {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        if let Some(req) = parse_head(&buf[..n]) {
+            return Ok(req);
+        }
+        if n == buf.len() {
+            return Err(std::io::Error::new(ErrorKind::InvalidData, "request head too large"));
+        }
+        thread::sleep(HEAD_POLL);
+    }
+    Err(ErrorKind::TimedOut.into())
+}
+
+pub(super) fn host_ok(server: &Server, req: &Req) -> bool {
+    !server.loopback || req.header("host").is_none() || is_loopback_host(req.header("host"))
+}
+
+/// A request from a browser on this machine: from loopback, to a loopback
+/// name, and not passed on by a proxy or tunnel (which would make anyone's
+/// request look local).
+pub(super) fn is_local(peer: Option<std::net::IpAddr>, req: &Req) -> bool {
+    const PROXY_HEADERS: [&str; 9] =
+        ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "cf-connecting-ip", "true-client-ip", "x-client-ip", "via"];
+    peer.is_some_and(|p| p.to_canonical().is_loopback())
+        && is_loopback_host(req.header("host"))
+        && !PROXY_HEADERS.iter().any(|h| req.headers.contains_key(*h))
+}
+
+pub(super) fn consume(stream: &mut Conn, n: usize) -> std::io::Result<()> {
+    let mut buf = vec![0u8; n];
+    stream.read_exact(&mut buf)
+}
+
+/// What the web client may load and run: its own files; images from
+/// anywhere (a wallpaper's URL, a player's cover art); the sound worklet
+/// and window icons as blob: URLs. No framing by other sites (clickjacking).
+const APP_CSP: &str = "default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
+                       media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; \
+                       object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+/// HSTS lifetime: long enough to matter, short enough that taking HTTPS
+/// away again (or another service on the same host name) recovers.
+const HSTS: &str = "max-age=15552000";
+
+/// Send a whole response and close. `extra` headers come first; a missing
+/// Cache-Control is no-store, a missing Content-Security-Policy the web
+/// client's.
+pub(super) fn respond(stream: &mut Conn, status: &str, ctype: &str, body: &[u8], extra: &[(&str, &str)]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+    for (k, v) in extra {
+        if !header_safe(v) {
+            return Err(format!("refused to send a {k} header with a line break").into());
+        }
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    let has = |name: &str| extra.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
+    if !has("cache-control") {
+        head.push_str("Cache-Control: no-store\r\n");
+    }
+    if !has("content-security-policy") {
+        head.push_str(&format!("Content-Security-Policy: {APP_CSP}\r\n"));
+    }
+    // Login links carry their token in the address: never sent elsewhere.
+    // (Not no-referrer: browsers then send `Origin: null` on the page's
+    // own POSTs, which the API refuses.)
+    head.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\n");
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()?;
+    // Graceful close: send FIN, then wait for the browser to close its side
+    // (closing with unread data would send a RST that can destroy the
+    // response before the browser reads it).
+    stream.shutdown(std::net::Shutdown::Write)?;
+    stream.set_read_timeout(Some(DRAIN_TIMEOUT))?;
+    let mut sink = [0u8; 1024];
+    while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
+    Ok(())
+}
+
+/// The web client's files. `hsts`: also tell the browser to use only HTTPS
+/// here from now on.
+pub(super) fn serve_static(stream: &mut Conn, req: &Req, hsts: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let path = if req.path == "/" { "/index.html" } else { req.path.as_str() };
+    match assets::get(path) {
+        Some((ctype, body)) => {
+            // Vite's hashed file names never change content.
+            let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+            let mut extra = vec![("Cache-Control", cache)];
+            if hsts {
+                extra.push(("Strict-Transport-Security", HSTS));
+            }
+            respond(stream, "200 OK", ctype, body, &extra)
+        }
+        None => respond(stream, "404 Not Found", "text/plain", b"not found", &[]),
+    }
+}
+
+pub(super) fn json_response(stream: &mut Conn, status: &str, v: &Value) -> Result<(), Box<dyn std::error::Error>> {
+    respond(stream, status, "application/json", v.to_string().as_bytes(), &[])
+}
+
+pub(super) fn read_body(stream: &mut Conn, req: &Req) -> Result<Vec<u8>, String> {
+    let len: usize = req.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
+    if len > MAX_BODY {
+        return Err("request too large".into());
+    }
+    let mut body = vec![0u8; len];
+    stream.read_exact(&mut body).map_err(|e| e.to_string())?;
+    Ok(body)
+}

@@ -1,0 +1,24 @@
+# WebDE in a login session of its own, for user %i:
+#   cp webde@.service /etc/systemd/system/ && systemctl enable --now webde@you
+# (adjust ExecStart to where webde is installed).
+#
+# The login session makes WebDE independent of any desktop on the machine:
+# polkit sends WebDE's apps' password prompts to WebDE (not to the host
+# desktop's agent), and logind sees its apps as a session of their own.
+[Unit]
+Description=WebDE for %i
+After=network-online.target systemd-user-sessions.service
+Wants=network-online.target
+
+[Service]
+User=%i
+# Opens a logind session through PAM, as a console login would.
+PAMName=login
+# A login shell sets up the user's environment (PATH, XDG_DATA_DIRS…).
+ExecStart=/bin/sh -lc 'exec webde'
+Restart=on-failure
+# Sessions outlive the server: restarting WebDE keeps them.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

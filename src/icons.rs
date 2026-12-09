@@ -1,0 +1,225 @@
+//! App icons for the taskbar and title bars.
+//!
+//! Like other desktops: look up the `.desktop` file matching the app id (or
+//! X11 class) and find its `Icon=` in the icon theme.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+#[derive(Clone)]
+pub struct Icon {
+    pub mime: &'static str,
+    pub data: Vec<u8>,
+}
+
+/// Directories that may contain `applications/` and `icons/`.
+fn data_dirs() -> &'static [PathBuf] {
+    static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    DIRS.get_or_init(|| {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let mut dirs = vec![std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or(home.join(".local/share"))];
+        let sys = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+        dirs.extend(sys.split(':').filter(|d| !d.is_empty()).map(PathBuf::from));
+        // NixOS profiles and Flatpak exports, in case XDG_DATA_DIRS lacks them.
+        let user = std::env::var("USER").unwrap_or_default();
+        for d in [
+            home.join(".nix-profile/share"),
+            PathBuf::from(format!("/etc/profiles/per-user/{user}/share")),
+            PathBuf::from("/run/current-system/sw/share"),
+            home.join(".local/share/flatpak/exports/share"),
+            PathBuf::from("/var/lib/flatpak/exports/share"),
+            PathBuf::from("/usr/share"),
+        ] {
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+        dirs.retain(|d| d.is_dir());
+        dirs
+    })
+}
+
+/// Lowercased app id / WM class → `Icon=` value, from all .desktop files.
+fn desktop_index() -> &'static HashMap<String, String> {
+    static INDEX: OnceLock<HashMap<String, String>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut index = HashMap::new();
+        for dir in data_dirs().iter().rev() {
+            let Ok(entries) = std::fs::read_dir(dir.join("applications")) else { continue };
+            for e in entries.flatten() {
+                let path = e.path();
+                if path.extension().is_none_or(|x| x != "desktop") {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                let mut icon = None;
+                let mut wm_class = None;
+                let mut in_entry = false;
+                for line in text.lines() {
+                    let line = line.trim();
+                    if line.starts_with('[') {
+                        in_entry = line == "[Desktop Entry]";
+                    } else if in_entry {
+                        if let Some(v) = line.strip_prefix("Icon=") {
+                            icon = Some(v.trim().to_string());
+                        } else if let Some(v) = line.strip_prefix("StartupWMClass=") {
+                            wm_class = Some(v.trim().to_lowercase());
+                        }
+                    }
+                }
+                let Some(icon) = icon else { continue };
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+                // org.gnome.Nautilus → also "nautilus"
+                if let Some(last) = stem.rsplit('.').next().filter(|l| *l != stem) {
+                    index.entry(last.to_string()).or_insert(icon.clone());
+                }
+                if let Some(c) = wm_class {
+                    index.insert(c, icon.clone());
+                }
+                index.insert(stem, icon);
+            }
+        }
+        index
+    })
+}
+
+pub fn read_icon_file(path: &Path) -> Option<Icon> {
+    let mime = match path.extension()?.to_str()? {
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        _ => return None,
+    };
+    let data = std::fs::read(path).ok()?;
+    (data.len() < 4 << 20).then_some(Icon { mime, data })
+}
+
+/// Find an icon by theme name (or absolute path).
+pub fn by_name(name: &str) -> Option<Icon> {
+    if name.starts_with('/') {
+        return read_icon_file(Path::new(name));
+    }
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<Icon>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap().get(name) {
+        return hit.clone();
+    }
+    let mut found = None;
+    'search: for theme in ["hicolor", "Adwaita", "breeze", "Papirus"] {
+        for size in ["scalable", "256x256", "512x512", "128x128", "96x96", "64x64", "48x48", "32x32"] {
+            for dir in data_dirs() {
+                // Tray icons are mostly status icons.
+                for cat in ["apps", "status", "panel"] {
+                    for ext in ["svg", "png"] {
+                        let p = dir.join(format!("icons/{theme}/{size}/{cat}/{name}.{ext}"));
+                        if let Some(icon) = p.is_file().then(|| read_icon_file(&p)).flatten() {
+                            found = Some(icon);
+                            break 'search;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if found.is_none() {
+        found = data_dirs().iter().find_map(|d| {
+            ["png", "svg"].iter().find_map(|ext| read_icon_file(&d.join(format!("pixmaps/{name}.{ext}"))))
+        });
+    }
+    cache.lock().unwrap().insert(name.to_string(), found.clone());
+    found
+}
+
+/// Index the .desktop files ahead of time (it takes a moment).
+pub fn warm() {
+    desktop_index();
+}
+
+/// Icon for an app id or X11 class.
+pub fn for_app(app_id: &str) -> Option<Icon> {
+    if app_id.is_empty() {
+        return None;
+    }
+    let key = app_id.to_lowercase();
+    let name = desktop_index().get(&key).cloned().unwrap_or(key);
+    by_name(&name)
+}
+
+/// An installed app, from its `.desktop` file.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct App {
+    /// The desktop file's name without `.desktop`.
+    pub id: String,
+    pub name: String,
+    /// Shell command (field codes like `%U` removed).
+    pub exec: String,
+    pub icon: String,
+    pub comment: String,
+    pub categories: Vec<String>,
+    pub terminal: bool,
+}
+
+/// `Exec=` value without field codes (`%f`, `%U`, ...).
+fn strip_field_codes(exec: &str) -> String {
+    let mut out = String::new();
+    let mut chars = exec.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            if let Some('%') = chars.next() { out.push('%') }
+        } else {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Installed apps that belong in a launcher, sorted by name.
+pub fn apps() -> Vec<App> {
+    let mut by_id: HashMap<String, Option<App>> = HashMap::new();
+    // Earlier directories (the user's) take precedence.
+    for dir in data_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir.join("applications")) else { continue };
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.extension().is_none_or(|x| x != "desktop") {
+                continue;
+            }
+            let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            if by_id.contains_key(&id) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let mut app = App { id: id.clone(), name: String::new(), exec: String::new(), icon: String::new(), comment: String::new(), categories: Vec::new(), terminal: false };
+            let (mut in_entry, mut hidden, mut is_app) = (false, false, false);
+            for line in text.lines() {
+                let line = line.trim();
+                if line.starts_with('[') {
+                    in_entry = line == "[Desktop Entry]";
+                    continue;
+                }
+                if !in_entry {
+                    continue;
+                }
+                let Some((k, v)) = line.split_once('=') else { continue };
+                let v = v.trim();
+                match k.trim() {
+                    "Name" => app.name = v.into(),
+                    "Exec" => app.exec = strip_field_codes(v),
+                    "Icon" => app.icon = v.into(),
+                    "Comment" => app.comment = v.into(),
+                    "Categories" => app.categories = v.split(';').filter(|c| !c.is_empty()).map(String::from).collect(),
+                    "Terminal" => app.terminal = v == "true",
+                    "Type" => is_app = v == "Application",
+                    "NoDisplay" | "Hidden" if v == "true" => hidden = true,
+                    _ => {}
+                }
+            }
+            // Hidden entries still shadow same-named ones further down.
+            let ok = is_app && !hidden && !app.name.is_empty() && !app.exec.is_empty();
+            by_id.insert(id, ok.then_some(app));
+        }
+    }
+    let mut list: Vec<App> = by_id.into_values().flatten().collect();
+    list.sort_by_key(|a| a.name.to_lowercase());
+    list
+}

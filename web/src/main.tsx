@@ -1,0 +1,69 @@
+// Entry point of the page: browser-wide input handling, then the login or
+// lock screen, or the desktop once logged in.
+
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import { shell } from './shell/config';
+import { manager } from './session/manager';
+import { launch } from './session/apps';
+import { installGlobalInput } from './session/globalInput';
+import { toasts } from './store';
+import { installErrorReporting } from './log';
+import { api, LoginNeeded } from './api';
+import { LockScreen, LoginScreen } from './components/Devices';
+import './styles.css';
+
+installErrorReporting();
+// The mouse's back and forward buttons are for apps (they get them as
+// BTN_SIDE/BTN_EXTRA): the browser would otherwise leave WebDE's page.
+for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
+  window.addEventListener(type, (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); }, true);
+}
+installGlobalInput();
+// For debugging from the browser console.
+(window as unknown as { webde: unknown }).webde = { manager, shell, launch };
+
+// Over plain HTTP from another device, browsers withhold video decoding
+// (WebCodecs), AudioWorklet, the microphone and the clipboard.
+if (!window.isSecureContext) {
+  const https = `https://${location.host}${location.pathname}`;
+  setTimeout(() => toasts.show(`Not a secure page: no video (games come as still images), no microphone or clipboard sync, and choppier sound. Open ${https} instead (WebDE serves HTTPS unless it's turned off).`, 15000), 1500);
+}
+
+// Logged in? Otherwise the page says how, and nothing else runs.
+const root = createRoot(document.getElementById('root')!);
+api.me().then((me) => {
+  if (me.state !== 'ok') root.render(<LockScreen me={me} />);
+  else {
+    if (me.device.kind === 'kiosk') reportKioskInput();
+    start();
+  }
+}, (e) => {
+  if (e instanceof LoginNeeded) root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />);
+  else start();
+});
+
+/** The kiosk locks when left idle: tell WebDE about input now and then. */
+function reportKioskInput() {
+  let last = 0;
+  const seen = () => {
+    const now = Date.now();
+    if (now - last < 30_000) return;
+    last = now;
+    api.active().catch((e) => { if (e instanceof LoginNeeded) location.reload(); });
+  };
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const) {
+    window.addEventListener(type, seen, { capture: true, passive: true });
+  }
+}
+
+function start() {
+  shell.load();
+  manager.init();
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

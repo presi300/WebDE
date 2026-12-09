@@ -1,0 +1,656 @@
+//! CPU-side image handling: copying shm buffers, flattening a surface tree
+//! (root + subsurfaces) into one image per window, diffing against the last
+//! frame sent and encoding the changed rectangle for the browser.
+
+use std::sync::Mutex;
+
+use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
+use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+use smithay::backend::renderer::buffer_dimensions;
+use smithay::reexports::wayland_server::backend::ObjectId;
+use smithay::reexports::wayland_server::protocol::wl_output;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::Resource;
+use smithay::utils::{Logical, Point, Size};
+use smithay::wayland::compositor::{
+    BufferAssignment, Damage, SubsurfaceCachedState, SurfaceAttributes, SurfaceData, TraversalAction, with_states,
+    with_surface_tree_upward,
+};
+use smithay::wayland::viewporter::ViewportCachedState;
+use smithay::wayland::shm;
+
+/// RGBA pixels, premultiplied alpha.
+#[derive(Clone)]
+pub struct Image {
+    pub w: u32,
+    pub h: u32,
+    pub px: Vec<u8>,
+}
+
+/// Integer rectangle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct R {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl R {
+    pub const fn new(x: i32, y: i32, w: i32, h: i32) -> R {
+        R { x, y, w, h }
+    }
+
+    pub fn union(self, o: R) -> R {
+        let (x0, y0) = (self.x.min(o.x), self.y.min(o.y));
+        let (x1, y1) = ((self.x + self.w).max(o.x + o.w), (self.y + self.h).max(o.y + o.h));
+        R::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
+    pub fn intersect(self, o: R) -> Option<R> {
+        let (x0, y0) = (self.x.max(o.x), self.y.max(o.y));
+        let (x1, y1) = ((self.x + self.w).min(o.x + o.w), (self.y + self.h).min(o.y + o.h));
+        (x1 > x0 && y1 > y0).then(|| R::new(x0, y0, x1 - x0, y1 - y0))
+    }
+}
+
+/// Latest contents of one wl_surface, stored in its data map.
+pub type SurfaceBuf = Mutex<Option<Image>>;
+
+pub fn surface_buf(states: &SurfaceData) -> &SurfaceBuf {
+    states.data_map.get_or_insert_threadsafe(|| Mutex::new(None))
+}
+
+/// What changed on a surface since its window was last composited, in
+/// surface-local logical px.
+struct PendingDamage(Mutex<Option<R>>);
+
+fn pending_damage(states: &SurfaceData) -> &Mutex<Option<R>> {
+    &states.data_map.get_or_insert_threadsafe(|| PendingDamage(Mutex::new(None))).0
+}
+
+fn add_damage(states: &SurfaceData, r: R) {
+    let mut d = pending_damage(states).lock().unwrap();
+    *d = Some(d.map_or(r, |o| o.union(r)));
+}
+
+/// Apply a commit's buffer to the surface's CPU copy.
+///
+/// Only the damaged part of the buffer is copied (and, for dmabufs, read
+/// back from the GPU): for a big window where a button changes, that's the
+/// difference between a few KB and many MB per frame.
+pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>) {
+    let (assignment, damage, scale, transformed) = {
+        let mut guard = states.cached_state.get::<SurfaceAttributes>();
+        let attrs = guard.current();
+        let transformed = attrs.buffer_transform != wl_output::Transform::Normal;
+        (attrs.buffer.take(), std::mem::take(&mut attrs.damage), attrs.buffer_scale.max(1), transformed)
+    };
+    let buffer = match assignment {
+        Some(BufferAssignment::NewBuffer(buffer)) => buffer,
+        Some(BufferAssignment::Removed) => {
+            *surface_buf(states).lock().unwrap() = None;
+            return;
+        }
+        None => return,
+    };
+    let vp = *states.cached_state.get::<ViewportCachedState>().current();
+    let size = buffer_dimensions(&buffer);
+    // The damaged region in buffer px: `Some(None)` if nothing changed,
+    // `None` if unknown (then everything is copied). Viewports and buffer
+    // transforms make the mapping non-trivial; just copy everything then.
+    let region: Option<Option<R>> = size.filter(|_| !transformed && vp.src.is_none() && vp.dst.is_none()).map(|sz| {
+        damage
+            .iter()
+            .map(|d| match d {
+                Damage::Buffer(r) => R::new(r.loc.x, r.loc.y, r.size.w, r.size.h),
+                Damage::Surface(r) => R::new(r.loc.x * scale, r.loc.y * scale, r.size.w * scale, r.size.h * scale),
+            })
+            .reduce(R::union)
+            .and_then(|r| r.intersect(R::new(0, 0, sz.w, sz.h)))
+    });
+
+    let mut slot = surface_buf(states).lock().unwrap();
+    let mut old = slot.take().filter(|img| size.is_some_and(|s| (s.w as u32, s.h as u32) == (img.w, img.h)));
+    let mut patched = None; // Some(region) if `old` was updated in place
+    if let Some(img) = old.as_mut() {
+        // Unknown damage on a same-size buffer: compare everything, which
+        // still beats redrawing everything.
+        let full = R::new(0, 0, img.w as i32, img.h as i32);
+        match region.unwrap_or(Some(full)) {
+            None => patched = Some(None),
+            Some(r) => patched = read_into(&buffer, gpu.as_deref_mut(), img, r),
+        }
+    }
+    let img = match patched {
+        Some(_) => old,
+        None => read_full(&buffer, gpu.as_deref_mut()),
+    };
+    if let (Some(Some(r)), Some(img), true) = (patched, img.as_ref(), check_damage()) {
+        // Debug aid (WEBDE_CHECK_DAMAGE=1): compare against a full copy.
+        if let Some(full) = read_full(&buffer, gpu) {
+            let bad = img.px.as_chunks::<4>().0.iter().zip(full.px.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+            if bad > 0 {
+                tracing::warn!("damage check: {bad} pixels differ after partial copy of {r:?}");
+            }
+        }
+    }
+    buffer.release();
+    // Explicit sync: done with the buffer (its pixels are copied).
+    if let Some(point) = states.cached_state.get::<smithay::wayland::drm_syncobj::DrmSyncobjCachedState>().current().release_point.take()
+        && let Err(e) = point.signal() {
+        tracing::warn!("explicit sync: can't signal release point: {e}");
+    }
+    let logical = match (patched, img.as_ref()) {
+        (Some(None), _) | (_, None) => None,
+        (Some(Some(r)), _) if region.is_some() => {
+            // Buffer px to surface px, rounding outwards.
+            let (x0, y0) = (r.x.div_euclid(scale), r.y.div_euclid(scale));
+            let (x1, y1) = ((r.x + r.w + scale - 1).div_euclid(scale), (r.y + r.h + scale - 1).div_euclid(scale));
+            Some(R::new(x0, y0, x1 - x0, y1 - y0))
+        }
+        // Changed, but buffer px don't map simply to surface px.
+        (_, Some(img)) => {
+            let l = view(states, img).logical;
+            Some(R::new(0, 0, l.w, l.h))
+        }
+    };
+    *slot = img;
+    drop(slot);
+    if let Some(r) = logical {
+        add_damage(states, r);
+    }
+}
+
+/// Debug: check partial updates against full copies (set at startup).
+pub static CHECK_DAMAGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn check_damage() -> bool {
+    CHECK_DAMAGE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Copy a whole client buffer (wl_shm or dmabuf) into a new RGBA image.
+fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Image> {
+    let size = buffer_dimensions(buffer)?;
+    if size.w <= 0 || size.h <= 0 {
+        return None;
+    }
+    let mut img = Image { w: size.w as u32, h: size.h as u32, px: vec![0; size.w as usize * size.h as usize * 4] };
+    read_into(buffer, gpu, &mut img, R::new(0, 0, size.w, size.h))?;
+    Some(img)
+}
+
+/// Copy rectangle `r` of a client buffer into the same place in `img`
+/// (which has the buffer's size). Returns what actually changed
+/// (`Some(None)`: nothing), or `None` on failure.
+fn read_into(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>, img: &mut Image, r: R) -> Option<Option<R>> {
+    if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
+        return gpu?.read_into(dmabuf, img, r);
+    }
+    shm_into(buffer, img, r)
+}
+
+fn shm_into(buffer: &WlBuffer, img: &mut Image, r: R) -> Option<Option<R>> {
+    shm::with_buffer_contents(buffer, |ptr, len, d| {
+        // Little-endian ARGB8888 is B, G, R, A in memory.
+        let convert = match d.format {
+            Format::Argb8888 => Convert::Bgra,
+            Format::Xrgb8888 => Convert::BgrxOpaque,
+            _ => return None,
+        };
+        let (w, h, stride, off) = (d.width as usize, d.height as usize, d.stride as usize, d.offset as usize);
+        if (w as u32, h as u32) != (img.w, img.h) || off + stride * h > len || stride < w * 4 {
+            return None;
+        }
+        let src = unsafe { std::slice::from_raw_parts(ptr.add(off), stride * h) };
+        let (x, n) = (r.x as usize, r.w as usize);
+        let rows = (r.y as usize..(r.y + r.h) as usize).map(|y| (y, &src[y * stride + x * 4..y * stride + (x + n) * 4]));
+        Some(copy_rows(img, r, rows, convert))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Copy pixel rows into rectangle `r` of `img`, only where they differ, and
+/// return the bounding box of what actually changed. Each item is (image
+/// row, source pixels for r's columns); `convert` maps a source pixel to
+/// RGBA (none: it already is).
+///
+/// Apps (and Xwayland) often report a whole window as damaged when little
+/// changed; finding the real change here keeps the rest of the pipeline
+/// (compositing, diffing, encoding) small.
+pub fn copy_rows<'a>(img: &mut Image, r: R, rows: impl Iterator<Item = (usize, &'a [u8])>, convert: Convert) -> Option<R> {
+    let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+    let stride = img.w as usize * 4;
+    // Converted rows go through this, then the same fast compare and copy
+    // (a call per pixel cost ~15 ms a frame for a big window).
+    let mut tmp: Vec<u8> = Vec::new();
+    for (y, src) in rows {
+        let src: &[u8] = match convert {
+            Convert::None => src,
+            _ => {
+                tmp.clear();
+                tmp.extend_from_slice(src);
+                convert.apply(&mut tmp);
+                &tmp
+            }
+        };
+        let i = y * stride + r.x as usize * 4;
+        let dst = &mut img.px[i..i + src.len()];
+        if dst == src {
+            continue;
+        }
+        let first = dst.as_chunks::<4>().0.iter().zip(src.as_chunks::<4>().0).position(|(a, b)| a != b).unwrap();
+        let last = src.len() / 4 - 1 - dst.as_chunks::<4>().0.iter().rev().zip(src.as_chunks::<4>().0.iter().rev()).position(|(a, b)| a != b).unwrap();
+        dst.copy_from_slice(src);
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+    }
+    (y0 != usize::MAX).then(|| R::new(r.x + x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32))
+}
+
+/// How source pixels become RGBA.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Convert {
+    /// Already RGBA.
+    None,
+    /// RGBX: alpha is undefined, make it opaque.
+    Opaque,
+    /// BGRA (little-endian ARGB8888).
+    Bgra,
+    /// BGRX (little-endian XRGB8888).
+    BgrxOpaque,
+}
+
+impl Convert {
+    fn apply(self, row: &mut [u8]) {
+        match self {
+            Convert::None => {}
+            Convert::Opaque => row.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255),
+            Convert::Bgra => row.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2)),
+            Convert::BgrxOpaque => row.as_chunks_mut::<4>().0.iter_mut().for_each(|p| {
+                p.swap(0, 2);
+                p[3] = 255;
+            }),
+        }
+    }
+}
+
+/// Every surface in the tree (root + subsurfaces), bottom to top, with its
+/// offset from the root surface.
+pub fn surface_tree(root: &WlSurface) -> Vec<(WlSurface, Point<i32, Logical>)> {
+    fn own_loc(states: &SurfaceData, parent: Point<i32, Logical>) -> Point<i32, Logical> {
+        if states.role == Some("subsurface") {
+            parent + states.cached_state.get::<SubsurfaceCachedState>().current().location
+        } else {
+            parent
+        }
+    }
+    let mut out = Vec::new();
+    with_surface_tree_upward(
+        root,
+        Point::from((0, 0)),
+        |_, states, loc| TraversalAction::DoChildren(own_loc(states, *loc)),
+        |s, states, loc| out.push((s.clone(), own_loc(states, *loc))),
+        |_, _, _| true,
+    );
+    out
+}
+
+/// Where a surface's pixels come from and how big it is on screen.
+struct View {
+    /// Source rectangle in buffer pixels.
+    src: (f64, f64, f64, f64),
+    /// Size in logical (CSS) pixels.
+    logical: Size<i32, Logical>,
+}
+
+fn view(states: &SurfaceData, img: &Image) -> View {
+    let scale = states.cached_state.get::<SurfaceAttributes>().current().buffer_scale.max(1) as f64;
+    let vp = *states.cached_state.get::<ViewportCachedState>().current();
+    // wp_viewport.src is in surface coordinates (buffer px / buffer_scale).
+    let src = match vp.src {
+        Some(r) => (r.loc.x * scale, r.loc.y * scale, r.size.w * scale, r.size.h * scale),
+        None => (0.0, 0.0, img.w as f64, img.h as f64),
+    };
+    let logical = match (vp.dst, vp.src) {
+        (Some(d), _) => d,
+        (None, Some(r)) => Size::from((r.size.w.round() as i32, r.size.h.round() as i32)),
+        (None, None) => Size::from(((img.w as f64 / scale).round() as i32, (img.h as f64 / scale).round() as i32)),
+    };
+    View { src, logical }
+}
+
+/// A surface's size in logical pixels, if it has content.
+pub fn logical_size(states: &SurfaceData) -> Option<Size<i32, Logical>> {
+    let guard = surface_buf(states).lock().unwrap();
+    guard.as_ref().map(|img| view(states, img).logical)
+}
+
+/// A changed area: x, y, width, height, in device pixels.
+pub type Rect = (u32, u32, u32, u32);
+/// A surface of a window's tree as drawn: which, where, at what size.
+type Placement = (ObjectId, Point<i32, Logical>, Option<Size<i32, Logical>>);
+
+/// A window's composited image, kept between frames so only damaged
+/// regions need redrawing.
+#[derive(Default)]
+pub struct Canvas {
+    /// What the browser currently shows.
+    pub img: Option<Image>,
+    /// Surfaces, positions and sizes it was drawn with; any change there
+    /// means a full redraw.
+    layout: Vec<Placement>,
+    scale: f64,
+}
+
+struct Entry {
+    surface: WlSurface,
+    loc: Point<i32, Logical>,
+    logical: Option<Size<i32, Logical>>,
+    damage: Option<R>,
+}
+
+/// Bring a window's canvas up to date. Returns the root surface's logical
+/// size and the device-pixel rectangle that changed (if any), or `None` if
+/// the root has no buffer (window not mapped).
+/// `exact`: find exactly which pixels changed (for still images). A window
+/// sent as video is encoded whole anyway: then the damaged area is redrawn
+/// without comparing (two passes less over a frame, the bulk of composing
+/// a big window).
+pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: bool) -> Option<(Size<i32, Logical>, Vec<Rect>)> {
+    let entries: Vec<Entry> = surface_tree(root)
+        .into_iter()
+        .map(|(surface, loc)| {
+            with_states(&surface, |st| Entry {
+                logical: logical_size(st),
+                damage: pending_damage(st).lock().unwrap().take(),
+                surface: surface.clone(),
+                loc,
+            })
+        })
+        .collect();
+    let root_logical = entries.iter().find(|e| &e.surface == root)?.logical?;
+    let dw = (root_logical.w as f64 * scale).round().max(1.0) as u32;
+    let dh = (root_logical.h as f64 * scale).round().max(1.0) as u32;
+    let bounds = R::new(0, 0, dw as i32, dh as i32);
+    let layout: Vec<_> = entries.iter().map(|e| (e.surface.id(), e.loc, e.logical)).collect();
+    let same = canvas.img.as_ref().is_some_and(|i| (i.w, i.h) == (dw, dh)) && canvas.layout == layout && canvas.scale == scale;
+    canvas.layout = layout;
+    canvas.scale = scale;
+
+    if !same {
+        let mut img = Image { w: dw, h: dh, px: vec![0; (dw * dh * 4) as usize] };
+        draw(&entries, root, &mut img, scale, bounds);
+        let rects = match canvas.img.as_ref().filter(|p| (p.w, p.h) == (dw, dh)) {
+            Some(prev) => diff_rects(&prev.px, false, &img, bounds),
+            None => vec![(0, 0, dw, dh)],
+        };
+        canvas.img = Some(img);
+        return Some((root_logical, rects));
+    }
+
+    // Logical damage to device px, rounded outwards, plus a pixel of margin
+    // for nearest-neighbour scaling.
+    let to_dev = |loc: Point<i32, Logical>, r: R| {
+        let x0 = ((loc.x + r.x) as f64 * scale).floor() as i32 - 1;
+        let y0 = ((loc.y + r.y) as f64 * scale).floor() as i32 - 1;
+        let x1 = ((loc.x + r.x + r.w) as f64 * scale).ceil() as i32 + 1;
+        let y1 = ((loc.y + r.y + r.h) as f64 * scale).ceil() as i32 + 1;
+        R::new(x0, y0, x1 - x0, y1 - y0)
+    };
+    let damage = entries
+        .iter()
+        .filter_map(|e| e.damage.map(|d| to_dev(e.loc, d)))
+        .reduce(R::union)
+        .and_then(|r| r.intersect(bounds));
+    let Some(r) = damage else { return Some((root_logical, Vec::new())) };
+    let img = canvas.img.as_mut().unwrap();
+    if !exact {
+        draw(&entries, root, img, scale, r);
+        return Some((root_logical, vec![(r.x as u32, r.y as u32, r.w as u32, r.h as u32)]));
+    }
+    let before = extract(img, r);
+    draw(&entries, root, img, scale, r);
+    Some((root_logical, diff_rects(&before, true, img, r)))
+}
+
+/// Flatten a surface tree into a fresh image (used for cursors).
+pub fn compose(root: &WlSurface, scale: f64) -> Option<(Image, Size<i32, Logical>)> {
+    let mut c = Canvas::default();
+    let (logical, _) = compose_window(root, scale, &mut c, true)?;
+    Some((c.img?, logical))
+}
+
+/// Draw the surface tree into `clip` of the canvas, bottom to top.
+/// Subsurfaces are blended on top and clipped to the root.
+fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, clip: R) {
+    // The root covers the whole canvas, so when it's the bottom surface it
+    // can just be copied; otherwise start from transparent.
+    let root_first = entries.first().is_some_and(|e| &e.surface == root);
+    if !root_first {
+        for y in clip.y..clip.y + clip.h {
+            let i = ((y as u32 * canvas.w + clip.x as u32) * 4) as usize;
+            canvas.px[i..i + clip.w as usize * 4].fill(0);
+        }
+    }
+    for (i, e) in entries.iter().enumerate() {
+        if e.logical.is_none() {
+            continue;
+        }
+        with_states(&e.surface, |st| {
+            let guard = surface_buf(st).lock().unwrap();
+            let Some(img) = guard.as_ref() else { return };
+            let v = view(st, img);
+            let dw = (v.logical.w as f64 * scale).round().max(1.0) as u32;
+            let dh = (v.logical.h as f64 * scale).round().max(1.0) as u32;
+            let dx = (e.loc.x as f64 * scale).round() as i32;
+            let dy = (e.loc.y as f64 * scale).round() as i32;
+            blit(canvas, img, v.src, (dx, dy, dw, dh), !(i == 0 && root_first), clip);
+        });
+    }
+}
+
+/// Copy (or alpha-blend) `src_rect` of `src` into `dst_rect` of `dst`,
+/// limited to `clip`, scaling with nearest-neighbour sampling when sizes
+/// differ.
+fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: (i32, i32, u32, u32), blend: bool, clip: R) {
+    let (sx0, sy0, sw, sh) = src_rect;
+    let (dx0, dy0, dw, dh) = dst_rect;
+    let Some(a) = R::new(dx0, dy0, dw as i32, dh as i32)
+        .intersect(clip)
+        .and_then(|r| r.intersect(R::new(0, 0, dst.w as i32, dst.h as i32)))
+    else {
+        return;
+    };
+    if src.w == 0 || src.h == 0 {
+        return;
+    }
+    let identity = sx0 == 0.0 && sy0 == 0.0 && sw as u32 == dw && sh as u32 == dh && dw == src.w && dh == src.h;
+    let sample = |d: i32, s0: f64, sn: f64, dn: u32, max: u32| {
+        if identity { d as u32 } else { ((s0 + (d as f64 + 0.5) * sn / dn as f64) as u32).min(max - 1) }
+    };
+    let cols: Vec<usize> = (a.x..a.x + a.w).map(|tx| sample(tx - dx0, sx0, sw, dw, src.w) as usize * 4).collect();
+    for ty in a.y..a.y + a.h {
+        let srow = (sample(ty - dy0, sy0, sh, dh, src.h) * src.w) as usize * 4;
+        let drow = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
+        if identity && !blend {
+            let s = srow + cols[0];
+            let n = a.w as usize * 4;
+            dst.px[drow..drow + n].copy_from_slice(&src.px[s..s + n]);
+            continue;
+        }
+        for (i, &c) in cols.iter().enumerate() {
+            let si = srow + c;
+            let di = drow + i * 4;
+            let alpha = src.px[si + 3] as u32;
+            if !blend || alpha == 255 {
+                dst.px[di..di + 4].copy_from_slice(&src.px[si..si + 4]);
+            } else if alpha > 0 {
+                for k in 0..4 {
+                    let d = dst.px[di + k] as u32;
+                    dst.px[di + k] = (src.px[si + k] as u32 + d * (255 - alpha) / 255) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// The pixels of rectangle `r`, row by row.
+pub fn extract(img: &Image, r: R) -> Vec<u8> {
+    let mut out = Vec::with_capacity((r.w * r.h * 4) as usize);
+    for y in r.y..r.y + r.h {
+        let i = ((y as u32 * img.w + r.x as u32) * 4) as usize;
+        out.extend_from_slice(&img.px[i..i + r.w as usize * 4]);
+    }
+    out
+}
+
+/// Bounding box of the pixels that differ between two sets of rows.
+/// `rows(i)` gives the i-th row of each.
+fn diff_rows<'a>(n: u32, w: u32, rows: impl Fn(u32) -> (&'a [u8], &'a [u8])) -> Option<(u32, u32, u32, u32)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+    for y in 0..n {
+        let (a, b) = rows(y);
+        if a == b {
+            continue;
+        }
+        y0 = y0.min(y);
+        y1 = y;
+        let first = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0).position(|(p, q)| p != q).unwrap() as u32;
+        let last = w - 1 - a.as_chunks::<4>().0.iter().rev().zip(b.as_chunks::<4>().0.iter().rev()).position(|(p, q)| p != q).unwrap() as u32;
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+    }
+    (y0 != u32::MAX).then(|| (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+}
+
+/// Rectangle list (x, y, w, h) covering the pixels that differ in `r`
+/// between `old` (rows of `r` only, if `old_is_region`, else a whole image
+/// like `img`) and `img`. Separate changes (a spinner here, a hover
+/// highlight there) give separate rectangles rather than one box spanning
+/// both, as long as that saves a good part of the area.
+fn diff_rects(old: &[u8], old_is_region: bool, img: &Image, r: R) -> Vec<Rect> {
+    const T: u32 = 64; // tile size
+    let (rw, rh) = (r.w as u32, r.h as u32);
+    let (tw, th) = (rw.div_ceil(T), rh.div_ceil(T));
+    let row_len = rw as usize * 4;
+    let old_row = |y: u32| -> &[u8] {
+        if old_is_region {
+            &old[y as usize * row_len..(y as usize + 1) * row_len]
+        } else {
+            let i = (((r.y as u32 + y) * img.w + r.x as u32) * 4) as usize;
+            &old[i..i + row_len]
+        }
+    };
+    let new_row = |y: u32| -> &[u8] {
+        let i = (((r.y as u32 + y) * img.w + r.x as u32) * 4) as usize;
+        &img.px[i..i + row_len]
+    };
+    // Changed tiles.
+    let mut tiles = vec![false; (tw * th) as usize];
+    let mut any = false;
+    for y in 0..rh {
+        let (a, b) = (old_row(y), new_row(y));
+        if a == b {
+            continue;
+        }
+        for tx in 0..tw {
+            let s = (tx * T * 4) as usize;
+            let e = (((tx + 1) * T).min(rw) * 4) as usize;
+            if a[s..e] != b[s..e] {
+                tiles[((y / T) * tw + tx) as usize] = true;
+                any = true;
+            }
+        }
+    }
+    if !any {
+        return Vec::new();
+    }
+    // Connected groups of changed tiles → bounding boxes (in tiles).
+    let mut seen = vec![false; tiles.len()];
+    let mut boxes: Vec<(u32, u32, u32, u32)> = Vec::new(); // x0, y0, x1, y1 inclusive
+    for start in 0..tiles.len() {
+        if !tiles[start] || seen[start] {
+            continue;
+        }
+        let mut stack = vec![start];
+        seen[start] = true;
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+        while let Some(i) = stack.pop() {
+            let (x, y) = (i as u32 % tw, i as u32 / tw);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            let mut visit = |nx: u32, ny: u32| {
+                let j = (ny * tw + nx) as usize;
+                if tiles[j] && !seen[j] {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            };
+            if x > 0 { visit(x - 1, y); }
+            if x + 1 < tw { visit(x + 1, y); }
+            if y > 0 { visit(x, y - 1); }
+            if y + 1 < th { visit(x, y + 1); }
+        }
+        boxes.push((x0, y0, x1, y1));
+    }
+    // Merge boxes while that costs little (or there are too many).
+    let area = |b: (u32, u32, u32, u32)| ((b.2 - b.0 + 1) * (b.3 - b.1 + 1)) as i64;
+    let union = |a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3));
+    loop {
+        let mut best: Option<(usize, usize, i64)> = None;
+        for i in 0..boxes.len() {
+            for j in i + 1..boxes.len() {
+                let extra = area(union(boxes[i], boxes[j])) - area(boxes[i]) - area(boxes[j]);
+                if best.is_none_or(|(_, _, e)| extra < e) {
+                    best = Some((i, j, extra));
+                }
+            }
+        }
+        match best {
+            Some((i, j, extra)) if extra <= 1 || boxes.len() > 8 => {
+                let u = union(boxes[i], boxes[j]);
+                boxes.swap_remove(j);
+                boxes[i] = u;
+            }
+            _ => break,
+        }
+    }
+    // Tighten each box to the pixels that actually changed.
+    boxes
+        .into_iter()
+        .filter_map(|(x0, y0, x1, y1)| {
+            let (bx, by) = (x0 * T, y0 * T);
+            let (bw, bh) = (((x1 + 1) * T).min(rw) - bx, ((y1 + 1) * T).min(rh) - by);
+            let off = (bx * 4) as usize..((bx + bw) * 4) as usize;
+            diff_rows(bh, bw, |y| (&old_row(by + y)[off.clone()], &new_row(by + y)[off.clone()]))
+                .map(|(x, y, w, h)| (x + bx + r.x as u32, y + by + r.y as u32, w, h))
+        })
+        .collect()
+}
+
+pub fn unpremultiply(p: &[u8], out: &mut Vec<u8>) {
+    let a = p[3] as u32;
+    if a == 255 || a == 0 {
+        out.extend_from_slice(p);
+    } else {
+        let un = |c: u8| ((c as u32 * 255 + a / 2) / a).min(255) as u8;
+        out.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), p[3]]);
+    }
+}
+
+/// Binary cursor message:
+/// u8 kind=2 | u32 w | u32 h | i32 hotspot x | i32 hotspot y | RGBA (straight alpha)
+pub fn encode_cursor(img: &Image, hotspot: Point<i32, Logical>) -> Vec<u8> {
+    let mut out = vec![2u8];
+    for v in [img.w, img.h, hotspot.x as u32, hotspot.y as u32] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    for p in img.px.as_chunks::<4>().0 {
+        unpremultiply(p, &mut out);
+    }
+    out
+}
+

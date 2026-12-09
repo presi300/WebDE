@@ -1,0 +1,55 @@
+{
+  description = "WebDE - a Wayland compositor whose window manager runs in the browser";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    flake-utils.url = "github:numtide/flake-utils";
+  };
+
+  outputs = { self, nixpkgs, flake-utils }:
+    {
+      # services.webde (see nix/module.nix).
+      nixosModules.default = import ./nix/module.nix { inherit self; };
+      nixosModules.webde = self.nixosModules.default;
+      # pkgs.webde
+      overlays.default = final: prev: { webde = final.callPackage ./nix/package.nix { }; };
+    }
+    // flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (system:
+      let
+        pkgs = import nixpkgs {
+          inherit system;
+          # Steam is unfree; allow just it (and its parts), nothing else.
+          config.allowUnfreePredicate = pkg:
+            builtins.elem (nixpkgs.lib.getName pkg) [ "steam" "steam-unwrapped" "steam-original" "steam-run" ];
+        };
+        # libglvnd provides libEGL (loaded at runtime by smithay); libgbm and
+        # libdrm are needed to allocate/import GPU buffers on the render node.
+        # ffmpeg (with VAAPI) encodes busy windows as H.264 video;
+        # libjpeg-turbo encodes lossy stills.
+        runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva ];
+      in {
+        packages.webde = pkgs.callPackage ./nix/package.nix { };
+        packages.default = self.packages.${system}.webde;
+        apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };
+
+        devShells.default = pkgs.mkShell {
+          # clang (via bindgenHook) generates the ffmpeg bindings; Node.js
+          # builds the web client (build.rs runs npm).
+          nativeBuildInputs = with pkgs; [ cargo rustc rustfmt clippy rust-analyzer pkg-config rustPlatform.bindgenHook nodejs ];
+          buildInputs = runtimeLibs ++ [ pkgs.ffmpeg.dev ];
+          # Wayland test clients to run inside the compositor
+          # (gtk dev outputs carry gtk3/gtk4-widget-factory; mesa-demos has
+          # eglgears_wayland and vulkan-tools vkcube for testing GPU clients;
+          # pulseaudio provides pactl/parec/pacat, which WebDE uses for audio
+          # with either PulseAudio or PipeWire)
+          packages = with pkgs; [ python3 foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus ];
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
+          # Link the system libjpeg-turbo instead of building a copy.
+          TURBOJPEG_SOURCE = "pkg-config";
+          TURBOJPEG_DYNAMIC = "1";
+          # SVG icon loader, needed by the GTK test apps (gtk4-widget-factory
+          # aborts without it).
+          GDK_PIXBUF_MODULE_FILE = "${pkgs.librsvg.out}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache";
+        };
+      });
+}

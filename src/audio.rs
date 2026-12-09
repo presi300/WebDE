@@ -1,0 +1,261 @@
+//! Audio: apps play into a virtual sink whose output is streamed to the
+//! browser; the browser's microphone feeds a virtual source.
+//!
+//! Uses the PulseAudio protocol (`pactl`, `parec`, `pacat`), which both
+//! PulseAudio and PipeWire (pipewire-pulse) speak. Per WebDE instance:
+//! - a null sink "WebDE (<socket>)"; apps launched from WebDE are pointed at
+//!   it (`PULSE_SINK`, `PIPEWIRE_NODE`), and its monitor is recorded and sent
+//!   to the browser as 48 kHz stereo s16le PCM in 10 ms chunks;
+//! - a null sink for the microphone plus a remap source on its monitor, so
+//!   apps see a normal input device (`PULSE_SOURCE`); PCM from the browser
+//!   is played into that sink.
+//!
+//! The modules are unloaded when WebDE exits. A crashed session can't do
+//! that, so at startup a session removes leftovers: those with its own
+//! socket name, and those of any WebDE session whose socket is gone.
+
+use std::io::{Read, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+
+use smithay::reexports::calloop::channel::{self, Channel, Sender};
+
+pub const RATE: u32 = 48_000;
+/// 10 ms of stereo s16le.
+const CHUNK: usize = (RATE as usize / 100) * 2 * 2;
+
+pub struct Audio {
+    pub sink: String,
+    mic_sink: String,
+    pub mic_source: String,
+    modules: Vec<u32>,
+    capture: Option<Child>,
+    /// pacat playing into the mic sink, fed by a writer thread (so a stalled
+    /// sound server can't block the compositor).
+    mic: Option<(Child, SyncSender<Vec<u8>>)>,
+    tx: Sender<Vec<u8>>,
+}
+
+fn pactl(args: &[&str]) -> Option<String> {
+    let out = Command::new("pactl").args(args).stderr(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// End the helper if the session dies, even by a crash (Drop can't run
+/// then). Spawn it from a thread that lives as long as the helper should:
+/// the signal comes when the spawning thread ends.
+pub fn dies_with_session(cmd: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: prctl is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        })
+    }
+}
+
+/// The socket name in a WebDE module argument ("sink_name=webde_wayland_4_mic"
+/// → "wayland-4"), if it is one.
+fn module_socket(args: &str) -> Option<String> {
+    let rest = &args[args.find("=webde_wayland_")? + "=webde_wayland_".len()..];
+    let n: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    (!n.is_empty()).then(|| format!("wayland-{n}"))
+}
+
+/// Whether a compositor still listens on this Wayland socket.
+fn socket_alive(name: &str) -> bool {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else { return true };
+    std::os::unix::net::UnixStream::connect(std::path::Path::new(&dir).join(name)).is_ok()
+}
+
+fn load_module(args: &[&str]) -> Option<u32> {
+    let mut a = vec!["load-module"];
+    a.extend_from_slice(args);
+    let id = pactl(&a)?.parse().ok();
+    if id.is_none() {
+        tracing::warn!("audio: pactl load-module {} failed", args[0]);
+    }
+    id
+}
+
+impl Audio {
+    /// Create the virtual devices. Returns `None` (audio disabled) if no
+    /// PulseAudio-compatible server or tools are available. PCM captured
+    /// from the sink arrives on the returned channel.
+    pub fn new(tag: &str) -> Option<(Audio, Channel<Vec<u8>>)> {
+        let Some(default_sink) = pactl(&["get-default-sink"]) else {
+            tracing::warn!("audio disabled: `pactl` not found or no PulseAudio/PipeWire server");
+            return None;
+        };
+        let tag: String = tag.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let sink = format!("webde_{tag}");
+        let mic_sink = format!("webde_{tag}_mic_in");
+        let mic_source = format!("webde_{tag}_mic");
+
+        // Sessions that crashed: an earlier one with the same socket name,
+        // and any whose socket nobody listens on any more.
+        if let Some(list) = pactl(&["list", "short", "modules"]) {
+            let mut alive = std::collections::HashMap::new();
+            for line in list.lines() {
+                let mut cols = line.split('\t');
+                let (Some(id), _, Some(args)) = (cols.next(), cols.next(), cols.next()) else { continue };
+                let ours = args.contains(&format!("={sink} ")) || args.ends_with(&format!("={sink}"))
+                    || args.contains(&format!("={mic_sink}")) || args.contains(&format!("={mic_source}"));
+                let orphan = module_socket(args).is_some_and(|sock| !*alive.entry(sock.clone()).or_insert_with(|| socket_alive(&sock)));
+                if ours || orphan {
+                    tracing::info!("audio: removing leftover module {id} ({args})");
+                    let _ = pactl(&["unload-module", id]);
+                }
+            }
+        }
+
+        let mut modules = Vec::new();
+        let null_sink = |name: &str, desc: &str, channels: u32| {
+            load_module(&[
+                "module-null-sink",
+                &format!("sink_name={name}"),
+                &format!("rate={RATE}"),
+                &format!("channels={channels}"),
+                &format!("sink_properties=device.description=\"{desc}\""),
+            ])
+        };
+        let label = tag.replace('_', "-");
+        modules.extend(null_sink(&sink, &format!("WebDE ({label})"), 2));
+        modules.extend(null_sink(&mic_sink, &format!("WebDE microphone feed ({label})"), 1));
+        modules.extend(load_module(&[
+            "module-remap-source",
+            &format!("master={mic_sink}.monitor"),
+            &format!("source_name={mic_source}"),
+            &format!("source_properties=device.description=\"WebDE microphone ({label})\""),
+        ]));
+        let (tx, rx) = channel::channel();
+        let audio = Audio { sink, mic_sink, mic_source, modules, capture: None, mic: None, tx };
+        if audio.modules.len() < 3 {
+            tracing::warn!("audio disabled: couldn't create the virtual devices");
+            return None; // Drop unloads what was created
+        }
+        // New devices must not take over the host's own audio.
+        if pactl(&["get-default-sink"]).as_deref() != Some(default_sink.as_str()) {
+            let _ = pactl(&["set-default-sink", &default_sink]);
+        }
+        tracing::info!("audio: apps play to sink {}, record from {}", audio.sink, audio.mic_source);
+        Some((audio, rx))
+    }
+
+    /// Environment for launched apps.
+    pub fn env(&self) -> [(&'static str, &str); 3] {
+        [
+            ("PULSE_SINK", &self.sink),
+            ("PULSE_SOURCE", &self.mic_source),
+            // Apps using PipeWire directly (mpv, SDL3…). There's no
+            // separate variable for capture streams, so those would record
+            // the sink's monitor; documented as a limitation.
+            ("PIPEWIRE_NODE", &self.sink),
+        ]
+    }
+
+    /// Start streaming the sink to the browser (idempotent).
+    pub fn start_capture(&mut self) {
+        if self.capture.as_mut().is_some_and(|c| c.try_wait().ok().flatten().is_none()) {
+            return;
+        }
+        let child = dies_with_session(&mut Command::new("parec"))
+            .args([
+                &format!("--device={}.monitor", self.sink),
+                "--raw",
+                "--format=s16le",
+                &format!("--rate={RATE}"),
+                "--channels=2",
+                "--latency-msec=10",
+                "--client-name=WebDE",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let mut child = match child {
+            Ok(c) => c,
+            Err(e) => return tracing::warn!("audio: can't run parec: {e}"),
+        };
+        let mut out = child.stdout.take().unwrap();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; CHUNK];
+            while out.read_exact(&mut buf).is_ok() {
+                // A null sink's monitor produces silence nonstop; don't
+                // send it.
+                if buf.iter().any(|&b| b != 0) && tx.send(buf.clone()).is_err() {
+                    break;
+                }
+            }
+        });
+        tracing::debug!("audio: capture started");
+        self.capture = Some(child);
+    }
+
+    pub fn stop_capture(&mut self) {
+        if let Some(mut c) = self.capture.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+            tracing::debug!("audio: capture stopped");
+        }
+    }
+
+    /// Microphone PCM from the browser (48 kHz mono s16le).
+    pub fn mic_data(&mut self, pcm: &[u8]) {
+        if self.mic.as_mut().is_none_or(|(c, _)| c.try_wait().ok().flatten().is_some()) {
+            let child = dies_with_session(&mut Command::new("pacat"))
+                .args([
+                    "--playback",
+                    &format!("--device={}", self.mic_sink),
+                    "--raw",
+                    "--format=s16le",
+                    &format!("--rate={RATE}"),
+                    "--channels=1",
+                    "--latency-msec=20",
+                    "--client-name=WebDE microphone",
+                ])
+                .stdin(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            match child {
+                Ok(mut c) => {
+                    let mut stdin = c.stdin.take().unwrap();
+                    // ~200 ms of backlog at most; beyond that, drop audio.
+                    let (tx, rx) = sync_channel::<Vec<u8>>(10);
+                    std::thread::spawn(move || {
+                        while let Ok(pcm) = rx.recv() {
+                            if stdin.write_all(&pcm).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    self.mic = Some((c, tx));
+                }
+                Err(e) => return tracing::warn!("audio: can't run pacat: {e}"),
+            }
+        }
+        if let Some((_, tx)) = self.mic.as_ref()
+            && let Err(TrySendError::Disconnected(_)) = tx.try_send(pcm.to_vec()) {
+            self.mic_stop();
+        }
+    }
+
+    pub fn mic_stop(&mut self) {
+        if let Some((mut c, tx)) = self.mic.take() {
+            drop(tx);
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+impl Drop for Audio {
+    fn drop(&mut self) {
+        self.stop_capture();
+        self.mic_stop();
+        for id in self.modules.iter().rev() {
+            let _ = pactl(&["unload-module", &id.to_string()]);
+        }
+    }
+}

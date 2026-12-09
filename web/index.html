@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>WebDE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='2' width='14' height='11' rx='2' fill='%238ca0ff'/><rect x='3' y='4' width='6' height='4' rx='1' fill='%23fff'/></svg>">
+</head>
+<body>
+  <div id="root"></div>
+  <!-- Keyboard focus sits here while an app window is focused, so the
+       browser delivers real paste events (with clipboard contents) and the
+       input method composes here. inputmode=none keeps phone keyboards
+       away until asked for (Session.showKeyboard). -->
+  <textarea id="keysink" aria-hidden="true" tabindex="-1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

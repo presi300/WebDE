@@ -1,0 +1,440 @@
+//! The front server: serves the web client and its API, and connects tabs
+//! to sessions.
+//!
+//! - `GET /...`: the web client (embedded in the binary).
+//! - `/api/...`: sessions, settings, the shell's layout, installed apps and
+//!   their icons (JSON).
+//! - WebSocket `/s/<session id>`: proxied byte for byte to the session's
+//!   unix socket, where the session's compositor speaks the desktop
+//!   protocol. (`/` connects to the oldest session, creating one if there
+//!   is none.)
+//!
+//! The server holds no desktop state: sessions keep running when it exits,
+//! and it finds them again when it restarts.
+//!
+//! Where things are:
+//! - this file: starting up, accepting connections, routing a request
+//!   (`handle`), and whether its device may do anything (`lock_now`,
+//!   `sweep`);
+//! - http.rs: connections, requests and responses, the embedded client;
+//! - parse.rs: reading requests, queries, cookies and origins (fuzzed);
+//! - login.rs: `/login`, `/handoff`, the login service's calls, passwords;
+//! - proxy.rs: a tab's WebSocket to its session;
+//! - api/: the JSON API, by area.
+
+use std::collections::HashMap;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::config::{self, Cli, Config};
+use crate::{icons, kiosk, sessions, web};
+
+/// How often locked devices lose their connections and active ones are
+/// marked as used (see `sweep`).
+const SWEEP_EVERY: Duration = Duration::from_secs(15);
+/// A new connection has this long to send its first byte.
+const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Open connections allowed from one address (not loopback), and from
+/// all together. A tab holds a few (the page's requests, a WebSocket per
+/// session shown): this is dozens of tabs, while one host can't use up
+/// the server's threads.
+const MAX_CONNS_PER_ADDR: usize = 256;
+const MAX_CONNS: usize = 2048;
+/// Refused connections are logged at most this often.
+const LIMIT_WARN_EVERY: Duration = Duration::from_secs(60);
+
+mod api;
+mod http;
+mod login;
+pub(crate) mod parse;
+mod proxy;
+
+use self::http::*;
+use self::parse::*;
+use self::login::*;
+pub use self::login::link_urls;
+use self::proxy::*;
+use self::api::serve_api;
+
+struct Server {
+    /// The WebDE password (see password.rs).
+    password: crate::password::Password,
+    /// Recent wrong passwords on devices other than the kiosk (all of them
+    /// together, against guessing with several stolen devices).
+    unlock_failures: Mutex<std::collections::VecDeque<u64>>,
+    cli: Cli,
+    config_path: PathBuf,
+    dir: PathBuf,
+    /// Only loopback host names are accepted when listening on loopback
+    /// (protects against DNS rebinding).
+    loopback: bool,
+    /// HTTPS (see tls.rs); `None` when off or unavailable.
+    tls: Option<Arc<rustls::ServerConfig>>,
+    /// Tell browsers to use only HTTPS here (HSTS): with a certificate of
+    /// the user's own (browsers ignore it from a self-signed one anyway).
+    hsts: bool,
+    /// Open connections per address (see `Slot`).
+    addr_conns: Mutex<HashMap<std::net::IpAddr, usize>>,
+    /// Open connections per session.
+    attached: Mutex<HashMap<String, usize>>,
+    /// Serializes session creation (so two tabs opening at once don't
+    /// both create "the first" session).
+    creating: Mutex<()>,
+    /// Authentication prompts (the polkit agent).
+    auth: Arc<crate::polkit::Auth>,
+    /// Bytes streamed per session (for the system monitor).
+    traffic: crate::monitor::Counters,
+    started: Instant,
+    /// Logged-in browsers (see access.rs).
+    access: crate::access::Access,
+    /// Paired login services (see trust.rs).
+    trust: crate::trust::Trust,
+    port: u16,
+    /// Open session connections per device, to cut them off when the
+    /// device is logged out.
+    conns: Mutex<HashMap<String, Vec<(u64, Conn)>>>,
+}
+
+pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
+    // The kiosk's sway (the login session's) includes this; written before
+    // it starts.
+    kiosk::write(&config.kiosk);
+    crate::logging::raise_file_limit();
+    let dir = cli.runtime_dir.clone().unwrap_or_else(sessions::default_dir);
+    sessions::ensure_dir(&dir)?;
+    let listener = match TcpListener::bind(&config.listen) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("webde: can't listen on {}: {e}", config.listen);
+            std::process::exit(1);
+        }
+    };
+    let loopback = listener.local_addr()?.ip().is_loopback();
+    let port = listener.local_addr()?.port();
+    let tls = if config.tls {
+        let dir = cli.config_path().parent().map(|p| p.join("tls")).unwrap_or_else(|| PathBuf::from("tls"));
+        match crate::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &dir) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                tracing::warn!("HTTPS unavailable: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    crate::logging::spawn_watcher(vec![crate::logging::server_log()], None);
+    crate::logging::prune_sessions(&sessions::list(&dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
+    let dir_for_auth = dir.clone();
+    // For `webde --login-link`, whose own settings may differ (a service
+    // sets the address in its environment).
+    let _ = std::fs::write(dir.join("server.json"), json!({"port": port, "tls": tls.is_some(), "loopback": loopback}).to_string());
+    let config_dir = cli.config_path().parent().map(PathBuf::from).unwrap_or_default();
+    let access = crate::access::Access::open(&config_dir, &dir, port);
+    let trust = crate::trust::Trust::open(&config_dir, &dir);
+    // Run from a terminal: a link to log in with, as the page needs one.
+    if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
+        match crate::access::new_link(&dir, "", crate::access::Kind::Local) {
+            Ok(t) => eprintln!("\nwebde: log in on this machine: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
+            Err(e) => tracing::warn!("can't make a login link: {e}"),
+        }
+    }
+    let password = crate::password::Password::open(&config_dir);
+    let server = Arc::new(Server {
+        password,
+        unlock_failures: Mutex::default(),
+        access,
+        trust,
+        port,
+        conns: Mutex::default(),
+        hsts: tls.is_some() && config.tls_cert.is_some(),
+        tls,
+        addr_conns: Mutex::default(),
+        config_path: cli.config_path(),
+        cli,
+        dir,
+        loopback,
+        attached: Mutex::default(),
+        creating: Mutex::default(),
+        auth: crate::polkit::Auth::start(dir_for_auth),
+        traffic: Default::default(),
+        started: Instant::now(),
+    });
+
+    let running = sessions::list(&server.dir);
+    if running.is_empty() {
+        match sessions::create(&server.dir, "Session 1", false, &config) {
+            Ok(s) => print_session(&s),
+            Err(e) => tracing::error!("can't start a session: {e}"),
+        }
+    } else {
+        for s in &running {
+            print_session(s);
+        }
+        if !config.apps.is_empty() {
+            tracing::warn!("sessions are already running, so {:?} weren't started (launch them from a session)", config.apps);
+        }
+    }
+    if server.tls.is_some() {
+        tracing::info!("web client at https://{0} (and http://{0}; other devices are sent to https)", config.listen);
+    } else {
+        tracing::info!("web client at http://{}", config.listen);
+    }
+    std::thread::spawn(icons::warm);
+    // Devices that locked while connected lose their connections; open
+    // sessions keep the others in use.
+    {
+        let server = server.clone();
+        thread::spawn(move || loop {
+            thread::sleep(SWEEP_EVERY);
+            sweep(&server);
+        });
+    }
+
+    for stream in listener.incoming().flatten() {
+        let Some(slot) = Slot::take(&server, &stream) else { continue }; // dropped: closed
+        let server = server.clone();
+        thread::spawn(move || {
+            let _slot = slot;
+            if let Err(e) = accept(&server, stream) {
+                tracing::debug!("connection ended: {e}");
+            }
+        });
+    }
+    Ok(())
+}
+
+/// One open connection, counted against its address's limit while it
+/// lasts. Loopback isn't limited: the kiosk, and proxies and tunnels
+/// (whose users all come from there), connect from it.
+struct Slot {
+    server: Arc<Server>,
+    addr: Option<std::net::IpAddr>,
+}
+
+impl Slot {
+    fn take(server: &Arc<Server>, stream: &TcpStream) -> Option<Slot> {
+        let addr = stream.peer_addr().ok().map(|a| a.ip().to_canonical()).filter(|a| !a.is_loopback());
+        let mut conns = server.addr_conns.lock().unwrap();
+        let total: usize = conns.values().sum();
+        if let Some(a) = addr {
+            let n = conns.entry(a).or_default();
+            if *n >= MAX_CONNS_PER_ADDR || total >= MAX_CONNS {
+                static WARNED: Mutex<Option<Instant>> = Mutex::new(None);
+                let mut w = WARNED.lock().unwrap();
+                if w.is_none_or(|t| t.elapsed() > LIMIT_WARN_EVERY) {
+                    *w = Some(Instant::now());
+                    tracing::warn!("refusing connections from {a}: {n} open ({total} in all)");
+                }
+                return None;
+            }
+            *n += 1;
+        }
+        Some(Slot { server: server.clone(), addr })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let Some(a) = self.addr else { return };
+        let mut conns = self.server.addr_conns.lock().unwrap();
+        if let Some(n) = conns.get_mut(&a) {
+            *n -= 1;
+            if *n == 0 {
+                conns.remove(&a);
+            }
+        }
+    }
+}
+
+/// Plain HTTP, or TLS (a handshake starts with 0x16).
+fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::error::Error>> {
+    keepalive(&stream);
+    let peer = stream.peer_addr().ok().map(|a| a.ip());
+    let mut first = [0u8; 1];
+    stream.set_read_timeout(Some(FIRST_BYTE_TIMEOUT))?;
+    let n = stream.peek(&mut first)?;
+    stream.set_read_timeout(None)?;
+    match (&server.tls, n == 1 && first[0] == 0x16) {
+        (Some(config), true) => {
+            let (outer, inner) = std::os::unix::net::UnixStream::pair()?;
+            let server2 = server.clone();
+            let handler = thread::spawn(move || {
+                if let Err(e) = handle(&server2, Conn::Unix(inner), true, peer) {
+                    tracing::debug!("connection ended: {e}");
+                }
+            });
+            let r = crate::tls::relay(stream, outer, config.clone());
+            let _ = handler.join();
+            r.map_err(Into::into)
+        }
+        _ => handle(server, Conn::Tcp(stream), false, peer),
+    }
+}
+
+fn print_session(s: &sessions::Info) {
+    let displays = match &s.run {
+        Some(r) => format!(
+            "WAYLAND_DISPLAY={}{}",
+            r.wayland_display,
+            r.x_display.map(|n| format!(" DISPLAY=:{n}")).unwrap_or_default()
+        ),
+        None => "starting".into(),
+    };
+    tracing::info!("session {} {:?}: {displays}  (log: {})", s.meta.id, s.meta.name, crate::logging::session_log(&s.meta.id).display());
+}
+
+fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net::IpAddr>) -> Result<(), Box<dyn std::error::Error>> {
+    // A connection that never sends a request (browsers open spare ones)
+    // or stops reading its answer mustn't hold a thread for ever.
+    stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
+    stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
+    let req = peek_head(&stream)?;
+    if !host_ok(server, &req) {
+        tracing::warn!("rejected request for host {:?}", req.header("host"));
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "403 Forbidden", "text/plain", b"bad host", &[]);
+    }
+    // Another device opening the page over plain HTTP: browsers withhold
+    // video decoding, sound and the clipboard from it, so send it to HTTPS.
+    // (localhost counts as secure anyway.)
+    if !secure && server.tls.is_some() && req.method == "GET" && !req.path.starts_with("/api/") && !is_loopback_host(req.header("host"))
+        && let Some(host) = req.header("host") {
+        let query = if req.query.is_empty() { String::new() } else { format!("?{}", req.query) };
+        let location = format!("https://{host}{}{query}", req.path);
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "307 Temporary Redirect", "text/plain", b"use https", &[("Location", &location)]);
+    }
+    let local = is_local(peer, &req);
+    if req.path == "/login" {
+        consume(&mut stream, req.head_len)?;
+        return login(server, &mut stream, &req, local, secure);
+    }
+    // Is WebDE up? (The login session's start script asks.) Nothing else.
+    if req.path == "/api/ping" {
+        consume(&mut stream, req.head_len)?;
+        return json_response(&mut stream, "200 OK", &json!({"ok": true}));
+    }
+    // From a login service, server to server: checked by the pairing code
+    // or the service's signature, not a cookie.
+    if req.method == "POST" && (req.path == "/api/pair" || req.path == "/api/auth/drop") {
+        consume(&mut stream, req.head_len)?;
+        return from_login_service(server, &mut stream, &req);
+    }
+    if req.path == "/handoff" {
+        consume(&mut stream, req.head_len)?;
+        return handoff(server, &mut stream, &req, local);
+    }
+    // The page itself is public; everything it does needs a login, and
+    // an unlocked device.
+    let upgrade = req.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+    let api = req.path.strip_prefix("/api/").map(String::from);
+    if !upgrade && api.is_none() {
+        consume(&mut stream, req.head_len)?;
+        return serve_static(&mut stream, &req, secure && server.hsts);
+    }
+    let (config, status, lock) = lock_now(server);
+    let found = server.access.check(req.header("cookie"), local, &lock);
+    if upgrade {
+        let Some((device, crate::access::State::Ok)) = found else {
+            consume(&mut stream, req.head_len)?;
+            return respond(&mut stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
+        };
+        return connect_session(server, stream, &req, &device);
+    }
+    consume(&mut stream, req.head_len)?;
+    let api = api.unwrap_or_default();
+    let Some((device, state)) = found else {
+        let origins = handoff_origins(server, &req, local, secure, &config);
+        return json_response(&mut stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
+    };
+    // Locked, or no password yet: only what it takes to unlock or set one.
+    if state != crate::access::State::Ok && !matches!(api.as_str(), "me" | "unlock" | "password") {
+        return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
+    }
+    let ctx = Ctx { local, state, config, status, lock };
+    serve_api(server, &mut stream, &req, &api, &device, &ctx)
+}
+
+/// What a request's device may do (see access.rs and password.rs).
+struct Ctx {
+    local: bool,
+    state: crate::access::State,
+    config: Config,
+    status: crate::password::Status,
+    lock: crate::access::Lock,
+}
+
+/// The settings, the password's state, and the lock times now.
+fn lock_now(server: &Server) -> (Config, crate::password::Status, crate::access::Lock) {
+    let config = session_config(server).unwrap_or_else(|_| server.cli.apply(Config::default()));
+    let status = server.password.status(&config);
+    let lock = crate::access::Lock {
+        epoch: status.epoch,
+        has_password: status.source != crate::password::Source::None,
+        device_secs: config.lock_after_days as u64 * 86400,
+        kiosk_secs: config.kiosk_lock_minutes as u64 * 60,
+    };
+    (config, status, lock)
+}
+
+/// Close the connections of devices that locked (or are gone); devices
+/// with a session open stay in use.
+fn sweep(server: &Server) {
+    let (_, _, lock) = lock_now(server);
+    let ids: Vec<String> = server.conns.lock().unwrap().keys().cloned().collect();
+    let t = crate::access::now();
+    for id in ids {
+        match server.access.get(&id) {
+            Some(d) if d.state(&lock, t) == crate::access::State::Ok => {
+                if d.kind != crate::access::Kind::Kiosk {
+                    server.access.touch(&id, &lock);
+                }
+            }
+            Some(d) => {
+                tracing::info!("{} locked; closing its connections", d.name);
+                drop_device(server, &id);
+            }
+            None => drop_device(server, &id),
+        }
+    }
+}
+
+/// Cut off a logged-out device's open sessions.
+fn drop_device(server: &Server, id: &str) {
+    for (_, c) in server.conns.lock().unwrap().remove(id).unwrap_or_default() {
+        let _ = c.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+/// Replace this process with a fresh start of the same program (the
+/// executable as it is now on disk: a rebuilt WebDE takes over).
+fn restart() {
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe().ok().map(|p| {
+        // A replaced binary shows as "… (deleted)".
+        let s = p.to_string_lossy().into_owned();
+        PathBuf::from(s.trim_end_matches(" (deleted)"))
+    });
+    let Some(exe) = exe else { return };
+    let err = std::process::Command::new(&exe).args(std::env::args_os().skip(1)).exec();
+    tracing::error!("restart failed: {err}");
+}
+
+/// The login session WebDE is the desktop of, if a display manager started
+/// it (webde-session sets WEBDE_LOGIN_SESSION).
+fn login_session() -> Option<String> {
+    std::env::var("WEBDE_LOGIN_SESSION").ok().filter(|v| !v.is_empty()).and_then(|_| std::env::var("XDG_SESSION_ID").ok())
+}
+
+/// Settings for a new session: the config file as it is now, with the
+/// server's flags and environment applied.
+fn session_config(server: &Server) -> Result<Config, String> {
+    config::read_file(&server.config_path).map(|file| server.cli.apply(file))
+}

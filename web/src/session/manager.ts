@@ -1,0 +1,199 @@
+// The sessions of this tab.
+//
+// Sessions run on the server independently of tabs. A tab attaches any
+// number of them and shows one at a time; the others stay connected but
+// aren't streamed. Attaching a session that another tab shows moves it
+// here (the other tab can bring it back). Detaching leaves it running.
+
+import { Emitter, toasts } from '../store';
+import { api, LoginNeeded, type SessionInfo } from '../api';
+import { Session } from './Session';
+import { setServerStreamDefaults } from './prefs';
+
+/** The session list is refreshed this often, and this soon after this
+ * tab starts or ends one (the server has caught up by then). */
+const REFRESH_EVERY = 5000;
+const REFRESH_SOON = 500;
+
+const TAB_KEY = 'webde.tab';
+
+class Manager extends Emitter {
+  /** Attached in this tab, in tab order. */
+  sessions = new Map<string, Session>();
+  activeId: string | null = null;
+  /** All sessions on the server (refreshed now and then). */
+  list: SessionInfo[] = [];
+  /** The server's build; sessions started by an older one lack newer features. */
+  build = '';
+  /** Single-instance apps running outside WebDE (on the host's desktop). */
+  hostApps: string[] = [];
+  /** Program names of apps that run once per user (the server's
+   * `session.single_instance_apps`). */
+  singleInstance = new Set<string>();
+  loaded = false;
+  /** WebDE is this login's desktop: it can log out. */
+  canLogout = false;
+  private pollTimer = 0;
+
+  get active(): Session | null {
+    return (this.activeId && this.sessions.get(this.activeId)) || null;
+  }
+
+  async init() {
+    await Promise.all([this.refresh(), this.loadDefaults()]);
+    let saved: { attached: string[]; active: string | null } | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(TAB_KEY) || 'null'); } catch { /* none */ }
+    const live = new Set(this.list.map((s) => s.id));
+    const restore = (saved?.attached || []).filter((id) => live.has(id));
+    if (restore.length) {
+      for (const id of restore) this.attach(id, false);
+      this.activate(saved?.active && restore.includes(saved.active) ? saved.active : restore[0]);
+    } else {
+      // A fresh tab: a session nobody is looking at, or a new one if there
+      // are none. (If all are open elsewhere, the picker lets the user
+      // choose instead of stealing one.)
+      // On a phone, a mobile session is the better fit.
+      const phone = isPhone();
+      const free = this.list.find((s) => s.attached === 0 && !!s.mobile === phone) || this.list.find((s) => s.attached === 0);
+      if (free) this.attach(free.id);
+      else if (!this.list.length) await this.create(undefined, phone);
+    }
+    this.loaded = true;
+    this.changed();
+    this.pollTimer = window.setInterval(() => this.refresh(), REFRESH_EVERY);
+  }
+
+  /** The server's streaming defaults (sessions get them merged with this
+   * browser's choices). */
+  async loadDefaults() {
+    try {
+      const info = await api.config();
+      setServerStreamDefaults(info.effective.stream);
+      this.canLogout = !!info.logout;
+      this.changed();
+      for (const s of this.sessions.values()) s.sendStreamPrefs();
+    } catch { /* keep going without */ }
+  }
+
+  async refresh() {
+    try {
+      const r = await api.sessions();
+      this.list = r.sessions;
+      this.build = r.build;
+      this.hostApps = r.host_apps || [];
+      this.singleInstance = new Set(r.single_instance_apps || []);
+      // Keep names in step (renamed in another tab).
+      for (const info of this.list) {
+        const s = this.sessions.get(info.id);
+        if (s && s.name !== info.name) { s.name = info.name; s.changed(); }
+      }
+      this.changed();
+    } catch (e) {
+      // Logged out (from another device): show the login screen.
+      if (e instanceof LoginNeeded) location.reload();
+      console.warn('session list unavailable', e);
+    }
+  }
+
+  info(id: string) {
+    return this.list.find((s) => s.id === id);
+  }
+
+  private save() {
+    sessionStorage.setItem(TAB_KEY, JSON.stringify({ attached: [...this.sessions.keys()], active: this.activeId }));
+  }
+
+  /** Open a session in this tab (moving it here if another tab has it). */
+  attach(id: string, activate = true) {
+    let s = this.sessions.get(id);
+    if (!s) {
+      s = new Session(id, this.info(id)?.name || 'Session');
+      this.sessions.set(id, s);
+    } else if (s.status === 'replaced' || s.status === 'offline') {
+      s.takeOver();
+    }
+    if (activate) this.activate(id);
+    this.save();
+    this.changed();
+    setTimeout(() => this.refresh(), REFRESH_SOON);
+    return s;
+  }
+
+  activate(id: string | null) {
+    if (id && !this.sessions.has(id)) { this.attach(id); return; }
+    this.activeId = id;
+    for (const [sid, s] of this.sessions) if (sid !== id) s.setActive(false);
+    if (id) this.sessions.get(id)?.setActive(true);
+    this.save();
+    this.changed();
+  }
+
+  /** Close the session in this tab; it keeps running on the server. */
+  detach(id: string) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    s.destroy();
+    this.sessions.delete(id);
+    if (this.activeId === id) this.activate([...this.sessions.keys()][0] ?? null);
+    this.save();
+    this.changed();
+    setTimeout(() => this.refresh(), REFRESH_SOON);
+  }
+
+  async create(name?: string, mobile = false) {
+    try {
+      const info = await api.createSession(name, mobile);
+      await this.refresh();
+      this.attach(info.id);
+      return info;
+    } catch (e: any) {
+      toasts.show(`can't start a session: ${e.message || e}`, 5000);
+      return null;
+    }
+  }
+
+  async rename(id: string, name: string) {
+    try {
+      await api.renameSession(id, name);
+    } catch (e: any) {
+      toasts.show(`rename failed: ${e.message || e}`);
+    }
+    await this.refresh();
+  }
+
+  /** End a session: its apps are closed. */
+  async end(id: string) {
+    this.detach(id);
+    try {
+      await api.endSession(id);
+    } catch (e: any) {
+      toasts.show(`couldn't end the session: ${e.message || e}`);
+    }
+    await this.refresh();
+  }
+
+  /** Started by an older WebDE (before an upgrade): restart it to update. */
+  outdated(id: string) {
+    const b = this.info(id)?.build;
+    return !!this.build && b !== undefined && b !== this.build;
+  }
+
+  /** Where a session is shown. */
+  whereIs(id: string): 'here' | 'elsewhere' | 'nowhere' {
+    const s = this.sessions.get(id);
+    if (s && s.status !== 'replaced' && s.status !== 'ended') return 'here';
+    const info = this.info(id);
+    return info && info.attached > 0 ? 'elsewhere' : 'nowhere';
+  }
+
+  stop() {
+    clearInterval(this.pollTimer);
+  }
+}
+
+export const manager = new Manager();
+
+/** A small touch screen. */
+export function isPhone() {
+  return matchMedia('(pointer: coarse) and (max-width: 820px), (pointer: coarse) and (max-height: 500px)').matches;
+}

@@ -1,0 +1,81 @@
+// Page-wide events go to the session in front.
+
+import { activeSession, retryClipboardWrite } from './Session';
+import { manager } from './manager';
+import { installMediaSession } from './media';
+import { installGamepads } from './gamepads';
+import { installKiosk } from '../shell/local';
+import { shell } from '../shell/config';
+import { cursors } from '../shell/cursors';
+
+export function installGlobalInput() {
+  const s = activeSession;
+  const keysink = document.getElementById('keysink') as HTMLTextAreaElement;
+  installMediaSession();
+  installGamepads();
+  installKiosk();
+  // Apps follow the shell's look (Settings portal).
+  let look = '';
+  const applyCursors = () => { const t = shell.get().theme; cursors.set(t.cursorTheme || '', t.cursorSize || 24); };
+  applyCursors();
+  cursors.subscribe(() => { for (const x of manager.sessions.values()) x.refreshCursor(); });
+  shell.subscribe(() => {
+    applyCursors();
+    const t = shell.get().theme;
+    const now = JSON.stringify([t.mode, t.accent, t.animations, t.cursorTheme, t.cursorSize]);
+    if (now === look) return;
+    look = now;
+    for (const x of manager.sessions.values()) x.sendAppearance();
+  });
+
+  window.addEventListener('keydown', (e) => s()?.onKeyDown(e));
+  window.addEventListener('keyup', (e) => s()?.onKeyUp(e));
+  window.addEventListener('focus', () => s()?.onWindowFocus());
+  document.addEventListener('paste', (e) => s()?.onPaste(e), true);
+  keysink.addEventListener('input', (e) => s()?.onKeysinkInput(e as InputEvent));
+  keysink.addEventListener('compositionstart', () => s()?.onCompositionStart());
+  keysink.addEventListener('compositionupdate', (e) => s()?.onCompositionUpdate(e));
+  keysink.addEventListener('compositionend', (e) => s()?.onCompositionEnd(e));
+  keysink.addEventListener('blur', () => s()?.onKeysinkBlur());
+  window.visualViewport?.addEventListener('resize', () => s()?.onViewportResize());
+
+  for (const ev of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(ev, () => {
+      retryClipboardWrite();
+      s()?.onGesture();
+    }, true);
+  }
+  document.addEventListener('pointerdown', (e) => s()?.onPointerDownCapture(e), true);
+  document.addEventListener('pointermove', (e) => s()?.onPointerMoveCapture(e), true);
+  document.addEventListener('pointerup', (e) => s()?.onPointerUpCapture(e), true);
+
+  window.addEventListener('blur', () => s()?.onBlur());
+  document.addEventListener('pointerlockerror', () => s()?.onPointerLockError());
+  document.addEventListener('pointerlockchange', () => s()?.onPointerLockChange());
+  document.addEventListener('visibilitychange', () => {
+    for (const x of manager.sessions.values()) x.onVisibilityChange();
+  });
+
+  // Over anything but a window, dropping does nothing (and the browser
+  // mustn't open dropped files itself).
+  document.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    s()?.onDocDragOver();
+  });
+  document.addEventListener('drop', (e) => { e.preventDefault(); s()?.onDocDrop(); });
+  document.addEventListener('dragleave', (e) => s()?.onDocDragLeave(e));
+
+  if ((navigator as any).keyboard?.lock) {
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement) (navigator as any).keyboard.lock().catch(() => {});
+    });
+  }
+  // Re-announce the output when the zoom / device pixel ratio changes.
+  (function watchScale() {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+      for (const x of manager.sessions.values()) x.sendOutput();
+      watchScale();
+    }, { once: true });
+  })();
+}

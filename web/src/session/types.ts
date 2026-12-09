@@ -1,0 +1,194 @@
+// The session's data as the shell sees it: windows, and what the host
+// reports (sound levels, media players, tray items, notifications, file
+// dialogs). Types only, besides the title bar height.
+
+import type { StreamSettings } from '../api';
+
+export const TITLEBAR_H = 32;
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Size { w: number; h: number }
+
+/** The canvas and input area of a native window, owned by the session. */
+export interface Surface {
+  clip: HTMLDivElement;
+  canvas: HTMLCanvasElement;
+  hit: HTMLDivElement;
+}
+
+export type WinKind = 'toplevel' | 'popup' | 'override' | 'layer' | 'web';
+
+export interface Win {
+  id: number;
+  kind: WinKind;
+  title: string;
+  appId?: string;
+  icon?: string;
+  x: number;
+  y: number;
+  z: number;
+  /** What the host was last told about whether it can be seen. */
+  hiddenSent?: boolean;
+  maximized: boolean;
+  /** Fills the screen: no title bar, the bars hide while it's focused. */
+  fullscreen: boolean;
+  fsRestore?: Rect & { maximized: boolean };
+  minimized: boolean;
+  /** Size shown while resizing or maximized (before the client follows). */
+  sizeOverride: Size | null;
+  /** Resizing, not live: the app hasn't drawn the size shown, so its last
+   * frame is stretched to it and dimmed (see move.ts). */
+  preview?: boolean;
+  /** Server-side decorations: the web title bar is drawn. */
+  ssd: boolean;
+  parent?: number;
+  centerOn?: number | null;
+  restore?: Rect;
+  anchor?: { edges: number; right: number; bottom: number; active: boolean } | null;
+  limits?: { minW: number; minH: number; maxW: number; maxH: number };
+  /** Window geometry within the surface (logical px). */
+  geo: Rect | null;
+  /** Surface size (logical px). */
+  surf: Size | null;
+  /** Input region box within the surface. */
+  input: Rect | null;
+  /** Frame size in device px, as drawn. */
+  bw: number;
+  bh: number;
+  modal?: boolean;
+  sentX?: number | null;
+  sentY?: number | null;
+  /** Popup position relative to the parent's geometry. */
+  px?: number;
+  py?: number;
+  /** Layer surfaces (wlr-layer-shell): background, bottom, top, overlay
+   * (0–3), and whether it takes the keyboard. Placed at ox/oy. */
+  layer?: number;
+  keyboard?: 'none' | 'exclusive' | 'on_demand';
+  /** X11 override-redirect position, or a layer surface's, on the desktop. */
+  ox?: number;
+  oy?: number;
+  x11?: boolean;
+  surface?: Surface;
+  /** Web window: which shell app it shows. */
+  web?: { app: string; props?: Record<string, unknown> };
+  /** Bumped to ring the bell (shake). */
+  bell: number;
+  /** Mobile: the size last asked for to fill the screen (fillScreen). */
+  fitAsked?: string;
+}
+
+export type Status = 'connecting' | 'open' | 'offline' | 'replaced' | 'ended';
+
+export interface NetStats { bw_kbps: number; rtt_ms: number; min_rtt_ms: number; congested: boolean; prefs?: StreamSettings }
+
+export type MixerTarget = 'sink' | 'source' | 'sink_input' | 'source_output';
+
+export interface MixerLevel { volume: number; mute: boolean }
+
+/** An app's sound stream (playing, or recording). */
+export interface MixerStream extends MixerLevel {
+  id: number;
+  name: string;
+  title?: string | null;
+  icon?: string | null;
+  pid?: number | null;
+  corked: boolean;
+}
+
+export interface MixerState {
+  output: MixerLevel | null;
+  input: MixerLevel | null;
+  apps: MixerStream[];
+  recording: MixerStream[];
+}
+
+export interface FileDialogReq {
+  id: number;
+  mode: 'open' | 'save' | 'save_files';
+  app: string;
+  title: string;
+  accept: string | null;
+  multiple: boolean;
+  directory: boolean;
+  filters: { name: string; globs: string[]; mimes: string[] }[];
+  filter: number | null;
+  choices: { id: string; label: string; options: [string, string][]; default: string }[];
+  folder: string | null;
+  name: string | null;
+  file: string | null;
+  /** save_files: the names to save. */
+  files?: string[];
+  home: string;
+}
+
+export interface MediaPlayer {
+  /** Its D-Bus name. */
+  id: string;
+  /** The player's name (Identity) and desktop entry. */
+  app: string;
+  desktop: string;
+  status: 'Playing' | 'Paused' | 'Stopped' | '';
+  title: string;
+  artist: string;
+  album: string;
+  /** Cover: data: or web URL. */
+  art: string | null;
+  /** Seconds. */
+  length: number | null;
+  position: number | null;
+  rate: number;
+  can_play: boolean;
+  can_pause: boolean;
+  can_next: boolean;
+  can_prev: boolean;
+  can_seek: boolean;
+}
+
+export interface TrayItem {
+  id: string;
+  title: string;
+  app: string;
+  /** Passive (hidden unless asked), Active or NeedsAttention. */
+  status: string;
+  /** data: URL, or null. */
+  icon: string | null;
+  tooltip: string;
+  menu: boolean;
+  item_is_menu: boolean;
+}
+
+export interface TrayMenuItem {
+  id: number;
+  label: string;
+  separator: boolean;
+  enabled: boolean;
+  toggle: string;
+  checked: boolean;
+  children: TrayMenuItem[];
+}
+
+export interface RunningApp {
+  pid: number;
+  name: string;
+  exe: string;
+  icon: string;
+  processes: number;
+  memory_kb: number;
+  windows: { id: number; title: string }[];
+}
+
+export interface AppNotification {
+  id: number;
+  app: string;
+  summary: string;
+  body: string;
+  /** data: URL, or null. */
+  image: string | null;
+  actions: { key: string; label: string }[];
+  /** 0 low, 1 normal, 2 critical. */
+  urgency: number;
+  /** ms; -1 default, 0 never. */
+  timeout: number;
+  resident: boolean;
+}

@@ -1,0 +1,125 @@
+//! Pointer constraints and relative pointer motion, mapped onto the
+//! browser's Pointer Lock API.
+//!
+//! A client (typically a game, or Xwayland on behalf of an X11 game) asks to
+//! lock the pointer to its surface. When the pointer is inside the lock's
+//! region, the lock is activated and the page asks the browser for pointer
+//! lock; from then on the browser sends raw mouse deltas, which become
+//! relative-pointer events. If the browser refuses (no recent click) or the
+//! user leaves pointer lock (Esc), the constraint is deactivated and stays
+//! off until the next click in that window.
+//!
+//! Confinement is accepted but not enforced: the browser can't confine the
+//! real cursor to a region.
+
+use serde_json::json;
+use smithay::input::pointer::{PointerHandle, RelativeMotionEvent};
+use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::{Logical, Point};
+use smithay::wayland::pointer_constraints::{PointerConstraint, PointerConstraintsHandler, with_pointer_constraint};
+use smithay::{delegate_pointer_constraints, delegate_relative_pointer};
+
+use crate::state::State;
+
+/// Pointer state the constraint logic needs.
+#[derive(Default)]
+pub struct PointerExtra {
+    /// Surface under the pointer and its offset in the window.
+    pub focus: Option<(WlSurface, Point<f64, Logical>)>,
+    /// Pointer position, window-local.
+    pub loc: Point<f64, Logical>,
+    /// Surface whose lock the browser is (asked to be) holding.
+    pub locked: Option<WlSurface>,
+    /// Don't re-activate this surface's constraint until the next click.
+    pub suppressed: Option<WlSurface>,
+    /// Buttons the browser has pressed and not yet released. The browser
+    /// can lose a release (pointer lock ending mid-click, focus moving to
+    /// another browser window), so presses and releases are checked
+    /// against this and stray ones dropped.
+    pub buttons: std::collections::HashSet<u32>,
+    /// The X11 window last raised in the X server because the pointer
+    /// went over it.
+    pub x_top: Option<u32>,
+    /// The window the pointer was last over.
+    pub win: Option<u32>,
+}
+
+impl State {
+    /// Activate a constraint on the surface under the pointer if the pointer
+    /// is inside its region, and keep the browser's pointer lock in step.
+    pub fn update_pointer_constraint(&mut self) {
+        let ptr = self.seat.get_pointer().unwrap();
+        let mut lock = None;
+        if let Some((surface, offset)) = self.pointer.focus.clone()
+            && self.pointer.suppressed.as_ref() != Some(&surface) {
+            let local = self.pointer.loc - offset;
+            with_pointer_constraint(&surface, &ptr, |c| {
+                let Some(c) = c else { return };
+                let inside = c.region().is_none_or(|r| r.contains(local.to_i32_round()));
+                if !c.is_active() && inside {
+                    c.activate();
+                }
+                if c.is_active() && matches!(&*c, PointerConstraint::Locked(_)) {
+                    lock = Some(surface.clone());
+                }
+            });
+        }
+        // A lock we hold may have been destroyed by the client meanwhile.
+        if lock.is_none()
+            && let Some(s) = self.pointer.locked.clone() {
+            let still = s.is_alive()
+                && with_pointer_constraint(&s, &ptr, |c| c.is_some_and(|c| c.is_active() && matches!(&*c, PointerConstraint::Locked(_))));
+            if still {
+                lock = Some(s);
+            }
+        }
+        if lock != self.pointer.locked {
+            let id = lock.as_ref().and_then(|s| self.win_for_surface(s));
+            self.pointer.locked = lock;
+            self.send_json(json!({"t": "pointer_lock", "id": id, "on": id.is_some()}));
+        }
+    }
+
+    /// The browser lost (or refused) pointer lock.
+    pub fn pointer_lock_lost(&mut self) {
+        let ptr = self.seat.get_pointer().unwrap();
+        if let Some(s) = self.pointer.locked.take() {
+            with_pointer_constraint(&s, &ptr, |c| {
+                if let Some(c) = c {
+                    c.deactivate();
+                }
+            });
+            self.pointer.suppressed = Some(s);
+        }
+    }
+
+    /// A click: the user may want the pointer captured again.
+    pub fn pointer_clicked(&mut self) {
+        if self.pointer.suppressed.take().is_some() {
+            self.update_pointer_constraint();
+        }
+    }
+
+    /// Raw mouse movement (CSS px), locked or not.
+    pub fn relative_motion(&mut self, dx: f64, dy: f64) {
+        let ptr = self.seat.get_pointer().unwrap();
+        let delta = Point::from((dx, dy));
+        let utime = self.time() as u64 * 1000;
+        let focus = self.pointer.focus.clone();
+        ptr.relative_motion(self, focus, &RelativeMotionEvent { delta, delta_unaccel: delta, utime });
+    }
+}
+
+impl PointerConstraintsHandler for State {
+    fn new_constraint(&mut self, _surface: &WlSurface, _pointer: &PointerHandle<Self>) {
+        self.update_pointer_constraint();
+    }
+
+    fn cursor_position_hint(&mut self, _surface: &WlSurface, _pointer: &PointerHandle<Self>, _location: Point<f64, Logical>) {
+        // The browser can't move the real cursor.
+    }
+}
+
+delegate_pointer_constraints!(State);
+delegate_relative_pointer!(State);

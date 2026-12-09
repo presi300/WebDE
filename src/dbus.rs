@@ -1,0 +1,333 @@
+//! A private D-Bus session bus for each session.
+//!
+//! Without one, apps share the bus of the desktop WebDE was started from.
+//! Anything started through that bus then appears on the host desktop
+//! instead of in WebDE: D-Bus-activated services and apps (file managers,
+//! `xdg-open` via portals, notification daemons), and single-instance apps
+//! that hand their command line to a copy already running on the host.
+//!
+//! The bus daemon gets the session's app environment, so the services it
+//! activates connect to this session's Wayland and X displays.
+//!
+//! Some per-user services must not run twice: the keyring, and the document
+//! portal (its FUSE mount point is the host's). Started again on the
+//! private bus, they fail to take their name and everything asking for them
+//! hangs for D-Bus's 25 s activation timeout (GTK apps took 25 s to open,
+//! waiting for the portal, which waited for the keyring). Those the host
+//! runs are forwarded to the host's bus (see [`forward`]); the rest can't
+//! be started on the private bus (a service file that fails at once, in a
+//! service directory that takes precedence).
+
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::logging::OrLog;
+
+/// How long the bus daemon has to create its socket.
+const START_TIMEOUT: Duration = Duration::from_secs(3);
+const START_POLL: Duration = Duration::from_millis(10);
+
+pub struct Bus {
+    child: Child,
+    path: PathBuf,
+    /// Our config file and service directory.
+    extra: Vec<PathBuf>,
+    pub address: String,
+}
+
+/// Which of `names` to forward to the host (it runs them) and which to keep
+/// from starting on the private bus.
+pub fn plan(names: &[String]) -> (Vec<String>, Vec<String>) {
+    let Ok(host) = zbus::blocking::Connection::session() else {
+        // No host bus: nothing runs twice, everything may start here.
+        return (Vec::new(), Vec::new());
+    };
+    let running = |name: &str| -> bool {
+        host.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "NameHasOwner", &(name,))
+            .and_then(|r| r.body().deserialize())
+            .unwrap_or(false)
+    };
+    let (mut forward, mut block): (Vec<String>, Vec<String>) = names.iter().cloned().partition(|n| running(n));
+    // The document portal is one per user (its FUSE mount is
+    // $XDG_RUNTIME_DIR/doc): a second can't start. Flatpak apps need it
+    // (they wait for it, then lack file access): use the host's, and the
+    // permission store it keeps its grants in.
+    for name in ["org.freedesktop.portal.Documents", "org.freedesktop.impl.portal.PermissionStore"] {
+        if running(name) && !forward.iter().any(|n| n == name) {
+            forward.push(name.into());
+            // Until the forwarder has the name, asking must fail at once:
+            // a private copy can't mount and leaves callers hanging.
+            block.push(name.into());
+        }
+    }
+    (forward, block)
+}
+
+/// The standard session bus configuration (which ours includes).
+fn session_conf() -> Option<PathBuf> {
+    let exe = std::env::var_os("PATH")
+        .and_then(|p| std::env::split_paths(&p).map(|d| d.join("dbus-daemon")).find(|p| p.is_file()))
+        .and_then(|p| std::fs::canonicalize(p).ok());
+    let mut candidates: Vec<PathBuf> = exe.and_then(|e| Some(e.parent()?.parent()?.join("share/dbus-1/session.conf"))).into_iter().collect();
+    candidates.extend(["/usr/share/dbus-1/session.conf", "/etc/dbus-1/session.conf"].map(PathBuf::from));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+impl Bus {
+    /// Start `dbus-daemon` listening at `<dir>/<id>.bus`. `env` is the
+    /// environment activated services should get.
+    pub fn start(dir: &Path, id: &str, env: &[(String, String)], remove: &[&str], block: &[String]) -> Option<Bus> {
+        let path = dir.join(format!("{id}.bus"));
+        let _ = std::fs::remove_file(&path);
+        let address = format!("unix:path={}", path.display());
+        let mut cmd = Command::new("dbus-daemon");
+        let mut extra = Vec::new();
+        match session_conf().filter(|_| !block.is_empty()) {
+            Some(standard) => {
+                let services = dir.join(format!("{id}.services"));
+                let conf = dir.join(format!("{id}.bus.conf"));
+                std::fs::create_dir_all(&services).or_warn("D-Bus: creating the services folder");
+                for name in block {
+                    std::fs::write(
+                        services.join(format!("{name}.service")),
+                        format!("[D-BUS Service]\nName={name}\nExec=/bin/sh -c 'exit 1'\n"),
+                    )
+                    .or_warn("D-Bus: writing a blocked service");
+                }
+                let xml = |p: &Path| p.display().to_string().replace('&', "&amp;").replace('<', "&lt;");
+                std::fs::write(
+                    &conf,
+                    format!(
+                        "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \
+                         \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+                         <busconfig>\n  <servicedir>{}</servicedir>\n  <include>{}</include>\n</busconfig>\n",
+                        xml(&services),
+                        xml(&standard)
+                    ),
+                )
+                .or_warn("D-Bus: writing the bus config");
+                cmd.arg(format!("--config-file={}", conf.display()));
+                extra = vec![conf, services];
+            }
+            None => {
+                cmd.arg("--session");
+            }
+        }
+        cmd.args(["--nofork", "--nopidfile", "--nosyslog"])
+            .arg(format!("--address={address}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        for var in remove {
+            cmd.env_remove(var);
+        }
+        cmd.envs(env.iter().map(|(k, v)| (k, v)))
+            .env("DBUS_SESSION_BUS_ADDRESS", &address);
+        // SAFETY: prctl is async-signal-safe. The bus goes away with the
+        // session, however the session ends.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                Ok(())
+            });
+        }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!("no private D-Bus session bus (dbus-daemon: {e}); apps share the host's");
+                return None;
+            }
+        };
+        let deadline = Instant::now() + START_TIMEOUT;
+        while !path.exists() {
+            if Instant::now() > deadline || matches!(child.try_wait(), Ok(Some(_))) {
+                tracing::warn!("dbus-daemon didn't start; apps share the host's session bus");
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            std::thread::sleep(START_POLL);
+        }
+        tracing::info!("private session bus: {address}");
+        Some(Bus { child, path, extra, address })
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Add variables to what activated services get (e.g. DISPLAY once
+    /// Xwayland is up).
+    pub fn update_env(&self, vars: &[(&str, String)]) {
+        let mut cmd = Command::new("dbus-update-activation-environment");
+        cmd.args(vars.iter().map(|(k, v)| format!("{k}={v}")))
+            .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        match cmd.spawn() {
+            Ok(mut c) => {
+                std::thread::spawn(move || c.wait());
+            }
+            Err(e) => tracing::warn!("dbus-update-activation-environment: {e}"),
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_file(&self.path);
+        for p in &self.extra {
+            let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+        }
+    }
+}
+
+/// Forwards some names from the private bus to the host's session bus.
+///
+/// Per-user services that must not run twice live there: the keyring
+/// (`org.freedesktop.secrets`, KWallet). Started again on the private bus,
+/// gnome-keyring finds the host's instance and never takes the name, so
+/// every app asking for it hangs for D-Bus's 25 s activation timeout.
+/// Forwarded, apps in the session use the user's real keyring.
+///
+/// Method calls to a forwarded name are re-sent to the same name on the
+/// host bus, byte for byte (file descriptors included), and the replies
+/// sent back; the service's signals are re-emitted on the private bus.
+pub fn forward(private: &str, names: &[String]) {
+    if names.is_empty() {
+        return;
+    }
+    if let Err(e) = forward_inner(private, names) {
+        tracing::warn!("D-Bus forwarding unavailable: {e}");
+    }
+}
+
+fn forward_inner(private: &str, names: &[String]) -> zbus::Result<()> {
+    let mut forwarded = Vec::new();
+    for name in names {
+        match forward_one(private, name) {
+            Ok(true) => forwarded.push(name.as_str()),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("can't forward {name}: {e}"),
+        }
+    }
+    if !forwarded.is_empty() {
+        tracing::info!("forwarding to the host's session bus: {}", forwarded.join(", "));
+    }
+    Ok(())
+}
+
+/// Forward one service, on connections of its own: callers (GDBus proxies)
+/// often address the owner's unique name rather than the service's, which
+/// then stands for this service alone.
+fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use zbus::blocking::{Connection, MessageIterator, connection};
+    use zbus::message::{Flags, Type};
+
+    const DBUS: (&str, &str, &str) = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
+    // The session process still has the host's DBUS_SESSION_BUS_ADDRESS.
+    let host = Connection::session()?;
+    let ours = connection::Builder::address(private)?.build()?;
+    // Listening before taking the name: no call slips through between.
+    let calls = MessageIterator::from(&ours);
+    let answers = MessageIterator::from(&host);
+    // RequestName by hand: zbus's own would start its object server,
+    // which would answer the forwarded calls itself.
+    let r: u32 = ours.call_method(Some(DBUS.0), DBUS.1, Some(DBUS.2), "RequestName", &(name, 4u32))?.body().deserialize()?;
+    if r != 1 {
+        return Ok(false);
+    }
+    let rule = format!("type='signal',sender='{name}'");
+    host.call_method(Some(DBUS.0), DBUS.1, Some(DBUS.2), "AddMatch", &(rule,))?;
+    let unique = ours.unique_name().map(|u| u.to_string()).unwrap_or_default();
+
+    fn copy(msg: &zbus::Message, b: zbus::message::Builder<'_>) -> zbus::Result<zbus::Message> {
+        let body = msg.body();
+        let data = body.data();
+        use std::os::fd::AsFd;
+        let fds = data
+            .fds()
+            .iter()
+            .map(|f| f.as_fd().try_clone_to_owned().map(zbus::zvariant::OwnedFd::from))
+            .collect::<std::io::Result<Vec<_>>>()
+            .map_err(|e| zbus::Error::InputOutput(e.into()))?;
+        // SAFETY: the bytes and signature come from a valid message.
+        unsafe { b.build_raw_body(data.bytes(), body.signature().clone(), fds) }
+    }
+
+    // Host serial → the private-bus call it answers.
+    let pending: Arc<Mutex<HashMap<u32, zbus::Message>>> = Default::default();
+
+    // Calls from the session's apps.
+    {
+        let (host, pending, name) = (host.clone(), pending.clone(), name.to_string());
+        std::thread::Builder::new().name("dbus-forward-in".into()).spawn(move || {
+            for msg in calls.flatten() {
+                let h = msg.header();
+                if msg.message_type() != Type::MethodCall || !h.destination().is_some_and(|d| d.as_str() == name || d.as_str() == unique) {
+                    continue;
+                }
+                let (Some(path), Some(member)) = (h.path(), h.member()) else { continue };
+                let build = || -> zbus::Result<zbus::Message> {
+                    let mut b = zbus::Message::method_call(path.clone(), member.clone())?.destination(name.as_str())?;
+                    if let Some(i) = h.interface() {
+                        b = b.interface(i.clone())?;
+                    }
+                    if h.primary().flags().contains(Flags::NoReplyExpected) {
+                        b = b.with_flags(Flags::NoReplyExpected)?;
+                    }
+                    copy(&msg, b)
+                };
+                match build() {
+                    Ok(out) => {
+                        if !h.primary().flags().contains(Flags::NoReplyExpected) {
+                            pending.lock().unwrap().insert(out.primary_header().serial_num().get(), msg.clone());
+                        }
+                        let _ = host.send(&out);
+                    }
+                    Err(e) => tracing::debug!("forward: {e}"),
+                }
+            }
+        })?;
+    }
+    // Replies and signals from the host.
+    {
+        std::thread::Builder::new().name("dbus-forward-out".into()).spawn(move || {
+            for msg in answers.flatten() {
+                let h = msg.header();
+                let out = match msg.message_type() {
+                    Type::MethodReturn | Type::Error => {
+                        let Some(serial) = h.reply_serial() else { continue };
+                        let Some(call) = pending.lock().unwrap().remove(&serial.get()) else { continue };
+                        let ch = call.header();
+                        let b = if msg.message_type() == Type::Error {
+                            h.error_name().map(|e| zbus::Message::error(&ch, e.clone()))
+                        } else {
+                            Some(zbus::Message::method_return(&ch))
+                        };
+                        b.and_then(|b| b.ok()).map(|b| copy(&msg, b))
+                    }
+                    Type::Signal => {
+                        // Only the forwarded service's signals are subscribed
+                        // to (and the bus's own, which stay on the host).
+                        let (Some(path), Some(iface), Some(member)) = (h.path(), h.interface(), h.member()) else { continue };
+                        if h.sender().is_some_and(|s| s.as_str() == "org.freedesktop.DBus") {
+                            continue;
+                        }
+                        Some(zbus::Message::signal(path.clone(), iface.clone(), member.clone()).and_then(|b| copy(&msg, b)))
+                    }
+                    _ => None,
+                };
+                if let Some(Ok(out)) = out {
+                    let _ = ours.send(&out);
+                }
+            }
+        })?;
+    }
+    Ok(true)
+}

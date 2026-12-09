@@ -1,0 +1,10 @@
+[package]
+name = "webde-ticket"
+version = "0.1.0"
+edition = "2024"
+description = "WebDE's login tickets and pairing, shared by WebDE and WebDE-auth"
+
+[dependencies]
+ring = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,332 @@
+// Network worker: owns the WebSocket to a session and draws window frames
+// straight into the windows' OffscreenCanvases, so frames never touch the
+// page's main thread.
+//
+// Frames (binary kind 7) are decoded with the browser's native decoders:
+// PNG, WebP and JPEG through createImageBitmap, H.264 through WebCodecs.
+// Each frame is acknowledged once it's drawn; the host uses the
+// acknowledgements for flow control and to estimate bandwidth.
+//
+// Page → worker: {t:'connect', url} {t:'close'} {t:'send', data}
+//   {t:'canvas', id, canvas} {t:'drop', id} {t:'drain', n}
+// Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
+//   {t:'size', id, w, h} {t:'stats', frames, bytes, video} {t:'drained', n}
+
+const HEADER = 37;
+const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
+const H264 = 4;
+// High profile, level 5.2: anything up to 4K at 60 fps.
+const AVC = { codec: 'avc1.640034', optimizeForLatency: true, hardwareAcceleration: 'no-preference' };
+
+let ws = null;
+const wins = new Map();
+const stats = { frames: 0, bytes: 0, video: 0 };
+
+// What this browser decodes, sent to the host when connected.
+const caps = (async () => {
+  let h264 = false;
+  try {
+    h264 = typeof VideoDecoder !== 'undefined' && (await VideoDecoder.isConfigSupported(AVC)).supported === true;
+  } catch { /* not supported */ }
+  let webp = false;
+  try {
+    // 1×1 lossless WebP.
+    const b64 = 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    (await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))).close();
+    webp = true;
+  } catch { /* not supported */ }
+  return { h264, webp };
+})();
+
+// Frames that failed: told to the page, which logs them (a few only).
+let failures = 0;
+function frameFailed(id, e) {
+  console.error(`window ${id}: frame failed`, e);
+  if (failures++ < 20) post({ t: 'error', msg: `window ${id}: frame failed: ${(e && e.message) || e}`, stack: (e && e.stack) || '' });
+}
+
+function post(m, transfer) {
+  self.postMessage(m, transfer || []);
+}
+
+function send(data) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+}
+
+function connect(url) {
+  if (ws) { ws.onclose = null; ws.close(); }
+  ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = async () => {
+    send(JSON.stringify({ t: 'caps', ...(await caps) }));
+    post({ t: 'open' });
+  };
+  ws.onclose = () => {
+    ws = null;
+    for (const id of [...wins.keys()]) resetWin(id);
+    post({ t: 'close' });
+  };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      // A window's new geometry (size, shadow offsets) goes with the frame
+      // that follows it: applied on its own, the old picture showed
+      // stretched to the new size until the new one was decoded (flicker
+      // while resizing).
+      if (ev.data.includes('"t":"geometry"')) {
+        const id = JSON.parse(ev.data).id;
+        const w = wins.get(id);
+        if (w) { holdGeometry(w, ev.data); return; }
+      }
+      post({ t: 'text', data: ev.data });
+      return;
+    }
+    const kind = new Uint8Array(ev.data, 0, 1)[0];
+    if (kind === 7) onFrame(ev.data);
+    else post({ t: 'bin', data: ev.data }, [ev.data]);
+  };
+}
+
+function holdGeometry(w, data) {
+  w.geometry = data;
+  clearTimeout(w.geoTimer);
+  // No frame after all (nothing changed but the geometry): apply it anyway.
+  w.geoTimer = setTimeout(() => releaseGeometry(w), 500);
+}
+
+/** Geometry held with no frame after it: apply it as it is. */
+function releaseGeometry(w) {
+  clearTimeout(w.geoTimer);
+  if (w.geometry) post({ t: 'meta', id: w.id, geometry: w.geometry });
+  w.geometry = null;
+}
+
+/** A frame is on the canvas: tell the page its size and the geometry that
+ * came with it, in one message (applied together, so the picture is never
+ * shown at a size it doesn't have). */
+function drawn(w, geometry) {
+  if (!geometry && !w.resized) return;
+  post({ t: 'meta', id: w.id, size: w.resized, geometry });
+  w.resized = null;
+}
+
+function newWin(canvas) {
+  return {
+    canvas,
+    ctx: canvas.getContext('2d'),
+    chain: Promise.resolve(),
+    dec: null,
+    needKey: true,
+    lastKeyReq: 0,
+    pending: [], // resolvers of frames given to the decoder, in order
+    sizes: new Map(), // seq -> buffer size, for video frames still decoding
+    geometry: null, // held until its frame is drawn
+    geoTimer: 0,
+    parts: [], // still regions of the frame being received
+    decStart: new Map(), // timestamp (seq) -> when it went to the decoder
+  };
+}
+
+function resetWin(id) {
+  const w = wins.get(id);
+  if (!w) return;
+  if (w.dec && w.dec.state !== 'closed') w.dec.close();
+  w.dec = null;
+  w.needKey = true;
+  w.sizes.clear();
+  w.parts = [];
+  releaseGeometry(w);
+  for (const r of w.pending.splice(0)) r();
+}
+
+// `arrived`: when the frame came in. The host leaves the time we held it
+// (decoding, drawing) out of its network estimate.
+function ack(id, seq, arrived) {
+  const held = arrived === undefined ? 0 : Math.max(0, performance.now() - arrived);
+  send(JSON.stringify({ t: 'ack', id, seq, held: Math.round(held * 10) / 10 }));
+}
+
+function requestKey(id, w) {
+  const now = performance.now();
+  if (now - w.lastKeyReq < 500) return;
+  w.lastKeyReq = now;
+  send(JSON.stringify({ t: 'keyframe', id }));
+}
+
+function videoDecoder(id, w) {
+  const dec = new VideoDecoder({
+    output: (frame) => {
+      const t0 = w.decStart.get(frame.timestamp);
+      if (t0 !== undefined) {
+        w.decStart.delete(frame.timestamp);
+        noteDecode(performance.now() - t0);
+      }
+      // Resized when the picture of the new size is ready, not before (a
+      // resized canvas is blank).
+      const meta = w.sizes.get(frame.timestamp);
+      if (meta) { w.sizes.delete(frame.timestamp); if (meta.bw) resize(id, w, meta); }
+      // Video encoded at half size (smoothness preferred) is drawn twice
+      // as big; full-size video can be a pixel larger (even sizes), which
+      // the canvas crops.
+      const k = Math.max(1, Math.round(w.canvas.width / frame.displayWidth));
+      if (k === 1) w.ctx.drawImage(frame, 0, 0);
+      else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
+      frame.close();
+      drawn(w, meta?.geometry);
+      const r = w.pending.shift();
+      if (r) r();
+    },
+    error: (e) => {
+      console.warn(`window ${id}: video decoder error`, e);
+      if (w.dec === dec) w.dec = null;
+      w.needKey = true;
+      for (const r of w.pending.splice(0)) r();
+      requestKey(id, w);
+    },
+  });
+  dec.configure(AVC);
+  return dec;
+}
+
+function onFrame(buf) {
+  const arrived = performance.now();
+  const dv = new DataView(buf);
+  const id = dv.getUint32(1, true);
+  const seq = dv.getUint32(5, true);
+  const bw = dv.getUint32(9, true);
+  const bh = dv.getUint32(13, true);
+  const codec = dv.getUint8(17);
+  const flags = dv.getUint8(18);
+  const key = (flags & 1) === 1;
+  const more = (flags & 2) === 2; // more regions of this frame follow
+  const [x, y, fw, fh] = [21, 25, 29, 33].map((o) => dv.getUint32(o, true));
+  const data = new Uint8Array(buf, HEADER);
+  if (!more) stats.frames++;
+  stats.bytes += buf.byteLength;
+  if (codec === H264) stats.video++;
+  const w = wins.get(id);
+  if (!w) { if (!more) ack(id, seq); return; }
+  // Video frames are acknowledged on arrival: the decoder pipelines them,
+  // and the host should see network latency, not decoding time. Unless
+  // the decoder falls behind, then acks wait for it (and the host slows
+  // down).
+  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.dec.decodeQueueSize < 3 && !w.needKey;
+  if (early) ack(id, seq);
+  // The geometry sent just before this frame belongs to it.
+  let geometry = null;
+  if (w.geometry) { geometry = w.geometry; w.geometry = null; clearTimeout(w.geoTimer); }
+  const f = { bw, bh, codec, key, x, y, fw, fh, data, seq, geometry };
+  // A frame's still regions are shown together, once all have come and
+  // been decoded: drawn one by one, a scrolling window showed its top at
+  // the new position and its bottom at the old one (tearing).
+  if (codec !== H264) {
+    if (w.parts.length && w.parts[0].seq !== seq) w.parts = []; // a lost tail
+    w.parts.push(f);
+    if (more) return;
+    const parts = w.parts;
+    f.geometry = parts.map((p) => p.geometry).filter(Boolean).pop() || null;
+    w.parts = [];
+    // Decoding starts now, in parallel; drawing waits its turn.
+    const decoded = Promise.all(parts.map((p) => {
+      const mime = MIME[p.codec];
+      if (!mime) return Promise.reject(new Error(`unknown codec ${p.codec}`));
+      return createImageBitmap(new Blob([p.data], { type: mime }), { colorSpaceConversion: 'none' });
+    }));
+    decoded.catch(() => {});
+    w.chain = w.chain
+      .then(() => drawStill(id, w, f, parts, decoded))
+      .catch((e) => frameFailed(id, e))
+      .then(() => ack(id, seq, arrived));
+    return;
+  }
+  // A window's frames are applied in order.
+  w.chain = w.chain
+    .then(() => apply(id, w, f))
+    .catch((e) => frameFailed(id, e))
+    .then(() => { if (!early && !more) ack(id, seq, arrived); });
+}
+
+function resize(id, w, f) {
+  if (w.canvas.width !== f.bw || w.canvas.height !== f.bh) {
+    w.canvas.width = f.bw;
+    w.canvas.height = f.bh;
+    w.resized = { w: f.bw, h: f.bh }; // told with the frame (releaseGeometry)
+  }
+}
+
+/** Draw a frame's still regions in one go. */
+async function drawStill(id, w, f, parts, decoded) {
+  const bmps = await decoded;
+  // After any video picture still being decoded.
+  if (w.lastVideo) { await w.lastVideo; w.lastVideo = null; }
+  resize(id, w, f);
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    w.ctx.clearRect(p.x, p.y, p.fw, p.fh);
+    w.ctx.drawImage(bmps[i], p.x, p.y);
+    bmps[i].close();
+  }
+  drawn(w, f.geometry);
+}
+
+/** A video frame: to the window's decoder (drawn when it comes out). */
+async function apply(id, w, f) {
+  if (!w.dec || w.dec.state === 'closed') { w.dec = videoDecoder(id, w); w.needKey = true; }
+  if (w.needKey && !f.key) {
+    requestKey(id, w);
+    // Skipped, but its geometry still applies.
+    if (f.geometry) post({ t: 'meta', id: w.id, geometry: f.geometry });
+    return;
+  }
+  w.needKey = false;
+  const shown = new Promise((resolve) => w.pending.push(resolve));
+  if (w.decStart.size > 64) w.decStart.clear();
+  w.decStart.set(f.seq, performance.now());
+  if (w.sizes.size > 64) w.sizes.clear();
+  const grow = w.canvas.width !== f.bw || w.canvas.height !== f.bh;
+  if (grow || f.geometry) w.sizes.set(f.seq, { ...(grow ? { bw: f.bw, bh: f.bh } : {}), geometry: f.geometry });
+  w.dec.decode(new EncodedVideoChunk({ type: f.key ? 'key' : 'delta', timestamp: f.seq, data: f.data }));
+  // Only wait for the picture if a still frame may come next (it must
+  // be drawn after); otherwise keep feeding the decoder.
+  if (w.dec.decodeQueueSize >= 3) await shown;
+  else w.lastVideo = shown;
+}
+
+// Video decoding speed. Some browsers (or setups without hardware
+// decoding) take too long per frame for smooth games; the page tells the
+// user once.
+const decode = { avg: 0, n: 0, warned: false };
+function noteDecode(ms) {
+  decode.avg = decode.n ? decode.avg * 0.95 + ms * 0.05 : ms;
+  decode.n++;
+  if (!decode.warned && decode.n > 120 && decode.avg > 25) {
+    decode.warned = true;
+    post({ t: 'slow_decode', ms: Math.round(decode.avg) });
+  }
+}
+
+setInterval(() => {
+  post({ t: 'stats', ...stats, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null });
+  stats.frames = stats.bytes = stats.video = 0;
+}, 1000);
+
+self.onmessage = (e) => {
+  const m = e.data;
+  switch (m.t) {
+    case 'connect': connect(m.url); break;
+    case 'close': if (ws) ws.close(); break;
+    case 'send': send(m.data); break;
+    case 'canvas': { const w = newWin(m.canvas); w.id = m.id; wins.set(m.id, w); break; }
+    case 'drop': resetWin(m.id); wins.delete(m.id); break;
+    case 'drain': {
+      // Resolves when the socket's send buffer is small again (uploads).
+      const check = () => {
+        if (!ws || ws.bufferedAmount < (8 << 20)) post({ t: 'drained', n: m.n });
+        else setTimeout(check, 20);
+      };
+      check();
+      break;
+    }
+    default: break;
+  }
+};

@@ -1,0 +1,28 @@
+# Fuzz tests for the server's request parsing (cargo-fuzz):
+#   cd fuzz && cargo fuzz run http
+# With Nix's Rust (no sanitizer runtimes, stable):
+#   cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http
+# The login service's tickets have their own: crates/webde-ticket/fuzz.
+# Everything reachable without a login is also fuzzed from outside, on
+# every smoke test run (tests/fuzz_http.py).
+[package]
+name = "webde-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+# Not part of the main workspace.
+[workspace]
+
+[[bin]]
+name = "http"
+path = "fuzz_targets/http.rs"
+test = false
+doc = false
+bench = false

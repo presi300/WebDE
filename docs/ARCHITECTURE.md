@@ -1,0 +1,262 @@
+# How WebDE works
+
+For anyone changing WebDE's code. It explains how the parts fit together and where things
+live. Options, the HTTP API and the wire protocol are listed in full in the
+[reference](REFERENCE.md); the rules for new code are in [CONVENTIONS.md](CONVENTIONS.md).
+
+## The parts
+
+WebDE is one binary (`webde`, from `src/`) and a web client (`web/`, React + TypeScript)
+embedded in it at build time (`build.rs`). The binary runs in one of three roles:
+
+- **The front server** (plain `webde`): serves the web client and its JSON API, logs
+  browsers in, starts and ends sessions, and connects browser tabs to them. It's also the
+  polkit authentication agent (`src/polkit.rs`). It holds no desktop state.
+  (`src/server/`)
+- **A session** (`webde --session-id <id>`, started by the server): one desktop. It's a
+  headless Wayland compositor built on [Smithay](https://github.com/Smithay/smithay), with
+  its own Xwayland, private D-Bus bus, sound devices, tray host and portal backend. It
+  streams window contents to the browser and does what the browser tells it. (`src/main.rs`
+  sets it up; most of `src/` is its parts.)
+- **A command-line tool** (`--login-link`, `--pair`, `--set-password`, `--report`, …):
+  runs once and exits, mostly by reading and writing files the server also reads.
+
+The **browser is the window manager and the shell**: window positions, stacking, focus,
+decorations, maximize/minimize, bars, widgets and settings are all in the page. The
+compositor never decides layout.
+
+```text
+browser tab (web/)            front server          session (one per desktop)
+┌──────────────────────┐      ┌──────────────┐      ┌──────────────────────────┐
+│ React shell, Session │─────▶│ src/server/  │      │ compositor (Smithay),    │
+│ (HTTP, JSON API)     │◀─────│ http, login, │      │ Xwayland, D-Bus, sound,  │
+│                      │      │ api, proxy   │      │ tray, portals            │
+│ net-worker.js:       │ WS   │              │ unix │                          │
+│ socket, decoding,    │═════▶│ proxy.rs ════│═════▶│ web.rs ↔ browser.rs      │
+│ canvases             │/s/id │              │ sock │                          │
+└──────────────────────┘      └──────────────┘      └────────────┬─────────────┘
+                                                                 │ Wayland / X11
+                                                          apps (foot, …)
+```
+
+**The kiosk** is WebDE on the machine's own screen. A login-screen session
+(`nix/session.nix`) starts the server, then sway running Chromium full screen. Chromium
+logs in with a one-time token from `webde --kiosk-token`. To WebDE it's an ordinary
+browser on loopback. `src/kiosk.rs` turns the `[kiosk]` settings into a sway config
+snippet and reloads sway.
+
+Other ways to run it:
+- by hand (`webde`, or `cargo run --release`)
+- as a system login session of its own (`contrib/webde@.service`)
+- through the NixOS module (`nix/module.nix`), which sets up the user service and the
+  login-screen session
+
+## A session's life
+
+1. **Start.** The server writes `<id>.json` in the runtime directory
+   (`$XDG_RUNTIME_DIR/webde`), then starts `webde --session-id <id>`. The session's
+   settings travel as TOML in `WEBDE_SESSION_CONFIG`. The session runs in a process
+   session of its own (`setsid`): the server's terminal and its exit don't reach it
+   (`src/sessions.rs`).
+2. **Set-up** (`run_session` in `src/main.rs`):
+   - the Wayland display and its globals (`src/state.rs`, `src/protocols.rs`)
+   - Xwayland (`src/xwayland.rs`)
+   - the private D-Bus bus (`src/dbus.rs`)
+   - the sound devices (`src/audio.rs`)
+   - the tray and notification host (`src/tray.rs`)
+   - the portal backend (`src/portal.rs`)
+
+   It then writes `<id>.run.json` (pid, display names) and listens on `<id>.sock`.
+3. **The event loop** (calloop) does all compositor work on one thread. Its sources:
+   - Wayland clients
+   - messages from browser connections (`web.rs` threads, over a channel)
+   - finished encodes
+   - audio chunks
+   - timers: the frame pump every 16 ms (`TICK`), link statistics, the running-apps report
+4. **Tabs attach and detach.** A tab opens `/s/<id>`, and the server (`server/proxy.rs`)
+   passes the WebSocket byte for byte to `<id>.sock`. A session has one viewer: a new
+   connection takes over and the old one gets `replaced`. With no viewer, apps keep running
+   (their frame callbacks are released), but nothing is composed or sent. The server also
+   uses `/.webde-control` on the same socket for requests of its own, such as closing apps.
+5. **The server restarts.** Sessions keep running. The server reads the runtime directory
+   and finds them again.
+6. **End.** The server sends SIGTERM. The session stops its event loop, unloads its sound
+   devices, removes its files and exits, and its apps lose their display. A session that
+   dies unexpectedly leaves a crash report (`src/logging.rs`).
+
+Window state the page decides (position, stacking, maximized…) is sent to the session
+(`wm`) and kept there. The next tab gets it back with each window, so a reload or another
+device shows the desktop as it was.
+
+## Life of a frame
+
+1. An app commits a buffer: shared memory, or a GPU dmabuf that `src/gpu.rs` imports and
+   reads back. `src/state.rs` records the damage and marks the window dirty.
+2. Every `TICK`, `browser::pump_frames` goes over the dirty windows. If the window isn't
+   waiting on unacknowledged frames, `src/frame.rs` flattens its surface tree (root and
+   subsurfaces) into one image and finds the changed rectangle.
+3. `src/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
+   for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/video.rs`,
+   VAAPI or x264) for windows that keep changing. The job goes to the window's encoder
+   thread, so the event loop moves on.
+4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
+   codec, rectangle) straight to the WebSocket.
+5. In the page, `web/public/net-worker.js` owns the socket. It decodes the frame
+   (`createImageBitmap`, or WebCodecs for H.264) and draws it into the window's
+   OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
+   once it's drawn.
+6. The session uses the acknowledgements for flow control (frames in flight per window) and
+   to estimate bandwidth. It sends the estimate to the page every second (`net`). Lossy
+   areas are re-sent losslessly once they stop changing.
+
+Cursors, sound, clipboard images, window icons and drag icons travel on the same socket as
+other binary kinds; REFERENCE.md lists them.
+
+## Life of a key press
+
+1. The page keeps keyboard focus on a hidden textarea, the keysink
+   (`web/src/session/page.ts`).
+2. `web/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
+   (`web/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
+   `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
+   `ime_preedit`/`ime_commit`/`text` instead (`src/ime.rs`).
+3. In the session, `src/web.rs` passes the message to the event loop. `src/browser.rs`
+   (`In::Key`) feeds it to the Smithay seat's keyboard, with the keymap from the
+   `[keyboard]` settings. Smithay sends it to the focused window. For X11 windows,
+   `src/focus.rs` and Xwayland do the rest.
+
+Pointer input follows the same path (`pointer.ts` → `motion`/`button`/`axis` → `In::…` →
+the seat). Coordinates are window-local, because only the page knows where windows are.
+Focus works the same way: the page decides and sends `focus`.
+
+## Logging in
+
+- `src/access.rs`: who may use WebDE. One-time login links, device cookies (only their
+  hash is stored, in `devices.json`), local logins, locking.
+- `src/password.rs`: the password that unlocks a locked device.
+- `src/trust.rs` and `crates/webde-ticket/`: login services (WebDE-auth), their pairing,
+  and the signed tickets they issue.
+- `src/server/login.rs`: the HTTP side (`/login`, `/handoff`, the login service's calls).
+- `src/server/parse.rs`: everything read from a browser before it's trusted (fuzzed).
+- `src/server/http.rs` (`respond`): adds the security headers to every answer.
+
+REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
+
+## Where things live
+
+**Server** (`src/server/`):
+
+| File | What it does |
+|---|---|
+| `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
+| `http.rs` | connections, request heads and bodies, responses and their headers, the embedded client |
+| `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
+| `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
+| `proxy.rs` | a tab's WebSocket to its session, and the control connection |
+| `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`; `mod.rs` runs the common checks |
+
+**Session** (`src/`):
+
+| File | What it does |
+|---|---|
+| `main.rs` | picks the role; the session's set-up and event loop |
+| `state.rs` | compositor state, core protocol handlers (surfaces, xdg-shell, seat, output) |
+| `protocols.rs` | smaller protocol handlers: decorations, dmabuf, activation, viewporter, scaling |
+| `extras.rs` | idle inhibit/notify, dialogs, shortcut inhibitors, bell |
+| `layer.rs` | wlr-layer-shell (bars, launchers, overlays from apps) |
+| `xwayland.rs`, `focus.rs` | X11 apps, and keyboard focus for both kinds of window |
+| `web.rs` | the session's socket: accepting browser connections |
+| `browser.rs` | everything that crosses the socket: input, window-manager messages, the frame pump |
+| `frame.rs` | copying buffers, flattening surface trees, diffing, still-image encoding |
+| `gpu.rs` | importing and reading back GPU buffers |
+| `stream.rs` | codec choice, encoder threads, flow control, bandwidth estimate |
+| `video.rs` | H.264 through FFmpeg |
+| `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
+| `ime.rs` | text-input-v3 from the browser's input method |
+| `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
+| `audio.rs`, `mixer.rs` | the session's sound devices and streaming; volumes |
+| `dbus.rs` | the private session bus |
+| `tray.rs` | StatusNotifierItem host and notifications |
+| `media.rs` | MPRIS players, for the page's media controls |
+| `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, …) |
+| `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
+| `procs.rs` | the session's running apps, including ones without windows |
+
+**Used by the server, or by both** (`src/`):
+
+| File | What it does |
+|---|---|
+| `config.rs` | settings: flags, environment, config file, defaults |
+| `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |
+| `access.rs`, `password.rs`, `trust.rs` | logging in (see above) |
+| `tls.rs` | HTTPS: the certificate, and the TLS relay |
+| `kiosk.rs` | the kiosk's sway settings |
+| `monitor.rs` | the system monitor's numbers |
+| `icons.rs` | app icons (the session's window icons, the server's app list) |
+| `cursors.rs` | cursor themes, served to the page as images |
+| `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
+| `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
+| `logging.rs` | log files, levels, crash reports, bug reports |
+
+**Web client** (`web/src/`):
+
+| Path | What it does |
+|---|---|
+| `main.tsx`, `App.tsx` | entry point (login or lock screen, or the desktop); the shell's layout |
+| `api.ts` | the JSON API |
+| `session/Session.ts` and its layers | one attached session, built in layers (below) |
+| `session/manager.ts` | the sessions attached to this tab |
+| `session/apps.ts` | launching apps, and apps open in other sessions |
+| `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
+| `session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
+| `shell/` | the shell's saved layout and look (`config.ts`), the cursor theme (`cursors.ts`), whether this is the kiosk (`local.ts`) |
+| `components/` | the React components (below) |
+| `store.ts`, `log.ts` | change notifiers and toasts; page errors sent to the server's log |
+| `../public/net-worker.js` | the network worker: socket, decoding, drawing |
+
+The components (`web/src/components/`):
+- `Bar.tsx`: bars and their widgets
+- `Desktop.tsx`: wallpaper, icons, desktop widgets
+- `SessionDesktop.tsx`: one session's windows
+- `Windows.tsx`: window frames and popups
+- `Mobile.tsx`: the mobile shell
+- `WebApps.tsx`: Settings
+- `Devices.tsx`: devices, and the login and lock screens
+- `Kiosk.tsx`: the kiosk's settings
+- `Sound.tsx`, `Media.tsx`: sound and media
+- `Monitor.tsx`: the system monitor
+- `FileDialog.tsx`: apps' file dialogs
+- `Auth.tsx`: password prompts
+- `ui.tsx`: shared pieces (icons, popovers, menus, dialogs, toasts)
+
+`Session` is built in layers, one file each, every layer extending the one before:
+`connection.ts` → `windows.ts` → `move.ts` → `pointer.ts` → `keyboard.ts` → `Session.ts`.
+Types are in `types.ts`; helpers shared by the layers are in `page.ts`. A layer that needs
+something from a later one declares it `abstract`, so tsc checks it's provided.
+
+**Elsewhere:**
+- `crates/webde-ticket/`: login tickets and pairing, a crate of their own so WebDE-auth
+  uses the same code
+- `nix/`: package, NixOS module, login-screen session
+- `contrib/`: a systemd unit
+- `tests/`: smoke test and HTTP fuzzer
+- `fuzz/`: the cargo-fuzz target for `parse.rs`
+- `examples/`: encoder benchmarks
+
+## Testing
+
+- **`nix develop -c ./tests/smoke.sh`** builds everything and starts a WebDE of its own,
+  on a spare port with temporary folders. It checks:
+  - logins and the security headers
+  - a session, with an app that draws and takes keyboard and mouse input
+  - sound
+  - reconnecting and locking
+  - 1500 mangled requests to everything reachable without a login (`tests/fuzz_http.py`)
+
+  It talks the wire protocol itself, so **it doesn't run the web client**.
+- **`cargo test --workspace`**: unit tests: logins and locking, passwords, pairing and
+  tickets, request parsing, logging, the kiosk's sway snippet.
+- **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
+  section for the commands.
+- **The web client** has no automated tests. Changes to it are checked with `tsc` and by
+  running it in a browser against a WebDE on a spare port.

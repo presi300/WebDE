@@ -1,0 +1,748 @@
+//! Sending windows to the browser: codec choice, encoding off the
+//! compositor thread, flow control and bandwidth adaptation.
+//!
+//! Each window gets an encoder thread. The compositor composes a frame
+//! (cheap: only damaged parts are redrawn), copies the changed pixels into
+//! a job and moves on; the thread encodes and writes straight to the
+//! WebSocket. A window may have about a round trip's worth of frames
+//! unacknowledged (`Net::in_flight`), so clients aren't stalled by the
+//! round trip; beyond that the window waits (and its client is throttled
+//! through frame callbacks).
+//!
+//! Codecs, decided per update (see `WinStream::plan`):
+//! - PNG (fast) or lossless WebP for small or translucent changes and when
+//!   bandwidth is plentiful;
+//! - JPEG for big opaque changes when bandwidth is short (or the quality
+//!   setting asks for it), re-sent losslessly once the area stops changing;
+//! - H.264 video for windows that keep changing a lot (games, video,
+//!   animations), also refined losslessly when they calm down.
+//!
+//! Bandwidth is estimated from acknowledgements. The link's capacity is
+//! the best recent delivery rate of big frames (their bytes over the time
+//! they took beyond the base latency): measured, never guessed upwards.
+//! Data is queuing when round trips exceed the base latency by more than a
+//! frame's own size explains, for a while (Wi-Fi's brief spikes don't
+//! count); then frames slow down and get smaller until the queue drains.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use smithay::reexports::calloop::channel::Sender as LoopSender;
+use tungstenite::Message;
+
+use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoEncoder};
+use crate::frame::{Image, R};
+use crate::video;
+
+// Tuning of the link estimate and the encoder choice. Each value is a
+// trade-off found by trying it on real links; the note says which way.
+
+/// Base latency is the lowest round trip seen this long: long enough to
+/// catch a quiet moment, short enough to follow a network change.
+const RTT_WINDOW: Duration = Duration::from_secs(10);
+/// Throughput samples are kept as long.
+const RATE_WINDOW: Duration = Duration::from_secs(10);
+/// A frame smaller than this, or arriving within this much of the base
+/// latency, says too little about throughput (timing noise would make it
+/// look impossibly fast).
+const MIN_SAMPLE_BYTES: usize = 32_000;
+const MIN_SAMPLE_DELAY: Duration = Duration::from_millis(2);
+/// The base latency assumed before the first frame comes back.
+const INITIAL_MIN_RTT: Duration = Duration::from_millis(20);
+/// A queue longer than this (or than the base latency) that lasts
+/// `CONGESTION_HOLD` is congestion, not one late frame.
+const QUEUE_LIMIT: Duration = Duration::from_millis(30);
+const CONGESTION_HOLD: Duration = Duration::from_millis(150);
+/// Once congested, only throughput samples this recent still count.
+const CONGESTED_RATE_WINDOW: Duration = Duration::from_secs(1);
+/// A video stream is reopened for a new bit rate at most this often
+/// (reopening costs a key frame).
+const REOPEN_AFTER: Duration = Duration::from_secs(5);
+/// How much of a window's change history decides whether it's busy.
+const CHANGE_HISTORY: Duration = Duration::from_secs(1);
+/// Changes this recent, and this big, count as motion.
+const RECENT_MOTION: Duration = Duration::from_millis(400);
+/// A window that left video this recently goes back to it at once.
+const VIDEO_STICKY: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Codec {
+    Png = 1,
+    Webp = 2,
+    Jpeg = 3,
+    H264 = 4,
+}
+
+/// Work for a window's encoder thread.
+pub struct Job {
+    pub out: mpsc::Sender<Message>,
+    /// Sent first (geometry changes go with the frame they belong to).
+    pub pre: Vec<Message>,
+    pub id: u32,
+    pub seq: u32,
+    pub buf_w: u32,
+    pub buf_h: u32,
+    pub work: Work,
+}
+
+/// A changed region of a window and how to encode it.
+pub struct Region {
+    pub x: u32,
+    pub y: u32,
+    /// Just the region's pixels, premultiplied RGBA.
+    pub img: Image,
+    pub codec: Codec,
+    pub quality: u8,
+}
+
+pub enum Work {
+    /// Changed regions.
+    Still(Vec<Region>),
+    /// The whole window as a video frame (`half`: encoded at half the
+    /// width and height; the browser scales it up).
+    Video { img: Image, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
+}
+
+/// Reported back to the compositor when a job is done.
+pub struct Done {
+    pub id: u32,
+    pub seq: u32,
+    pub bytes: usize,
+    /// When the frame was handed to the connection: its round trip starts
+    /// there (encoding time isn't the network's).
+    pub sent: Instant,
+    /// Video couldn't be encoded: don't try again for this window.
+    pub video_failed: bool,
+}
+
+/// What the browser can decode (sent in its `caps` message).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Caps {
+    #[serde(default)]
+    pub h264: bool,
+    #[serde(default)]
+    pub webp: bool,
+}
+
+/// Encoders that failed to open: not tried again.
+static VAAPI_BROKEN: AtomicBool = AtomicBool::new(false);
+static X264_BROKEN: AtomicBool = AtomicBool::new(false);
+
+fn broken(k: video::Kind) -> &'static AtomicBool {
+    match k {
+        video::Kind::Vaapi => &VAAPI_BROKEN,
+        video::Kind::X264 => &X264_BROKEN,
+    }
+}
+
+/// Frame message (one per region of a frame):
+/// u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0
+/// | u32 x | u32 y | u32 w | u32 h | encoded data
+/// Flags: 1 = keyframe, 2 = more regions of this frame follow.
+const FLAG_KEY: u8 = 1;
+const FLAG_MORE: u8 = 2;
+const FLAGS_AT: usize = 18;
+
+// Its arguments are the fields of one message (see the wire protocol).
+#[allow(clippy::too_many_arguments)]
+fn frame_msg(id: u32, seq: u32, bw: u32, bh: u32, codec: Codec, key: bool, (x, y, w, h): (u32, u32, u32, u32), data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(37 + data.len());
+    out.push(7u8);
+    for v in [id, seq, bw, bh] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&[codec as u8, if key { FLAG_KEY } else { 0 }, 0, 0]);
+    for v in [x, y, w, h] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(data);
+    out
+}
+
+fn is_opaque(px: &[u8]) -> bool {
+    px.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
+}
+
+fn straight_alpha(img: &Image) -> Vec<u8> {
+    let mut out = Vec::with_capacity(img.px.len());
+    for p in img.px.as_chunks::<4>().0 {
+        crate::frame::unpremultiply(p, &mut out);
+    }
+    out
+}
+
+fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, String> {
+    let (w, h) = (img.w, img.h);
+    match codec {
+        Codec::Jpeg => {
+            // Only used for opaque pixels, where premultiplied = straight.
+            let ti = turbojpeg::Image { pixels: &img.px[..], width: w as usize, pitch: w as usize * 4, height: h as usize, format: turbojpeg::PixelFormat::RGBA };
+            let sub = if quality >= 90 { turbojpeg::Subsamp::None } else { turbojpeg::Subsamp::Sub2x2 };
+            turbojpeg::compress(ti, quality as i32, sub).map(|b| b.to_vec()).map_err(|e| e.to_string())
+        }
+        Codec::Webp => {
+            let px = straight_alpha(img);
+            let mut cfg = webp::WebPConfig::new().map_err(|_| "webp config")?;
+            cfg.lossless = 1;
+            cfg.method = 0;
+            cfg.quality = 0.0;
+            webp::Encoder::from_rgba(&px, w, h).encode_advanced(&cfg).map(|m| m.to_vec()).map_err(|e| format!("webp: {e:?}"))
+        }
+        Codec::Png => {
+            let px = straight_alpha(img);
+            let mut out = Vec::with_capacity(px.len() / 4);
+            let mut e = png::Encoder::new(&mut out, w, h);
+            e.set_color(png::ColorType::Rgba);
+            e.set_depth(png::BitDepth::Eight);
+            e.set_compression(png::Compression::Fast);
+            e.set_filter(png::Filter::Up);
+            e.write_header().and_then(|mut wr| wr.write_image_data(&px)).map_err(|e| e.to_string())?;
+            Ok(out)
+        }
+        Codec::H264 => unreachable!(),
+    }
+}
+
+/// The encoder thread of one window.
+fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
+    let mut enc: Option<video::Encoder> = None;
+    let mut opened: Option<Instant> = None;
+    while let Ok(job) = jobs.recv() {
+        for m in job.pre {
+            let _ = job.out.send(m);
+        }
+        let mut video_failed = false;
+        let t0 = Instant::now();
+        let msgs: Vec<Vec<u8>> = match job.work {
+            Work::Still(regions) => regions
+                .iter()
+                .filter_map(|r| match encode_still(&r.img, r.codec, r.quality) {
+                    Ok(data) => Some(frame_msg(job.id, job.seq, job.buf_w, job.buf_h, r.codec, false, (r.x, r.y, r.img.w, r.img.h), &data)),
+                    Err(e) => {
+                        tracing::warn!("window {}: {:?} encoding failed: {e}", job.id, r.codec);
+                        None
+                    }
+                })
+                .collect(),
+            Work::Video { img, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
+                let (ow, oh) = if half { ((img.w / 2).max(64), (img.h / 2).max(64)) } else { (img.w, img.h) };
+                let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
+                // A new size needs a new encoder (and so a keyframe); so
+                // does a new bitrate, but that costs a keyframe, so only for
+                // big lasting changes. (Smaller swings sort themselves out:
+                // a saturated link lowers the frame rate, and the encoder
+                // spends its bits per frame.)
+                let ratio = enc.as_ref().map_or(1.0, |e| kbps as f64 / e.kbps as f64);
+                // (Upwards from 1.4×: the quality tiers are about 1.5–2×
+                // apart, and a stream that started while the link estimate
+                // was still low must catch up.)
+                let rate_change = !(0.6..1.4).contains(&ratio) && opened.is_none_or(|t: Instant| t.elapsed() > REOPEN_AFTER);
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((img.w + 1) & !1, (img.h + 1) & !1)) || rate_change;
+                if reopen {
+                    opened = Some(Instant::now());
+                    enc = None;
+                    for &kind in video::candidates(encoder) {
+                        if broken(kind).load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        match video::Encoder::new(kind, (img.w, img.h), ow, oh, fps, kbps, &render_node) {
+                            Ok(e) => {
+                                tracing::debug!("window {}: {kind:?} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, ow, oh, img.w, img.h);
+                                enc = Some(e);
+                                break;
+                            }
+                            Err(e) => {
+                                tracing::warn!("video: {kind:?} encoder unavailable ({e})");
+                                broken(kind).store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                    key = true;
+                }
+                match enc.as_mut().map(|e| e.encode(&img.px, img.w, img.h, img.w as usize * 4, time_ms, key)) {
+                    Some(Ok((au, is_key))) => vec![frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, img.w, img.h), &au)],
+                    Some(Err(e)) => {
+                        tracing::warn!("window {}: video encoding failed: {e}", job.id);
+                        enc = None;
+                        video_failed = true;
+                        Vec::new()
+                    }
+                    None => {
+                        video_failed = true;
+                        Vec::new()
+                    }
+                }
+            }
+        };
+        let bytes: usize = msgs.iter().map(|m| m.len()).sum();
+        tracing::trace!("window {}: frame {} encoded in {:?}, {} region(s), {} bytes", job.id, job.seq, t0.elapsed(), msgs.len(), bytes);
+        // The browser acknowledges a frame at its last region. (If nothing
+        // could be encoded, the compositor acks the frame itself.)
+        let n = msgs.len();
+        for (i, mut m) in msgs.into_iter().enumerate() {
+            if i + 1 < n {
+                m[FLAGS_AT] |= FLAG_MORE;
+            }
+            let _ = job.out.send(Message::Binary(m.into()));
+        }
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, sent: Instant::now() }).is_err() {
+            return;
+        }
+    }
+}
+
+/// Connection-wide bandwidth estimate and the browser's preferences.
+pub struct Net {
+    pub prefs: StreamConfig,
+    pub caps: Caps,
+    /// Estimated link capacity, kbit/s.
+    pub bw_kbps: f64,
+    /// Round-trip samples of the last 10 s; their minimum is the link's
+    /// base latency.
+    rtts: VecDeque<(Instant, Duration)>,
+    min_rtt: Duration,
+    rtt: Duration,
+    /// Delivery rates of big frames (kbit/s) over the last 10 s: the best
+    /// is the capacity.
+    rates: VecDeque<(Instant, f64)>,
+    /// Smoothed queuing delay: round trip beyond the base latency and the
+    /// frame's own transmission time.
+    queue: Duration,
+    congested_since: Option<Instant>,
+    pub congested: bool,
+}
+
+impl Net {
+    pub fn new(prefs: StreamConfig) -> Net {
+        Net {
+            prefs,
+            caps: Caps::default(),
+            bw_kbps: 50_000.0,
+            rtts: VecDeque::new(),
+            min_rtt: INITIAL_MIN_RTT,
+            rtt: Duration::ZERO,
+            rates: VecDeque::new(),
+            queue: Duration::ZERO,
+            congested_since: None,
+            congested: false,
+        }
+    }
+
+    /// A frame of `bytes` handed to the connection at `sent` was
+    /// acknowledged. `held`: how long the browser kept the frame before
+    /// acknowledging it (decoding, drawing). That's not the network's
+    /// doing, so it's left out: a slow decoder (Firefox) must lower the
+    /// frame rate, not make the link look congested and the picture worse.
+    pub fn on_ack(&mut self, sent: Instant, bytes: usize, held: Duration) {
+        let now = Instant::now().checked_sub(held).filter(|t| *t > sent).unwrap_or(sent);
+        let rtt = now - sent;
+        // Base latency: the lowest round trip of the last 10 s.
+        self.rtts.push_back((now, rtt));
+        while self.rtts.front().is_some_and(|(t, _)| now - *t > RTT_WINDOW) {
+            self.rtts.pop_front();
+        }
+        self.min_rtt = self.rtts.iter().map(|(_, r)| *r).min().unwrap_or(rtt);
+        self.rtt = if self.rtt.is_zero() { rtt } else { self.rtt.mul_f64(0.8) + rtt.mul_f64(0.2) };
+        // Capacity: how fast a big frame got through (the time beyond the
+        // base latency is its transmission, and any queue before it, which
+        // only makes the sample low; the best of recent ones counts).
+        let beyond = rtt.saturating_sub(self.min_rtt);
+        // A frame that arrived barely after the base latency says little
+        // (timing noise would make it look impossibly fast).
+        if bytes >= MIN_SAMPLE_BYTES && beyond >= MIN_SAMPLE_DELAY {
+            let rate = bytes as f64 * 8.0 / beyond.as_secs_f64() / 1000.0;
+            self.rates.push_back((now, rate.min(5_000_000.0)));
+        }
+        while self.rates.front().is_some_and(|(t, _)| now - *t > RATE_WINDOW) {
+            self.rates.pop_front();
+        }
+        // Among the recent ones, a high one (not the single best: one lucky
+        // sample mustn't set the bitrate).
+        if !self.rates.is_empty() {
+            let mut r: Vec<f64> = self.rates.iter().map(|(_, r)| *r).collect();
+            r.sort_by(f64::total_cmp);
+            // (With only a couple of samples, the lower: one lucky frame
+            // shouldn't set it.)
+            let best = if r.len() < 3 { r[0] } else { r[(r.len() * 3 / 4).min(r.len() - 1)] };
+            self.bw_kbps = best.clamp(1_000.0, 2_000_000.0);
+        }
+        // Queuing: what's left after the frame's own transmission time.
+        let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
+        let q = beyond.saturating_sub(own);
+        self.queue = self.queue.mul_f64(0.75) + q.mul_f64(0.25);
+        // A lasting queue (not one late frame) is congestion.
+        let limit = QUEUE_LIMIT.max(self.min_rtt);
+        if self.queue > limit {
+            let since = *self.congested_since.get_or_insert(now);
+            if !self.congested && now - since >= CONGESTION_HOLD {
+                self.congested = true;
+                // The link carries less than it did: measure afresh.
+                self.rates.retain(|(t, _)| now - *t < CONGESTED_RATE_WINDOW);
+            }
+        } else if self.queue < limit / 2 {
+            self.congested_since = None;
+            self.congested = false;
+        }
+    }
+
+    /// Bandwidth to plan with: the estimate, within the user's cap.
+    pub fn budget_kbps(&self) -> f64 {
+        // While data is queuing, plan with less than the link carried.
+        let bw = if self.congested { self.bw_kbps * 0.6 } else { self.bw_kbps };
+        match self.prefs.max_kbps {
+            0 => bw,
+            cap => bw.min(cap as f64),
+        }
+    }
+
+    /// Frames a window may have in flight: one round trip's worth at the
+    /// frame rate cap, plus one.
+    /// While data is queuing, only the minimum, so the queue drains.
+    pub fn in_flight(&self) -> u32 {
+        if self.congested {
+            return 2;
+        }
+        // The round trip as it is (with Wi-Fi's ups and downs), not its
+        // best case: sized from the minimum, apps often waited for an
+        // acknowledgement before drawing on, and scrolling stuttered.
+        let frame = 1.0 / self.prefs.max_fps.max(1) as f64;
+        let rtt = self.rtt.max(self.min_rtt).as_secs_f64() * 1.5;
+        ((rtt / frame).ceil() as u32 + 1).clamp(3, 8)
+    }
+
+    pub fn stats(&self) -> serde_json::Value {
+        serde_json::json!({
+            "bw_kbps": self.bw_kbps.round(),
+            "rtt_ms": self.rtt.as_secs_f64() * 1000.0,
+            "min_rtt_ms": self.min_rtt.as_secs_f64() * 1000.0,
+            "congested": self.congested,
+            "queue_ms": self.queue.as_secs_f64() * 1000.0,
+            // The settings in effect, for the settings page.
+            "prefs": self.prefs,
+        })
+    }
+}
+
+/// Jobs a window may have with its encoder thread.
+const MAX_ENCODING: u32 = 2;
+
+/// Streaming state of one window.
+pub struct WinStream {
+    tx: Option<mpsc::SyncSender<Job>>,
+    /// A job is with the encoder thread.
+    /// Jobs with the encoder thread: one being encoded, at most one more
+    /// waiting, so the next frame is composed while the last one encodes.
+    pub encoding: u32,
+    pub sent_seq: u32,
+    pub acked_seq: u32,
+    /// Frames awaiting acknowledgement: (seq, sent at, bytes once known).
+    sent: VecDeque<(u32, Instant, usize)>,
+    /// Frame callbacks are owed once the window may send again.
+    pub callbacks_pending: bool,
+    /// When the window's app was last told to draw (frame callbacks).
+    pub last_callback: Option<Instant>,
+    pub last_frame: Option<Instant>,
+    /// (time, fraction of the window changed) for recent frames.
+    history: VecDeque<(Instant, f32)>,
+    pub video: bool,
+    video_failed: bool,
+    /// When the window last left video mode: a window that was busy a
+    /// moment ago goes straight back to video on its next big change.
+    video_left: Option<Instant>,
+    /// The browser's decoder needs a keyframe.
+    pub need_key: bool,
+    /// Area sent lossily (JPEG or video), to be re-sent losslessly once it
+    /// stops changing.
+    pub lossy: Option<R>,
+    pub last_change: Option<Instant>,
+}
+
+impl Default for WinStream {
+    fn default() -> Self {
+        WinStream {
+            tx: None,
+            encoding: 0,
+            sent_seq: 0,
+            acked_seq: 0,
+            sent: VecDeque::new(),
+            callbacks_pending: false,
+            last_callback: None,
+            last_frame: None,
+            history: VecDeque::new(),
+            video: false,
+            video_failed: false,
+            video_left: None,
+            need_key: true,
+            lossy: None,
+            last_change: None,
+        }
+    }
+}
+
+/// How an update is sent.
+pub struct Plan {
+    pub codec: Codec,
+    pub quality: u8,
+}
+
+impl WinStream {
+    /// The browser reconnected: it has nothing of ours.
+    pub fn reset(&mut self) {
+        let tx = self.tx.take();
+        // Jobs still with the encoder still count (its channel holds one).
+        *self = WinStream { tx, encoding: self.encoding, ..Default::default() };
+    }
+
+    pub fn unacked(&self) -> u32 {
+        self.sent_seq.wrapping_sub(self.acked_seq)
+    }
+
+    /// Shortest time between frames. A little under the nominal interval,
+    /// so a client running at exactly the cap isn't pushed to every
+    /// other slot by jitter.
+    fn interval(max_fps: u32) -> Duration {
+        Duration::from_secs_f64(0.9 / max_fps.max(1) as f64)
+    }
+
+    /// Tell the app to draw on as soon as its frame arrives (before it's
+    /// read back and composed, which takes a while for big windows), like
+    /// a display's vsync, if another frame may follow it in flight and a
+    /// frame interval has passed. Otherwise drawing and our processing take
+    /// turns, and a big window ran at half the frame rate.
+    pub fn early_callback(&self, max_fps: u32, max_in_flight: u32, now: Instant) -> bool {
+        self.encoding < MAX_ENCODING
+            && self.unacked() + 1 < max_in_flight
+            && self.last_callback.is_none_or(|t| now >= t + Self::interval(max_fps))
+    }
+
+    /// May a new frame be started now?
+    pub fn can_send(&self, max_fps: u32, max_in_flight: u32, now: Instant) -> bool {
+        self.encoding < MAX_ENCODING && self.unacked() < max_in_flight && self.next_slot(max_fps).is_none_or(|t| now >= t)
+    }
+
+    /// When the frame rate cap allows the next frame.
+    pub fn next_slot(&self, max_fps: u32) -> Option<Instant> {
+        self.last_frame.map(|t| t + Self::interval(max_fps))
+    }
+
+    /// Waiting only for the frame rate cap (not the encoder or the browser)?
+    pub fn waiting_for_slot(&self, max_fps: u32, max_in_flight: u32, now: Instant) -> Option<Instant> {
+        if self.encoding >= MAX_ENCODING || self.unacked() >= max_in_flight {
+            return None;
+        }
+        self.next_slot(max_fps).filter(|t| *t > now)
+    }
+
+    /// `slot`: when the frame was started (before composing), which the
+    /// frame rate cap counts from.
+    pub fn submit(&mut self, job: Job, done: &LoopSender<Done>, slot: Instant) {
+        let tx = self.tx.get_or_insert_with(|| {
+            let (tx, rx) = mpsc::sync_channel::<Job>(1);
+            let done = done.clone();
+            std::thread::Builder::new().name("webde-encoder".into()).spawn(move || encoder_thread(rx, done)).expect("encoder thread");
+            tx
+        });
+        self.sent_seq = job.seq;
+        self.sent.push_back((job.seq, Instant::now(), 0));
+        self.encoding += 1;
+        self.last_frame = Some(slot);
+        if tx.send(job).is_err() {
+            // The thread died (it shouldn't): start over next time.
+            self.tx = None;
+            self.encoding = 0;
+        }
+    }
+
+    pub fn encoded(&mut self, d: &Done) {
+        self.encoding = self.encoding.saturating_sub(1);
+        if let Some(e) = self.sent.iter_mut().find(|e| e.0 == d.seq) {
+            e.1 = d.sent;
+            e.2 = d.bytes;
+        }
+        if d.video_failed {
+            self.video_failed = true;
+            self.video = false;
+        }
+        if d.bytes == 0 {
+            // Nothing went out for this seq.
+            self.ack(d.seq, Duration::ZERO, None);
+        }
+    }
+
+    /// The browser showed frame `seq`.
+    pub fn ack(&mut self, seq: u32, held: Duration, net: Option<&mut Net>) {
+        if seq.wrapping_sub(self.acked_seq) as i32 <= 0 {
+            return;
+        }
+        self.acked_seq = seq;
+        let mut net = net;
+        while let Some(&(s, t, bytes)) = self.sent.front() {
+            if s.wrapping_sub(seq) as i32 > 0 {
+                break;
+            }
+            self.sent.pop_front();
+            if let Some(n) = net.as_deref_mut()
+                && bytes > 0 {
+                n.on_ack(t, bytes, held);
+            }
+        }
+    }
+
+    /// Record a frame that changed `fraction` of the window.
+    fn note_change(&mut self, now: Instant, fraction: f32) {
+        self.last_change = Some(now);
+        self.history.push_back((now, fraction));
+        while self.history.front().is_some_and(|(t, _)| now - *t > CHANGE_HISTORY) {
+            self.history.pop_front();
+        }
+    }
+
+    /// Has the window been changing a lot, lately?
+    fn busy(&self, now: Instant, prefer: Prefer) -> bool {
+        // Scrolling, video, animation: several big changes in quick
+        // succession. Each would be a big still image; video is a fraction
+        // of that (and it's sharpened losslessly when it calms down).
+        let quick = match prefer {
+            Prefer::Smoothness => 2,
+            Prefer::Balanced => 3,
+            Prefer::Sharpness => usize::MAX, // lasting motion only
+        };
+        let recent = self.history.iter().filter(|(t, f)| now - *t <= RECENT_MOTION && *f >= 0.25).count();
+        let big = self.history.iter().filter(|(_, f)| *f >= 0.1).count();
+        let total: f32 = self.history.iter().map(|(_, f)| f).sum();
+        recent >= quick || (big >= 10 && total >= 2.0)
+    }
+
+    /// Video at half resolution: big windows, when smoothness is preferred
+    /// (a 2× screen's window is 4× the pixels to convert, encode, send and
+    /// decode; it's sharpened at full resolution once it settles).
+    pub fn half_video(prefs: &StreamConfig, w: u32, h: u32) -> bool {
+        prefs.prefer == Prefer::Smoothness && w * h > 1600 * 1000
+    }
+
+    /// How long a lossy area must stay unchanged before it's refined.
+    pub fn refine_delay(prefs: &StreamConfig, net: &Net) -> Duration {
+        let base = match prefs.quality {
+            Quality::Low => Duration::from_millis(1000),
+            _ if net.budget_kbps() < 8_000.0 => Duration::from_millis(800),
+            _ => Duration::from_millis(250),
+        };
+        // Smooth: don't interrupt a pause in scrolling with a big lossless
+        // frame. Sharp: sharpen as soon as it stops.
+        match prefs.prefer {
+            Prefer::Smoothness => base * 2,
+            Prefer::Balanced => base,
+            Prefer::Sharpness => base * 3 / 5,
+        }
+    }
+
+    /// Decide how to send changed `rects` of a window whose current pixels
+    /// are `img`: a plan per rectangle, or None to send the frame as video.
+    pub fn plan(&mut self, net: &Net, img: &Image, rects: &[R], now: Instant) -> Option<Vec<Plan>> {
+        let area: f32 = rects.iter().map(|r| (r.w * r.h) as f32).sum();
+        let win_area = (img.w * img.h).max(1) as f32;
+        self.note_change(now, area / win_area);
+        let prefs = &net.prefs;
+
+        // Video for windows that keep changing a lot.
+        let video_ok = prefs.quality != Quality::Lossless
+            && prefs.video != VideoEncoder::Off
+            && net.caps.h264
+            && !self.video_failed
+            && img.w >= 128
+            && img.h >= 128;
+        let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
+        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer)) && is_opaque(&img.px) {
+            if !self.video {
+                // The browser's decoder keeps its state between bursts, so
+                // no keyframe is needed (a new size gets one anyway).
+                tracing::debug!("{}x{} window busy: switching to video", img.w, img.h);
+            }
+            self.video = true;
+            return None;
+        }
+        if self.video {
+            // Not opaque any more, or video was disabled.
+            self.leave_video(now);
+        }
+
+        Some(rects.iter().map(|&r| self.plan_region(net, img, r)).collect())
+    }
+
+    fn plan_region(&self, net: &Net, img: &Image, rect: R) -> Plan {
+        let prefs = &net.prefs;
+        let budget = net.budget_kbps();
+        let area = (rect.w * rect.h) as f32;
+        let region_opaque = || {
+            (rect.y..rect.y + rect.h).all(|y| {
+                let row = &img.px[((y as u32 * img.w + rect.x as u32) * 4) as usize..((y as u32 * img.w + (rect.x + rect.w) as u32) * 4) as usize];
+                is_opaque(row)
+            })
+        };
+        let webp = net.caps.webp;
+        let lossless = |budget: f64| Plan { codec: if budget >= 150_000.0 || !webp { Codec::Png } else { Codec::Webp }, quality: 100 };
+        let jpeg = |q: u8| Plan { codec: Codec::Jpeg, quality: q };
+        // Big changes go lossy first (sharpened once they settle): even on
+        // a fast link, full-window lossless frames cost the browser a lot to
+        // decode, and the bandwidth adds up quickly.
+        let (min_area, q) = match prefs.quality {
+            Quality::Lossless => (f32::INFINITY, 100),
+            Quality::Balanced => (64_000.0, 80),
+            Quality::Low => (4_000.0, 45),
+            Quality::Auto if budget >= 150_000.0 => (256_000.0, 90),
+            Quality::Auto if budget >= 30_000.0 => (64_000.0, 85),
+            Quality::Auto if budget >= 8_000.0 => (16_000.0, 70),
+            Quality::Auto => (4_000.0, 50),
+        };
+        if area >= min_area && region_opaque() {
+            jpeg(q)
+        } else {
+            lossless(if prefs.quality == Quality::Auto || prefs.quality == Quality::Lossless { budget } else { 0.0 })
+        }
+    }
+
+    /// Bitrate for this window's video.
+    pub fn video_kbps(net: &Net, w: u32, h: u32, fps: u32, fullscreen: bool) -> u32 {
+        // Bits per pixel: games need a lot to look clean (0.08 at 1440p60
+        // was visibly blocky); spend what the link has. Windows on the
+        // desktop (scrolling, animations) need less: they're sharpened
+        // losslessly as soon as they settle.
+        let budget = net.budget_kbps();
+        let bpp: f64 = match net.prefs.quality {
+            Quality::Low => 0.04,
+            Quality::Balanced => 0.1,
+            _ if budget >= 250_000.0 => 0.3,
+            _ if budget >= 100_000.0 => 0.2,
+            _ if budget >= 40_000.0 => 0.15,
+            _ if budget >= 15_000.0 => 0.1,
+            _ => 0.08,
+        };
+        let bpp = match net.prefs.prefer {
+            _ if fullscreen => bpp,
+            Prefer::Sharpness => bpp.min(0.16),
+            Prefer::Balanced => bpp.min(0.1),
+            Prefer::Smoothness => bpp.min(0.08),
+        };
+        let want = (w * h) as f64 * fps.min(60) as f64 * bpp / 1000.0;
+        // Leave room: other windows, sound, and a margin for the link's ups
+        // and downs (more for desktop windows, which come in bursts).
+        let mut kbps = want.min(budget * if fullscreen { 0.75 } else { 0.5 });
+        if net.prefs.max_kbps > 0 {
+            kbps = kbps.min(net.prefs.max_kbps as f64 * 0.8);
+        }
+        kbps.clamp(500.0, 150_000.0) as u32
+    }
+
+    pub fn leave_video(&mut self, now: Instant) {
+        self.video = false;
+        self.video_left = Some(now);
+    }
+
+    pub fn note_lossy(&mut self, r: R) {
+        self.lossy = Some(self.lossy.map_or(r, |l| l.union(r)));
+    }
+}

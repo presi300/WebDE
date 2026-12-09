@@ -1,0 +1,671 @@
+// Session layer 2 of 6: windows. The desktop area, each window's state
+// and surface, focus and stacking, maximize/fullscreen/minimize, the
+// mobile layout, cursors, and keeping the host up to date (positions,
+// what can be seen, how windows are shown for the next tab).
+
+import { toasts } from '../store';
+import { outputScale } from './prefs';
+import { cursors } from '../shell/cursors';
+import { Connection } from './connection';
+import { animationsOn, keysink } from './page';
+import { TITLEBAR_H, type Rect, type Size, type Win, type WinKind } from './types';
+
+/** Size a window gets back when it never had one of its own (restored
+ * from maximized or fullscreen before its first frame). */
+const FALLBACK_SIZE = { w: 640, h: 480 };
+/** The work area (what layer surfaces' exclusive zones leave) is never
+ * smaller than this, whatever an app's bar claims. */
+const MIN_WORK = 100;
+/** New windows cascade: each one CASCADE_STEP down and right of the last,
+ * wrapping within CASCADE_SPAN, starting at CASCADE_START. */
+const CASCADE_START = { x: 60, y: 30 };
+const CASCADE_STEP = 32;
+const CASCADE_SPAN = { x: 320, y: 220 };
+/** An X11 app's own position is honoured if at least this much of it is
+ * on screen; a restored window keeps this much of itself on screen. */
+const ON_SCREEN = 50;
+const KEEP_ON_SCREEN = { x: 80, y: 40 };
+/** Web windows open with at least this much desktop around them. */
+const WEB_MARGIN = 40;
+/** How windows are shown here is sent to the host in batches, at most
+ * this often (see noteWm). */
+const WM_BATCH = 400;
+/** A closing window's copy is removed after CLOSE_FADE ms (its fade in
+ * styles.css, `.window.closing`, is a little shorter); its frames are
+ * dropped once it's gone. */
+const CLOSE_FADE = 200;
+const CLOSE_DROP = 250;
+/** focusApp: windows are still arriving right after attaching: look
+ * FOCUS_TRIES times, FOCUS_RETRY ms apart, then focus after FOCUS_SETTLE
+ * (once the host's own idea of focus has arrived). */
+const FOCUS_TRIES = 16;
+const FOCUS_RETRY = 300;
+const FOCUS_SETTLE = 150;
+
+let nextWebId = -1;
+
+export abstract class Windows extends Connection {
+  protected desktop: HTMLElement | null = null;
+  private resizeObs: ResizeObserver | null = null;
+  protected zTop = 10;
+  private cascade = 0;
+  private outputTimer = 0;
+  /** Mobile: what covers the apps (the home screen's app grid, or the
+   * switcher), if anything. */
+  overlay: 'home' | 'switcher' | null = null;
+
+  // From later layers.
+  protected abstract attachInput(w: Win): void;
+  /** A window's new geometry arrived (its app answered a size). */
+  protected abstract resizeAnswered(w: Win): void;
+  abstract releaseKeys(): void;
+  abstract showKeyboard(on: boolean, auto?: boolean): void;
+
+  // ------------------------------------------------------------ desktop
+
+  /** The element windows live in (React gives it once mounted). */
+  setDesktop(el: HTMLElement | null) {
+    if (el === this.desktop) return;
+    this.resizeObs?.disconnect();
+    this.desktop = el;
+    if (!el) return;
+    this.resizeObs = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return; // hidden
+      cancelAnimationFrame(this.outputTimer);
+      this.outputTimer = requestAnimationFrame(() => {
+        this.sendOutput();
+        for (const w of this.wins.values()) {
+          if (w.fullscreen) this.setFullscreen(w, true);
+          else if (w.maximized) this.maximize(w, true);
+          else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
+        }
+      });
+    });
+    this.resizeObs.observe(el);
+    this.sendOutput();
+  }
+
+  /** Desktop area minus layer surfaces' exclusive zones (host's word). */
+  work: Rect | null = null;
+
+  get workArea(): Rect {
+    const W = this.width, H = this.height, a = this.work;
+    if (!a || this.mobile) return { x: 0, y: 0, w: W, h: H };
+    const x = Math.max(0, Math.min(a.x, W - MIN_WORK)), y = Math.max(0, Math.min(a.y, H - MIN_WORK));
+    return { x, y, w: Math.max(MIN_WORK, Math.min(a.w, W - x)), h: Math.max(MIN_WORK, Math.min(a.h, H - y)) };
+  }
+
+  get width() { return this.desktop?.clientWidth || window.innerWidth; }
+  get height() { return this.desktop?.clientHeight || window.innerHeight; }
+
+  sendOutput() {
+    if (!this.desktop || !this.desktop.clientWidth) return;
+    this.send({ t: 'output', w: this.desktop.clientWidth, h: this.desktop.clientHeight, scale: outputScale() });
+  }
+
+
+  protected onGeometry(w: Win, m: any) {
+    w.geo = { x: m.x, y: m.y, w: m.w, h: m.h };
+    w.surf = { w: m.sw, h: m.sh };
+    w.input = { x: m.ix, y: m.iy, w: m.iw, h: m.ih };
+    w.limits = { minW: m.min_w, minH: m.min_h, maxW: m.max_w, maxH: m.max_h };
+    // After a resize from the left/top edge, keep the opposite edge where
+    // it was using the size the client actually chose.
+    if (w.anchor) {
+      if (w.anchor.edges & 4) w.x = w.anchor.right - m.w;
+      if (w.anchor.edges & 1) w.y = w.anchor.bottom - m.h;
+      if (!w.anchor.active) w.anchor = null;
+    }
+    this.resizeAnswered(w);
+    if (this.mobile && w.parent && !w.maximized && !w.fullscreen) {
+      w.centerOn = null;
+      this.placeMobile(w);
+    }
+    if (this.mobile && w.maximized && !w.fullscreen && w.kind === 'toplevel') this.fillScreen(w);
+    // Dialogs: centre on the parent once their size is known.
+    if (w.centerOn) {
+      const p = this.wins.get(w.centerOn);
+      w.centerOn = null;
+      if (p && p.geo && !w.maximized) {
+        const pt = p.ssd ? TITLEBAR_H : 0, t = w.ssd ? TITLEBAR_H : 0;
+        w.x = Math.round(p.x + (p.geo.w - m.w) / 2);
+        w.y = Math.round(p.y + pt + (p.geo.h - m.h) / 2 - t);
+        w.x = Math.max(0, Math.min(w.x, this.width - m.w));
+        w.y = Math.max(0, Math.min(w.y, this.height - m.h - t));
+      }
+    }
+    this.layout(w);
+  }
+
+  // ------------------------------------------------------------ cursors
+
+  private cursorName = 'default';
+  protected setCursor(css: string) {
+    // Named cursors come from the cursor theme, if one is chosen.
+    this.cursorName = css;
+    this.desktop?.style.setProperty('--app-cursor', css.startsWith('url(') ? css : cursors.css(css));
+  }
+
+  /** The cursor theme changed (or its image arrived). */
+  refreshCursor() {
+    if (!this.cursorName.startsWith('url(')) this.setCursor(this.cursorName);
+  }
+
+  private cursorCanvas = document.createElement('canvas');
+  /** A client-drawn cursor: u8 2 | u32 w | u32 h | i32 hx | i32 hy | RGBA */
+  protected onCursor(buf: ArrayBuffer) {
+    const dv = new DataView(buf);
+    const [cw, ch] = [dv.getUint32(1, true), dv.getUint32(5, true)];
+    const [hx, hy] = [dv.getInt32(9, true), dv.getInt32(13, true)];
+    if (!cw || !ch) { this.setCursor('none'); return; }
+    const c = this.cursorCanvas;
+    c.width = cw;
+    c.height = ch;
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(buf, 17, cw * ch * 4), cw, ch), 0, 0);
+    const clamp = (v: number, max: number) => Math.max(0, Math.min(max - 1, v));
+    this.setCursor(`url(${c.toDataURL()}) ${clamp(hx, cw)} ${clamp(hy, ch)}, default`);
+  }
+
+  // ------------------------------------------------------------ windows
+
+  private baseWin(id: number, kind: WinKind): Win {
+    return {
+      id, kind, title: '', x: 0, y: 0, z: 0, maximized: false, fullscreen: false, minimized: false, sizeOverride: null,
+      ssd: true, geo: null, surf: null, input: null, bw: 0, bh: 0, bell: 0,
+    };
+  }
+
+  private makeSurface(w: Win) {
+    const clip = document.createElement('div');
+    clip.className = 'clip';
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 0;
+    // The worker draws into it.
+    const off = canvas.transferControlToOffscreen();
+    this.worker.postMessage({ t: 'canvas', id: w.id, canvas: off }, [off]);
+    // Input goes to a separate element covering the client's input region,
+    // so e.g. invisible CSD shadows don't swallow clicks for windows below.
+    const hit = document.createElement('div');
+    hit.className = 'hit';
+    clip.append(canvas, hit);
+    w.surface = { clip, canvas, hit };
+    this.attachInput(w);
+  }
+
+  private cascadePos() {
+    const p = { x: CASCADE_START.x + (this.cascade * CASCADE_STEP) % CASCADE_SPAN.x, y: CASCADE_START.y + (this.cascade * CASCADE_STEP) % CASCADE_SPAN.y };
+    this.cascade++;
+    return p;
+  }
+
+  protected newToplevel(m: any) {
+    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const w = this.baseWin(m.id, 'toplevel');
+    Object.assign(w, this.cascadePos(), { title: m.title || m.app_id || 'untitled', appId: m.app_id, ssd: m.ssd, x11: !!m.x11 });
+    if (m.parent && this.wins.has(m.parent)) {
+      w.parent = m.parent;
+      if (!m.x11) w.centerOn = m.parent;
+    }
+    // X11 apps may ask for a position (m.x/m.y = content origin); honour
+    // it if it's on screen, otherwise cascade.
+    if (m.x11 && (m.x || m.y) && m.x < this.width - ON_SCREEN && m.y < this.height - ON_SCREEN) {
+      w.x = Math.max(0, m.x);
+      w.y = Math.max(0, m.y - (m.ssd ? TITLEBAR_H : 0));
+    }
+    // Shown in a tab before (this one reconnecting, or another): as it was
+    // there, kept on this screen.
+    const st = !this.mobile && m.wm && typeof m.wm === 'object' ? m.wm : null;
+    if (st) {
+      const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
+      w.x = Math.max(0, Math.min(num(st.x, w.x), this.width - KEEP_ON_SCREEN.x));
+      w.y = Math.max(0, Math.min(num(st.y, w.y), this.height - KEEP_ON_SCREEN.y));
+      w.z = num(st.z, 0);
+      this.zTop = Math.max(this.zTop, w.z);
+      w.centerOn = undefined;
+    }
+    this.makeSurface(w);
+    this.wins.set(w.id, w);
+    this.layout(w);
+    // A restored window isn't focused on arrival (that would move focus to
+    // whichever came last): the host says which one has it.
+    if (!st) this.focus(w.id);
+    // Asked for before it was shown (games often start fullscreen).
+    if (m.fullscreen || st?.fs) this.setFullscreen(w, true);
+    else if (st ? st.max : m.maximized || (this.mobile && !w.parent)) this.maximize(w, true);
+    if (st?.restore) w.restore = st.restore;
+    if (st?.fsRestore && w.fullscreen) w.fsRestore = st.fsRestore;
+    if (st?.min) this.minimize(w, true);
+    if (this.mobile) this.setOverlay(null);
+  }
+
+  /** Windows whose state changed since it was last sent to the host. */
+  private wmDirty = new Set<number>();
+  private wmTimer = 0;
+
+  /** Keep the host up to date on how a window is shown here, so the next
+   * tab can show it the same way (sent in batches). */
+  private noteWm(w: Win) {
+    if (w.kind !== 'toplevel' || this.mobile) return;
+    this.wmDirty.add(w.id);
+    if (this.wmTimer) return;
+    this.wmTimer = window.setTimeout(() => {
+      this.wmTimer = 0;
+      for (const id of this.wmDirty) {
+        const x = this.wins.get(id);
+        if (!x) continue;
+        this.send({ t: 'wm', id, s: { x: Math.round(x.x), y: Math.round(x.y), z: x.z, min: x.minimized, max: x.maximized, fs: x.fullscreen, restore: x.restore, fsRestore: x.fsRestore } });
+      }
+      this.wmDirty.clear();
+    }, WM_BATCH);
+  }
+
+  protected newPopup(m: any) {
+    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const w = this.baseWin(m.id, 'popup');
+    Object.assign(w, { parent: m.parent, px: m.x, py: m.y, ssd: false });
+    this.makeSurface(w);
+    this.wins.set(w.id, w);
+    this.layout(w);
+  }
+
+  /** X11 override-redirect window (menu, tooltip, dropdown): the app places
+   * it itself, in desktop coordinates. */
+  protected newOverride(m: any) {
+    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const w = this.baseWin(m.id, 'override');
+    Object.assign(w, { ox: m.x, oy: m.y, ssd: false });
+    this.makeSurface(w);
+    this.wins.set(w.id, w);
+    this.layout(w);
+  }
+
+  /** A layer surface (wlr-layer-shell): the host places it. */
+  protected newLayer(m: any) {
+    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const w = this.baseWin(m.id, 'layer');
+    Object.assign(w, { ox: m.x, oy: m.y, layer: m.layer, keyboard: m.keyboard, title: m.namespace || '', ssd: false });
+    this.makeSurface(w);
+    this.wins.set(w.id, w);
+    this.layout(w);
+    // A launcher and the like: it has the keyboard while it's shown.
+    if (m.keyboard === 'exclusive' && m.layer >= 2) this.setKeyLayer(w.id);
+  }
+
+  /** A layer surface that has the keyboard (keys go to the host even
+   * with no window focused). */
+  protected keyLayer: number | null = null;
+
+  protected setKeyLayer(id: number | null) {
+    this.keyLayer = id;
+    if (id !== null) keysink().focus({ preventScroll: true });
+  }
+
+  /** A shell window (settings and the like) managed like an app window. */
+  openWeb(app: string, title: string, size: Size, props?: Record<string, unknown>) {
+    const existing = [...this.wins.values()].find((w) => w.kind === 'web' && w.web?.app === app);
+    if (existing) {
+      if (props) existing.web = { app, props };
+      this.focus(existing.id);
+      return existing;
+    }
+    const w = this.baseWin(nextWebId--, 'web');
+    const sw = Math.min(size.w, this.width - WEB_MARGIN), sh = Math.min(size.h, this.height - TITLEBAR_H - WEB_MARGIN);
+    Object.assign(w, {
+      title, web: { app, props },
+      x: Math.max(0, Math.round((this.width - sw) / 2)), y: Math.max(0, Math.round((this.height - sh - TITLEBAR_H) / 2)),
+      geo: { x: 0, y: 0, w: sw, h: sh },
+    });
+    this.wins.set(w.id, w);
+    this.focus(w.id);
+    if (this.mobile) { this.maximize(w, true); this.setOverlay(null); }
+    return w;
+  }
+
+  close(w: Win) {
+    if (w.kind === 'web') this.destroyWin(w.id);
+    else this.send({ t: 'close', id: w.id });
+  }
+
+  protected destroyWin(id: number) {
+    const w = this.wins.get(id);
+    if (!w) return;
+    if (this.keyLayer === id) this.keyLayer = null;
+    // Child popups go with their parent.
+    for (const c of [...this.wins.values()]) if (c.kind === 'popup' && c.parent === id) this.destroyWin(c.id);
+    const ghost = this.closingGhost(w);
+    if (!ghost) w.surface?.clip.remove();
+    if (w.icon) URL.revokeObjectURL(w.icon);
+    this.wins.delete(id);
+    // (The closing animation still shows the last frame.)
+    if (w.kind !== 'web') setTimeout(() => this.worker.postMessage({ t: 'drop', id }), ghost ? CLOSE_DROP : 0);
+    if (this.focusedId === id) {
+      this.focusedId = null;
+      const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized)
+        .sort((a, b) => b.z - a.z)[0];
+      if (next) this.focus(next.id);
+      else this.send({ t: 'focus', id: null });
+    }
+    this.changed();
+  }
+
+  /** A copy of a closing window that fades out where it was (React
+   * removes the real one). Its surface moves into the copy: the canvas
+   * keeps showing the last frame. */
+  private closingGhost(w: Win) {
+    if ((w.kind !== 'toplevel' && w.kind !== 'web') || w.minimized || !this.isActive || !animationsOn()) return null;
+    const el = this.desktop?.querySelector(`.window[data-id="${w.id}"]`) as HTMLElement | null;
+    if (!el || !el.parentNode) return null;
+    const ghost = el.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('data-id');
+    ghost.classList.add('closing');
+    const host = ghost.querySelector('.surface-host');
+    if (host && w.surface) host.replaceChildren(w.surface.clip);
+    else w.surface?.clip.remove();
+    ghost.style.pointerEvents = 'none';
+    el.parentNode.insertBefore(ghost, el.nextSibling);
+    setTimeout(() => { ghost.remove(); w.surface?.clip.remove(); }, CLOSE_FADE);
+    return ghost;
+  }
+
+  /** Popups whose parent is `id` (React renders them inside it). */
+  popupsOf(id: number): Win[] {
+    return [...this.wins.values()].filter((w) => w.kind === 'popup' && w.parent === id);
+  }
+
+  /** Apply a window's state: its surface layout here, the rest through React. */
+  layout(w: Win) {
+    const s = w.surface;
+    if (s) {
+      // All in CSS px (= Wayland logical px). The canvas holds device pixels.
+      const surf = w.surf || { w: w.bw / outputScale(), h: w.bh / outputScale() };
+      const geo = w.geo || { x: 0, y: 0, ...surf };
+      const input = w.input || { x: 0, y: 0, ...surf };
+      // A resize placeholder: the last frame stretched to the size shown.
+      const o = w.preview && w.sizeOverride;
+      const sx = o && geo.w ? o.w / geo.w : 1, sy = o && geo.h ? o.h / geo.h : 1;
+      Object.assign(s.canvas.style, { left: `${-geo.x * sx}px`, top: `${-geo.y * sy}px`, width: `${surf.w * sx}px`, height: `${surf.h * sy}px` });
+      Object.assign(s.hit.style, { left: `${input.x - geo.x}px`, top: `${input.y - geo.y}px`, width: `${input.w}px`, height: `${input.h}px` });
+    }
+    if (w.kind === 'toplevel') {
+      // Let the host know where the window is, so it can keep popups on
+      // screen. (Content origin = geometry origin.)
+      const px = Math.round(w.x), py = Math.round(w.y + (this.hasTitlebar(w) ? TITLEBAR_H : 0));
+      if (px !== w.sentX || py !== w.sentY) {
+        w.sentX = px; w.sentY = py;
+        this.send({ t: 'position', id: w.id, x: px, y: py });
+      }
+      this.noteWm(w);
+    }
+    this.changed();
+  }
+
+  /** Size of a window's content box. */
+  contentSize(w: Win): Size {
+    if (w.sizeOverride) {
+      // Mobile: an app that can't be as small as the screen keeps its
+      // size (and is shown scaled down, see fitScale).
+      const o = w.sizeOverride, g = w.geo;
+      if (this.mobile && g && !w.anchor && (g.w > o.w || g.h > o.h)) return { w: Math.max(o.w, g.w), h: Math.max(o.h, g.h) };
+      return o;
+    }
+    if (w.geo) return { w: w.geo.w, h: w.geo.h };
+    const surf = w.surf || { w: w.bw / outputScale(), h: w.bh / outputScale() };
+    return surf;
+  }
+
+  focus(id: number | null, notify = true) {
+    const w = id === null ? undefined : this.wins.get(id);
+    if (w && w.kind !== 'toplevel' && w.kind !== 'web') return;
+    this.keyLayer = null; // the host gives the keyboard back too (layer_click)
+    if (w && w.kind !== 'web') keysink().focus({ preventScroll: true });
+    else if (!w && document.activeElement && document.activeElement !== document.body) (document.activeElement as HTMLElement).blur();
+    const newId = w ? w.id : null;
+    if (this.focusedId !== newId) {
+      this.releaseKeys();
+      this.focusedId = newId;
+      // Web windows aren't the host's business: no app has focus then.
+      if (notify) this.send({ t: 'focus', id: w && w.kind !== 'web' ? newId : null });
+    }
+    if (w) {
+      w.z = ++this.zTop;
+      if (w.minimized) w.minimized = false;
+      this.noteWm(w);
+    }
+    this.changed();
+  }
+
+  /** Bring forward a window of the app going by one of these names (see
+   * `SessionInfo.apps`). Right after attaching, the windows are still
+   * arriving: keep looking for a few seconds. */
+  focusApp(names: string[], tries = FOCUS_TRIES) {
+    const w = [...this.wins.values()].find((x) => x.kind === 'toplevel' && !!x.appId && names.includes(x.appId.toLowerCase()));
+    if (w && this.status === 'open') {
+      // After the host's own idea of focus has arrived.
+      setTimeout(() => { this.focus(w.id); if (this.mobile) this.setOverlay(null); }, FOCUS_SETTLE);
+      return;
+    }
+    if (tries > 0) setTimeout(() => this.focusApp(names, tries - 1), FOCUS_RETRY);
+  }
+
+  /** Mobile: bring a window to the front and hide the overlay. */
+  show(w: Win) {
+    this.focus(w.id);
+    this.setOverlay(null);
+  }
+
+  minimize(w: Win, on: boolean) {
+    w.minimized = on;
+    if (on && this.focusedId === w.id) this.focus(null);
+    this.layout(w);
+  }
+
+  maximize(w: Win, on: boolean) {
+    if (w.fullscreen) {
+      // Applies when fullscreen ends.
+      if (w.fsRestore) w.fsRestore.maximized = on;
+      return;
+    }
+    // Mobile apps stay maximized.
+    if (!on && this.mobile) { this.layout(w); return; }
+    const t = this.hasTitlebar(w) ? TITLEBAR_H : 0;
+    if (on) {
+      if (!w.maximized) w.restore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h };
+      w.maximized = true;
+      // What layer surfaces' exclusive zones (an app's bar) leave free.
+      const a = this.workArea;
+      w.x = a.x; w.y = a.y;
+      w.sizeOverride = { w: a.w, h: a.h - t };
+      w.fitAsked = undefined;
+      if (w.kind === 'web') w.geo = { x: 0, y: 0, ...w.sizeOverride };
+      else this.send({ t: 'configure', id: w.id, ...w.sizeOverride, maximized: true });
+    } else if (w.maximized && w.restore) {
+      w.maximized = false;
+      w.x = w.restore.x; w.y = w.restore.y;
+      w.sizeOverride = null;
+      if (w.kind === 'web') w.geo = { x: 0, y: 0, w: w.restore.w, h: w.restore.h };
+      else this.send({ t: 'configure', id: w.id, w: w.restore.w, h: w.restore.h, maximized: false });
+    }
+    this.layout(w);
+  }
+
+  /** The web title bar is shown (not for CSD or fullscreen windows). */
+  hasTitlebar(w: Win) {
+    return w.ssd && !w.fullscreen && !this.mobile;
+  }
+
+  // ------------------------------------------------------------ mobile
+
+  /** Mobile: windows bigger than the screen (their minimum size is) are
+   * shown smaller, to fit. Input coordinates are scaled back (see local
+   * in attachInput). */
+  fitScale(w: Win): number {
+    if (!this.mobile || (w.kind !== 'toplevel' && w.kind !== 'web')) return 1;
+    const size = this.contentSize(w);
+    return Math.min(1, this.width / Math.max(1, size.w), this.height / Math.max(1, size.h));
+  }
+
+  setOverlay(o: 'home' | 'switcher' | null) {
+    if (this.overlay === o) return;
+    this.overlay = o;
+    if (o) this.showKeyboard(false);
+    this.changed();
+  }
+
+
+  /** Top-level app windows, front first (the switcher's cards). */
+  get appWindows(): Win[] {
+    return [...this.wins.values()]
+      .filter((w) => (w.kind === 'toplevel' && !(w.parent && this.wins.has(w.parent))) || w.kind === 'web')
+      .sort((a, b) => b.z - a.z);
+  }
+
+  /** Mobile: a maximized app that can't be as narrow (or as short) as the
+   * screen is shown scaled down; make it as tall (or wide) as fills the
+   * screen at that scale. Asked once per size, in case the app refuses. */
+  private fillScreen(w: Win) {
+    const g = w.geo, W = this.width, H = this.height, lim = w.limits;
+    if (!g || (g.w <= W + 1 && g.h <= H + 1)) return;
+    // Only for apps whose minimum size really is bigger than the screen
+    // (not one still at its size from before it was maximized).
+    if (!lim || (lim.minW <= W + 1 && lim.minH <= H + 1)) return;
+    const k = Math.min(W / g.w, H / g.h);
+    const want = { w: Math.round(Math.max(g.w, W / k)), h: Math.round(Math.max(g.h, H / k)) };
+    if (Math.abs(want.w - g.w) <= 2 && Math.abs(want.h - g.h) <= 2) return;
+    const key = `${want.w}x${want.h}`;
+    if (w.fitAsked === key) return;
+    w.fitAsked = key;
+    w.sizeOverride = want;
+    this.send({ t: 'configure', id: w.id, ...want, maximized: true });
+  }
+
+  /** Mobile: a window's place. Main windows fill the screen; dialogs are
+   * centred, no bigger than it. */
+  private placeMobile(w: Win) {
+    if (w.kind === 'popup' || w.kind === 'override' || w.fullscreen) return;
+    const isDialog = w.kind === 'toplevel' && w.parent && this.wins.has(w.parent);
+    if (!isDialog) { this.maximize(w, true); return; }
+    const g = w.geo;
+    if (!g) return;
+    const W = this.width, H = this.height;
+    if (g.w > W || g.h > H) {
+      const size = { w: Math.min(g.w, W), h: Math.min(g.h, H) };
+      this.send({ t: 'configure', id: w.id, ...size, maximized: false });
+    }
+    w.x = Math.max(0, Math.round((W - Math.min(g.w, W)) / 2));
+    w.y = Math.max(0, Math.round((H - Math.min(g.h, H)) / 2));
+    this.layout(w);
+  }
+
+  /** The focused window is fullscreen: the shell gets out of the way. */
+  get fullscreenShown(): boolean {
+    const w = this.focusedId === null ? undefined : this.wins.get(this.focusedId);
+    return !!w && w.fullscreen && !w.minimized;
+  }
+
+  setFullscreen(w: Win, on: boolean) {
+    if (on) {
+      if (!w.fullscreen) {
+        w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized };
+        // Let the browser go fullscreen too, if it allows it now (right
+        // after a key press or click, e.g. F11 in the app).
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().then(() => { this.enteredBrowserFs = true; }, () => {});
+        }
+      }
+      w.fullscreen = true;
+      w.x = 0; w.y = 0;
+      // The bars hide once this is focused; the desktop then grows and
+      // this runs again with the full size.
+      w.sizeOverride = { w: this.width, h: this.height };
+      if (w.kind === 'web') w.geo = { x: 0, y: 0, ...w.sizeOverride };
+      else this.send({ t: 'configure', id: w.id, ...w.sizeOverride, maximized: w.maximized, fullscreen: true });
+      if (this.focusedId !== w.id) this.focus(w.id);
+    } else if (w.fullscreen) {
+      w.fullscreen = false;
+      const r = w.fsRestore;
+      w.fsRestore = undefined;
+      w.sizeOverride = null;
+      if (this.enteredBrowserFs && document.fullscreenElement && ![...this.wins.values()].some((x) => x.fullscreen)) {
+        document.exitFullscreen().catch(() => {});
+        this.enteredBrowserFs = false;
+      }
+      if (r?.maximized) {
+        w.maximized = false;
+        this.maximize(w, true);
+        return;
+      }
+      if (r) { w.x = r.x; w.y = r.y; }
+      const size = { w: r?.w || FALLBACK_SIZE.w, h: r?.h || FALLBACK_SIZE.h };
+      if (w.kind === 'web') w.geo = { x: 0, y: 0, ...size };
+      else this.send({ t: 'configure', id: w.id, ...size, maximized: false, fullscreen: false });
+    }
+    this.layout(w);
+  }
+
+  private enteredBrowserFs = false;
+
+  isBlocked(w: Win) {
+    for (const x of this.wins.values()) if (x.modal && x.parent === w.id) return true;
+    return false;
+  }
+
+  /** A click on a window blocked by a modal dialog brings the dialog forward. */
+  modalFor(w: Win): Win | undefined {
+    return [...this.wins.values()].find((x) => x.modal && x.parent === w.id);
+  }
+
+  ringBell(w?: Win) {
+    if (w) { w.bell++; this.changed(); }
+    else toasts.show('🔔');
+  }
+
+  /** Windows change all the time: work out which can be seen once things
+   * settle (this frame). */
+  override changed() {
+    super.changed();
+    if (!this.visibilityQueued) {
+      this.visibilityQueued = true;
+      queueMicrotask(() => { this.visibilityQueued = false; this.sendVisibility(); });
+    }
+  }
+  private visibilityQueued = false;
+
+  /** Tell the host which windows nobody can see (minimized, or under a
+   * maximized or fullscreen window): it stops streaming them and lets
+   * their apps rest. */
+  private sendVisibility() {
+    if (!this.connected) return;
+    const all = [...this.wins.values()].filter((w) => w.kind === 'toplevel' || w.kind === 'web');
+    const covers = all.filter((o) => !o.minimized && (o.maximized || o.fullscreen));
+    for (const w of all) {
+      if (w.kind !== 'toplevel') continue;
+      const hidden = w.minimized || covers.some((o) => o !== w && o.z > w.z);
+      if (w.hiddenSent === hidden || (w.hiddenSent === undefined && !hidden)) {
+        w.hiddenSent = hidden;
+        continue;
+      }
+      w.hiddenSent = hidden;
+      this.send({ t: 'hidden', id: w.id, on: hidden });
+    }
+  }
+
+  // ------------------------------------------------------------ window extras
+
+  /** u8 kind=5 | u32 id | u8 mime length | mime | image */
+  protected onIcon(buf: ArrayBuffer) {
+    const dv = new DataView(buf);
+    const id = dv.getUint32(1, true);
+    const n = dv.getUint8(5);
+    const mime = new TextDecoder().decode(new Uint8Array(buf, 6, n));
+    const w = this.wins.get(id);
+    if (!w) return;
+    if (w.icon) URL.revokeObjectURL(w.icon);
+    w.icon = URL.createObjectURL(new Blob([new Uint8Array(buf, 6 + n)], { type: mime }));
+    this.changed();
+  }
+
+  /** Stop watching the desktop's size (the session is going away). */
+  protected stopDesktop() {
+    this.resizeObs?.disconnect();
+  }
+}

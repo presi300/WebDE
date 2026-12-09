@@ -1,0 +1,312 @@
+//! Sessions: independent desktops, each its own compositor process.
+//!
+//! A session runs detached from the server and from any browser tab: tabs
+//! attach to it and detach again, and it keeps running (with its apps) until
+//! it's ended. Sessions even outlive the server; a restarted server finds
+//! them again.
+//!
+//! Each session lives in the runtime directory
+//! (`$XDG_RUNTIME_DIR/webde`, or `--runtime-dir`):
+//! - `<id>.json`: name and creation time, written by the server;
+//! - `<id>.run.json`: pid and display names, written by the session;
+//! - `<id>.sock`: where the session accepts browser connections (the server
+//!   proxies the tab's WebSocket to it);
+//! - `<id>.bus`: the session's private D-Bus session bus.
+//!
+//! Its log is kept elsewhere, so it survives the session (see logging.rs).
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::config::Config;
+
+/// How often a stopping session's process is checked for having exited.
+const EXIT_POLL: Duration = Duration::from_millis(25);
+
+/// Set by the server for the session process: its settings, as TOML.
+pub const CONFIG_ENV: &str = "WEBDE_SESSION_CONFIG";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Meta {
+    pub id: String,
+    pub name: String,
+    /// Unix time, seconds.
+    pub created: u64,
+    /// A mobile session: the shell acts like a phone's, apps are told
+    /// they're on one.
+    #[serde(default)]
+    pub mobile: bool,
+}
+
+/// Set by the server for a mobile session's process.
+pub const MOBILE_ENV: &str = "WEBDE_SESSION_MOBILE";
+
+/// What a running session reports about itself.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Run {
+    pub pid: u32,
+    pub wayland_display: String,
+    pub x_display: Option<u32>,
+    /// The session's build (see `BUILD`).
+    #[serde(default)]
+    pub build: String,
+}
+
+/// This program's build.
+pub const BUILD: &str = env!("WEBDE_BUILD");
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Info {
+    #[serde(flatten)]
+    pub meta: Meta,
+    /// "running" or "starting".
+    pub state: &'static str,
+    #[serde(flatten)]
+    pub run: Option<Run>,
+}
+
+pub fn default_dir() -> PathBuf {
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(d) => PathBuf::from(d).join("webde"),
+        // SAFETY: getuid can't fail.
+        None => PathBuf::from(format!("/tmp/webde-{}", unsafe { libc::getuid() })),
+    }
+}
+
+/// Create the runtime directory, private to this user.
+pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+}
+
+pub fn sock_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.sock"))
+}
+
+fn meta_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.json"))
+}
+
+fn apps_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.apps.json"))
+}
+
+/// The apps running in a session (see `procs::running_report`).
+pub fn apps(dir: &Path, id: &str) -> serde_json::Value {
+    read_json(&apps_path(dir, id)).unwrap_or(serde_json::Value::Array(Vec::new()))
+}
+
+fn run_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.run.json"))
+}
+
+/// Session ids are short and safe to put in file names and URLs.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn new_id() -> String {
+    let mut b = [0u8; 4];
+    // SAFETY: fills our buffer.
+    let n = unsafe { libc::getrandom(b.as_mut_ptr().cast(), b.len(), 0) };
+    if n != b.len() as isize {
+        let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u32;
+        b = (t ^ std::process::id().rotate_left(16)).to_le_bytes();
+    }
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+fn write_json<T: Serialize>(path: &Path, v: &T) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
+    std::fs::rename(tmp, path)
+}
+
+fn read_json<T: for<'a> Deserialize<'a>>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn alive(pid: u32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    pid > 0 && unsafe { libc::kill(pid as i32, 0) } == 0
+}
+
+fn remove_files(dir: &Path, id: &str) {
+    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf"))] {
+        let _ = std::fs::remove_file(p);
+    }
+    let _ = std::fs::remove_dir_all(dir.join(format!("{id}.services")));
+    for d in crate::portal::files(dir, id) {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// Live sessions, oldest first. Leftovers of sessions that died are
+/// cleaned up.
+pub fn list(dir: &Path) -> Vec<Info> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_suffix(".json").filter(|id| !id.ends_with(".run") && valid_id(id)) else { continue };
+        let Some(meta) = read_json::<Meta>(&e.path()) else { continue };
+        match read_json::<Run>(&run_path(dir, id)) {
+            Some(run) if alive(run.pid) => out.push(Info { meta, state: "running", run: Some(run) }),
+            // Just created; the process hasn't reported in yet.
+            None if now().saturating_sub(meta.created) < 15 => out.push(Info { meta, state: "starting", run: None }),
+            _ => {
+                // It died without cleaning up after itself: a crash, unless
+                // the server that saw it exit already recorded it.
+                let created = UNIX_EPOCH + Duration::from_secs(meta.created);
+                let recorded = crate::logging::session_crash(id)
+                    .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
+                    .is_some_and(|t| t >= created);
+                if !recorded {
+                    crate::logging::session_died(id, &meta.name, None);
+                }
+                tracing::info!("session {id} is gone; cleaning up");
+                remove_files(dir, id);
+            }
+        }
+    }
+    out.sort_by(|a, b| (a.meta.created, &a.meta.id).cmp(&(b.meta.created, &b.meta.id)));
+    out
+}
+
+pub fn get(dir: &Path, id: &str) -> Option<Info> {
+    valid_id(id).then(|| list(dir).into_iter().find(|s| s.meta.id == id)).flatten()
+}
+
+/// The program to start sessions with. After a rebuild the running
+/// server's executable shows as deleted; the new one has the same path.
+fn exe() -> std::io::Result<PathBuf> {
+    let p = std::env::current_exe()?;
+    let s = p.to_string_lossy();
+    Ok(match s.strip_suffix(" (deleted)") {
+        Some(orig) => PathBuf::from(orig),
+        None => p,
+    })
+}
+
+/// Start a session with `config` and wait (briefly) until it accepts
+/// connections.
+pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io::Result<Info> {
+    use std::os::unix::process::CommandExt;
+    ensure_dir(dir)?;
+    let id = new_id();
+    let meta = Meta { id: id.clone(), name: clean_name(name), created: now(), mobile };
+    write_json(&meta_path(dir, &id), &meta)?;
+    crate::logging::prune_sessions(&list(dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
+    let log_file = crate::logging::session_log(&id);
+    let log = crate::logging::open_append(&log_file)?;
+    let toml = toml::to_string(config).map_err(std::io::Error::other)?;
+    let mut cmd = std::process::Command::new(exe()?);
+    cmd.arg("--session-id")
+        .arg(&id)
+        .arg("--runtime-dir")
+        .arg(dir)
+        .env(CONFIG_ENV, toml)
+        .env(MOBILE_ENV, if mobile { "1" } else { "" })
+        .stdin(std::process::Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
+    // Its own process session: the server's terminal (Ctrl+C, hangup)
+    // doesn't reach it.
+    // The usual open-file limit, not the server's raised one.
+    let file_limit = crate::logging::usual_file_limit();
+    // SAFETY: setsid and setrlimit are async-signal-safe.
+    unsafe {
+        cmd.pre_exec(move || {
+            libc::setsid();
+            if let Some(lim) = &file_limit {
+                libc::setrlimit(libc::RLIMIT_NOFILE, lim);
+            }
+            Ok(())
+        });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            remove_files(dir, &id);
+            return Err(e);
+        }
+    };
+    let pid = child.id();
+    // Reap it if it exits while we run; an unexpected end is recorded.
+    let (rid, rname) = (id.clone(), meta.name.clone());
+    std::thread::spawn(move || {
+        let Ok(status) = child.wait() else { return };
+        if !status.success() {
+            crate::logging::session_died(&rid, &rname, Some(status));
+        }
+    });
+    let sock = sock_path(dir, &id);
+    for _ in 0..200 {
+        if std::os::unix::net::UnixStream::connect(&sock).is_ok() {
+            tracing::info!("session {id} ({:?}) started, pid {pid}", meta.name);
+            return Ok(get(dir, &id).unwrap_or(Info { meta, state: "starting", run: None }));
+        }
+        if !alive(pid) {
+            break;
+        }
+        std::thread::sleep(EXIT_POLL);
+    }
+    let tail = crate::logging::tail(&log_file, 5);
+    end(dir, &id);
+    Err(std::io::Error::other(format!("session didn't start: {tail}")))
+}
+
+fn clean_name(name: &str) -> String {
+    let n: String = name.trim().chars().filter(|c| !c.is_control()).take(64).collect();
+    if n.is_empty() { "Session".into() } else { n }
+}
+
+pub fn rename(dir: &Path, id: &str, name: &str) -> bool {
+    let Some(mut meta) = valid_id(id).then(|| read_json::<Meta>(&meta_path(dir, id))).flatten() else { return false };
+    meta.name = clean_name(name);
+    write_json(&meta_path(dir, id), &meta).is_ok()
+}
+
+/// End a session (its apps are closed with it).
+pub fn end(dir: &Path, id: &str) -> bool {
+    let Some(info) = get(dir, id) else { return false };
+    if let Some(run) = &info.run {
+        // SAFETY: plain syscall. The session cleans up on SIGTERM.
+        unsafe { libc::kill(run.pid as i32, libc::SIGTERM) };
+    }
+    // The session removes its own files when it exits; remove the metadata
+    // now so it disappears from lists at once.
+    let _ = std::fs::remove_file(meta_path(dir, id));
+    true
+}
+
+/// Session side: the files the session itself maintains.
+pub struct Own {
+    pub dir: PathBuf,
+    pub id: String,
+}
+
+impl Own {
+    pub fn report_apps(&self, apps: &serde_json::Value) {
+        crate::logging::OrLog::or_warn(write_json(&apps_path(&self.dir, &self.id), apps), "writing the session's app list");
+    }
+
+    pub fn report(&self, run: &Run) {
+        if let Err(e) = write_json(&run_path(&self.dir, &self.id), run) {
+            tracing::warn!("can't write session info: {e}");
+        }
+    }
+}
+
+impl Drop for Own {
+    /// A clean exit: its files go (its log is kept, see logging.rs).
+    fn drop(&mut self) {
+        remove_files(&self.dir, &self.id);
+    }
+}

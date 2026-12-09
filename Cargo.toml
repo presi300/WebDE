@@ -1,0 +1,35 @@
+[workspace]
+members = [".", "crates/webde-ticket"]
+
+[package]
+name = "webde"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive", "env"] }
+ffmpeg-sys-next = { version = "9", default-features = false, features = ["avcodec", "swscale"] }
+libc = "0.2"
+png = "0.18.1"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+ring = "0.17"
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+webde-ticket = { path = "crates/webde-ticket" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+smithay = { version = "0.7", default-features = false, features = ["wayland_frontend", "desktop", "backend_egl", "backend_gbm", "backend_drm", "renderer_gl", "xwayland"] }
+toml = "1.2.3"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tungstenite = "0.30"
+turbojpeg = { version = "1.5.1", features = ["pkg-config"] }
+webp = "0.3.1"
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+
+[profile.release]
+# Line numbers in crash reports' backtraces (see logging.rs).
+debug = "line-tables-only"

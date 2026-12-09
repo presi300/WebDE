@@ -1,0 +1,100 @@
+//! Connecting a tab to a session: the WebSocket is passed byte for byte
+//! to the session's unix socket (and the session's control socket).
+
+use super::*;
+
+/// A session answers its control connection at once; this only stops a
+/// hung one from hanging the request.
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Send a session a request on its control connection.
+pub(super) fn control(server: &Server, id: &str, msg: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let unix = std::os::unix::net::UnixStream::connect(sessions::sock_path(&server.dir, id))?;
+    unix.set_read_timeout(Some(CONTROL_TIMEOUT))?;
+    unix.set_write_timeout(Some(CONTROL_TIMEOUT))?;
+    let (mut ws, _) = tungstenite::client(format!("ws://localhost{}", web::CONTROL_PATH), unix).map_err(|e| e.to_string())?;
+    ws.send(tungstenite::Message::Text(msg.into()))?;
+    let _ = ws.close(None);
+    let _ = ws.flush();
+    Ok(())
+}
+
+/// Proxy a tab's WebSocket to its session.
+pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::access::Device) -> Result<(), Box<dyn std::error::Error>> {
+    let mut stream = stream;
+    if !web::origin_ok(req.header("origin"), req.header("host")) {
+        tracing::warn!("rejected websocket from origin {:?}", req.header("origin"));
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "403 Forbidden", "text/plain", b"bad origin", &[]);
+    }
+    if req.path.starts_with(web::CONTROL_PATH) {
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "404 Not Found", "text/plain", b"not found", &[]);
+    }
+    let id = match req.path.strip_prefix("/s/") {
+        Some(id) => Some(id.trim_end_matches('/').to_string()).filter(|id| sessions::get(&server.dir, id).is_some()),
+        None => default_session(server).ok(),
+    };
+    let Some(id) = id else {
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "404 Not Found", "text/plain", b"no such session", &[]);
+    };
+    let unix = std::os::unix::net::UnixStream::connect(sessions::sock_path(&server.dir, &id))?;
+    // A hidden tab can be quiet for hours: from here on, keepalive (TCP)
+    // and the relay (TLS) notice a tab that's gone.
+    stream.set_read_timeout(None)?;
+    stream.set_write_timeout(None)?;
+    stream.set_nodelay();
+    *server.attached.lock().unwrap().entry(id.clone()).or_default() += 1;
+    static NEXT_CONN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let conn_id = NEXT_CONN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    server.conns.lock().unwrap().entry(device.id.clone()).or_default().push((conn_id, stream.try_clone()?));
+    let (mut from_tab, mut to_tab) = (stream.try_clone()?, stream);
+    let (mut from_session, mut to_session) = (unix.try_clone()?, unix);
+    let traffic = server.traffic.for_session(&id);
+    let t = traffic.clone();
+    let up = thread::spawn(move || {
+        let _ = pipe(&mut from_tab, &mut to_session, &t.up);
+        // Both ways: the other direction may be waiting on a session
+        // that has nothing to send (a hidden tab's).
+        let _ = to_session.shutdown(std::net::Shutdown::Both);
+    });
+    let _ = pipe(&mut from_session, &mut to_tab, &traffic.down);
+    let _ = to_tab.shutdown(std::net::Shutdown::Both);
+    let _ = up.join();
+    if let Some(list) = server.conns.lock().unwrap().get_mut(&device.id) {
+        list.retain(|(c, _)| *c != conn_id);
+    }
+    let mut attached = server.attached.lock().unwrap();
+    if let Some(n) = attached.get_mut(&id) {
+        *n -= 1;
+        if *n == 0 {
+            attached.remove(&id);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn pipe(from: &mut impl Read, to: &mut impl Write, count: &std::sync::atomic::AtomicU64) -> std::io::Result<()> {
+    let mut buf = vec![0u8; 256 << 10];
+    loop {
+        let n = match from.read(&mut buf) {
+            Ok(0) => return Ok(()),
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        to.write_all(&buf[..n])?;
+        count.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The oldest session, or a new one if none is running.
+pub(super) fn default_session(server: &Server) -> Result<String, String> {
+    let _guard = server.creating.lock().unwrap();
+    if let Some(s) = sessions::list(&server.dir).into_iter().next() {
+        return Ok(s.meta.id);
+    }
+    let config = session_config(server)?;
+    sessions::create(&server.dir, "Session 1", false, &config).map(|s| s.meta.id).map_err(|e| e.to_string())
+}

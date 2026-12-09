@@ -1,0 +1,601 @@
+//! Settings: command-line flags, then environment variables, then the
+//! config file (`$XDG_CONFIG_HOME/webde/config.toml`), then defaults.
+//!
+//! The settings menu edits the config file through the server. Settings
+//! apply to sessions started afterwards (`listen` after a server restart);
+//! streaming settings can also be changed per browser, at once.
+
+use std::path::{Path, PathBuf};
+
+use clap::{ArgAction, Parser};
+use serde::{Deserialize, Serialize};
+
+/// Effective settings.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    /// Address the web client is served on.
+    pub listen: String,
+    /// Also serve HTTPS on the same port (browsers only give secure pages
+    /// video decoding, sound and the clipboard); plain HTTP from other
+    /// devices is sent there.
+    pub tls: bool,
+    /// Certificate and key (PEM); default: a self-signed one.
+    pub tls_cert: Option<PathBuf>,
+    pub tls_key: Option<PathBuf>,
+    /// Apps launched when a session starts.
+    pub apps: Vec<String>,
+    pub session: Session,
+    pub keyboard: Keyboard,
+    pub stream: Stream,
+    /// The login session's kiosk (this machine's own screen).
+    pub kiosk: Kiosk,
+    /// How much WebDE logs: error, warn, info, debug or trace (see
+    /// logging.rs; `RUST_LOG` overrides it).
+    pub log_level: String,
+    /// Other devices may log in with one-time links (Settings → Devices →
+    /// Add a device). Off: only through a paired login service (WebDE-auth);
+    /// this machine's own links still work.
+    pub device_links: bool,
+    /// How long a login through a login service lasts before the browser
+    /// asks it again (hours).
+    pub ticket_hours: u32,
+    /// The WebDE password (see password.rs), from a file holding it (a
+    /// secret, e.g. from agenix or sops). Set here, it can't be changed in
+    /// Settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub password_file: Option<PathBuf>,
+    /// The WebDE password as an Argon2id hash (`webde --hash-password`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub password_hash: String,
+    /// A paired device unused this long asks for the password again (days;
+    /// each device can have its own, in Settings → Devices).
+    pub lock_after_days: u32,
+    /// The kiosk locks after this long without input (minutes).
+    pub kiosk_lock_minutes: u32,
+}
+
+/// The kiosk: WebDE on this machine's own screen, in a browser on sway
+/// (the login screen's WebDE session). Applied to sway as you change it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Kiosk {
+    pub mouse: Pointer,
+    pub touchpad: Pointer,
+    pub keyboard: KioskKeyboard,
+    /// Screens by connector name (HDMI-A-1…); the rest use their preferred mode.
+    pub outputs: Vec<KioskOutput>,
+    pub shortcuts: Vec<KioskShortcut>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Pointer {
+    /// "adaptive" (accelerated) or "flat".
+    pub accel_profile: String,
+    /// Speed, -1 to 1.
+    pub speed: f64,
+    pub natural_scroll: bool,
+    pub left_handed: bool,
+    /// Scroll distance multiplier.
+    pub scroll_factor: f64,
+    /// Touchpads: tap to click, and ignore the touchpad while typing.
+    pub tap: bool,
+    pub disable_while_typing: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct KioskKeyboard {
+    /// xkb layout of this machine's keyboard (for typing into the shell;
+    /// apps get the layout of the session's own keyboard settings).
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+    /// Key repeat: delay (ms) and rate (per second).
+    pub repeat_delay: u32,
+    pub repeat_rate: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct KioskOutput {
+    pub name: String,
+    /// "1920x1080@60Hz"; empty: the screen's preferred mode.
+    pub mode: String,
+    /// 0: sway's choice.
+    pub scale: f64,
+    pub adaptive_sync: bool,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct KioskShortcut {
+    /// sway's syntax: Ctrl+Alt+BackSpace, Mod4+l…
+    pub keys: String,
+    /// "logout", "screen_off" (toggles), or "command".
+    pub action: String,
+    /// For "command": run this.
+    pub command: String,
+}
+
+impl Default for Kiosk {
+    fn default() -> Self {
+        Kiosk {
+            mouse: Pointer { tap: false, disable_while_typing: false, ..Pointer::default() },
+            touchpad: Pointer { natural_scroll: true, ..Pointer::default() },
+            keyboard: KioskKeyboard::default(),
+            outputs: Vec::new(),
+            shortcuts: vec![KioskShortcut { keys: "Ctrl+Alt+BackSpace".into(), action: "logout".into(), command: String::new() }],
+        }
+    }
+}
+
+impl Default for Pointer {
+    fn default() -> Self {
+        Pointer { accel_profile: "adaptive".into(), speed: 0.0, natural_scroll: false, left_handed: false, scroll_factor: 1.0, tap: true, disable_while_typing: true }
+    }
+}
+
+impl Default for KioskKeyboard {
+    fn default() -> Self {
+        KioskKeyboard { layout: String::new(), variant: String::new(), options: String::new(), repeat_delay: 400, repeat_rate: 30 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Session {
+    /// Import GPU (dmabuf) buffers on a render node.
+    pub gpu: bool,
+    /// Render node; default: the first /dev/dri/renderD*.
+    pub render_node: Option<PathBuf>,
+    /// Run X11 apps through Xwayland.
+    pub xwayland: bool,
+    /// Virtual audio devices streamed to the browser.
+    pub audio: bool,
+    /// A private D-Bus session bus, so apps started through D-Bus open in
+    /// the session rather than on the host desktop.
+    pub dbus: bool,
+    /// Services that must not run twice, like the keyring: on the private
+    /// bus they're passed through to the host's session bus if it runs
+    /// them, and can't be started otherwise.
+    pub dbus_forward: Vec<String>,
+    /// Where files dropped from the browser are saved.
+    pub drop_dir: PathBuf,
+    /// Program names of apps that run once per user whatever the display
+    /// (browsers, Electron apps, Steam). Started in a session while
+    /// running on the host's own desktop, their window would open there;
+    /// the page offers to close them first. Empty: never ask.
+    pub single_instance_apps: Vec<String>,
+    /// Debug: check every partial frame update against a full copy.
+    pub check_damage: bool,
+}
+
+/// xkb keymap; empty fields use libxkbcommon's defaults (and its
+/// XKB_DEFAULT_* variables).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Keyboard {
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+    pub model: String,
+}
+
+/// How windows are sent to the browser (defaults; each browser can
+/// override them in its settings).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Stream {
+    pub quality: Quality,
+    /// Video encoder for busy windows.
+    pub video: VideoEncoder,
+    /// Frame rate cap per window.
+    pub max_fps: u32,
+    /// Bandwidth cap in kbit/s (0 = none; "auto" quality also adapts to
+    /// the measured bandwidth).
+    pub max_kbps: u32,
+    /// What matters more when a window moves (scrolling, animations):
+    /// smoothness or sharpness.
+    pub prefer: Prefer,
+    /// When a window being resized is told its new size (the page does
+    /// this; the session only keeps the default).
+    pub resize: Resize,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Resize {
+    /// Live on this machine, in the kiosk and on a fast link; when the
+    /// pointer pauses otherwise.
+    #[default]
+    Auto,
+    /// Continuously while dragging (each size is a redraw and a full
+    /// frame over the network).
+    Live,
+    /// When the pointer pauses, and on release.
+    Pause,
+    /// Only on release.
+    Release,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Prefer {
+    /// Video only for lasting motion, at a higher bitrate; sharpened
+    /// quickly.
+    Sharpness,
+    #[default]
+    Balanced,
+    /// Video at the first signs of motion, big windows at half resolution
+    /// while they move; sharpened once they settle.
+    Smoothness,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    /// Lossless while bandwidth allows, lossy and video when it's short
+    /// or a window is busy.
+    #[default]
+    Auto,
+    /// Always pixel-exact (no JPEG or video).
+    Lossless,
+    /// Lossy for big updates (sharpened when they settle), video for busy
+    /// windows.
+    Balanced,
+    /// Minimal bandwidth: strong compression everywhere.
+    Low,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum VideoEncoder {
+    /// Hardware (VAAPI) if available, otherwise software (x264).
+    #[default]
+    Auto,
+    Vaapi,
+    X264,
+    /// Never use video.
+    Off,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            listen: "127.0.0.1:8080".into(),
+            tls: true,
+            tls_cert: None,
+            tls_key: None,
+            apps: Vec::new(),
+            session: Session::default(),
+            keyboard: Keyboard::default(),
+            stream: Stream::default(),
+            kiosk: Kiosk::default(),
+            log_level: "info".into(),
+            device_links: true,
+            ticket_hours: 12,
+            password_file: None,
+            password_hash: String::new(),
+            lock_after_days: 14,
+            kiosk_lock_minutes: 10,
+        }
+    }
+}
+
+/// Program names of single-instance apps: the default for
+/// `session.single_instance_apps`.
+const DEFAULT_SINGLE_INSTANCE_APPS: &[&str] = &[
+    "chromium", "chromium-browser", "chrome", "google-chrome", "google-chrome-stable", "brave", "brave-browser",
+    "vivaldi", "vivaldi-bin", "msedge", "microsoft-edge", "opera", "helium", "thorium", "code", "code-insiders",
+    "codium", "vscodium", "cursor", "windsurf", "electron", "discord", "vesktop", "slack", "spotify", "obsidian",
+    "signal-desktop", "element-desktop", "telegram-desktop", "steam", "firefox", "librewolf", "floorp", "zen",
+    "thunderbird", "teams-for-linux",
+];
+
+impl Default for Session {
+    fn default() -> Self {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
+        Session {
+            gpu: true,
+            render_node: None,
+            xwayland: true,
+            audio: true,
+            dbus: true,
+            dbus_forward: ["org.freedesktop.secrets", "org.freedesktop.impl.portal.Secret", "org.kde.kwalletd5", "org.kde.kwalletd6"]
+                .map(String::from)
+                .to_vec(),
+            drop_dir: home.join("Downloads/WebDE"),
+            single_instance_apps: DEFAULT_SINGLE_INSTANCE_APPS.iter().map(|s| s.to_string()).collect(),
+            check_damage: false,
+        }
+    }
+}
+
+impl Default for Stream {
+    fn default() -> Self {
+        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto }
+    }
+}
+
+/// Bools from flags or env: `--x`, `--x=false`, `WEBDE_X=0`.
+fn bool_arg(s: &str) -> Result<bool, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" | "" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(format!("expected true/false, got {s:?}")),
+    }
+}
+
+#[derive(Parser, Debug, Default)]
+#[command(name = "webde", version, about = "A Wayland desktop whose window manager runs in the browser")]
+pub struct Cli {
+    /// Address to serve the web client on [default: 127.0.0.1:8080]
+    #[arg(long, short, env = "WEBDE_LISTEN", value_name = "ADDR:PORT")]
+    pub listen: Option<String>,
+    /// Serve HTTPS too (on the same port) [default: true]
+    #[arg(long, env = "WEBDE_TLS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub tls: Option<bool>,
+    /// TLS certificate (PEM) [default: a self-signed one in $XDG_CONFIG_HOME/webde/tls]
+    #[arg(long, env = "WEBDE_TLS_CERT", value_name = "FILE")]
+    pub tls_cert: Option<PathBuf>,
+    /// TLS private key (PEM)
+    #[arg(long, env = "WEBDE_TLS_KEY", value_name = "FILE")]
+    pub tls_key: Option<PathBuf>,
+    /// Config file [default: $XDG_CONFIG_HOME/webde/config.toml]
+    #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
+    pub config: Option<PathBuf>,
+    /// Import GPU buffers (dmabuf) [default: true]
+    #[arg(long, env = "WEBDE_GPU", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub gpu: Option<bool>,
+    /// GPU render node [default: first /dev/dri/renderD*]
+    #[arg(long, env = "WEBDE_RENDER_NODE", value_name = "PATH")]
+    pub render_node: Option<PathBuf>,
+    /// Run X11 apps through Xwayland [default: true]
+    #[arg(long, env = "WEBDE_XWAYLAND", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub xwayland: Option<bool>,
+    /// Virtual audio devices streamed to the browser [default: true]
+    #[arg(long, env = "WEBDE_AUDIO", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub audio: Option<bool>,
+    /// Give each session its own D-Bus session bus [default: true]
+    #[arg(long, env = "WEBDE_DBUS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub dbus: Option<bool>,
+    /// Where files dropped from the browser are saved [default: ~/Downloads/WebDE]
+    #[arg(long, env = "WEBDE_DROP_DIR", value_name = "DIR")]
+    pub drop_dir: Option<PathBuf>,
+    /// Apps that run once per user, which the page offers to close on the host first (comma-separated program names; "none" for none)
+    #[arg(long, env = "WEBDE_SINGLE_INSTANCE_APPS", value_name = "NAMES")]
+    pub single_instance_apps: Option<String>,
+    /// Keyboard layout, e.g. "us", "de" or "us,ru" [default: XKB_DEFAULT_LAYOUT or us]
+    #[arg(long, env = "WEBDE_XKB_LAYOUT", value_name = "LAYOUT")]
+    pub xkb_layout: Option<String>,
+    /// Keyboard layout variant, e.g. "dvorak"
+    #[arg(long, env = "WEBDE_XKB_VARIANT", value_name = "VARIANT")]
+    pub xkb_variant: Option<String>,
+    /// xkb options, e.g. "ctrl:nocaps,compose:ralt"
+    #[arg(long, env = "WEBDE_XKB_OPTIONS", value_name = "OPTIONS")]
+    pub xkb_options: Option<String>,
+    /// Streaming quality [default: auto]
+    #[arg(long, env = "WEBDE_QUALITY", value_enum)]
+    pub quality: Option<Quality>,
+    /// Video encoder for busy windows [default: auto]
+    #[arg(long, env = "WEBDE_VIDEO", value_enum)]
+    pub video: Option<VideoEncoder>,
+    /// Frame rate cap per window [default: 60]
+    #[arg(long, env = "WEBDE_MAX_FPS", value_name = "FPS")]
+    pub max_fps: Option<u32>,
+    /// Bandwidth cap in kbit/s, 0 = none [default: 0]
+    #[arg(long, env = "WEBDE_MAX_KBPS", value_name = "KBPS")]
+    pub max_kbps: Option<u32>,
+    /// When a window being resized is told its new size [default: auto]
+    #[arg(long, env = "WEBDE_RESIZE", value_enum)]
+    pub resize: Option<Resize>,
+    /// Debug: check partial frame updates against full copies
+    #[arg(long, env = "WEBDE_CHECK_DAMAGE", action = ArgAction::SetTrue)]
+    pub check_damage: bool,
+    /// Print the effective settings (as config.toml) and exit
+    #[arg(long)]
+    pub print_config: bool,
+    /// How much to log: error, warn, info, debug or trace [default: info]
+    #[arg(long, env = "WEBDE_LOG", value_name = "LEVEL", value_parser = ["error", "warn", "info", "debug", "trace"])]
+    pub log_level: Option<String>,
+    /// Print a bug report (system, settings, sessions, recent logs and crashes) and exit
+    #[arg(long)]
+    pub report: bool,
+    /// Allow one-time login links for other devices [default: true]
+    #[arg(long, env = "WEBDE_DEVICE_LINKS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub device_links: Option<bool>,
+    /// Print a code to pair a login service (WebDE-auth) with and exit
+    #[arg(long)]
+    pub pair: bool,
+    /// A file holding the WebDE password (WEBDE_PASSWORD also works, and is removed from the environment)
+    #[arg(long, env = "WEBDE_PASSWORD_FILE", value_name = "FILE")]
+    pub password_file: Option<PathBuf>,
+    /// The WebDE password as an Argon2id hash (see --hash-password)
+    #[arg(long, env = "WEBDE_PASSWORD_HASH", value_name = "HASH", hide_env_values = true)]
+    pub password_hash: Option<String>,
+    /// Set the WebDE password (asks for it) and exit; every other device has to unlock again
+    #[arg(long)]
+    pub set_password: bool,
+    /// Print an Argon2id hash of a password (asks for it), for password_hash, and exit
+    #[arg(long)]
+    pub hash_password: bool,
+    /// Print a one-time link to log in with on this machine (with --device: for another device) and exit
+    #[arg(long)]
+    pub login_link: bool,
+    /// With --login-link: a link for another device, with this name
+    #[arg(long, value_name = "NAME", requires = "login_link")]
+    pub device: Option<String>,
+    /// Print a one-time login token for this machine's kiosk and exit (used by the login session)
+    #[arg(long, hide = true)]
+    pub kiosk_token: bool,
+    /// Where sessions keep their sockets and logs [default: $XDG_RUNTIME_DIR/webde]
+    #[arg(long, env = "WEBDE_RUNTIME_DIR", value_name = "DIR")]
+    pub runtime_dir: Option<PathBuf>,
+    /// Internal: run as the compositor of this session (started by the server)
+    #[arg(long, hide = true, value_name = "ID")]
+    pub session_id: Option<String>,
+    /// Apps to launch in each new session (each one a shell command)
+    #[arg(value_name = "APP")]
+    pub apps: Vec<String>,
+}
+
+pub fn default_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| "/tmp".into());
+    base.join("webde/config.toml")
+}
+
+/// `~/x` → `$HOME/x`.
+fn expand(p: PathBuf) -> PathBuf {
+    match (p.strip_prefix("~"), std::env::var_os("HOME")) {
+        (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
+        _ => p,
+    }
+}
+
+pub fn read_file(path: &Path) -> Result<Config, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// A comma-separated list of names; "none" is the empty list.
+fn parse_names(v: &str) -> Vec<String> {
+    if v.trim().eq_ignore_ascii_case("none") {
+        return Vec::new();
+    }
+    v.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect()
+}
+
+pub fn write_file(path: &Path, config: &Config) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let text = toml::to_string_pretty(config).map_err(std::io::Error::other)?;
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, format!("# WebDE settings (also editable in the settings menu)\n{text}"))?;
+    std::fs::rename(tmp, path)
+}
+
+impl Cli {
+    /// Config file path in use.
+    pub fn config_path(&self) -> PathBuf {
+        self.config.clone().map(expand).unwrap_or_else(default_path)
+    }
+
+    /// Flags and env applied over the file's settings.
+    pub fn apply(&self, mut c: Config) -> Config {
+        // Older name of WEBDE_LISTEN.
+        if let (None, Ok(addr)) = (&self.listen, std::env::var("WEBDE_ADDR")) {
+            c.listen = addr;
+        }
+        if let Some(v) = &self.listen {
+            c.listen = v.clone();
+        }
+        if let Some(v) = self.tls {
+            c.tls = v;
+        }
+        if let Some(v) = &self.tls_cert {
+            c.tls_cert = Some(v.clone());
+        }
+        if let Some(v) = &self.tls_key {
+            c.tls_key = Some(v.clone());
+        }
+        c.tls_cert = c.tls_cert.map(expand);
+        c.tls_key = c.tls_key.map(expand);
+        if !self.apps.is_empty() {
+            c.apps = self.apps.clone();
+        }
+        // Older switch: WEBDE_NO_GPU=1.
+        if std::env::var_os("WEBDE_NO_GPU").is_some() {
+            c.session.gpu = false;
+        }
+        if let Some(v) = self.gpu {
+            c.session.gpu = v;
+        }
+        if let Some(v) = &self.render_node {
+            c.session.render_node = Some(v.clone());
+        }
+        if let Some(v) = self.xwayland {
+            c.session.xwayland = v;
+        }
+        if let Some(v) = self.audio {
+            c.session.audio = v;
+        }
+        if let Some(v) = self.dbus {
+            c.session.dbus = v;
+        }
+        if let Some(v) = &self.drop_dir {
+            c.session.drop_dir = v.clone();
+        }
+        if let Some(v) = &self.single_instance_apps {
+            c.session.single_instance_apps = parse_names(v);
+        }
+        c.session.single_instance_apps = c.session.single_instance_apps.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
+        c.session.drop_dir = expand(c.session.drop_dir);
+        c.session.render_node = c.session.render_node.map(expand);
+        c.session.check_damage |= self.check_damage;
+        for (field, v) in [
+            (&mut c.keyboard.layout, &self.xkb_layout),
+            (&mut c.keyboard.variant, &self.xkb_variant),
+            (&mut c.keyboard.options, &self.xkb_options),
+        ] {
+            if let Some(v) = v {
+                *field = v.clone();
+            }
+        }
+        if let Some(v) = self.quality {
+            c.stream.quality = v;
+        }
+        if let Some(v) = self.video {
+            c.stream.video = v;
+        }
+        if let Some(v) = self.max_fps {
+            c.stream.max_fps = v.clamp(1, 240);
+        }
+        if let Some(v) = self.max_kbps {
+            c.stream.max_kbps = v;
+        }
+        if let Some(v) = self.resize {
+            c.stream.resize = v;
+        }
+        if let Some(v) = &self.log_level {
+            c.log_level = v.clone();
+        }
+        if let Some(v) = self.device_links {
+            c.device_links = v;
+        }
+        if let Some(v) = &self.password_file {
+            c.password_file = Some(v.clone());
+        }
+        if let Some(v) = &self.password_hash {
+            c.password_hash = v.clone();
+        }
+        c.ticket_hours = c.ticket_hours.clamp(1, 24 * 30);
+        c.lock_after_days = c.lock_after_days.clamp(1, 90);
+        c.kiosk_lock_minutes = c.kiosk_lock_minutes.clamp(1, 24 * 60);
+        if !crate::logging::LEVELS.contains(&c.log_level.as_str()) {
+            c.log_level = "info".into();
+        }
+        c
+    }
+}
+
+impl Keyboard {
+    pub fn xkb(&self) -> smithay::input::keyboard::XkbConfig<'_> {
+        smithay::input::keyboard::XkbConfig {
+            rules: "",
+            model: &self.model,
+            layout: &self.layout,
+            variant: &self.variant,
+            options: (!self.options.is_empty()).then(|| self.options.clone()),
+        }
+    }
+}

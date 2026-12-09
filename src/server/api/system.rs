@@ -1,0 +1,259 @@
+//! Settings (config, kiosk, shell), logs and reports, the polkit prompts,
+//! the system monitor, installed apps and icons, cursors, restarting and
+//! logging out.
+
+use super::*;
+
+/// Page errors logged per `CLIENT_LOG_WINDOW`, from all tabs (a loop of
+/// errors would otherwise fill the log).
+const CLIENT_LOG_MAX: u32 = 30;
+const CLIENT_LOG_WINDOW: Duration = Duration::from_secs(60);
+/// The installed apps list is rebuilt at most this often.
+const APPS_CACHE: Duration = Duration::from_secs(30);
+/// Log out and restart wait this long first, so the answer reaches the page.
+const ANSWER_FIRST: Duration = Duration::from_millis(300);
+/// A long poll for login service changes answers after this at the latest
+/// (under browsers' and proxies' idle timeouts).
+const AUTH_WAIT: Duration = Duration::from_secs(25);
+
+/// Whether to log another page error (`CLIENT_LOG_MAX` per window).
+pub(super) fn client_log_allowed() -> bool {
+    static WINDOW: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
+    let mut w = WINDOW.lock().unwrap();
+    let now = Instant::now();
+    let (start, n) = w.get_or_insert((now, 0));
+    if now.duration_since(*start) > CLIENT_LOG_WINDOW {
+        *start = now;
+        *n = 0;
+    }
+    *n += 1;
+    if *n == CLIENT_LOG_MAX + 1 {
+        tracing::warn!(target: "webde::client", "more page errors this minute; not logging them");
+    }
+    *n <= CLIENT_LOG_MAX
+}
+
+/// Dotted names of the settings where `a` and `b` differ.
+pub(super) fn differences(a: &Value, b: &Value, prefix: &str, out: &mut Vec<String>) {
+    match (a, b) {
+        (Value::Object(a), Value::Object(b)) => {
+            for (k, va) in a {
+                let name = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+                differences(va, b.get(k).unwrap_or(&Value::Null), &name, out);
+            }
+        }
+        _ if a != b => out.push(prefix.to_string()),
+        _ => {}
+    }
+}
+
+pub(super) fn config_info(server: &Server) -> Result<Value, String> {
+    let file = config::read_file(&server.config_path)?;
+    let effective = server.cli.apply(file.clone());
+    let (fv, ev) = (serde_json::to_value(&file).unwrap(), serde_json::to_value(&effective).unwrap());
+    let mut overridden = Vec::new();
+    differences(&fv, &ev, "", &mut overridden);
+    Ok(json!({
+        "path": server.config_path,
+        "file": fv,
+        "effective": ev,
+        "defaults": Config::default(),
+        // Set by launch options or environment variables, which win over
+        // the file.
+        "overridden": overridden,
+        "version": env!("CARGO_PKG_VERSION"),
+        "runtime_dir": server.dir,
+        // Started as a login's desktop (webde-session): the shell offers to
+        // log out.
+        "logout": login_session().is_some(),
+        // This machine's own screen shows WebDE (the login session's kiosk).
+        "kiosk": kiosk::available(),
+    }))
+}
+
+pub(super) fn shell_path(server: &Server) -> PathBuf {
+    server.config_path.with_file_name("shell.json")
+}
+
+pub(super) fn apps_cached() -> Vec<icons::App> {
+    static CACHE: Mutex<Option<(Instant, Vec<icons::App>)>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap();
+    match &*cache {
+        Some((at, apps)) if at.elapsed() < APPS_CACHE => apps.clone(),
+        _ => {
+            let apps = icons::apps();
+            *cache = Some((Instant::now(), apps.clone()));
+            apps
+        }
+    }
+}
+
+pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
+    let Api { server, req, parts, body, .. } = *a;
+    let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
+    match (req.method.as_str(), parts) {
+        ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::cursors::themes()),
+        ("GET", ["cursor", theme, size, name]) => {
+            let v = crate::cursors::cursor(&percent_decode(theme), size.parse().unwrap_or(24), name);
+            if v.is_null() {
+                json_response(stream, "404 Not Found", &json!({"error": "no such cursor"}))
+            } else {
+                json_response(stream, "200 OK", &v)
+            }
+        }
+        // End the login WebDE is the desktop of (everything in it closes).
+        ("POST", ["logout"]) => match login_session() {
+            Some(id) => {
+                tracing::info!("logging out (login session {id})");
+                let r = json_response(stream, "200 OK", &json!({"ok": true}));
+                std::thread::spawn(move || {
+                    std::thread::sleep(ANSWER_FIRST);
+                    match std::process::Command::new("loginctl").args(["terminate-session", &id]).status() {
+                        Ok(s) if s.success() => {}
+                        Ok(s) => tracing::error!("logging out failed: loginctl terminate-session {id} {s}"),
+                        Err(e) => tracing::error!("logging out failed: can't run loginctl: {e}"),
+                    }
+                });
+                r
+            }
+            None => json_response(stream, "400 Bad Request", &json!({"error": "not started from a login screen"})),
+        },
+        // Restart the server (sessions keep running): after an update, or
+        // a change only a restart applies.
+        ("POST", ["restart"]) => {
+            tracing::info!("restarting (asked from the web client)");
+            let r = json_response(stream, "200 OK", &json!({"ok": true}));
+            std::thread::spawn(|| {
+                std::thread::sleep(ANSWER_FIRST);
+                restart();
+            });
+            r
+        }
+        ("GET", ["monitor"]) => {
+            let v = crate::monitor::sample(&server.dir, &server.traffic, server.started);
+            let mut v = v;
+            v["webde"]["tabs"] = server.attached.lock().unwrap().values().sum::<usize>().into();
+            json_response(stream, "200 OK", &v)
+        }
+        // Authentication prompts: wait for news after `version` (long poll).
+        ("GET", ["auth", "wait", version]) => {
+            let since = version.parse().unwrap_or(0);
+            let auth = server.auth.clone();
+            json_response(stream, "200 OK", &auth.wait(since, AUTH_WAIT))
+        }
+        ("POST", ["auth", id]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let ok = server.auth.answer(
+                id.parse().unwrap_or(0),
+                args["response"].as_str().map(String::from),
+                args["user"].as_str().map(String::from),
+                args["cancel"].as_bool() == Some(true),
+            );
+            json_response(stream, if ok { "200 OK" } else { "404 Not Found" }, &json!({"ok": ok}))
+        }
+        ("GET", ["logs"]) => json_response(stream, "200 OK", &crate::logging::list()),
+        ("GET", ["logs", name]) | ("GET", ["logs", "crashes", name]) => {
+            let crash = parts.len() == 3;
+            match crate::logging::read(name, crash) {
+                Some(text) => respond(stream, "200 OK", "text/plain; charset=utf-8", text.as_bytes(), &[]),
+                None => respond(stream, "404 Not Found", "text/plain", b"no such log", &[]),
+            }
+        }
+        ("GET", ["report"]) => {
+            let config = session_config(server).unwrap_or_default();
+            let text = crate::logging::report(&config, &server.dir, req.header("user-agent"));
+            respond(stream, "200 OK", "text/plain; charset=utf-8", text.as_bytes(), &[("Content-Disposition", "inline; filename=\"webde-report.txt\"")])
+        }
+        // Errors in the page (the browser's console isn't where anyone
+        // looks): logged here, a few a minute at most.
+        ("POST", ["client-log"]) => {
+            let v: Value = serde_json::from_slice(body).unwrap_or_default();
+            if client_log_allowed() {
+                let text = |k: &str| v[k].as_str().unwrap_or("").chars().take(2000).collect::<String>();
+                let (msg, source, stack) = (text("msg"), text("source"), text("stack"));
+                let stack = if stack.is_empty() { String::new() } else { format!("\n{stack}") };
+                tracing::warn!(target: "webde::client", "page error ({source}): {msg}{stack}");
+            }
+            json_response(stream, "200 OK", &json!({}))
+        }
+        ("GET", ["config"]) => match config_info(server) {
+            Ok(v) => json_response(stream, "200 OK", &v),
+            Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+        },
+        ("PUT", ["config"]) => {
+            let mut new: Config = match serde_json::from_slice(body) {
+                Ok(c) => c,
+                Err(e) => return bad(stream, format!("invalid settings: {e}")),
+            };
+            // The kiosk's settings have their own page (PUT /api/kiosk):
+            // keep them as they are.
+            if let Ok(old) = config::read_file(&server.config_path) {
+                new.kiosk = old.kiosk;
+            }
+            if let Err(e) = config::write_file(&server.config_path, &new) {
+                return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()}));
+            }
+            tracing::info!("settings saved to {}", server.config_path.display());
+            match config_info(server) {
+                Ok(v) => json_response(stream, "200 OK", &v),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            }
+        }
+        ("GET", ["kiosk"]) => {
+            let mut info = kiosk::info();
+            let settings = config::read_file(&server.config_path).map(|c| server.cli.apply(c).kiosk).unwrap_or_default();
+            info["settings"] = serde_json::to_value(settings).unwrap();
+            json_response(stream, "200 OK", &info)
+        }
+        ("PUT", ["kiosk"]) => {
+            let k: config::Kiosk = match serde_json::from_slice(body) {
+                Ok(k) => k,
+                Err(e) => return bad(stream, format!("invalid kiosk settings: {e}")),
+            };
+            let mut file = match config::read_file(&server.config_path) {
+                Ok(c) => c,
+                Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            };
+            file.kiosk = k.clone();
+            if let Err(e) = config::write_file(&server.config_path, &file) {
+                return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()}));
+            }
+            match kiosk::apply(&k) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            }
+        }
+        ("GET", ["shell"]) => {
+            let body = std::fs::read(shell_path(server)).unwrap_or_else(|_| b"{}".to_vec());
+            respond(stream, "200 OK", "application/json", &body, &[])
+        }
+        ("PUT", ["shell"]) => {
+            if serde_json::from_slice::<Value>(body).map_or(true, |v| !v.is_object()) {
+                return bad(stream, "expected a JSON object".into());
+            }
+            let path = shell_path(server);
+            let write = || -> std::io::Result<()> {
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                let tmp = path.with_extension("json.tmp");
+                std::fs::write(&tmp, body)?;
+                std::fs::rename(&tmp, &path)
+            };
+            match write() {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+            }
+        }
+        ("GET", ["apps"]) => json_response(stream, "200 OK", &json!({"apps": apps_cached()})),
+        ("GET", ["icon", name]) => {
+            let name = percent_decode(name);
+            let icon = if name.contains('/') { None } else { icons::by_name(&name).or_else(|| icons::for_app(&name)) };
+            match icon {
+                Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600")]),
+                None => respond(stream, "404 Not Found", "text/plain", b"no icon", &[("Cache-Control", "public, max-age=600")]),
+            }
+        }
+        _ => Err(Box::new(NoRoute)),
+    }
+}

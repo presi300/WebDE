@@ -1,0 +1,989 @@
+//! Everything that crosses the WebSocket: input coming from the browser,
+//! window-manager decisions it makes, and frames going to it.
+
+use serde::Deserialize;
+use serde_json::{Value as Json, json};
+use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState};
+use smithay::input::keyboard::{FilterResult, Keycode};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
+use smithay::backend::input::TouchSlot;
+use smithay::input::touch;
+use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::output::{Mode, Scale};
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
+use smithay::wayland::compositor::{SurfaceAttributes, with_states};
+use tungstenite::Message;
+
+use crate::frame;
+use crate::state::{State, WinKind, input_bbox, size_limits, window_geometry};
+use crate::web::WebEvent;
+
+/// A window nobody can see may draw this often: enough for its app to stay
+/// alive without spending the CPU.
+const HIDDEN_FRAME_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Height of the web-drawn title bar (must match TITLEBAR_H in app.js).
+pub const TITLEBAR_H: i32 = 32;
+
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
+enum In {
+    /// Browser desktop area size in CSS px, and devicePixelRatio.
+    Output { w: i32, h: i32, #[serde(default = "one")] scale: f64 },
+    /// Where the browser put a toplevel (its geometry origin, desktop coords).
+    Position { id: u32, x: i32, y: i32 },
+    /// Pointer over a window; x/y relative to the window's buffer origin.
+    /// Pointer motion; dx/dy are the raw movement since the last event.
+    Motion {
+        id: u32,
+        x: f64,
+        y: f64,
+        #[serde(default)]
+        dx: f64,
+        #[serde(default)]
+        dy: f64,
+    },
+    /// Raw movement while the browser holds pointer lock.
+    Rel { dx: f64, dy: f64 },
+    PointerLockLost,
+    Leave,
+    /// Release every button the host thinks is held.
+    ReleaseButtons,
+    /// The session's running apps, windowed or not.
+    ListApps,
+    /// End an app (all its processes): SIGTERM, or SIGKILL with `kill`.
+    AppSignal { pid: i32, #[serde(default)] kill: bool },
+    /// Tray item clicked: kind "primary", "secondary" or "context".
+    TrayActivate { id: String, kind: String, #[serde(default)] x: i32, #[serde(default)] y: i32 },
+    TrayScroll { id: String, delta: i32, #[serde(default)] horizontal: bool },
+    TrayMenu { id: String },
+    TrayMenuEvent { id: String, item: i32 },
+    /// A notification was closed in the page: reason 1 expired, 2 by the user.
+    NotificationClosed { id: u32, reason: u32 },
+    NotificationAction { id: u32, action: String },
+    /// A game controller appeared in the browser (its Gamepad API index).
+    PadAdd { i: u32 },
+    PadRemove { i: u32 },
+    /// A controller's state: buttons 0..1, axes -1..1 (standard mapping).
+    Pad { i: u32, b: Vec<f64>, a: Vec<f64> },
+    /// Whether anyone can see a window (minimized or covered: not).
+    Hidden { id: u32, on: bool },
+    /// How the page shows a window, to give the next page (see `Win::wm`).
+    Wm { id: u32, s: Json },
+    /// The shell's appearance (for apps, through the Settings portal).
+    Appearance(Json),
+    /// A file dialog's answer: `uris` (none: cancelled), `choices`, `filter`.
+    FileChooserDone { id: u32, #[serde(default)] paths: Option<Vec<String>>, #[serde(default)] choices: Json, #[serde(default)] filter: Option<u32> },
+    /// File dialog: list a directory; the places to start from.
+    FsList { req: u32, path: String, #[serde(default)] hidden: bool },
+    FsPlaces { req: u32 },
+    FsMkdir { req: u32, path: String },
+    /// Media control: play_pause, play, pause, next, previous, stop, seek.
+    Media { player: String, action: String, #[serde(default)] position: Option<f64> },
+    Button { button: u32, pressed: bool },
+    Axis { dx: f64, dy: f64, discrete: bool },
+    /// A touchpad scroll ended (on these axes): apps then snap back
+    /// content scrolled past its end, start kinetic scrolling, and let go
+    /// of the widget the scroll was on.
+    AxisStop { #[serde(default)] h: bool, #[serde(default)] v: bool },
+    /// evdev keycode.
+    Key { code: u32, pressed: bool },
+    Focus { id: Option<u32> },
+    /// The browser decided a toplevel's size/state.
+    Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool },
+    Close { id: u32 },
+    DismissPopups,
+    /// Frame `seq` of window `id` is on screen.
+    /// `held`: ms the browser kept it before acknowledging (decoding).
+    Ack { id: u32, #[serde(default)] seq: u32, #[serde(default)] held: f64 },
+    /// The browser's video decoder for a window needs a keyframe.
+    Keyframe { id: u32 },
+    /// The page shows this session (or not: another session is in front,
+    /// or the tab is hidden). Hidden sessions keep running but aren't
+    /// streamed.
+    Visible { on: bool },
+    /// What the browser can decode.
+    Caps(crate::stream::Caps),
+    /// Streaming preferences of this browser.
+    Stream(crate::config::Stream),
+    Spawn { cmd: String },
+    /// Text on the browser's clipboard (sent before a paste reaches the app).
+    SetClipboard { text: String },
+    /// The page can (or can no longer) play audio.
+    Audio { on: bool },
+    /// The microphone was switched off.
+    MicOff,
+    /// Mixer: volume or mute of the session's sound devices or app streams.
+    Volume(crate::mixer::Set),
+    /// A touch point (slot) went down on, moved over or left a window;
+    /// x/y like Motion. `cancel` cancels all touch points.
+    /// Input method: text being composed (cursor = char range), or done.
+    ImePreedit { text: String, #[serde(default)] cursor: Option<(usize, usize)> },
+    ImeCommit { text: String },
+    /// Text from a phone keyboard: committed, or typed as keys.
+    Text { text: String },
+    /// The browser drags files, text or a link over a window.
+    DragStart { #[serde(default)] files: bool, #[serde(default)] text: bool, #[serde(default)] uri: bool },
+    DragCancel,
+    /// Dropped on a window; file contents follow as binary kind 3.
+    DropBegin { files: Vec<crate::dnd::DropFile>, #[serde(default)] text: Option<String>, #[serde(default)] uris: Option<String> },
+    DropEnd,
+    Touch { kind: TouchKind, #[serde(default)] id: u32, #[serde(default)] slot: u32, #[serde(default)] x: f64, #[serde(default)] y: f64 },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TouchKind {
+    Down,
+    Motion,
+    Up,
+    Cancel,
+}
+
+/// The surface of a window under a window-local point, with its offset in
+/// the window. The browser already decided *which window* is there.
+fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>)> {
+    // Topmost first.
+    let target = frame::surface_tree(root).into_iter().rev().find(|(s, loc)| {
+        with_states(s, |st| {
+            let Some(size) = frame::logical_size(st) else { return false };
+            let local = Point::<f64, Logical>::from((x - loc.x as f64, y - loc.y as f64));
+            let inside = local.x >= 0.0 && local.y >= 0.0 && local.x < size.w as f64 && local.y < size.h as f64;
+            // Respect the surface's input region (CSD shadows are usually
+            // outside it).
+            let region = st.cached_state.get::<SurfaceAttributes>().current().input_region.clone();
+            inside && region.is_none_or(|r| r.contains(local.to_i32_floor()))
+        })
+    });
+    target.map(|(s, loc)| (s, loc.to_f64()))
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+pub fn handle(state: &mut State, ev: WebEvent) {
+    match ev {
+        WebEvent::Connected(conn, tx) => {
+            tracing::info!("browser connected ({conn})");
+            // Newest connection wins. Tell the old one so it doesn't
+            // reconnect and kick us off in turn; dropping its sender then
+            // closes it.
+            if let Some((_, old)) = state.web.take() {
+                let _ = old.send(crate::web::text(json!({"t": "replaced"}).to_string()));
+            }
+            state.web = Some((conn, tx));
+            state.visible = true;
+            // A new viewer: fresh estimate; it sends its caps and settings.
+            state.net = crate::stream::Net::new(state.config.stream.clone());
+            state.send_json(json!({"t": "hello", "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile}));
+            tray(state, crate::tray::Cmd::Refresh);
+            if let Some(m) = &state.media {
+                m.send(crate::media::Cmd::Refresh);
+            }
+            if let Some(m) = &state.mixer {
+                m.send(crate::mixer::Cmd::Refresh);
+            }
+            // Layer surfaces' exclusive zones (the windows are announced
+            // again below, layers with their places).
+            state.work_area_sent = None;
+            state.arrange_layers();
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::Refresh);
+            }
+            // The page that had the session took its controllers along.
+            state.pads.clear();
+            // A new page decides afresh what can be seen.
+            let ids: Vec<u32> = state.windows.iter().filter(|w| w.hidden).map(|w| w.id).collect();
+            for id in ids {
+                set_hidden(state, id, false);
+            }
+            // Resend the whole world.
+            let mut msgs = Vec::new();
+            for w in state.windows.iter_mut() {
+                w.stream.reset();
+                w.canvas = Default::default();
+                w.sent_geo = None;
+                w.dirty = true;
+            }
+            for w in state.windows.iter().filter(|w| w.mapped) {
+                msgs.push(state.announce(w));
+            }
+            for m in msgs {
+                state.send_json(m);
+            }
+            if let Some(id) = state.focused {
+                state.send_json(json!({"t": "focused", "id": id}));
+            }
+        }
+        WebEvent::Closed(conn) => {
+            if state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
+                tracing::info!("browser disconnected");
+                state.web = None;
+                state.audio_wanted = false;
+                // Its controllers went with it.
+                state.pads.clear();
+                state.browser_drag_cancel();
+                if let Some(a) = state.audio.as_mut() {
+                    a.stop_capture();
+                    a.mic_stop();
+                }
+            }
+        }
+        WebEvent::Binary(conn, data) => {
+            if !state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
+                return;
+            }
+            match data.first() {
+                // u8 kind=1 | PNG: an image on the browser's clipboard.
+                Some(1) => state.set_clipboard_from_browser(None, Some(data[1..].to_vec())),
+                // u8 kind=2 | s16le mono 48 kHz: microphone audio.
+                Some(2) => {
+                    if let Some(a) = state.audio.as_mut() {
+                        a.mic_data(&data[1..]);
+                    }
+                }
+                // u8 kind=3 | u32 file index | bytes: a dropped file.
+                Some(3) => state.browser_drop_data(&data[1..]),
+                _ => {}
+            }
+        }
+        WebEvent::Control(text) => {
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            if v["t"] == "close_apps" {
+                let names: Vec<String> = v["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).map(String::from).collect();
+                let pids: Vec<i64> = v["pids"].as_array().into_iter().flatten().filter_map(|n| n.as_i64()).collect();
+                crate::procs::close_apps(state, &names, &pids, v["mode"].as_str().unwrap_or("close"));
+            }
+        }
+        WebEvent::Text(conn, text) => {
+            if !state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
+                return; // stale connection
+            }
+            match serde_json::from_str::<In>(&text) {
+                Ok(msg) => handle_msg(state, msg),
+                Err(e) => tracing::warn!("bad message {text:?}: {e}"),
+            }
+        }
+    }
+}
+
+fn handle_msg(state: &mut State, msg: In) {
+    let serial = SERIAL_COUNTER.next_serial();
+    let time = state.time();
+    match msg {
+        In::Output { w, h, scale } => {
+            let scale = scale.clamp(0.5, 4.0);
+            let size = ((w.max(1) as f64 * scale).round() as i32, (h.max(1) as f64 * scale).round() as i32);
+            let mode = Mode { size: size.into(), refresh: 60_000 };
+            state.output.change_current_state(Some(mode), None, Some(Scale::Fractional(scale)), None);
+            state.output.set_preferred(mode);
+            state.arrange_layers();
+            let scale_changed = (scale - state.scale).abs() > 1e-6;
+            state.scale = scale;
+            // Bounds are only a hint; clients pick them up on their next
+            // configure, so no need to send one now.
+            let bounds = state.desktop_bounds();
+            for w in &state.windows {
+                if let WinKind::Toplevel(t) = &w.kind {
+                    t.with_pending_state(|s| s.bounds = Some(bounds));
+                }
+            }
+            if scale_changed {
+                // Tell every surface; clients re-render at the new scale.
+                let roots: Vec<_> = state.windows.iter().map(|w| w.surface().clone()).collect();
+                for root in roots {
+                    for (s, _) in frame::surface_tree(&root) {
+                        state.update_surface_scale(&s);
+                    }
+                }
+                for w in state.windows.iter_mut() {
+                    w.dirty = true;
+                }
+            }
+        }
+        In::Position { id, x, y } => {
+            if let Some(w) = state.win_mut(id) {
+                w.pos = (x, y).into();
+                // X11 apps must know where they are (they place their own
+                // menus in absolute coordinates).
+                if let WinKind::X11(xs) = &w.kind
+                    && !xs.is_override_redirect() {
+                    let size = xs.geometry().size;
+                    let _ = xs.configure(Rectangle::new((x, y).into(), size));
+                }
+            }
+        }
+        In::Motion { id, x, y, dx, dy } => {
+            state.user_activity();
+            let Some(w) = state.win(id) else { return };
+            let p = Point::from((x, y));
+            let focus = surface_at(w.surface(), x, y);
+            let ptr = state.seat.get_pointer().unwrap();
+            // A locked pointer stays put: only the movement counts. (Until
+            // the browser's own lock takes over, or while it's let go, the
+            // page still reports where its cursor is. Moving the pointer
+            // there undoes the warps of games that lock it, Xwayland's
+            // emulation of X11 pointer warps included, and the view jumps.)
+            if state.pointer.locked.as_ref().is_some_and(|s| s.is_alive()) {
+                if dx != 0.0 || dy != 0.0 {
+                    state.relative_motion(dx, dy);
+                    ptr.frame(state);
+                }
+                return;
+            }
+            state.pointer.focus = focus.clone();
+            state.pointer.loc = p;
+            state.pointer.win = Some(id);
+            raise_x11_under_pointer(state, id);
+            ptr.motion(state, focus, &MotionEvent { location: p, serial, time });
+            if dx != 0.0 || dy != 0.0 {
+                state.relative_motion(dx, dy);
+            }
+            ptr.frame(state);
+            state.update_pointer_constraint();
+        }
+        In::Rel { dx, dy } => {
+            state.user_activity();
+            state.relative_motion(dx, dy);
+            state.seat.get_pointer().unwrap().frame(state);
+        }
+        In::PointerLockLost => state.pointer_lock_lost(),
+        In::ListApps => {
+            let msg = crate::procs::list(state);
+            state.send_json(msg);
+        }
+        In::AppSignal { pid, kill } => {
+            crate::procs::signal(state, pid, kill);
+            let msg = crate::procs::list(state);
+            state.send_json(msg);
+        }
+        In::TrayActivate { id, kind, x, y } => tray(state, crate::tray::Cmd::Activate { id, kind, x, y }),
+        In::TrayScroll { id, delta, horizontal } => tray(state, crate::tray::Cmd::Scroll { id, delta, horizontal }),
+        In::TrayMenu { id } => tray(state, crate::tray::Cmd::Menu { id }),
+        In::TrayMenuEvent { id, item } => tray(state, crate::tray::Cmd::MenuEvent { id, item }),
+        In::NotificationClosed { id, .. } if id >= crate::portal::NOTIFY_BASE => {
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::NotificationClosed { id });
+            }
+        }
+        In::NotificationAction { id, action } if id >= crate::portal::NOTIFY_BASE => {
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::NotificationAction { id, action });
+            }
+        }
+        In::NotificationClosed { id, reason } => tray(state, crate::tray::Cmd::NotificationClosed { id, reason }),
+        In::NotificationAction { id, action } => tray(state, crate::tray::Cmd::NotificationAction { id, action }),
+        In::Hidden { id, on } => set_hidden(state, id, on),
+        In::Wm { id, s } => {
+            // Small, and an object: it only goes back to the page.
+            if s.is_object() && s.to_string().len() <= 2048
+                && let Some(w) = state.win_mut(id) {
+                w.wm = Some(s);
+            }
+        }
+        In::PadAdd { i } => {
+            let name = format!("WebDE {}", state.session.id);
+            let tx = state.to_page.clone();
+            if let Err(e) = state.pads.add(i, &name, tx) {
+                state.send_json(json!({"t": "pad_error", "i": i, "error": e}));
+            }
+        }
+        In::PadRemove { i } => state.pads.remove(i),
+        In::Pad { i, b, a } => {
+            state.user_activity();
+            state.pads.update(i, &b, &a);
+        }
+        In::Appearance(v) => {
+            // New apps get the cursor theme (XCURSOR_* for Qt, X11, Electron…).
+            state.cursor_env = [("cursor_theme", "XCURSOR_THEME"), ("cursor_size", "XCURSOR_SIZE")]
+                .iter()
+                .filter_map(|(k, var)| {
+                    let val = match &v[*k] {
+                        Json::String(s) if !s.is_empty() => s.clone(),
+                        Json::Number(n) => n.to_string(),
+                        _ => return None,
+                    };
+                    Some((var.to_string(), val))
+                })
+                .collect();
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::Appearance(crate::portal::Appearance::from_page(&v)));
+            }
+        }
+        In::FileChooserDone { id, paths, choices, filter } => {
+            if let Some(p) = &state.portal {
+                let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::portal::file_uri(p)).collect());
+                p.send(crate::portal::Cmd::FileChooserDone { id, reply: json!({"uris": uris, "choices": choices, "filter": filter}) });
+            }
+        }
+        In::FsList { req, path, hidden } => {
+            let mut v = crate::portal::list_dir(&path, hidden);
+            v["t"] = "fs_list".into();
+            v["req"] = req.into();
+            state.send_json(v);
+        }
+        In::FsPlaces { req } => state.send_json(json!({"t": "fs_places", "req": req, "places": crate::portal::places()})),
+        In::FsMkdir { req, path } => {
+            let error = std::fs::create_dir(&path).err().map(|e| e.to_string());
+            state.send_json(json!({"t": "fs_mkdir", "req": req, "path": path, "error": error}));
+        }
+        In::Media { player, action, position } => {
+            if let Some(m) = &state.media {
+                m.send(crate::media::Cmd::Action { player, action, position });
+            }
+        }
+        In::ReleaseButtons => {
+            let held: Vec<u32> = state.pointer.buttons.drain().collect();
+            if !held.is_empty() {
+                let ptr = state.seat.get_pointer().unwrap();
+                for button in held {
+                    ptr.button(state, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state: ButtonState::Released });
+                }
+                ptr.frame(state);
+            }
+        }
+        In::Leave => {
+            state.pointer.focus = None;
+            let ptr = state.seat.get_pointer().unwrap();
+            ptr.motion(state, None, &MotionEvent { location: (0.0, 0.0).into(), serial, time });
+            ptr.frame(state);
+        }
+        In::Button { button, pressed } => {
+            state.user_activity();
+            // A second press or a release without a press would confuse
+            // the seat's grab (and X's).
+            let fresh = if pressed { state.pointer.buttons.insert(button) } else { state.pointer.buttons.remove(&button) };
+            if !fresh {
+                return;
+            }
+            if pressed {
+                state.pointer_clicked();
+                state.layer_click(state.pointer.win);
+            }
+            let ptr = state.seat.get_pointer().unwrap();
+            let st = if pressed { ButtonState::Pressed } else { ButtonState::Released };
+            ptr.button(state, &ButtonEvent { serial, time, button, state: st });
+            ptr.frame(state);
+        }
+        In::Axis { dx, dy, discrete } => {
+            state.user_activity();
+            let ptr = state.seat.get_pointer().unwrap();
+            let mut f = AxisFrame::new(time).source(if discrete { AxisSource::Wheel } else { AxisSource::Finger });
+            for (axis, v) in [(Axis::Horizontal, dx), (Axis::Vertical, dy)] {
+                if v != 0.0 {
+                    f = f.value(axis, v);
+                    if discrete {
+                        f = f.v120(axis, (v.signum() * 120.0) as i32);
+                    }
+                }
+            }
+            ptr.axis(state, f);
+            ptr.frame(state);
+        }
+        In::AxisStop { h, v } => {
+            let ptr = state.seat.get_pointer().unwrap();
+            let mut f = AxisFrame::new(time).source(AxisSource::Finger);
+            for (axis, on) in [(Axis::Horizontal, h), (Axis::Vertical, v)] {
+                if on {
+                    f = f.stop(axis);
+                }
+            }
+            ptr.axis(state, f);
+            ptr.frame(state);
+        }
+        In::Key { code, pressed } => {
+            state.user_activity();
+            let kb = state.seat.get_keyboard().unwrap();
+            let st = if pressed { KeyState::Pressed } else { KeyState::Released };
+            // xkb keycodes are evdev codes + 8.
+            kb.input::<(), _>(state, Keycode::new(code + 8), st, serial, time, |_, _, _| FilterResult::Forward);
+        }
+        In::Focus { id } => set_focus(state, id),
+        In::ImePreedit { text, cursor } => state.ime_preedit(text, cursor),
+        In::ImeCommit { text } => state.ime_commit(text),
+        In::Text { text } => {
+            state.user_activity();
+            state.type_text(text);
+        }
+        In::DragStart { files, text, uri } => state.browser_drag_start(files, text, uri),
+        In::DragCancel => state.browser_drag_cancel(),
+        In::DropBegin { files, text, uris } => state.browser_drop_begin(files, text, uris),
+        In::DropEnd => state.browser_drop_end(),
+        In::Touch { kind, id, slot, x, y } => {
+            state.user_activity();
+            let Some(t) = state.seat.get_touch() else { return };
+            let location = Point::from((x, y));
+            let slot = TouchSlot::from(Some(slot));
+            match kind {
+                TouchKind::Down => {
+                    let Some(w) = state.win(id) else { return };
+                    let focus = surface_at(w.surface(), x, y);
+                    t.down(state, focus, &touch::DownEvent { slot, location, serial, time });
+                }
+                // The point stays with the surface it went down on.
+                TouchKind::Motion => t.motion(state, None, &touch::MotionEvent { slot, location, time }),
+                TouchKind::Up => t.up(state, &touch::UpEvent { slot, serial, time }),
+                TouchKind::Cancel => return t.cancel(state),
+            }
+            t.frame(state);
+        }
+        In::Configure { id, w, h, maximized, fullscreen } => {
+            if let Some(win) = state.win(id)
+                && let WinKind::X11(x) = &win.kind {
+                let _ = x.set_maximized(maximized && !fullscreen);
+                let _ = x.set_fullscreen(fullscreen);
+                let _ = x.configure(Rectangle::new(win.pos, (w.max(1), h.max(1)).into()));
+            }
+            if let Some(WinKind::Toplevel(t)) = state.win(id).map(|w| &w.kind) {
+                t.with_pending_state(|s| {
+                    s.size = Some((w.max(1), h.max(1)).into());
+                    if maximized && !fullscreen {
+                        s.states.set(xdg_toplevel::State::Maximized);
+                    } else {
+                        s.states.unset(xdg_toplevel::State::Maximized);
+                    }
+                    if fullscreen {
+                        s.states.set(xdg_toplevel::State::Fullscreen);
+                    } else {
+                        s.states.unset(xdg_toplevel::State::Fullscreen);
+                    }
+                });
+                t.send_configure();
+            }
+        }
+        In::Close { id } => match state.win(id).map(|w| &w.kind) {
+            Some(WinKind::Toplevel(t)) => t.send_close(),
+            Some(WinKind::X11(x)) => {
+                let x = x.clone();
+                crate::xwayland::close(state, &x);
+            }
+            _ => {}
+        },
+        In::DismissPopups => {
+            for w in state.windows.iter().rev() {
+                if let WinKind::Popup { surface, .. } = &w.kind {
+                    surface.send_popup_done();
+                }
+            }
+        }
+        In::Ack { id, seq, held } => {
+            let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));
+            if let Some(w) = state.windows.iter_mut().find(|w| w.id == id) {
+                w.stream.ack(seq, held, Some(&mut state.net));
+            }
+            release_window(state, id);
+            state.queue_pump();
+        }
+        In::Visible { on } => {
+            if on != state.visible {
+                tracing::debug!("session {}", if on { "visible" } else { "hidden" });
+                state.visible = on;
+                // The page kept the windows as they were last sent (and the
+                // video decoders their state), so only what changed since
+                // needs sending.
+                if on {
+                    for w in state.windows.iter_mut() {
+                        w.dirty = true;
+                    }
+                    state.queue_pump();
+                }
+            }
+        }
+        In::Keyframe { id } => {
+            if let Some(w) = state.win_mut(id) {
+                w.stream.need_key = true;
+                w.dirty = true;
+                // Video only resumes with the next change; repaint all
+                // meanwhile so nothing stale stays on screen.
+                w.canvas = Default::default();
+            }
+            state.queue_pump();
+        }
+        In::Caps(caps) => {
+            tracing::info!("browser decodes: h264 {}, webp {}", caps.h264, caps.webp);
+            state.net.caps = caps;
+        }
+        In::Stream(prefs) => {
+            tracing::info!("streaming settings: {prefs:?}");
+            state.net.prefs = prefs;
+        }
+        In::Spawn { cmd } => spawn_app(state, &cmd),
+        In::SetClipboard { text } => state.set_clipboard_from_browser(Some(text), None),
+        In::Audio { on } => {
+            state.audio_wanted = on;
+            if let Some(a) = state.audio.as_mut() {
+                if on { a.start_capture() } else { a.stop_capture() }
+            }
+        }
+        In::MicOff => {
+            if let Some(a) = state.audio.as_mut() {
+                a.mic_stop();
+            }
+        }
+        In::Volume(set) => {
+            if let Some(m) = &state.mixer {
+                m.send(crate::mixer::Cmd::Set(set));
+            }
+        }
+    }
+}
+
+fn tray(state: &State, cmd: crate::tray::Cmd) {
+    if let Some(t) = &state.tray {
+        t.send(cmd);
+    }
+}
+
+/// Xwayland picks the X window for pointer events from its own stacking
+/// order, and drops events that land on a window other than the one the
+/// pointer is over in the browser (e.g. a minimized window that is still
+/// mapped in X, or one the browser shows lower). Raising the window under
+/// the pointer in X keeps the two in step.
+fn raise_x11_under_pointer(state: &mut State, id: u32) {
+    if state.pointer.x_top == Some(id) {
+        return;
+    }
+    let Some(w) = state.win(id) else { return };
+    let WinKind::X11(x) = &w.kind else { return };
+    let x = x.clone();
+    state.pointer.x_top = Some(id);
+    if let Some(xwm) = state.xwm.as_mut() {
+        let _ = xwm.raise_window(&x);
+    }
+}
+
+pub fn set_focus(state: &mut State, id: Option<u32>) {
+    state.focused = id;
+    let target = id.and_then(|id| state.win(id)).map(|w| w.focus_target());
+    // X11 stacking: raise the window in the X server too, so X's idea of
+    // what's on top matches the browser's.
+    if let (Some(crate::focus::KbFocus::X11(x)), Some(xwm)) = (&target, state.xwm.as_mut()) {
+        let _ = xwm.raise_window(x);
+        state.pointer.x_top = id;
+    }
+    let kb = state.seat.get_keyboard().unwrap();
+    kb.set_focus(state, target, SERIAL_COUNTER.next_serial());
+    // Tell toplevels whether they're active (affects e.g. cursor blinking,
+    // title colors in CSD apps).
+    for w in &state.windows {
+        if let WinKind::Toplevel(t) = &w.kind {
+            let active = Some(w.id) == id;
+            let changed = t.with_pending_state(|s| {
+                if active { s.states.set(xdg_toplevel::State::Activated) } else { s.states.unset(xdg_toplevel::State::Activated) }
+            });
+            if changed && t.is_initial_configure_sent() {
+                t.send_configure();
+            }
+        }
+        if let WinKind::X11(x) = &w.kind
+            && !x.is_override_redirect() {
+            let _ = x.set_activated(Some(w.id) == id);
+        }
+    }
+}
+
+/// The environment apps get: this session's displays, audio devices and
+/// bus, and none of the host desktop's launch identity.
+pub fn app_env(state: &State) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = vec![
+        ("WAYLAND_DISPLAY".into(), state.socket_name.clone()),
+        ("XDG_SESSION_TYPE".into(), "wayland".into()),
+        ("GDK_BACKEND".into(), "wayland".into()),
+        ("QT_QPA_PLATFORM".into(), "wayland".into()),
+    ];
+    if let Some(a) = &state.audio {
+        env.extend(a.env().iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    }
+    // X11 apps go to our Xwayland (never the host's real X display).
+    if let Some(n) = state.xdisplay {
+        env.push(("DISPLAY".into(), format!(":{n}")));
+    }
+    if let Some(bus) = &state.bus {
+        env.push(("DBUS_SESSION_BUS_ADDRESS".into(), bus.address.clone()));
+    }
+    // Toolkits with phone layouts: Qt Quick Controls and Kirigami (KDE)
+    // switch to them. GTK 4 / libadwaita apps adapt to the narrow window
+    // by themselves.
+    env.extend(state.portal_env.iter().cloned());
+    env.extend(state.cursor_env.iter().cloned());
+    if state.mobile {
+        env.push(("QT_QUICK_CONTROLS_MOBILE".into(), "1".into()));
+        env.push(("PLASMA_PLATFORM".into(), "phone:handset".into()));
+    }
+    env
+}
+
+/// Variables removed from apps' environment. DISPLAY is set again when
+/// Xwayland runs. The rest is launch identity meant for us, not for our
+/// apps: started from VS Code, CHROME_DESKTOP=code.desktop made Chromium
+/// call itself VS Code (and get its icon); GIO/startup ids would point at
+/// the wrong launcher.
+pub const ENV_REMOVE: &[&str] = &[
+    "DISPLAY", "CHROME_DESKTOP", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID",
+    "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "BAMF_DESKTOP_FILE_HINT", "DBUS_SESSION_BUS_PID",
+];
+
+pub fn spawn_app(state: &State, cmd: &str) {
+    tracing::info!("spawning {cmd:?}");
+    let mut command = std::process::Command::new("sh");
+    command.arg("-c").arg(cmd);
+    for var in ENV_REMOVE {
+        command.env_remove(var);
+    }
+    command.envs(app_env(state));
+    // Their output goes to the session's apps log, apart from WebDE's own.
+    match crate::logging::open_append(&crate::logging::apps_log(&state.session.id)).and_then(|f| Ok((f.try_clone()?, f))) {
+        Ok((out, err)) => {
+            command.stdin(std::process::Stdio::null()).stdout(out).stderr(err);
+        }
+        Err(e) => tracing::warn!("can't open the apps log: {e}"),
+    }
+    let child = command.spawn();
+    match child {
+        Ok(mut c) => {
+            // Exited at once: it may have handed over to a copy running
+            // elsewhere (single-instance apps). The page checks.
+            let (tx, cmd, at) = (state.to_page.clone(), cmd.to_string(), std::time::Instant::now());
+            std::thread::spawn(move || {
+                let status = c.wait();
+                let secs = at.elapsed().as_secs_f64();
+                if let Some(tx) = tx.filter(|_| secs < 15.0) {
+                    let code = status.ok().and_then(|s| s.code());
+                    let _ = tx.send(json!({"t": "spawn_exit", "cmd": cmd, "code": code, "secs": secs}));
+                }
+            });
+        }
+        Err(e) => {
+            tracing::warn!("can't start {cmd:?}: {e}");
+            state.error_to_page(format!("Couldn't start {cmd}: {e}"));
+        }
+    }
+}
+
+/// The page says whether a window can be seen. Hidden toplevels are also
+/// told they're suspended (xdg-shell 6), so apps can stop animating.
+fn set_hidden(state: &mut State, id: u32, on: bool) {
+    let Some(w) = state.win_mut(id) else { return };
+    if w.hidden == on {
+        return;
+    }
+    w.hidden = on;
+    if !on {
+        // Its changes since it was hidden go out now.
+        w.dirty = true;
+    }
+    if let WinKind::Toplevel(t) = &w.kind
+        && t.xdg_toplevel().version() >= 6 {
+        t.with_pending_state(|s| {
+            if on {
+                s.states.set(xdg_toplevel::State::Suspended);
+            } else {
+                s.states.unset(xdg_toplevel::State::Suspended);
+            }
+        });
+        t.send_pending_configure();
+    }
+    if !on {
+        state.pump_at(std::time::Instant::now());
+    }
+}
+
+/// Captured app audio for the browser: u8 kind=4 | s16le stereo PCM.
+pub fn send_audio(state: &mut State, pcm: Vec<u8>) {
+    if !state.audio_wanted {
+        return;
+    }
+    if let Some((_, tx)) = &state.web {
+        let mut msg = Vec::with_capacity(pcm.len() + 1);
+        msg.push(4u8);
+        msg.extend_from_slice(&pcm);
+        let _ = tx.send(Message::Binary(msg.into()));
+    }
+}
+
+/// Called every tick: encode and send dirty windows, and keep clients
+/// ticking when there's nothing (or nobody) to send to.
+pub fn pump_frames(state: &mut State) {
+    use crate::stream::{Job, Work, WinStream};
+    // Notice a pointer lock the client gave up.
+    if state.pointer.locked.is_some() {
+        state.update_pointer_constraint();
+    }
+    // Hidden or no viewer: windows run (their frame callbacks are
+    // released) but aren't composed or sent.
+    let out = state.web.as_ref().filter(|_| state.visible).map(|(_, tx)| tx.clone());
+    let scale = state.scale;
+    let now = std::time::Instant::now();
+    let max_fps = state.net.prefs.max_fps;
+    let max_in_flight = state.net.in_flight();
+    let refine_after = WinStream::refine_delay(&state.net.prefs, &state.net);
+    let render_node = state.gpu.as_ref().map(|g| g.path.to_string_lossy().into_owned()).unwrap_or_else(|| "/dev/dri/renderD128".into());
+    let ids: Vec<u32> = state.windows.iter().map(|w| w.id).collect();
+    // Earliest frame slot a waiting window needs.
+    let mut wake: Option<std::time::Instant> = None;
+    for id in ids {
+        let Some(w) = state.win(id) else { continue };
+        let Some(out) = out.clone().filter(|_| w.mapped) else {
+            if w.dirty {
+                state.win_mut(id).unwrap().dirty = false;
+                state.send_frame_callbacks(id);
+            }
+            continue;
+        };
+        // Nobody can see it: nothing is composed or sent (its changes add
+        // up and go out when it shows again), and its app may draw once a
+        // second, enough to stay alive without spending the CPU (a music
+        // player in the background redrew at 60 fps).
+        if w.hidden {
+            if w.dirty && w.stream.last_callback.is_none_or(|t| now - t >= HIDDEN_FRAME_EVERY) {
+                state.release_callbacks(id, now);
+            }
+            continue;
+        }
+        let idle_lossy = !w.dirty
+            && w.stream.lossy.is_some()
+            && w.stream.last_change.is_none_or(|t| now - t >= refine_after);
+        if !(w.dirty || idle_lossy) {
+            continue;
+        }
+        if !w.stream.can_send(max_fps, max_in_flight, now) {
+            tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
+            if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
+                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+            }
+            continue;
+        }
+        let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
+        let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
+        let fullscreen = match &w.kind {
+            WinKind::Toplevel(t) => t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)),
+            WinKind::X11(x) => x.is_fullscreen(),
+            _ => false,
+        };
+        let mut pre: Vec<Message> = Vec::new();
+        let (img_w, img_h, work) = if w.dirty {
+            w.dirty = false;
+            let root = w.wl.clone();
+            let t0 = std::time::Instant::now();
+            let composed = frame::compose_window(&root, scale, &mut w.canvas, !w.stream.video);
+            tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
+            let Some((logical, changed)) = composed else {
+                state.send_frame_callbacks(id);
+                continue;
+            };
+            let geo = window_geometry(w.surface(), logical);
+            let input = input_bbox(w.surface(), logical);
+            let limits = match w.x11() {
+                Some(x) => (x.min_size().unwrap_or_default(), x.max_size().unwrap_or_default()),
+                None => size_limits(w.surface()),
+            };
+            // Everything here is in logical (CSS) px; the frame itself is
+            // in device px, `scale` times larger.
+            let geo_msg = json!({
+                "t": "geometry", "id": id,
+                "x": geo.loc.x, "y": geo.loc.y, "w": geo.size.w, "h": geo.size.h,
+                "sw": logical.w, "sh": logical.h,
+                "ix": input.loc.x, "iy": input.loc.y, "iw": input.size.w, "ih": input.size.h,
+                "min_w": limits.0.w, "min_h": limits.0.h, "max_w": limits.1.w, "max_h": limits.1.h,
+            });
+            if w.sent_geo.as_ref() != Some(&geo_msg) {
+                w.sent_geo = Some(geo_msg.clone());
+                pre.push(crate::web::text(geo_msg.to_string()));
+            }
+            let Some(img) = w.canvas.img.as_ref().filter(|_| !changed.is_empty()) else {
+                for m in pre {
+                    let _ = out.send(m);
+                }
+                state.send_frame_callbacks(id);
+                continue;
+            };
+            let rects: Vec<frame::R> = changed.iter().map(|&(x, y, cw, ch)| frame::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
+            let work = match w.stream.plan(net, img, &rects, now) {
+                None => {
+                    let key = std::mem::take(&mut w.stream.need_key);
+                    w.stream.note_lossy(frame::R::new(0, 0, img.w as i32, img.h as i32));
+                    Work::Video {
+                        img: frame::Image { w: img.w, h: img.h, px: img.px.clone() },
+                        key,
+                        kbps: WinStream::video_kbps(net, img.w, img.h, max_fps, fullscreen),
+                        fps: max_fps,
+                        encoder: net.prefs.video,
+                        render_node: render_node.clone(),
+                        time_ms: start.elapsed().as_millis() as i64,
+                        half: !fullscreen && WinStream::half_video(&net.prefs, img.w, img.h),
+                    }
+                }
+                Some(plans) => Work::Still(
+                    rects
+                        .iter()
+                        .zip(plans)
+                        .map(|(&r, plan)| {
+                            if plan.codec == crate::stream::Codec::Jpeg {
+                                w.stream.note_lossy(r);
+                            }
+                            crate::stream::Region {
+                                x: r.x as u32,
+                                y: r.y as u32,
+                                img: frame::Image { w: r.w as u32, h: r.h as u32, px: frame::extract(img, r) },
+                                codec: plan.codec,
+                                quality: plan.quality,
+                            }
+                        })
+                        .collect(),
+                ),
+            };
+            (img.w, img.h, work)
+        } else {
+            // Re-send what was sent lossily, now that it's settled.
+            let Some(img) = w.canvas.img.as_ref() else { continue };
+            let bounds = frame::R::new(0, 0, img.w as i32, img.h as i32);
+            let lossy = w.stream.lossy.take().and_then(|r| r.intersect(bounds));
+            if w.stream.video {
+                w.stream.leave_video(now);
+            }
+            let Some(r) = lossy else { continue };
+            tracing::trace!("window {id}: refining {r:?}");
+            let codec = if net.budget_kbps() >= 150_000.0 || !net.caps.webp { crate::stream::Codec::Png } else { crate::stream::Codec::Webp };
+            let px = frame::extract(img, r);
+            let region = crate::stream::Region { x: r.x as u32, y: r.y as u32, img: frame::Image { w: r.w as u32, h: r.h as u32, px }, codec, quality: 100 };
+            (img.w, img.h, Work::Still(vec![region]))
+        };
+        let seq = w.stream.sent_seq.wrapping_add(1);
+        let job = Job { out, pre, id, seq, buf_w: img_w, buf_h: img_h, work };
+        w.stream.submit(job, &enc_done, now);
+        // Let the client draw the next frame now if another may be in
+        // flight; otherwise when the browser catches up.
+        let release = w.stream.unacked() < max_in_flight;
+        w.stream.callbacks_pending = !release;
+        if release {
+            state.release_callbacks(id, now);
+        }
+    }
+    if let Some(t) = wake {
+        state.pump_at(t);
+    }
+}
+
+/// An encoder thread finished a frame.
+pub fn frame_encoded(state: &mut State, d: crate::stream::Done) {
+    if let Some(w) = state.win_mut(d.id) {
+        w.stream.encoded(&d);
+    }
+    release_window(state, d.id);
+    state.queue_pump();
+}
+
+/// Owed frame callbacks go out once the window may send again.
+fn release_window(state: &mut State, id: u32) {
+    let max_in_flight = state.net.in_flight();
+    let Some(w) = state.win_mut(id) else { return };
+    if w.hidden {
+        return; // paced in pump_frames
+    }
+    if w.stream.callbacks_pending && w.stream.unacked() < max_in_flight {
+        state.release_callbacks(id, std::time::Instant::now());
+    }
+}

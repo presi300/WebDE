@@ -1,0 +1,250 @@
+// The server's JSON API (see src/server/api/).
+
+export interface SessionInfo {
+  id: string;
+  name: string;
+  created: number;
+  state: 'running' | 'starting';
+  pid?: number;
+  wayland_display?: string;
+  x_display?: number | null;
+  /** Open connections (tabs) to the session. */
+  attached: number;
+  /** Build of WebDE the session runs. */
+  build?: string;
+  /** A mobile (phone-style) session. */
+  mobile?: boolean;
+  /** Names of its running apps (app ids and program names, lowercase). */
+  apps?: string[];
+  /** Its apps one by one: root process and names. */
+  app_groups?: { pid: number; names: string[]; windows: number }[];
+}
+
+export interface App {
+  id: string;
+  name: string;
+  exec: string;
+  icon: string;
+  comment: string;
+  categories: string[];
+  terminal: boolean;
+}
+
+export type Quality = 'auto' | 'lossless' | 'balanced' | 'low';
+export type VideoEncoder = 'auto' | 'vaapi' | 'x264' | 'off';
+
+export interface StreamSettings {
+  quality: Quality;
+  video: VideoEncoder;
+  max_fps: number;
+  max_kbps: number;
+  /** When windows move: smoothness or sharpness first. */
+  prefer: Prefer;
+  /** When a window being resized is told its new size. */
+  resize: Resize;
+}
+
+export type Resize = 'auto' | 'live' | 'pause' | 'release';
+
+export type Prefer = 'sharpness' | 'balanced' | 'smoothness';
+
+/** The server's config.toml (src/config.rs). */
+export interface ServerConfig {
+  listen: string;
+  tls: boolean;
+  tls_cert: string | null;
+  tls_key: string | null;
+  apps: string[];
+  session: {
+    gpu: boolean;
+    render_node: string | null;
+    xwayland: boolean;
+    audio: boolean;
+    dbus: boolean;
+    dbus_forward: string[];
+    drop_dir: string;
+    check_damage: boolean;
+  };
+  keyboard: { layout: string; variant: string; options: string; model: string };
+  stream: StreamSettings;
+  log_level: LogLevel;
+}
+
+export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace';
+
+export interface LogFile { name: string; size: number; modified: number }
+export interface CrashReport extends LogFile { session?: string; summary: string; reason: string }
+export interface Logs { dir: string; logs: LogFile[]; crashes: CrashReport[] }
+
+export interface ConfigInfo {
+  path: string;
+  file: ServerConfig;
+  effective: ServerConfig;
+  defaults: ServerConfig;
+  /** Dotted names set by launch options or environment variables. */
+  overridden: string[];
+  version: string;
+  runtime_dir: string;
+  /** Started from the login screen: the shell can log out. */
+  logout?: boolean;
+  /** This machine's screen shows WebDE (the login session's kiosk). */
+  kiosk?: boolean;
+}
+
+export interface KioskPointer {
+  accel_profile: 'adaptive' | 'flat';
+  speed: number;
+  natural_scroll: boolean;
+  left_handed: boolean;
+  scroll_factor: number;
+  tap: boolean;
+  disable_while_typing: boolean;
+}
+
+export interface KioskSettings {
+  mouse: KioskPointer;
+  touchpad: KioskPointer;
+  keyboard: { layout: string; variant: string; options: string; repeat_delay: number; repeat_rate: number };
+  outputs: { name: string; mode: string; scale: number; adaptive_sync: boolean; enabled: boolean }[];
+  shortcuts: { keys: string; action: 'logout' | 'screen_off' | 'command'; command: string }[];
+}
+
+export interface KioskInfo {
+  available: boolean;
+  settings: KioskSettings;
+  outputs?: { name: string; description: string; active: boolean; scale: number; adaptive_sync: boolean; current: string | null; modes: string[] }[];
+  inputs?: { name: string; type: string }[];
+}
+
+/** A logged-in browser (see Settings → Devices). */
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  /** local: a browser on this machine; kiosk: this machine's screen;
+   *  ticket: logged in through a login service. */
+  kind: 'local' | 'kiosk' | 'device' | 'ticket';
+  browser: string;
+  created: number;
+  last_seen: number;
+  /** The browser asking. */
+  current: boolean;
+  /** Sessions it has open now. */
+  open: number;
+  /** ok, locked (needs the password) or setup (no password yet). */
+  state: LockState;
+  /** Its lock time (seconds; 0: doesn't lock), and whether it's its own. */
+  lock_after: number;
+  lock_custom: boolean;
+  /** Last used (the kiosk: last input). */
+  active: number;
+  /** Logged in through a login service: as whom, how, and until when (0: no end). */
+  user?: string;
+  method?: string;
+  service?: string;
+  expires: number;
+}
+
+export type LockState = 'ok' | 'locked' | 'setup';
+/** Where the WebDE password comes from: none yet, set in WebDE, or the config. */
+export type PasswordSource = 'none' | 'stored' | 'config';
+
+export interface Me {
+  device: DeviceInfo;
+  local: boolean;
+  state: LockState;
+  password: PasswordSource;
+  /** The kiosk after wrong passwords: when it may try again. */
+  retry_at: number;
+  min_password: number;
+}
+
+/** A refused password: why, and what follows. */
+export class PasswordError extends Error {
+  constructor(message: string, public unpaired = false, public left?: number, public retryAt?: number) { super(message); }
+}
+
+/** A login service (WebDE-auth) this WebDE trusts. */
+export interface LoginService {
+  id: string;
+  name: string;
+  url: string;
+  paired: number;
+}
+
+/** Where a browser that isn't logged in can log in. */
+export interface LoginOption {
+  name: string;
+  url: string;
+  instance: string;
+}
+
+export interface DeviceLink {
+  urls: string[];
+  /** SVG of the first URL. */
+  qr: string | null;
+  expires: number;
+  /** False when WebDE listens on loopback only. */
+  reachable: boolean;
+}
+
+/** The server wants a login (the page shows how). */
+export class LoginNeeded extends Error {
+  constructor(public local: boolean, public services: LoginOption[] = [], public origins: string[] = []) { super('log in first'); }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/${path}`, {
+    method,
+    // The header marks requests from our page (the server refuses changes
+    // without it).
+    headers: body === undefined ? { 'X-WebDE': '1' } : { 'X-WebDE': '1', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.error === 'login') {
+    throw new LoginNeeded(!!data.local, Array.isArray(data.services) ? data.services : [], Array.isArray(data.origins) ? data.origins : []);
+  }
+  // Locked (or no password yet): the page reloads into the unlock screen.
+  if (res.status === 401 && (data.error === 'locked' || data.error === 'setup')) throw new LoginNeeded(false);
+  if ((res.status === 403 || res.status === 429) && (data.unpaired || data.left !== undefined || data.retry_at !== undefined || /password/i.test(data.error || ''))) {
+    throw new PasswordError(data.error || 'Wrong password.', !!data.unpaired, data.left, data.retry_at);
+  }
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data as T;
+}
+
+export const api = {
+  me: () => call<Me>('GET', 'me'),
+  unlock: (password: string) => call('POST', 'unlock', { password }),
+  setPassword: (newPassword: string, current?: string) => call('POST', 'password', { new: newPassword, ...(current !== undefined ? { current } : {}) }),
+  active: () => call('POST', 'active', {}),
+  setLockAfter: (id: string, secs: number, password: string) => call('POST', `devices/${id}`, { lock_after: secs, password }),
+  devices: () =>
+    call<{ devices: DeviceInfo[]; reachable: boolean; services: LoginService[]; device_links: boolean; password: PasswordSource; lock_defaults: { device: number; kiosk: number } }>('GET', 'devices'),
+  pairCode: () => call<{ code: string; instance: string; expires: number }>('POST', 'login-services'),
+  unpair: (id: string) => call('DELETE', `login-services/${id}`),
+  addDevice: (name: string) => call<DeviceLink>('POST', 'devices', { name }),
+  renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
+  removeDevice: (id: string) => call('DELETE', `devices/${id}`),
+  logs: () => call<Logs>('GET', 'logs'),
+  sessions: () => call<{ sessions: SessionInfo[]; build: string; host_apps?: string[]; single_instance_apps?: string[] }>('GET', 'sessions'),
+  createSession: (name?: string, mobile = false) => call<SessionInfo>('POST', 'sessions', { ...(name ? { name } : {}), ...(mobile ? { mobile } : {}) }),
+  renameSession: (id: string, name: string) => call('POST', `sessions/${id}`, { name }),
+  endSession: (id: string) => call('DELETE', `sessions/${id}`),
+  /** Close apps in a session (by `SessionInfo.apps` names). */
+  closeApps: (id: string, body: { names?: string[]; pids?: number[]; mode?: 'close' | 'term' | 'kill' }) => call('POST', `sessions/${id}/close-apps`, body),
+  /** Ask single-instance apps running outside WebDE to quit. */
+  closeHostApps: (names: string[]) => call('POST', 'host-apps/close', { names }),
+  /** End the login WebDE is the desktop of. */
+  logout: () => call('POST', 'logout', {}),
+  config: () => call<ConfigInfo>('GET', 'config'),
+  saveConfig: (c: ServerConfig) => call<ConfigInfo>('PUT', 'config', c),
+  kiosk: () => call<KioskInfo>('GET', 'kiosk'),
+  saveKiosk: (k: KioskSettings) => call<{ ok: boolean }>('PUT', 'kiosk', k),
+  shell: () => call<Record<string, unknown>>('GET', 'shell'),
+  saveShell: (s: unknown) => call('PUT', 'shell', s),
+  apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
+};
+
+/** URL of an icon by theme name or app id. */
+export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}`;

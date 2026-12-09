@@ -1,0 +1,940 @@
+# WebDE reference
+
+Everything about WebDE in detail: how it works, every option, the protocols and APIs, and
+the known limitations. For an introduction and getting started, see the
+[README](../README.md); for how the code is organised, [ARCHITECTURE.md](ARCHITECTURE.md).
+
+WebDE is a proof-of-concept Wayland desktop where the **window manager runs in the browser**.
+
+- **Sessions (`src/`)**: each session is a headless Wayland compositor built on
+  [Smithay](https://github.com/Smithay/smithay), running as its own process. It handles the
+  protocol, reads back each window's buffers, flattens the surface tree (root + subsurfaces)
+  and streams what changed to the browser, compressed to fit the link. It never decides
+  layout. It only does what the browser tells it.
+- **Server (`src/server/`)**: serves the web client and a small JSON API, starts and ends
+  sessions, and connects browser tabs to them.
+- **Browser (`web/`, React + TypeScript)**: the window manager and shell: positions,
+  stacking, focus, decorations, move/resize, maximize/minimize, bars, widgets, desktop
+  icons, settings. Native windows are `<canvas>` elements, mixed freely with ordinary web UI.
+
+## Supported protocols
+
+`wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_seat`, `wl_output` + `xdg-output`,
+`wl_data_device` (clipboard), `primary-selection` (middle-click paste between host apps),
+`ext-data-control` and `wlr-data-control` (clipboard tools like `wl-copy`/`wl-paste`),
+`xdg-shell`, `xdg-decoration` and `org_kde_kwin_server_decoration`, `linux-dmabuf` (v4,
+with feedback), `viewporter`, `fractional-scale`, `cursor-shape`, `xdg-activation`,
+`xwayland-shell` (X11 apps through Xwayland), `text-input-v3` (browser IME),
+`pointer-constraints` + `relative-pointer` (browser Pointer Lock), `idle-inhibit` (Screen
+Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
+`xdg-system-bell`, `wlr-layer-shell` (see below); `wl_touch` and drag and drop on
+`wl_data_device`.
+
+**Layer shell** (`zwlr_layer_shell_v1`), for apps that use it (launchers like fuzzel,
+bars like waybar, overlays such as Discord's): surfaces are laid out on the desktop area
+by their anchors, margins and exclusive zones, and shown without a frame, background and
+bottom layers under the windows, top and overlay above them. Exclusive zones shrink the
+area maximized windows fill. A surface asking for the keyboard exclusively (on the top
+or overlay layer) gets it when it appears; one asking on demand gets it when clicked, and
+a click on a window gives it back. WebDE's own shell doesn't use layer surfaces. Not done:
+several outputs (there's one, the browser's desktop area); in phone sessions they're
+placed the same way, over the full-screen apps.
+
+Explicit sync: `linux-drm-syncobj-v1` (when the kernel supports syncobj eventfds): a commit
+waits for the client's acquire point, and the release point is signalled once its pixels
+are copied. NVIDIA's driver relies on it; tested with Mesa (RADV `vkcube`), not on NVIDIA.
+
+Over D-Bus (on each session's private bus): the system tray (`StatusNotifierItem` with
+`dbusmenu` menus), notifications (`org.freedesktop.Notifications`), media players (MPRIS,
+as a client), desktop portals (WebDE's backend, see Portals) and, from the server, polkit
+(an authentication agent).
+
+Not offered on purpose: screen capture, output management, session lock and other
+protocols for desktop shells (the browser is the shell), tablets,
+`xdg-toplevel-icon` (smithay 0.7 raises a bogus protocol error when a client frees the
+icon buffer, which kills Chromium/Electron; icons come from `.desktop` files instead).
+
+- **Decorations**: clients that accept server-side decorations get the web title bar;
+  clients that draw their own (GTK headerbars, weston-terminal) get no web frame at all,
+  and their shadows are drawn unclipped. Input follows each surface's input region, so
+  invisible shadows don't block clicks to windows below. Alt+drag moves any window.
+- **GPU clients**: dmabufs are imported on the host's render node (first `/dev/dri/renderD*`,
+  or `--render-node`), drawn into an offscreen RGBA texture and read back.
+  `--gpu=false` disables this; without a GPU, clients fall back to `wl_shm`.
+- **HiDPI**: the output scale follows the browser's `devicePixelRatio` (including zoom);
+  clients with fractional-scale render at exactly that scale, and frames are sent in
+  device pixels.
+- **Cursors**: named cursors map to CSS cursors; client-drawn cursor surfaces are sent
+  as images.
+- **Clipboard** is bridged to the browser in both directions (text and PNG images):
+  - *App → browser*: when an app copies, the host reads the data and the page writes it to
+    the system clipboard. If the browser refuses (no recent user gesture), it retries on the
+    next click or key press.
+  - *Browser → app*: while an app window is focused, keyboard focus sits on a hidden
+    textarea, so paste shortcuts (Ctrl+V, Ctrl+Shift+V, Shift+Insert) produce a real browser
+    `paste` event. Its contents are sent to the host first, then the key is forwarded, so the
+    app pastes the browser's clipboard.
+  - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host
+    clipboard holds. The 📋 button in the taskbar pulls the browser clipboard in on demand;
+    once clipboard permission is granted it also syncs whenever the tab regains focus.
+  - Text both sides already agree on isn't sent back, so copy-paste within one app keeps
+    its rich formats.
+- **Damage tracking**: only the changed parts of a window are read back, recomposited,
+  compressed and sent. The damage clients report is refined by comparing pixels in tiles
+  (Xwayland reports the whole window every frame), so a spinner in one corner and a hover
+  effect in another are sent as two small rectangles, not one big one.
+  `--check-damage` checks each partial update against a full copy and logs mismatches (slow,
+  for debugging).
+- **Streaming**: see [Streaming](#streaming) below.
+- **Audio** (needs PulseAudio or PipeWire with pipewire-pulse, and `pactl`/`parec`/`pacat`,
+  all in the devshell): each instance creates a virtual sink "WebDE (<socket>)" and a
+  virtual microphone. Apps launched from WebDE play into the sink (`PULSE_SINK`,
+  `PIPEWIRE_NODE`); its output is streamed to the page as 48 kHz stereo PCM (silence is
+  not sent) and played with a small jitter buffer. The browser's microphone feeds the
+  virtual source (`PULSE_SOURCE`). The devices are removed when WebDE exits. Apps that
+  pick a device themselves (the sound server's default: cpal, some players and games)
+  skip those variables; their new streams are moved to the session's devices as they
+  appear (a move by hand later on stays).
+- **Sound widget and mixer** (the speaker in the taskbar, Settings → Sound, and the
+  phone's quick settings): whether this browser plays the sound (browsers need a click
+  first), the session's volume, a volume and mute for **every app playing**, and the same
+  for the microphone: share it, its level, and each app recording. Scroll on the speaker to
+  change the volume, middle-click to mute; a red dot shows the microphone is shared.
+  Volumes are the session's (every device connected hears the same mix); which speakers
+  and microphone of the device, and the microphone's echo cancellation, noise suppression
+  and automatic level, are per browser. A thread follows `pactl subscribe` and lists the
+  streams on the session's sink and source (`{t:"mixer"}`); the page's changes
+  (`{t:"volume", target, id?, volume?, mute?}`) are applied with `pactl`.
+- **Keyboard layout**: keys are sent as physical key codes and translated by the host's
+  keymap, so set the layout of the browser's machine (Settings → System → Keyboard, or
+  `--xkb-layout de`, `--xkb-variant`, `--xkb-options`). Xwayland uses the same keymap.
+- **IME** (text-input-v3): when the focused app takes text input, the browser's input
+  method (CJK, emoji pickers, phone keyboards) composes in the hidden textarea, which is
+  moved to the app's caret so candidate windows appear in the right place; preedit and
+  committed text go to the app. GTK and Qt use it by default; Chromium needs
+  `--enable-wayland-ime --wayland-text-input-version=3`. X11 apps only get keys.
+- **Touch**: touches on a window are sent as `wl_touch` (multi-touch), not emulated mouse.
+- **Drag and drop**:
+  - Between Wayland apps, with the drag icon shown next to the pointer.
+  - From the browser's machine: files from its file manager (and text or links from other
+    pages) can be dropped onto a Wayland app. On drop the files are uploaded and saved on
+    the host in the drop folder (`--drop-dir`, default `~/Downloads/WebDE`, never overwriting), and the
+    app gets their paths as `text/uri-list`, like a drop from a local file manager.
+    Folders can't be dropped.
+- **Mouse buttons**: left, middle, right and the two side buttons (back and forward, sent
+  as `BTN_SIDE`/`BTN_EXTRA`, X buttons 8 and 9), also pressed together (holding one while
+  clicking another). The side buttons go to the apps; the browser doesn't go back or
+  forward a page.
+- **Pointer lock**: when an app (typically a game) locks the pointer, the page requests the
+  browser's Pointer Lock and sends raw movement as relative-pointer events (unaccelerated
+  where the browser supports it). Browsers only grant this right after a click, always
+  release it on Esc, and may show a banner. When refused or released, the lock is paused
+  until the next click in the window. Confinement isn't enforced (the browser can't
+  confine the real cursor).
+- **Window extras**: taskbar/title-bar icons from the apps' `.desktop` files; dialogs are
+  centred on their parent and hidden from the taskbar, and a modal dialog blocks its
+  parent; the system bell shakes the window; apps inhibiting idle (video players) keep the
+  browser's screen awake (Screen Wake Lock); keyboard shortcut inhibitors are honoured
+  (the browser only hands over its own shortcuts in fullscreen).
+- **Popups** are slid/flipped by the client's positioner rules to stay in the viewport
+  (the browser reports window positions to the host for this).
+- **X11 apps** run through Xwayland, started with the compositor (`DISPLAY` is set for
+  apps launched from WebDE; the display number is printed at startup). The host is the
+  X window manager and mirrors the browser's window manager into X: positions,
+  stacking, focus, sizes, maximize/fullscreen/minimize, move/resize requests from
+  client-drawn title bars, and Motif decoration hints. Menus and tooltips
+  (override-redirect windows) are placed where the app puts them. The clipboard and
+  primary selection are shared between X11 apps, Wayland apps and the browser. Closing
+  an X11 window asks the app to close (`WM_DELETE_WINDOW`); an app that ignores this and
+  is still running with no windows 3 s later is terminated, as other X window managers do.
+
+## Install with Nix
+
+The flake builds WebDE (`packages.webde`, also the default package) and has a NixOS module
+(`nixosModules.default`) and an overlay (`overlays.default`, adding `pkgs.webde`).
+
+```sh
+nix run github:you/webde             # try it (or `nix run .` in a checkout)
+nix build .#webde                    # ./result/bin/webde
+```
+
+(A flake in a git checkout only sees files git knows about: `git add` new files before
+building, or build with `nix build path:.#webde`.)
+
+On NixOS, add the flake as an input and enable WebDE:
+
+```nix
+{
+  inputs.webde.url = "github:you/webde";
+
+  outputs = { nixpkgs, webde, ... }: {
+    nixosConfigurations.desk = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        webde.nixosModules.default
+        {
+          services.webde = {
+            enable = true;
+            listen = "0.0.0.0:8080";   # default: 127.0.0.1:8080
+            openFirewall = true;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+By default (`mode = "login"`) that adds **WebDE to the login screen** (SDDM, GDM, ly or any
+display manager). Logging in runs WebDE as that user, in that login (so polkit prompts and
+game controllers work without more setup), and shows it full-screen on this machine in a
+browser kiosk (Chromium, full screen on `sway`). Other devices connect at the same time as usual.
+"Log out" (app menu, or quick settings on a phone) ends the login. If a WebDE server
+already answers on the port (from `mode = "session"`, say), the login shows that one.
+With `headless = true` the login runs WebDE without showing it, for other devices only
+(suits a text login screen such as ly).
+
+In the local kiosk, the page goes full screen at the first click or key, so it can keep
+the keyboard (browser shortcuts like Ctrl+W go to apps), and controllers aren't forwarded
+(games see the machine's own).
+
+**Settings → This screen** (shown when the kiosk runs) configures it, live: the mouse and
+touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard (layout for
+the shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh
+rate, on/off) and shortcuts the machine's keyboard handles before WebDE (log out, screen
+off/on, run a command; Ctrl+Alt+BackSpace logs out by default). They're kept in the config
+file's `[kiosk]` section. The login's WebDE (`WEBDE_LOGIN_SESSION`) writes them as a sway
+snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which the kiosk's sway includes, and reloads
+sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`.
+
+To run WebDE at boot instead, without anyone logging in, use `mode = "session"` (a system
+service in a login session of its own) or `mode = "user"` (a systemd user service), both
+with `user`.
+
+| Option | Default | |
+|---|---|---|
+| `enable` | `false` | |
+| `mode` | `"login"` | `login`: on the login screen, as whoever logs in (above). `session`: a system service for `user` in a login session of its own (PAM `login`), started at boot: independent of any desktop on the machine, and polkit's prompts come to WebDE. `user`: a systemd user service for `user`, next to their desktop (whose polkit agent then gets the prompts); with `loginctl enable-linger` it runs without anyone logged in |
+| `user` | `null` | for `session` and `user`: whose desktop it is |
+| `headless` | `false` | `login`: don't show WebDE on this machine's screen |
+| `kiosk.browser` | `pkgs.chromium` | `login`: the browser showing it (Chromium-based) |
+| `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
+| `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
+| `openFirewall` | `false` | open the port |
+| `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `extraArgs` has `--tls-cert`/`--tls-key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
+| `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
+| `portals.enable` | `true` | xdg-desktop-portal with the GTK backend (WebDE's own backend comes first in its sessions) |
+| `environment` | `{ }` | extra environment (`WEBDE_QUALITY`, `WEBDE_XKB_LAYOUT`, … see Options) |
+| `extraArgs` | `[ ]` | extra command-line options |
+| `package` | the flake's | |
+
+Without NixOS, `webde-session` (in the flake's `nix/session.nix`) is the same login-screen
+session: install its `share/wayland-sessions/webde.desktop` where your display manager looks.
+
+The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio
+tools) after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps are
+started with your login environment (the service runs `webde` from a login shell).
+Settings changed in the web UI are still saved to `~/.config/webde`.
+
+## Run from source
+
+```sh
+nix develop                          # Rust, Node.js (for the web client), ffmpeg, test apps
+cargo run --release -- foot          # optional: apps to launch in the first session
+# open http://127.0.0.1:8080
+```
+
+The build compiles the web client (`web/`, with npm) and embeds it in the binary. Launch
+apps from the app menu, the run box, desktop icons, or from any shell with
+`WAYLAND_DISPLAY` set to a session's socket (printed at startup, and shown in
+Settings → About).
+
+## Options
+
+Every option can be given as a launch option, an environment variable or in the config file
+(`$XDG_CONFIG_HOME/webde/config.toml`, editable in Settings → System), in that order of
+precedence. `webde --print-config` prints the effective settings as a config file;
+`webde --help` lists everything.
+
+| Launch option | Environment | Config file | Default |
+|---|---|---|---|
+| `--listen ADDR:PORT` | `WEBDE_LISTEN` (or `WEBDE_ADDR`) | `listen` | `127.0.0.1:8080` |
+| `--config FILE` | `WEBDE_CONFIG` | | `$XDG_CONFIG_HOME/webde/config.toml` |
+| `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see below) |
+| `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
+| `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
+| `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
+| `--render-node PATH` | `WEBDE_RENDER_NODE` | `session.render_node` | first `/dev/dri/renderD*` |
+| `--xwayland[=BOOL]` | `WEBDE_XWAYLAND` | `session.xwayland` | `true` |
+| `--audio[=BOOL]` | `WEBDE_AUDIO` | `session.audio` | `true` |
+| `--dbus[=BOOL]` | `WEBDE_DBUS` | `session.dbus` | `true` (a private D-Bus bus per session) |
+| | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
+| `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
+| `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on this machine's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
+| `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
+| `--quality auto\|lossless\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` |
+| `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
+| `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
+| `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
+| `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
+| `--runtime-dir DIR` | `WEBDE_RUNTIME_DIR` | | `$XDG_RUNTIME_DIR/webde` |
+| `--check-damage` | `WEBDE_CHECK_DAMAGE` | `session.check_damage` | off |
+| `--log-level error\|warn\|info\|debug\|trace` | `WEBDE_LOG` (`RUST_LOG` overrides it with a full filter) | `log_level` | `info` |
+| | `WEBDE_LOG_DIR` | | `$XDG_STATE_HOME/webde/logs` |
+| `--report` | | | prints a bug report (see Logs) and exits |
+| `--login-link [--device NAME]` | | | prints a one-time login link (see Logging in) and exits |
+| `--pair` | | | prints a code to pair a login service with (see Logging in) and exits |
+| `--password-file FILE` | `WEBDE_PASSWORD_FILE` | `password_file` | none (the WebDE password, see Logging in; `WEBDE_PASSWORD` also works) |
+| `--password-hash HASH` | `WEBDE_PASSWORD_HASH` | `password_hash` | none (an Argon2id hash: `webde --hash-password`) |
+| | | `lock_after_days` | `14` (a paired device unused this long locks; each device can have its own) |
+| | | `kiosk_lock_minutes` | `10` (the kiosk locks after this long without input) |
+| `--set-password` | | | sets the WebDE password (asks for it) and exits |
+| `--hash-password` | | | prints a hash for `password_hash` (asks for the password) and exits |
+| `--device-links[=BOOL]` | `WEBDE_DEVICE_LINKS` | `device_links` | `true` (one-time links for other devices; off: they log in through a login service) |
+| | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
+
+Settings apply to sessions started afterwards (`listen` after a restart). The streaming
+settings are defaults: each browser can choose its own in Settings → Streaming, which apply
+at once.
+
+## Other devices (HTTPS)
+
+To use WebDE from another device (`--listen 0.0.0.0:8080`), open it over **HTTPS**:
+`https://<this machine>:8080`. Browsers give a page what WebDE needs (WebCodecs video,
+AudioWorklet sound, the microphone, the clipboard) only in a secure context: HTTPS, or
+`localhost`. Over plain HTTP from another device there was no sound at all, and busy windows
+came as still images.
+
+The server takes HTTP and HTTPS on the same port. Plain page loads from other hosts are
+redirected to HTTPS; `localhost` keeps working over HTTP. Without `tls_cert`/`tls_key`, a
+self-signed certificate is made for this machine's host name (and `.local` name) and
+addresses, and remade when it gains new ones (in `tls/` next to `config.toml`). The browser
+warns about it once per device; accept it (or install `tls/cert.pem` as trusted on the
+device). With TLS off and an insecure page, a notice says what's missing, and sound still
+plays through a fallback player (no microphone).
+
+A connection that sends no request within 30 s is closed (browsers open spare ones). A
+device that disappears without closing its connections (sleep, a lost network, a dropped
+VPN) is noticed within about two minutes, by TCP keepalive. The server raises its own
+open-file limit to the system's maximum, as every connection uses a few; sessions, and the
+apps in them, keep the usual limit.
+
+## Logging in
+
+Every browser logs in once, with a **one-time link**, and then stays logged in (a cookie,
+kept for a year after its last use). The page itself loads without a login; everything it
+does (the sessions, the API) needs one.
+
+- **On this machine:** `webde --login-link` prints a link; open it in a browser here. When
+  WebDE is started from a terminal, it prints one too.
+- **Other devices:** on a device that's logged in, Settings → Devices → Add a device gives a
+  link and a QR code; open it on the new device. Or on this machine: `webde --login-link
+  --device "Phone"`. The link lists this machine's addresses, Tailscale's first.
+- **The kiosk** (the login screen's WebDE session) logs itself in.
+- A link works once, for 10 minutes. Links are files in the runtime directory, only
+  readable by you, so other users of the machine can't make one.
+- **Already logged in at another address of this machine?** A login belongs to one address
+  (`nixos:8080`, `192.168.1.5:8080` and `localhost:8080` are separate to a browser). The
+  login screen at a new address offers "From <the other address>": that address asks you
+  to confirm, then logs this browser in at the new one. Only this machine's own names and
+  addresses, and ones devices logged in at, are accepted.
+- Logins from this machine (the terminal's link, the kiosk) only work on requests from this
+  machine: from loopback, to a loopback name, with no proxy headers (`Forwarded`,
+  `X-Forwarded-*`, `X-Real-IP`, `CF-Connecting-IP`…). Anything arriving through a proxy or
+  tunnel counts as another device.
+- Settings → Devices lists the logged-in browsers. Logging one out closes the sessions it
+  has open at once (they keep running) and it needs a new link to come back.
+- Logins are kept in `devices.json` next to `config.toml` (mode 0600; only hashes of the
+  cookies). Deleting the file logs every browser out.
+
+### The password
+
+WebDE needs a password before other devices can be paired, but **the password never logs
+a new browser in**: pairing always takes a link or QR code. It **unlocks** a paired device
+that locked:
+
+- unused for its lock time (14 days by default, `lock_after_days`); an open session
+  counts as use;
+- the kiosk: at each start, and after 10 minutes without input (`kiosk_lock_minutes`);
+  its sessions keep running underneath;
+- after the password changed.
+
+Each device's lock time can be changed in Settings → Devices (5 minutes to 90 days); that
+needs the password, so a stolen, unlocked device can't keep itself unlocked. A locked
+device's connections close; it stays paired. After 5 wrong passwords a device is logged
+out (it needs a new link); the kiosk is never logged out, it waits longer after each
+wrong one. Wrong passwords on all devices together are limited too. Devices logged in
+through a login service don't lock (the service logs them in again).
+
+Setting it, first match wins:
+
+1. the config: `password_file` (a file holding it, e.g. a secret from agenix or sops;
+   the NixOS module's `services.webde.passwordFile`), `password_hash` (from
+   `webde --hash-password`), or `WEBDE_PASSWORD` (WebDE takes it out of its environment
+   at start, so apps don't inherit it). Settings can't change these; changing one locks
+   every device.
+2. set in WebDE: on the kiosk's first start (it asks before showing the desktop), on any
+   paired device the first time (it asks too), with `webde --set-password`, or in
+   Settings → Devices → Password (needs the current one). Kept as an Argon2id hash in
+   `password.json` next to `config.toml` (mode 0600). Changing it locks every other
+   device, the kiosk included; they stay paired.
+
+The password guards against other devices and people, not against apps you run: they run
+as you and can read WebDE's files.
+
+### Login services
+
+A **login service** (WebDE-auth, coming next; see `future_work.md`, point 5) logs people in
+with passkeys, or a password and a one-time code, and sends them to WebDE logged in. WebDE
+and the service are **paired** once:
+
+1. Get a code: Settings → Devices → Pair a login service, or `webde --pair` on this machine.
+   It works once, for 10 minutes (case, dashes and spaces don't matter; I and L read as 1,
+   O as 0).
+2. Enter it in the login service. The service sends WebDE its public key, signed with the
+   code; WebDE answers with its id, also signed with the code, so each side knows the other
+   had it. After 10 wrong attempts every pending code is thrown away.
+
+From then on, a browser that isn't logged in shows "Log in with …" for each paired service.
+The service logs the person in and sends the browser back with a **ticket**: signed by the
+service, for this WebDE only, valid for a few minutes, usable once. The browser gets a login
+cookie for `ticket_hours` (12 by default), then logs in again. Settings → Devices shows who
+each such browser logged in as, and how. The service can also log a device out at once.
+**Unpair** a service in Settings → Devices: it can't log anyone in any more, and the browsers
+it logged in are logged out.
+
+The services are kept in `auth.json` next to `config.toml` (mode 0600; only their public
+keys). With `device_links = false`, other devices can only log in through a login service
+(links for this machine and the kiosk keep working).
+
+Until a login service is set up, keep WebDE on a network you trust (your LAN, or a VPN such
+as Tailscale), not on the open internet.
+
+### Protections
+
+- **The cookie** is `__Host-webde_<port>` over HTTPS: browsers take a `__Host-` cookie only
+  from HTTPS, with no domain, so nothing on another port or a sibling name can set or
+  replace it. Over plain HTTP (this machine) it's `webde_<port>`. Browsers logged in before
+  the prefix existed keep their old cookie, which still works. It's HttpOnly and
+  SameSite=Strict. Cookies don't tell ports apart, so other services on the same host name
+  receive it: give WebDE a host name of its own if others run there.
+- **Headers:** every answer carries a Content-Security-Policy (the page runs only its own
+  scripts, loads images from anywhere for wallpapers and cover art, and can't be framed by
+  other sites), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (a login
+  link's token never goes to another site) and `X-Frame-Options: DENY`. With a certificate
+  of your own (`tls_cert`), the page also sets HSTS for 180 days: browsers then use only
+  HTTPS for that host name, every port of it. (They ignore HSTS from a self-signed
+  certificate.)
+- **Connections:** at most 256 open at once from one address and 2048 in all; more are
+  closed at once (logged, at most once a minute). Loopback isn't limited: the kiosk, and
+  proxies and tunnels, whose users all arrive from there.
+- **Tested:** the request parser has a fuzz target (`fuzz/`, see Development), and every
+  smoke test run sends 1500 mangled requests to everything reachable without a login.
+
+## Sessions
+
+A session is a complete desktop (its own compositor process, Wayland socket, Xwayland
+display, audio devices and apps), independent of browser tabs and of other sessions.
+
+- The server starts one when none is running. More are started from the Sessions widget or
+  Settings → Sessions, where they can also be renamed and ended.
+- A tab holds any number of sessions and shows one at a time (switch with the Sessions
+  widget). Hidden sessions keep running, but nothing is streamed for them (no bandwidth);
+  showing one sends only what changed meanwhile.
+- A session shows in one tab at a time. Opening it in another tab moves it there; the first
+  tab offers to bring it back. Closing a tab, or "Close in this tab", leaves the session
+  running in the background. A new tab opens a session no other tab is showing, or lets you
+  choose.
+- Sessions outlive the server: stopping and restarting WebDE (even after an update) finds
+  them again. Sessions started by an older build are marked as such; end them and start
+  new ones to get updates. A session that crashes takes its helpers along (sound capture,
+  the volume watcher, its D-Bus bus); its audio devices are removed by the next session
+  that starts. Each session's files (socket, info, D-Bus bus) are in the runtime
+  directory; its logs are kept with WebDE's (see Logs).
+- Apps open in another session are marked in the app menu, pinned apps, desktop icons and
+  the mobile home screen. Launching one asks whether to go to that session (its window is
+  brought forward), move the app here (a running app can't change sessions: it's closed
+  there, after any question it asks, and started here), or open another one here.
+  Terminals aren't asked about. Sessions report their apps (window app ids and program
+  names) every few seconds.
+
+### Mobile sessions
+
+"New mobile session" (Sessions widget, Settings → Sessions) starts a session that works
+like a phone; on a phone-sized touch screen, a new tab starts one by default.
+
+- Every app window fills the screen between a status bar (clock, tray, sound, connection;
+  tap or pull it down for quick settings) and a navigation bar: **Back** (closes the
+  switcher, a menu, the keyboard, a Settings window, or sends Escape to the app), **Home**
+  (the home screen: favourites, all apps, search or run a command), **Open apps** (cards of
+  the open windows; tap to switch, swipe sideways or × to close) and the **keyboard**.
+- Dialogs are centred and kept on screen. Apps that can't be as small as the screen
+  (a minimum width over the phone's) are shown scaled down to fit, and asked for the
+  height that fills the screen at that scale.
+- Quick settings: sound, microphone, paste the browser clipboard to apps, keyboard, browser
+  full screen, Settings, running apps and sessions.
+- Apps are told they're on a phone: `QT_QUICK_CONTROLS_MOBILE=1` and
+  `PLASMA_PLATFORM=phone:handset` (Kirigami/KDE and Qt Quick apps switch to their mobile
+  layouts). GTK 4 / libadwaita apps adapt to the narrow window by themselves.
+- Turning the phone resizes the apps; so does the on-screen keyboard (apps shrink to the
+  space above it).
+
+### D-Bus
+
+Each session has its own D-Bus session bus (`session.dbus`). Without one, apps would share
+the bus of the desktop WebDE was started from, and anything started through it would open
+there, not in WebDE: D-Bus-activated apps and services, links opened through portals, and
+single-instance apps handing over to a copy already running on the host. The bus starts
+services with the session's environment (its Wayland and X displays), so portals' dialogs,
+file managers and the like open in the session.
+
+Services that must not run twice (`session.dbus_forward`, the keyring by default) are passed
+through to the host's bus when the host runs them, so apps in WebDE use your real keyring;
+otherwise they can't be started on the private bus. (Started a second time, gnome-keyring
+never takes its name, and everything asking for it, the portal included, waited 25 s.)
+The document portal and its permission store are forwarded the same way when the host runs
+them (there can only be one: its FUSE mount is `$XDG_RUNTIME_DIR/doc`; Flatpak apps need it).
+Each forwarded service gets a connection of its own, so calls addressed to its unique bus
+name (as GDBus proxies send them) reach it too.
+
+Apps that find an already-running copy by other means than D-Bus still hand over to it:
+Chromium and Electron apps such as VS Code (a socket in their profile), Steam, Firefox. Their
+window then opens where that copy runs. WebDE checks first: launching one that runs on the
+host's desktop asks whether to close it there and open it here, or to open it here with a
+separate WebDE profile (`~/.local/share/webde/profiles/<app>`; browsers and Electron apps).
+A launch that ends within seconds without a window, while the app runs elsewhere, is
+reported the same way.
+
+### Portals
+
+Each session is its own desktop to apps: `XDG_CURRENT_DESKTOP=WebDE`, with a
+`webde-portals.conf` (in the runtime directory) that picks WebDE's portal backend, then GTK's
+or KDE's for the rest (never GNOME's, which needs GNOME Shell: with the host's GNOME/niri
+choice, every GTK Flatpak waited 25 s at start). WebDE's backend, served by the session:
+
+- **Settings**: apps follow the shell's dark/light theme, accent colour, animations setting
+  and cursor (libadwaita, GTK 4, Qt 6, Flatpaks), live.
+- **File chooser**: a file dialog in the page, with your places (home, XDG folders, GTK
+  bookmarks), filters, new folders, hidden files and a typed path. **Upload from this
+  device** copies files from the machine the browser runs on into the folder shown and
+  opens them.
+- **Inhibit**: an app keeping the screen on keeps the browser's screen on (Wake Lock).
+- **Notification**: portal notifications (Flatpaks, GApplication) appear with WebDE's own.
+
+Screen sharing (ScreenCast) isn't offered.
+
+### Authentication prompts (polkit)
+
+WebDE is a polkit authentication agent: when an app needs authorization (pkexec, mounting a
+disk, gamemode, package managers, NetworkManager…), the password prompt appears in the
+page of the session that asked (every tab, if no session did). Polkit checks the password
+itself (through its helper); WebDE only passes it on. Over plain HTTP the dialog warns that
+the password crosses the network unencrypted.
+
+Polkit sends prompts to the agent of the asking app's **login session**, one agent per
+session. Started from a terminal on your desktop, or as a systemd user service, WebDE and its
+apps are in no login session of their own, so polkit counts them as part of your graphical
+session, whose desktop (GNOME, KDE, a niri/Hyprland shell…) usually has an agent already:
+the prompts then appear on that desktop, not in WebDE (Settings → System says so). To get
+them in WebDE, run it in a login session of its own: [`contrib/webde@.service`](../contrib/webde@.service)
+is a system service that does that (`PAMName=login`):
+
+```sh
+sudo cp contrib/webde@.service /etc/systemd/system/
+sudo systemctl enable --now webde@$USER      # edit ExecStart to where webde is
+```
+
+On NixOS, the module's default mode does better: "WebDE" on the login screen runs it in your
+own login (see Install with Nix); `mode = "session"` is this service.
+
+This also makes WebDE independent of any desktop on the machine (a headless server works the
+same). A session without a seat isn't "local and active" to polkit, so actions that a desktop
+user may do without a password (mounting a USB disk, for example) ask for one in WebDE, which
+suits a desktop used from other devices.
+
+## Shell
+
+The shell is a React app. Everything is customizable, from Settings (a window like any
+other) or by right-clicking bars, the desktop, icons and title bars:
+
+- **Bars** on any screen edge (several are fine), with a chosen size and widgets in any
+  order: app menu (installed apps from `.desktop` files, search, run a command), pinned
+  apps, window list, run box, clock with calendar, sessions, sound, microphone, clipboard
+  sync, connection and stream statistics, tray, on-screen keyboard (touch screens only),
+  now playing (media controls), settings, spacers and separators. Windows
+  are maximized into the space between the bars, which is also the output size apps see.
+- **Tray**: apps' status icons (StatusNotifierItem: Qt/KDE, Electron, Steam, Ayatana
+  indicators…). Click to activate, middle-click for the secondary action, scroll, and
+  right-click for the app's menu (drawn as a web menu). Next to them, **Running apps**
+  lists the session's apps, including those running in the background without windows,
+  with their processes and memory, to show, close, end or force-quit them.
+- **Media**: what apps play (MPRIS: music and video players, browsers, Spotify…) shows in
+  the bar with play/pause and skip buttons; click it for cover art, progress and seeking,
+  and every player. It's passed to the browser's Media Session too, so the media controls
+  of the machine you browse from work the session's players: hardware media keys, the
+  lock screen, a phone's notification shade. Media keys pressed in the page go to the
+  player in front as well.
+- **Notifications** from apps appear at the top right, with their actions; in a background
+  tab, also as browser notifications if the site may show them.
+- **Windows**: drag by the title bar, or anywhere with Alt+drag; resize from the edges, or
+  anywhere with Alt+right-drag (the nearest edge or corner moves; the browser's context
+  menu and Alt menu bar stay out of it). Fullscreen (apps asking,
+  e.g. F11 or a game, or from the window menu) hides the bars, which slide in at the screen
+  edge, and makes the browser fullscreen too if it allows. Double-clicking a title bar
+  (WebDE's or an app's own) maximizes and restores; a drag only starts once the pointer
+  moves. Each window's place, size before maximizing, stacking, and whether it's
+  minimized, maximized or fullscreen are kept by the session: a tab that reconnects (or
+  another device) shows the windows as they were, kept within its own screen.
+- **Touch screens**: a finger taps, drags and scrolls in apps as a touchscreen (Wayland
+  touch; X11 apps get it through Xwayland), and moves and resizes windows by their title
+  bars and (larger) edges. The on-screen keyboard doesn't pop up on every tap: the
+  keyboard widget shows it, and it comes up by itself when an app's text field takes focus
+  (apps with text-input). Apps without text-input (X11 apps, most terminals) get the typed
+  text as key presses, in the session's keyboard layout; words the phone keyboard is still
+  composing are typed as they change.
+- **Keyboard & mouse** (Settings → Keyboard & mouse, per browser): on a Mac, Command acts as Ctrl
+  (copy, paste, save…; in terminals Ctrl+Shift), Cmd+←/→ go to the start/end of the line,
+  Cmd+↑/↓ of the document, Option+←/→ and Option+⌫ work by word, Cmd+⌫ deletes to the
+  line start; Control stays Ctrl and Option is Alt. Or make Command Super. A key tester
+  shows what the browser reports, for keyboards and input methods that misbehave, and a
+  mouse capture test shows whether the browser grants pointer lock (games) and what
+  movement it reports. When a game locks the pointer and the browser won't capture the
+  mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
+  jump when the game re-centres the pointer; clicking the window captures it.
+- **System monitor** (app menu, or click the connection status): the machine's CPU (per
+  core), memory, GPU (busy, VRAM), network, disks, temperatures and busiest processes;
+  WebDE's server; and per session the bandwidth to and from its tabs, and the CPU and
+  memory of its compositor and apps (and the heaviest of them), with graphs.
+- **Desktop**: app shortcuts (from the app menu, "Add to desktop", or any command),
+  arranged by dragging; widgets (clock, sticky note, stream monitor).
+- **Appearance**: dark/light theme, accent colour, wallpaper (presets, a colour or an image
+  URL), window corner radius, title bar button side, text size, translucency, animations
+  (windows opening, closing and minimizing, menus, dialogs, the mobile shell; off when
+  the system asks for reduced motion), font, cursor theme and size (the shell's cursors and
+  apps' named ones are drawn from the theme; new apps get `XCURSOR_THEME`/`XCURSOR_SIZE`
+  and the Settings portal), title alignment, what double-clicking a title bar does, and a
+  12/24-hour clock. Apps follow the dark/light theme and accent colour (Settings portal).
+- **Streaming** (per browser), **Sessions**, and **System** (the server's config file; options
+  set by launch options or environment variables are marked as overridden; whether
+  password prompts come to WebDE; **Restart WebDE**, which restarts the server with the
+  build on disk while sessions keep running).
+
+The layout and appearance are stored on the server (`shell.json` next to `config.toml`), so
+they follow you to any browser.
+
+## Controllers
+
+Game controllers connected to the device the browser runs on reach the session in front:
+each becomes a virtual controller on the host (uinput) that looks exactly like an Xbox 360
+pad to Linux's xpad driver, so SDL, Steam, Wine/Proton and most games map it by
+themselves. Rumble a game plays goes back to the real controller (where the browser
+supports it: Chromium-based browsers). Switching sessions moves the controllers along.
+
+- The browser shows a page its controllers only after a button is pressed while the page
+  has focus (a notice says so when one connects), and only on a secure page (HTTPS or
+  localhost).
+- Controllers the browser reports with the *standard* layout (most do) map exactly; others
+  map their first buttons and axes in order.
+- Creating a virtual controller needs write access to `/dev/uinput`. On a desktop with
+  Steam installed, Steam's udev rule gives it to whoever is logged in at the machine; for
+  WebDE in a login session of its own, or a headless server, give it for good:
+
+  ```nix
+  # NixOS (the module does this unless services.webde.controllers.enable = false)
+  hardware.uinput.enable = true;
+  users.users.you.extraGroups = [ "uinput" ];
+  ```
+
+  ```sh
+  # elsewhere: a udev rule, then log in again
+  echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-webde-uinput.rules
+  sudo usermod -aG input "$USER"
+  ```
+
+  Without it, a notice says that controllers can't reach apps.
+- Virtual controllers are system-wide (uinput has no sessions): programs outside the
+  session, Steam and games on the host or in other sessions, see them too. They're named
+  `Microsoft X-Box 360 pad (WebDE <session>)`.
+
+## Streaming
+
+Windows are sent with the cheapest encoding that looks right, adapting to each window and to
+the link:
+
+- **Still updates** (typing, menus, scrolling bits): lossless PNG or WebP for the changed
+  rectangles. Big changes on a slow link are sent as JPEG first, then sharpened to lossless
+  once the window settles.
+- **Busy windows** (games, video, animations, scrolling: three large changes within
+  0.4 s) switch to H.264 video, and a window that was video in the last 30 s goes straight
+  back on its next big change. Video is hardware-encoded with VAAPI where available, otherwise with x264, and
+  decoded by the browser's WebCodecs. A window returns to lossless updates when it calms
+  down.
+- **Flow control**: a window has only a few frames in flight; the browser acknowledges each,
+  and apps get their frame callbacks as acknowledgements come in, so they render at what the
+  link and the browser can show. The link's capacity is measured from how fast big frames
+  arrive (a high percentile of the last 10 s), never guessed upwards. A round trip starts
+  when a frame is handed to the connection (encoding time isn't the network's), and time
+  the browser spends decoding isn't counted either, so a slow decoder lowers the frame rate
+  rather than the picture quality. The link is congested when round trips exceed the base
+  latency by more than the frames' own size explains, for over 150 ms (Wi-Fi's brief
+  spikes don't count); then fewer frames are in flight and they're planned smaller.
+  Video takes at most half the capacity for windows on the desktop (0.1 bits per pixel at
+  most: they're sharpened losslessly when they settle), three quarters for fullscreen
+  windows (games: up to 0.3 bits per pixel).
+- **Pacing**: an app is told to draw its next frame (frame callback) as soon as its frame
+  arrives, like a display's vsync, if another frame may follow in flight and a frame
+  interval has passed: drawing and WebDE's work overlap instead of taking turns. Frames in
+  flight follow the actual round trip (with Wi-Fi's variation), at least three. A window
+  sent as video skips the exact pixel comparison while composing.
+- **Hidden windows** (minimized, or under a maximized or fullscreen window) aren't streamed:
+  their changes add up and go out when they show again. Their apps are told to draw at most
+  once a second and, with xdg-shell 6, that they're suspended, so a music player in the
+  background doesn't keep redrawing at 60 fps.
+- **When windows move** (Settings → Streaming; server default in System): *Prefer
+  smoothness* switches to video after two quick big changes, sends big windows (over about
+  1.6 MP) at half resolution while they move, and waits a little longer before
+  sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
+  motion, at a higher bitrate, and sharpens sooner. Fullscreen windows (games) aren't
+  affected.
+- **Resizing windows** (Settings → Streaming; server default in System): each new size
+  means a redraw and a full frame at that size, so resizing live trails the pointer on a
+  slow link. *Live* tells the app every size as you drag. *When the pointer pauses* tells it
+  once the pointer has stood still for 250 ms, and on release. *On release* tells it only
+  then. Until the app has drawn the size shown, the window shows its last frame stretched
+  to that size, dimmed, with the app's icon. *Automatic* (the default) is live on this
+  machine, in the kiosk, and when the round trip is 10 ms or less without congestion, and
+  pauses otherwise. WebDE's own windows (Settings) always resize live.
+- **Frames apply whole**: a frame's regions are drawn together once all are decoded, and a
+  window's new size and position take effect with the frame drawn at that size (no tearing
+  while scrolling, no stretched flashes while resizing).
+- **Resolution** (Settings → Streaming, per browser): on a high-DPI screen, apps can render
+  at 1× instead of the screen's pixels: a quarter of the data on a 2× screen, a little
+  softer.
+- **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
+- If the browser decodes video too slowly (over 25 ms a frame, seen in Firefox on some
+  systems), a notice says so; Chromium-based browsers decode with the GPU.
+- Decoding and drawing happen in a worker (`web/public/net-worker.js`) on
+  `OffscreenCanvas`es, off the page's main thread.
+
+Measured on a 1080p animation (localhost): before, 14 fps at ~22 MiB/s; now 60 fps at ~1 MiB/s.
+Scrolling GNOME Files maximized on a 2× screen over a throttled 60 Mbit/s link with Wi-Fi-like
+jitter: 1.5–3.8 MiB/s and congestion flagged before; ~0.5 MiB/s settled, no congestion, after
+(~0.25 MiB/s at 1×). Touchpad-style scrolling: 60 fps at 1×; at 2× 40–60 fps (Files' own
+drawing at 2560×1512 is then the limit), ~0.3 MiB/s with *Prefer smoothness*.
+Busy UI (gtk3-widget-factory with spinners): 1.5 MiB/s → 60 KiB/s. Over a 4 Mbit/s link
+with 60 ms latency the same animation runs at ~60 fps within the link.
+
+## Logs
+
+Logs are kept in `$XDG_STATE_HOME/webde/logs` (normally `~/.local/state/webde/logs`;
+`WEBDE_LOG_DIR` overrides it), so they survive a crash, a logout and a reboot. Settings →
+About → Logs opens them in the browser.
+
+- `server.log`: the server (also printed to its stderr, so a systemd unit's journal has it).
+- `session-<id>.log`: a session's compositor, with messages from Xwayland and other helpers
+  it starts.
+- `session-<id>.apps.log`: what the apps launched in the session print, kept apart from
+  WebDE's own messages.
+- `crashes/<time>-<who>.txt`: one report per crash: a panic (message, place, thread,
+  backtrace), or a session process that ended unexpectedly (its exit code or signal). Each
+  report ends with the last lines of the log. The page says when the session it shows
+  crashed, with a link to the report.
+
+Each line carries a time (UTC), a level and the part of WebDE it comes from. The level
+(`log_level`, `WEBDE_LOG`, `--log-level`, or Settings → System) is `info` by default; use
+`debug` while chasing a problem (applies to new sessions; the server's after a restart).
+`RUST_LOG` takes a full filter instead (e.g. `webde::stream=trace,info`). A log is cut at
+10 MB (5 MB for apps' output), keeping the previous part as `<name>.1`. Logs of the 10 most
+recent sessions are kept, and the 30 most recent crash reports.
+
+Errors in the page (uncaught errors, frames that failed to draw) are logged in `server.log`
+as `webde::client`, a few a minute at most. At `debug`, WebDE also logs how many files it
+has open every 30 s, and warns at any level when it nears the limit.
+
+**Bug reports:** Settings → About → Logs → Bug report, `GET /api/report`, or `webde
+--report` give one text with the build, system (OS, kernel, CPU, memory, GPUs), sessions,
+settings, the latest crash reports and the end of each log. It includes paths, app names
+and window titles from the logs; read it before sharing.
+
+## Development
+
+Start with [ARCHITECTURE.md](ARCHITECTURE.md) (how the parts fit, where things live) and
+[CONVENTIONS.md](CONVENTIONS.md) (the rules for new code, and the checks before calling work
+done).
+
+```sh
+cd web && npm run dev    # client with hot reload on http://localhost:5173
+```
+
+The dev server forwards the API and session sockets to a running WebDE
+(`WEBDE_DEV_TARGET`, default `127.0.0.1:8080`). `WEBDE_SKIP_WEB_BUILD=1 cargo build` skips
+rebuilding the client. In the browser console, `webde.manager` and `webde.shell` give access
+to the sessions and the shell settings.
+
+Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of its own (own
+port and folders; a running WebDE isn't touched) and checks logins, locking, a session, an
+app with keyboard input, sound, reconnecting, the security headers, and fuzzes everything
+reachable without a login (tests/fuzz_http.py). `cargo test` runs the unit tests. The fuzz
+targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
+`cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
+
+## HTTP API (JSON)
+
+Every request needs a login cookie (see Logging in), except `GET /api/ping` (`{ok}`: is
+WebDE up?), `GET /login?t=<token>[&to=kiosk]` (use a login link; sets the cookie and goes
+to the page), `GET /login?ticket=<ticket>` (the same with a login service's ticket),
+`GET|POST /handoff?to=<origin>` (the hand-off between addresses) and the login service's two
+calls below. Without one: `401 {error: "login", local, services: [{name, url, instance}],
+origins}` (`services`: where to log in; `origins`: addresses to hand off from). A locked
+device (or any before there's a password) gets `401 {error: "locked" | "setup"}` for
+everything but `me`, `unlock` and `password`. Requests that change something
+also need the header `X-WebDE: 1` and a same-origin `Origin`. On a loopback address, only
+loopback host names are accepted (against DNS rebinding).
+
+- `GET /api/me`: `{device, local, state (ok|locked|setup), password (none|stored|config),
+  retry_at, min_password}`: this browser's login, and whether the request counts as local.
+- `POST /api/unlock {password}`; `POST /api/password {new, current?}` (set the first one, or
+  change it); `POST /api/active` (the kiosk had input). Wrong passwords answer
+  `403 {error, left}` (`{unpaired: true}` the last time) or, on the kiosk, `{retry_at}`.
+- `GET /api/devices`: `{devices: [{id, name, kind (local|kiosk|device), browser, created,
+  last_seen, current, open}], reachable}`; `POST /api/devices {name}`: a one-time link for
+  another device, `{urls, qr (SVG), expires, reachable}`; `POST /api/devices/<id> {name}`:
+  rename; `POST /api/devices/<id> {lock_after, password}`: its lock time (seconds);
+  `DELETE /api/devices/<id>`: log it out (and close its open sessions). Each device also has
+  `state`, `lock_after` (0: doesn't lock), `lock_custom` and `active`. Devices
+  logged in through a login service also have `user`, `method`, `service` and `expires`;
+  the list also has `services: [{id, name, url, paired}]`, `device_links`, `password` and
+  `lock_defaults: {device, kiosk}`.
+- `POST /api/login-services`: a pairing code, `{code, instance, expires}`;
+  `DELETE /api/login-services/<id>`: unpair it (and log out the browsers it logged in).
+- From a login service, no cookie: `POST /api/pair` (a pairing request, made with the code:
+  `{key, name, url, mac}`; answers `{instance, mac}`) and `POST /api/auth/drop {token}` (a
+  signed message that logs one of its devices out; answers `{dropped}`). The formats are in
+  `crates/webde-ticket` (`cargo run -p webde-ticket --example fake_auth` plays a login
+  service for testing).
+
+- `GET /api/sessions`: `{sessions: [{id, name, created, state, pid, wayland_display,
+  x_display, build, attached, mobile, apps}], build}` (`apps`: names of its running
+  apps); `POST /api/sessions {name?, mobile?}`: start one;
+  `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
+  `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
+- `GET /api/config`: `{path, file, effective, defaults, overridden, version, runtime_dir,
+  logout}` (`logout`: started from the login screen, so it can log out);
+  `PUT /api/config` (a whole config): save the config file.
+- `GET`/`PUT /api/shell`: the shell's layout and appearance.
+- `GET /api/apps`: installed apps; `GET /api/icon/<name or app id>`: an icon.
+- `GET /api/monitor`: system, WebDE and per-session load (rates since the last call).
+- `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.
+- `POST /api/upload` (headers `X-Dir`, `X-Name`, body: the file): save a file from the
+  browser's device (an existing name gets a number); `{path}`.
+- `GET /api/auth/wait/<version>` (long poll): authentication prompts; `POST /api/auth/<id>
+  {response | user | cancel}`.
+- `POST /api/host-apps/close {names}`: ask single-instance apps outside WebDE to quit
+  (`GET /api/sessions` lists them as `host_apps`; sessions list `app_groups`).
+- `POST /api/restart`: restart the server.
+- `GET /api/logs`: `{dir, logs: [{name, size, modified}], crashes: [{name, size, modified,
+  session?, summary, reason}]}`; `GET /api/logs/<name>`, `GET /api/logs/crashes/<name>`:
+  one as plain text (big logs: their end); `GET /api/report`: a bug report (plain text).
+- `POST /api/client-log {source, msg, stack?}`: log an error from the page.
+- `POST /api/logout`: end the login WebDE is the desktop of (only when started from the
+  login screen, `webde-session`).
+- WebSocket `/s/<session id>`: the session's desktop protocol (below), proxied to the
+  session's socket. `/` connects to the oldest session. The server's own requests to a
+  session (closing apps) use its socket's `/.webde-control` WebSocket, which pages can't
+  reach.
+
+## Wire protocol (one WebSocket per session)
+
+Browser → session (JSON): `output` (size + scale), `position`, `motion` (window id +
+window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`, `key`
+(evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
+`seq` shown), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
+browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
+this session), `spawn`, `set_clipboard`, `audio` (playback on/off), `mic_off`, `rel`
+(pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
+`ime_preedit`, `ime_commit`, `text` (from a phone keyboard: committed to a text-input app,
+typed as keys otherwise), `drag_start`, `drag_cancel`, `drop_begin`, `drop_end`,
+`release_buttons` (the browser lost a release: pointer lock ended, the page lost focus),
+`list_apps`, `app_signal` (pid, `kill`), `tray_activate` (id, `primary`/`secondary`/
+`context`), `tray_scroll`, `tray_menu`, `tray_menu_event`, `notification_closed`,
+`notification_action`, `appearance` (dark, accent, animations, cursor: for the Settings
+portal and XCURSOR_*), `file_chooser_done` (id, paths or none, choices, filter), `fs_list`,
+`fs_places`, `fs_mkdir` (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
+index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window: kept for the next page, which gets it back as `wm` in `new_toplevel`), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
+`stop`/`seek` + `position` s), `volume` (mixer: `target` `sink`/`source`/`sink_input`/`source_output`,
+`id` for app streams, `volume` percent, `mute`). `configure` also carries `fullscreen`.
+Browser → session (binary): clipboard image `u8 1 | PNG`; microphone `u8 2 | s16le mono
+48 kHz`; dropped file data `u8 3 | u32 file index | bytes`.
+
+Session → browser (JSON): `hello`, `new_toplevel` (X11 windows carry `x11` and their
+requested `x`/`y`), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
+and tooltips, desktop coordinates), `set_position` (an X11 app moved its window), `title`,
+`geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
+`destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,
+`resize_request`, `maximize_request`, `minimize_request`, `focused`, `replaced` (another tab
+took the session), `pointer_lock`, `wake_lock`, `modal`, `bell`, `ime` (caret rectangle),
+`dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion;
+every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
+`apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
+none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify`, `notify_close`, `file_chooser` / `file_chooser_close` (an app's
+file dialog), `fs_list` / `fs_places` / `fs_mkdir` (answers, by `req`), `spawn_exit` (a
+launch ended within seconds: `cmd`, `code`, `secs`), `error` (something failed: `msg`, shown to the user), `rumble` (controller, strong/weak 0..1, ms), `pad_error`,
+`mixer` (the session's `output` and `input` volume/mute, and the app streams playing (`apps`)
+and recording (`recording`): id, name, title, icon, pid, volume, mute, corked), `media` (the players, the one to show
+first: status, title, artist, album, cover, length/position, what it can do). `hello` says whether audio and the tray are
+available, and whether it's a mobile session; toplevels carry their `parent`, and `fullscreen`/`maximized` if the app asked
+before it was shown.
+
+Session → browser (binary):
+- frame region: `u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0 |
+  u32 x | u32 y | u32 w | u32 h | data` (device pixels). Codecs: 1 PNG, 2 WebP, 3 JPEG
+  (premultiplied RGBA images), 4 H.264 (Annex B, whole window). Flags: 1 = keyframe,
+  2 = more regions of this frame follow (the browser acknowledges a frame at its last
+  region).
+- cursor image: `u8 2 | u32 w | u32 h | i32 hotspotX | i32 hotspotY | RGBA`
+- clipboard image: `u8 3 | PNG`
+- audio: `u8 4 | s16le stereo 48 kHz` (10 ms chunks)
+- window icon: `u8 5 | u32 id | u8 mimeLen | mime | data` (SVG or PNG)
+- drag icon: `u8 6 | u32 w | u32 h | i32 -offsetX | i32 -offsetY | RGBA` (0×0: none)
+
+## Known limitations
+
+- macOS and the browser keep some shortcuts: Cmd+Q, Cmd+Tab, Cmd+Space, and Cmd+W/T/N
+  outside full screen (Chromium-based browsers hand over more in full screen).
+- Moving an app to another session restarts it: Wayland and X11 apps can't migrate
+  between compositors while running.
+
+- GPU buffers are read back to the CPU every frame and composited on the CPU before
+  encoding (no zero-copy path from client buffers to the video encoder). Games run, but
+  slower than natively, and a 4K window costs more CPU than it should.
+- Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes
+  through GBM/EGL, which NVIDIA supports on recent drivers.
+- Audio is uncompressed PCM (~1.5 Mbit/s while something plays): fine on a LAN, heavy
+  remotely. Apps that use PipeWire directly and *record* audio get the sink's monitor
+  instead of the microphone (PipeWire has one target variable for both); PulseAudio apps
+  are fine.
+- Drag and drop doesn't cross between X11 and Wayland apps (smithay's X window manager
+  has no XDND bridge), and browser drops only reach Wayland apps. Nothing can be dragged
+  out of WebDE into the browser's machine.
+- IME: the app's surrounding text isn't given to the browser's input method, so
+  reconversion and context-aware suggestions don't work.
+- X11 apps:
+  - They render at scale 1 and are upscaled on HiDPI, so they look soft or pixelated.
+  - An open X11 menu isn't closed by clicking a web element or a Wayland window (X only
+    sees clicks on X windows).
+  - Global X keyboard grabs and X11 screen capture see only X11 windows.
+  - X picks the window for pointer input from its own stacking order, so the X11 window
+    under the pointer is raised in X (not on screen) as the pointer enters it.
+  - There's no `_NET_WM_PING` hang detection.
+- Clipboard: only text and PNG cross to/from the browser; primary selection (middle-click)
+  stays between host apps.
+- Popup grabs are simplified (outside clicks are detected by the browser).
+- GTK3 ignores the toplevel size hint, so some GTK3 apps open larger than the viewport.
+- Terminal apps from the app menu (`Terminal=true`) are started in `foot`.
+- Tray: old XEmbed tray icons (X11 apps that embed a window in the tray) aren't shown.
+- Pointer lock: the browser grants it only after a click in the window, and Esc always
+  releases it; the game gets the pointer back on the next click.
+- A session shows in one tab at a time (no shared viewing).
+- **Security**: binds to localhost and checks the WebSocket `Origin`, but anyone who
+  can reach the port can run commands as you. Don't expose it without auth + TLS.

@@ -1,0 +1,89 @@
+//! Sessions: list, start, rename, end; closing apps (here or on the host).
+
+use super::*;
+
+pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
+    let Api { server, req, parts, body, ctx, .. } = *a;
+    let single_instance = &ctx.config.session.single_instance_apps;
+    let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
+    match (req.method.as_str(), parts) {
+        ("GET", ["sessions"]) => {
+            let attached = server.attached.lock().unwrap().clone();
+            let list: Vec<Value> = sessions::list(&server.dir)
+                .into_iter()
+                .map(|s| {
+                    let n = attached.get(&s.meta.id).copied().unwrap_or(0);
+                    let mut v = serde_json::to_value(&s).unwrap();
+                    v["attached"] = n.into();
+                    let groups = sessions::apps(&server.dir, &s.meta.id);
+                    // All the names, for matching; and per app, for following one.
+                    let mut names: Vec<&str> = groups.as_array().into_iter().flatten().flat_map(|g| g["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str())).collect();
+                    names.sort();
+                    names.dedup();
+                    v["apps"] = json!(names);
+                    v["app_groups"] = groups.clone();
+                    v
+                })
+                .collect();
+            json_response(stream, "200 OK", &json!({"sessions": list, "build": sessions::BUILD, "host_apps": crate::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
+        }
+        ("POST", ["sessions"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let config = match session_config(server) {
+                Ok(c) => c,
+                Err(e) => return bad(stream, e),
+            };
+            let base = if args["mobile"].as_bool() == Some(true) { "Phone" } else { "Session" };
+            let name = args["name"].as_str().map(String::from).unwrap_or_else(|| {
+                let names: Vec<String> = sessions::list(&server.dir).into_iter().map(|s| s.meta.name).collect();
+                (1..).map(|i| format!("{base} {i}")).find(|n| !names.contains(n)).unwrap()
+            });
+            let created = {
+                let _guard = server.creating.lock().unwrap();
+                sessions::create(&server.dir, &name, args["mobile"].as_bool().unwrap_or(false), &config)
+            };
+            match created {
+                Ok(s) => {
+                    print_session(&s);
+                    json_response(stream, "200 OK", &serde_json::to_value(&s)?)
+                }
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+            }
+        }
+        ("POST" | "PATCH", ["sessions", id]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            match args["name"].as_str() {
+                Some(name) if sessions::rename(&server.dir, id, name) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Some(_) => json_response(stream, "404 Not Found", &json!({"error": "no such session"})),
+                None => bad(stream, "expected a name".into()),
+            }
+        }
+        // Single-instance apps running outside WebDE: ask them to quit.
+        ("POST", ["host-apps", "close"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let names: Vec<String> = args["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
+            let n = crate::hostapps::close(&server.dir, single_instance, &names);
+            json_response(stream, "200 OK", &json!({"closed": n}))
+        }
+        ("POST", ["sessions", id, "close-apps"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            if sessions::get(&server.dir, id).is_none() {
+                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+            }
+            let msg = json!({"t": "close_apps", "names": args["names"], "pids": args["pids"], "mode": args["mode"]}).to_string();
+            match control(server, id, &msg) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+            }
+        }
+        ("DELETE", ["sessions", id]) => {
+            if sessions::end(&server.dir, id) {
+                tracing::info!("session {id} ended from the web client");
+                json_response(stream, "200 OK", &json!({"ok": true}))
+            } else {
+                json_response(stream, "404 Not Found", &json!({"error": "no such session"}))
+            }
+        }
+        _ => Err(Box::new(NoRoute)),
+    }
+}
