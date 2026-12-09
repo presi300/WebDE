@@ -210,11 +210,14 @@ class Socket:
         self.buf = b""
         self.closed = False
 
-    def send(self, msg):
-        data = json.dumps(msg).encode()
+    def send(self, msg, opcode=0x81):
+        """A JSON message, or bytes as a binary one."""
+        data = msg if isinstance(msg, bytes) else json.dumps(msg).encode()
+        if isinstance(msg, bytes):
+            opcode = 0x82
         mask = os.urandom(4)
         n = len(data)
-        head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n))
+        head = bytes([opcode]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n))
         self.s.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
     def _read(self, n, deadline):

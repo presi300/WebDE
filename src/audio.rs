@@ -36,6 +36,13 @@ pub struct Audio {
     tx: Sender<Vec<u8>>,
 }
 
+/// Our own streams (the capture, the microphone feed) stay on the device
+/// they name. Otherwise PipeWire may link them elsewhere, or move them when
+/// the device goes: the capture would then record the host's speakers (and
+/// send what plays on this computer to the browser), and the microphone
+/// would play into them.
+const PINNED: [&str; 3] = ["--property=node.dont-fallback=true", "--property=node.dont-reconnect=true", "--property=node.dont-move=true"];
+
 fn pactl(args: &[&str]) -> Option<String> {
     let out = Command::new("pactl").args(args).stderr(Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -88,6 +95,7 @@ impl Audio {
             tracing::warn!("audio disabled: `pactl` not found or no PulseAudio/PipeWire server");
             return None;
         };
+        let default_source = pactl(&["get-default-source"]);
         let tag: String = tag.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
         let sink = format!("webde_{tag}");
         let mic_sink = format!("webde_{tag}_mic_in");
@@ -135,10 +143,29 @@ impl Audio {
             tracing::warn!("audio disabled: couldn't create the virtual devices");
             return None; // Drop unloads what was created
         }
-        // New devices must not take over the host's own audio.
+        // New devices must not take over the host's own audio: its
+        // speakers, and its microphone (host apps would record ours).
         if pactl(&["get-default-sink"]).as_deref() != Some(default_sink.as_str()) {
             let _ = pactl(&["set-default-sink", &default_sink]);
         }
+        if let Some(src) = default_source.filter(|s| !s.starts_with("webde_"))
+            && pactl(&["get-default-source"]).as_deref() != Some(src.as_str()) {
+            let _ = pactl(&["set-default-source", &src]);
+        }
+        // They start unmuted. The sound server may remember a mute from
+        // another session (WirePlumber keys it by the device's name or
+        // description, which sessions share), and apply it now or a moment
+        // later: a microphone muted once would stay silent in every new
+        // session.
+        let (sink, mic_sink, mic_source) = (audio.sink.clone(), audio.mic_sink.clone(), audio.mic_source.clone());
+        std::thread::spawn(move || {
+            for _ in 0..2 {
+                let _ = pactl(&["set-sink-mute", &sink, "0"]);
+                let _ = pactl(&["set-sink-mute", &mic_sink, "0"]);
+                let _ = pactl(&["set-source-mute", &mic_source, "0"]);
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        });
         tracing::info!("audio: apps play to sink {}, record from {}", audio.sink, audio.mic_source);
         Some((audio, rx))
     }
@@ -169,6 +196,7 @@ impl Audio {
                 "--channels=2",
                 "--latency-msec=10",
                 "--client-name=WebDE",
+                PINNED[0], PINNED[1], PINNED[2],
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -214,6 +242,7 @@ impl Audio {
                     "--channels=1",
                     "--latency-msec=20",
                     "--client-name=WebDE microphone",
+                    PINNED[0], PINNED[1], PINNED[2],
                 ])
                 .stdin(Stdio::piped())
                 .stderr(Stdio::null())

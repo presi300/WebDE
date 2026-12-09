@@ -97,7 +97,10 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
   virtual microphone. Apps launched from WebDE play into the sink (`PULSE_SINK`,
   `PIPEWIRE_NODE`); its output is streamed to the page as 48 kHz stereo PCM (silence is
   not sent) and played with a small jitter buffer. The browser's microphone feeds the
-  virtual source (`PULSE_SOURCE`). The devices are removed when WebDE exits. Apps that
+  virtual source (`PULSE_SOURCE`). The devices start unmuted (the sound server would
+  otherwise bring back a mute from another session), they don't become this computer's
+  default speaker or microphone, and WebDE's own streams stay on them (its capture never
+  records this computer's speakers). The devices are removed when WebDE exits. Apps that
   pick a device themselves (the sound server's default: cpal, some players and games)
   skip those variables; their new streams are moved to the session's devices as they
   appear (a move by hand later on stays).
@@ -870,7 +873,7 @@ port and folders; a running WebDE isn't touched) and checks logins, locking, a s
 app with keyboard input, sound, reconnecting, the security headers, the settings' layers,
 and fuzzes everything
 reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/session.sh` checks
-what a session does for apps (windows, X11, layer-shell, clipboard, D-Bus, input) with the
+what a session does for apps (windows, X11, layer-shell, clipboard, D-Bus, the microphone, input) with the
 test apps in tests/apps; `nix develop -c ./tests/recovery.sh` breaks a session's helpers
 on purpose (Xwayland, its D-Bus bus, its sound devices, freezing it, killing it) and checks
 it recovers and restores; `nix develop -c ./tests/shell.sh` runs the example shell in

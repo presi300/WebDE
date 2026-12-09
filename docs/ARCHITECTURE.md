@@ -312,6 +312,7 @@ folders; none touches a running WebDE or anything user-wide.
     players
   - activation: apps don't come to the front on their own
   - the mixer (read-only: WirePlumber would remember a volume change user-wide)
+  - the microphone: the browser's reaches an app recording in the session
   - input: side buttons, touchpad scrolling and its end, touch
   - a second session, independent of the first, ending
 

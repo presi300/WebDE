@@ -19,6 +19,8 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               a click on its notification (bug 8)
   mixer       an app playing is listed (read-only: WirePlumber would remember
               a volume change user-wide)
+  mic         the browser's microphone reaches the session's virtual
+              microphone: an app recording there gets it
   input       mouse side buttons, a touchpad scroll and its end (bug 7), touch
   sessions    a second session is independent, and ends
 
@@ -375,6 +377,28 @@ def check_mixer(page, hello):
                 "the app playing in the mixer", m)
 
 
+def check_mic(page, hello, tmp):
+    """The browser's microphone reaches the session's virtual microphone."""
+    if not hello.get("audio"):
+        raise Failed("the session has no sound (is PipeWire/PulseAudio running?)")
+    source = "webde_" + "".join(c if c.isalnum() else "_" for c in hello["socket"]) + "_mic"
+    out = f"{tmp}/mic.raw"
+    # An app recording from it, as apps in the session do.
+    page.spawn(f"timeout 5 parec --device={source} --raw --format=s16le --rate=48000 --channels=1 "
+               f"--client-name=webde-mic-test --property=node.dont-reconnect=true > {out}")
+    page.pump(1)
+    # 3 s of noise from the "browser", in 20 ms messages, as the page sends it.
+    for _ in range(150):
+        page.send(b"\x02" + os.urandom(1920))
+        page.pump(0.02)
+    page.send({"t": "mic_off"})
+    end = time.time() + 6
+    while time.time() < end and not (os.path.exists(out) and any(open(out, "rb").read())):
+        page.pump(0.3)
+    data = open(out, "rb").read() if os.path.exists(out) else b""
+    check(any(data), f"the microphone's sound recorded in the session ({len(data)} bytes, all silent)")
+
+
 def check_input(page, tmp):
     p = Probe(page, tmp, "probe-input")
     page.send({"t": "position", "id": p.id, "x": 100, "y": 100})
@@ -448,6 +472,7 @@ def main():
             ("dbus", lambda: check_dbus(page, tmp, hello)),
             ("activation", lambda: check_activation(page, tmp)),
             ("mixer", lambda: check_mixer(page, hello)),
+            ("mic", lambda: check_mic(page, hello, tmp)),
             ("input", lambda: check_input(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
