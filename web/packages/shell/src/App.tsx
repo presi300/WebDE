@@ -10,6 +10,8 @@ import { applyTheme } from './kit';
 import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
+import { NoticeCard } from './components/Notice';
+import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
 
@@ -90,12 +92,9 @@ function AutoHide({ edge, children }: { edge: Edge; children: React.ReactNode })
 
 function SessionPicker() {
   return (
-    <div className="session-notice blocking soft">
-      <div className="panel notice-card picker">
-        <h2>Choose a session</h2>
-        <p className="muted">Sessions keep running on the server when no tab shows them. Open one here, or start a new one.</p>
-        <SessionList big />
-      </div>
-    </div>
+    <NoticeCard icon={Layers} title="Choose a session" soft className="picker">
+      <p>Sessions keep running on the server while no tab shows them. Open one here, or start a new one.</p>
+      <SessionList big />
+    </NoticeCard>
   );
 }

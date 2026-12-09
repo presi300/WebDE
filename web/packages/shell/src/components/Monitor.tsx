@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
+import { ArrowDown, ArrowUp, Smartphone } from 'lucide-react';
+import { Icon } from '../kit';
 
 interface SessionStat {
   id: string; name: string; state: string; mobile?: boolean;
@@ -101,49 +103,50 @@ export function Monitor() {
     tick();
     return () => { alive = false; clearTimeout(timer); };
   }, []);
-  if (!s) return <div className="sysmon"><p className="muted">{error || 'Measuring…'}</p></div>;
+  if (!s) return <div className="sysmon"><p className="k-weak">{error || 'Measuring…'}</p></div>;
   const sys = s.system, h = hist.current;
   const memUsed = sys.mem_total_kb - sys.mem_available_kb;
   const swapUsed = sys.swap_total_kb - sys.swap_free_kb;
   const totalDown = s.sessions.reduce((a, x) => a + x.down_bps, 0);
   return (
     <div className="sysmon">
-      <h2>{sys.hostname || 'This computer'} <small className="muted">up {dur(sys.uptime)} · load {sys.load.map((l) => l.toFixed(2)).join(' ')}</small></h2>
+      <h2>{sys.hostname || 'This computer'} <small className="k-weak">up {dur(sys.uptime)} · load {sys.load.map((l) => l.toFixed(2)).join(' ')}</small></h2>
       <div className="mon-grid">
-        <div className="card mon-card">
+        <div className="k-panel k-padded mon-card">
           <div className="mon-head"><b>CPU</b><span>{pct(sys.cpu)}{sys.temps.cpu ? ` · ${sys.temps.cpu}°C` : ''}</span></div>
           <Spark a={h.cpu || []} max={100} />
           <div className="mon-cores">{sys.cores.map((c, i) => <div key={i} title={`CPU ${i}: ${pct(c)}`} style={{ height: `${Math.max(4, c)}%` }} />)}</div>
         </div>
-        <div className="card mon-card">
+        <div className="k-panel k-padded mon-card">
           <div className="mon-head"><b>Memory</b><span>{kib(memUsed)} / {kib(sys.mem_total_kb)}</span></div>
           <Spark a={h.mem || []} max={sys.mem_total_kb} />
           {sys.swap_total_kb > 0 && <div className="mon-sub"><span>Swap {kib(swapUsed)} / {kib(sys.swap_total_kb)}</span><Bar value={swapUsed} max={sys.swap_total_kb} /></div>}
         </div>
         {sys.gpu && (
-          <div className="card mon-card">
+          <div className="k-panel k-padded mon-card">
             <div className="mon-head"><b>GPU</b><span>{sys.gpu.busy}%{sys.temps.gpu ? ` · ${sys.temps.gpu}°C` : ''}</span></div>
             <Spark a={h.gpu || []} max={100} />
             {sys.gpu.vram_total ? <div className="mon-sub"><span>VRAM {bytes(sys.gpu.vram_used || 0)} / {bytes(sys.gpu.vram_total)}</span><Bar value={sys.gpu.vram_used || 0} max={sys.gpu.vram_total} /></div> : null}
           </div>
         )}
-        <div className="card mon-card">
-          <div className="mon-head"><b>Network</b><span>↓ {bits(sys.net_rx_bps)} · ↑ {bits(sys.net_tx_bps)}</span></div>
+        <div className="k-panel k-padded mon-card">
+          <div className="mon-head"><b>Network</b><span className="mon-net"><Icon icon={ArrowDown} size="sm" />{bits(sys.net_rx_bps)}<Icon icon={ArrowUp} size="sm" className="b" />{bits(sys.net_tx_bps)}</span></div>
           <Spark a={h.rx || []} b={h.tx || []} />
-          <div className="mon-sub muted">WebDE sends {bits(totalDown)} to {s.webde.tabs} tab{s.webde.tabs === 1 ? '' : 's'}</div>
+          <div className="mon-sub k-weak">WebDE sends {bits(totalDown)} to {s.webde.tabs} tab{s.webde.tabs === 1 ? '' : 's'}</div>
         </div>
       </div>
 
       <h3>Sessions</h3>
       <div className="mon-sessions">
+        {!s.sessions.length && <p className="k-weak">No sessions are running.</p>}
         {s.sessions.map((x) => {
           const here = manager.sessions.has(x.id);
           const cpu = (x.compositor?.cpu || 0) + x.apps.cpu;
           return (
-            <div key={x.id} className="card mon-session">
+            <div key={x.id} className="k-panel k-padded mon-session">
               <div className="mon-head">
-                <b>{x.mobile ? '📱 ' : ''}{x.name}</b>
-                <span className="muted">{x.state}{here ? ' · in this tab' : ''}</span>
+                <b className="mon-name">{x.mobile && <Icon icon={Smartphone} size="sm" />}{x.name}</b>
+                <span className="k-weak">{x.state}{here ? ' · in this tab' : ''}</span>
               </div>
               <div className="mon-row">
                 <div className="mon-stat"><small>To the browser</small><b>{bits(x.down_bps)}</b></div>
@@ -152,7 +155,7 @@ export function Monitor() {
                 <div className="mon-stat"><small>Memory</small><b>{kib((x.compositor?.rss_kb || 0) + x.apps.rss_kb)}</b></div>
               </div>
               <Spark a={h[`d:${x.id}`] || []} b={h[`u:${x.id}`] || []} height={34} />
-              <div className="mon-detail muted">
+              <div className="mon-detail k-weak">
                 Compositor {pct(x.compositor?.cpu || 0)}, {kib(x.compositor?.rss_kb || 0)} · apps {pct(x.apps.cpu)}, {kib(x.apps.rss_kb)} in {x.apps.processes} processes
                 · sent {bytes(x.down_total)} in all
               </div>
@@ -167,7 +170,7 @@ export function Monitor() {
       </div>
 
       <h3>WebDE</h3>
-      <div className="card mon-row">
+      <div className="k-panel k-padded mon-row">
         <div className="mon-stat"><small>Server CPU</small><b>{pct(s.webde.cpu)}</b></div>
         <div className="mon-stat"><small>Server memory</small><b>{kib(s.webde.rss_kb)}</b></div>
         <div className="mon-stat"><small>Running for</small><b>{dur(s.webde.uptime)}</b></div>
@@ -176,18 +179,18 @@ export function Monitor() {
 
       {sys.disks.length > 0 && <>
         <h3>Disks</h3>
-        <div className="card">
+        <div className="k-panel k-padded">
           {sys.disks.map((d) => (
-            <div key={d.mount} className="mon-sub"><span>{d.mount} <small className="muted">{bytes(d.used)} / {bytes(d.total)}</small></span><Bar value={d.used} max={d.total} warn={0.9} /></div>
+            <div key={d.mount} className="mon-sub"><span>{d.mount} <small className="k-weak">{bytes(d.used)} / {bytes(d.total)}</small></span><Bar value={d.used} max={d.total} warn={0.9} /></div>
           ))}
         </div>
       </>}
 
       <h3>Busiest processes</h3>
-      <table className="card mon-table wide">
+      <table className="k-panel k-padded mon-table wide">
         <thead><tr><th>Process</th><th>CPU</th><th>Memory</th></tr></thead>
         <tbody>{s.top.map((t) => (
-          <tr key={t.pid}><td>{t.name} <small className="muted">{t.pid}{t.webde ? ' · WebDE' : ''}</small></td><td>{pct(t.cpu)}</td><td>{kib(t.rss_kb)}</td></tr>
+          <tr key={t.pid}><td>{t.name} <small className="k-weak">{t.pid}{t.webde ? ' · WebDE' : ''}</small></td><td>{pct(t.cpu)}</td><td>{kib(t.rss_kb)}</td></tr>
         ))}</tbody>
       </table>
     </div>

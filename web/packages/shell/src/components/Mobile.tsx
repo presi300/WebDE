@@ -4,9 +4,14 @@
 // the screen between the bars.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Monitor as MonitorIcon, Play as PlayIcon, Star as StarIcon } from 'lucide-react';
+import {
+  Activity, AppWindow, ChevronLeft, Circle, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Monitor as MonitorIcon, Play as PlayIcon, Power,
+  Settings as SettingsIcon, Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
+} from 'lucide-react';
 import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
+import { Button, cls, Icon, IconButton, SearchField, Slider } from '../kit';
+import { WEB_ICONS } from './Windows';
 import { logOut } from '../shell/logout';
 import { Mixer, SpeakerIcon } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';
@@ -34,7 +39,7 @@ export function StatusBar({ s }: { s: Session }) {
   // Pull down (or tap) for quick settings.
   const start = useRef<number | null>(null);
   return (
-    <div className="m-status panel"
+    <div className="m-status"
       onPointerDown={(e) => {
         if ((e.target as Element).closest('button')) return;
         start.current = e.clientY;
@@ -48,9 +53,9 @@ export function StatusBar({ s }: { s: Session }) {
       <span className="m-clock">{fmtTime(now)}</span>
       <span className="m-title">{focused ? focused.title : ''}</span>
       <TrayWidget s={s} vertical={false} />
-      {s.audioAvailable && <span className={`m-ind${audioPref.on ? '' : ' off'}`}>{audioPref.on ? '🔊' : '🔇'}</span>}
-      {s.mic.on && <span className="m-ind live">🎤</span>}
-      <span className={`conn ${up ? 'up' : 'down'}`} title={up ? 'connected' : s.status} />
+      {s.audioAvailable && <span className={cls('m-ind', !audioPref.on && 'off')} title={audioPref.on ? 'Sound on' : 'Sound off'}><Icon icon={audioPref.on ? Volume2 : VolumeX} size="sm" /></span>}
+      {s.mic.on && <span className="m-ind live" title="Microphone on"><Icon icon={Mic} size="sm" /></span>}
+      <span className={`conn ${up ? 'up' : 'down'}`} title={up ? 'Connected' : s.status} />
     </div>
   );
 }
@@ -60,17 +65,17 @@ export function StatusBar({ s }: { s: Session }) {
 export function NavBar({ s }: { s: Session }) {
   const home = s.overlay === 'home' || (!s.overlay && !s.appWindows.length);
   return (
-    <nav className="m-nav panel">
-      <button className="m-nav-btn" title="Back" onPointerDown={(e) => e.preventDefault()} onClick={() => { sheet.set(false); s.back(); }}>
-        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+    <nav className="m-nav">
+      <button className="m-nav-btn" title="Back" aria-label="Back" onPointerDown={(e) => e.preventDefault()} onClick={() => { sheet.set(false); s.back(); }}>
+        <Icon icon={ChevronLeft} size={24} />
       </button>
       <button className={`m-nav-btn${home ? ' on' : ''}`} title="Home"
         onClick={() => { sheet.set(false); s.setOverlay(s.overlay === 'home' && s.appWindows.length ? null : 'home'); }}>
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" /></svg>
+        <Icon icon={Circle} size={20} />
       </button>
       <button className={`m-nav-btn${s.overlay === 'switcher' ? ' on' : ''}`} title="Open apps"
         onClick={() => { sheet.set(false); s.setOverlay(s.overlay === 'switcher' ? null : 'switcher'); }}>
-        <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+        <Icon icon={Square} size={18} />
         {s.appWindows.length > 0 && <span className="m-count">{s.appWindows.length}</span>}
       </button>
       <KeyboardButton s={s} className="m-nav-btn" />
@@ -120,10 +125,9 @@ export function HomeScreen({ s }: { s: Session }) {
       <div className="m-home-head">
         <div className="m-home-time">{fmtTime(now)}</div>
         <div className="m-home-date">{now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-        <form onSubmit={(e) => { e.preventDefault(); const a = list[0]; if (a) launch(a.name, launcherOf(a).cmd, a.icon || a.id); else if (q.trim()) launch(q.trim(), q.trim()); }}>
-          <input className="search m-search" placeholder="Search apps or run a command" value={q} spellCheck={false}
-            autoComplete="off" autoCapitalize="off" enterKeyHint="go" onChange={(e) => setQ(e.target.value)} />
-        </form>
+        <SearchField className="m-search" placeholder="Search apps, or type a command" value={q} spellCheck={false}
+          autoComplete="off" autoCapitalize="off" enterKeyHint="go" onChange={setQ}
+          onEnter={() => { const a = list[0]; if (a) launch(a.name, launcherOf(a).cmd, a.icon || a.id); else if (q.trim()) launch(q.trim(), q.trim()); }} />
       </div>
       <div className="m-grid-scroll">
         {!q && pinned.length > 0 && <>
@@ -138,10 +142,10 @@ export function HomeScreen({ s }: { s: Session }) {
           <div className="m-section">All apps</div>
         </>}
         <div className="m-grid">
-          {!apps && <div className="muted pad">Loading apps…</div>}
+          {!apps && <div className="k-weak pad">Loading apps…</div>}
           {apps && !list.length && q.trim() && (
             <button className="m-app" onClick={() => launch(q.trim(), q.trim())}>
-              <span className="icon-fallback" style={{ width: 48, height: 48 }}>❯</span><span>Run “{q.trim()}”</span>
+              <span className="m-run-icon"><Icon icon={SquareTerminal} size={26} /></span><span>Run “{q.trim()}”</span>
             </button>
           )}
           {list.map((a) => (
@@ -166,10 +170,12 @@ export function Switcher({ s }: { s: Session }) {
       <div className="m-cards">
         {wins.map((w) => <Card key={w.id} s={s} w={w} />)}
       </div>
-      {wins.length > 1 && <button className="m-clear" onClick={() => { for (const w of wins) s.close(w); }}>Close all</button>}
+      {wins.length > 1 && <Button className="m-clear" icon={X} onClick={() => { for (const w of wins) s.close(w); }}>Close all</Button>}
     </div>
   );
 }
+
+const webIcon = (w: Win): LucideIcon => WEB_ICONS[w.web?.app ?? ''] ?? AppWindow;
 
 /** A window's card: a still of it. Swipe it sideways to close it. */
 function Card({ s, w }: { s: Session; w: Win }) {
@@ -191,12 +197,12 @@ function Card({ s, w }: { s: Session; w: Win }) {
       }}
       onPointerCancel={() => { drag.current = null; setDx(0); }}>
       <div className="m-card-head">
-        {w.kind === 'web' ? <span className="glyph">⚙</span> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={18} />}
+        {w.kind === 'web' ? <Icon icon={webIcon(w)} size={16} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={18} />}
         <span className="m-card-title">{w.title}</span>
-        <button className="m-card-close" title="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => s.close(w)}>×</button>
+        <IconButton className="m-card-close" icon={X} size="sm" label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => s.close(w)} />
       </div>
       <div className="m-card-body" style={{ aspectRatio: `${s.width} / ${s.height}` }}>
-        {w.kind === 'web' ? <span className="glyph big">⚙</span> : <canvas ref={thumb} />}
+        {w.kind === 'web' ? <Icon icon={webIcon(w)} size={40} className="m-card-glyph" /> : <canvas ref={thumb} />}
       </div>
     </div>
   );
@@ -210,44 +216,45 @@ export function QuickSettings({ s }: { s: Session }) {
   if (!sheet.open) return null;
   const close = () => sheet.set(false);
   const fs = !!document.fullscreenElement;
-  const tile = (on: boolean, icon: string, label: string, act: () => void, disabled = false) => (
-    <button className={`m-tile${on ? ' on' : ''}`} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onClick={act}><span className="m-tile-icon">{icon}</span><span>{label}</span></button>
+  const tile = (on: boolean, icon: LucideIcon, label: string, act: () => void, disabled = false) => (
+    <button className={cls('m-tile', on && 'on')} aria-pressed={on} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onClick={act}>
+      <Icon icon={icon} size={20} /><span>{label}</span>
+    </button>
   );
   return (
     <div className="m-sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="m-sheet panel">
+      <div className="m-sheet">
         {s.media[0] && <div className="m-media"><MediaCard s={s} p={s.media[0]} /></div>}
         <div className="m-tiles">
-          {tile(audioPref.on, audioPref.on ? '🔊' : '🔇', 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
-          {tile(s.mic.on, '🎤', 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
-          {tile(false, '📋', 'Paste to apps', () => { s.syncClipboardFromBrowser(true); close(); })}
-          {tile(s.vkbd, '⌨', 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
-          {tile(fs, '⛶', 'Full screen', () => {
+          {tile(audioPref.on, audioPref.on ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
+          {tile(s.mic.on, s.mic.on ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
+          {tile(false, ClipboardPaste, 'Paste to apps', () => { s.syncClipboardFromBrowser(true); close(); })}
+          {tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
+          {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
             if (fs) document.exitFullscreen().catch(() => {});
             else document.documentElement.requestFullscreen?.().catch(() => toasts.show('full screen is not available here'));
             close();
           })}
-          {tile(false, '⚙', 'Settings', () => { openSettings(); close(); })}
-          {tile(false, '📈', 'Monitor', () => { openMonitor(); close(); })}
-          {manager.canLogout && tile(false, '⏻', 'Log out', () => { close(); logOut(); })}
+          {tile(false, SettingsIcon, 'Settings', () => { openSettings(); close(); })}
+          {tile(false, Activity, 'Monitor', () => { openMonitor(); close(); })}
+          {manager.canLogout && tile(false, Power, 'Log out', () => { close(); logOut(); })}
         </div>
         {s.audioAvailable && s.mixer?.output && (
           <div className="m-volume">
             <SpeakerIcon level={s.mixer.output.volume} muted={!audioPref.on || s.mixer.output.mute} size={20} />
-            <input type="range" min={0} max={100} value={Math.min(100, s.mixer.output.volume)} aria-label="Volume"
-              style={{ '--fill': `${Math.min(100, s.mixer.output.volume)}%` } as React.CSSProperties}
-              onChange={(e) => s.setVolume('sink', { volume: Number(e.target.value), mute: false })} />
+            <Slider value={Math.min(100, s.mixer.output.volume)} label="Volume"
+              onChange={(v) => s.setVolume('sink', { volume: v, mute: false })} />
           </div>
         )}
         <div className="m-sheet-row">
-          {s.audioAvailable && <button className={part === 'sound' ? 'open' : ''} onClick={() => setPart(part === 'sound' ? null : 'sound')}>Sound</button>}
-          <button className={part === 'apps' ? 'open' : ''} onClick={() => setPart(part === 'apps' ? null : 'apps')}>Running apps</button>
-          <button className={part === 'sessions' ? 'open' : ''} onClick={() => setPart(part === 'sessions' ? null : 'sessions')}>Sessions</button>
+          {s.audioAvailable && <Button active={part === 'sound'} onClick={() => setPart(part === 'sound' ? null : 'sound')}>Sound</Button>}
+          <Button active={part === 'apps'} onClick={() => setPart(part === 'apps' ? null : 'apps')}>Running apps</Button>
+          <Button active={part === 'sessions'} onClick={() => setPart(part === 'sessions' ? null : 'sessions')}>Sessions</Button>
         </div>
         {part === 'sound' && <div className="m-sheet-part"><Mixer s={s} /></div>}
         {part === 'apps' && <div className="m-sheet-part"><RunningApps s={s} /></div>}
         {part === 'sessions' && <div className="m-sheet-part"><SessionList close={close} /></div>}
-        <div className="m-sheet-foot muted small">
+        <div className="m-sheet-foot k-weak">
           {s.name} · {s.status === 'open' ? `${s.stats.fps} fps · ${s.stats.kbps.toFixed(0)} KiB/s` : s.status}
         </div>
         <div className="m-sheet-grip" onClick={close} />

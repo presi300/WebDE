@@ -225,6 +225,18 @@ export function Dialog({ title, children, actions, onClose, size = 'md', classNa
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useOverlayFocus(ref);
+  // Modal: the keyboard stays here, even when an app's window is focused
+  // behind it (a session reconnecting, a window opening). Overlays over
+  // it (menus, another dialog) may take it.
+  useEffect(() => {
+    const back = (e: FocusEvent) => {
+      const el = ref.current, t = e.target as Element | null;
+      if (!el || !t || el.contains(t) || t.closest?.('[data-overlay]')) return;
+      (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el).focus({ preventScroll: true });
+    };
+    document.addEventListener('focusin', back);
+    return () => document.removeEventListener('focusin', back);
+  }, []);
   const trapTab = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key !== 'Tab' || !ref.current) return;

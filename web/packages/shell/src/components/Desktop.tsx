@@ -143,7 +143,7 @@ function DesktopWidgetView({ w }: { w: DesktopWidget }) {
   };
   const remove = () => shell.update((c) => { c.desktop.widgets = c.desktop.widgets.filter((x) => x.id !== w.id); return c; });
   return (
-    <div ref={ref} className={`desk-widget panel kind-${w.type}`} style={style}
+    <div ref={ref} className={`desk-widget k-panel kind-${w.type}`} style={style}
       onPointerDown={(e) => {
         if (e.button !== 0 || (e.target as Element).closest('textarea, button')) return;
         const el = ref.current!, parent = el.parentElement!.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -194,7 +194,7 @@ function Note({ w }: { w: DesktopWidget }) {
 export function StreamMonitor() {
   const s = manager.active;
   useEmitter(s);
-  if (!s) return <div className="muted">No session</div>;
+  if (!s) return <div className="k-weak">No session is shown.</div>;
   const n = s.net;
   return (
     <div className="monitor">

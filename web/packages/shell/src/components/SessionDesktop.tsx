@@ -1,10 +1,11 @@
 // One session's windows, with notices when the session isn't here.
 
-import { useCallback, type ReactNode } from 'react';
+import { useCallback } from 'react';
 import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, type LucideIcon } from '../kit';
+import { Button, Icon } from '../kit';
+import { NoticeCard } from './Notice';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { FileDialogs } from './FileDialog';
 
@@ -23,22 +24,6 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
       {wins.filter((w) => w.kind === 'override').map((w) => <Override key={w.id} s={s} w={w} />)}
       <SessionNotice s={s} />
       {shown && <FileDialogs s={s} />}
-    </div>
-  );
-}
-
-/** A card over the session's windows: what happened, and what to do. */
-function NoticeCard({ icon, tone, title, children, actions }: {
-  icon: LucideIcon; tone: 'neutral' | 'critical'; title: string; children?: ReactNode; actions: ReactNode;
-}) {
-  return (
-    <div className="session-notice blocking">
-      <div className="k-panel notice-card" role="alertdialog" aria-label={title}>
-        <span className={cls('notice-icon', tone === 'critical' && 'critical')}><Icon icon={icon} size={22} /></span>
-        <h2>{title}</h2>
-        {children}
-        <div className="notice-actions">{actions}</div>
-      </div>
     </div>
   );
 }

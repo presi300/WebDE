@@ -1,10 +1,11 @@
 // Authentication prompts from apps (polkit: "authentication is required
 // to…"), asked here because WebDE is the session's authentication agent.
 
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { manager, Emitter, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
+import { Button, Dialog, Icon, Select, TextField } from '../kit';
 
 export interface AuthRequest {
   id: number;
@@ -73,54 +74,50 @@ export function AuthHost() {
   useEffect(() => auth.start(), []);
   const r = mine();
   if (!r) return null;
-  return createPortal(<AuthDialog key={r.id} r={r} />, document.body);
+  return <AuthDialog key={r.id} r={r} />;
 }
 
 function AuthDialog({ r }: { r: AuthRequest }) {
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const formId = useId();
   // A new question: ready for typing again.
   useEffect(() => { setSent(false); setText(''); input.current?.focus(); }, [r.prompt, r.error]);
   const insecure = !window.isSecureContext;
   const session = r.session ? manager.info(r.session)?.name : null;
   const cancel = () => auth.answer(r.id, { cancel: true });
   return (
-    <div className="dialog-backdrop">
-      <form className="dialog panel auth-dialog" onSubmit={(e) => {
+    <Dialog title="Authentication required" size="sm" className="auth-dialog" onClose={cancel}
+      actions={<>
+        <Button onClick={cancel}>Cancel</Button>
+        <Button type="submit" form={formId} variant="primary" disabled={!r.prompt || sent}>Authenticate</Button>
+      </>}>
+      <form id={formId} className="auth-form" onSubmit={(e) => {
         e.preventDefault();
         if (!r.prompt || sent) return;
         setSent(true);
         auth.answer(r.id, { response: text });
-      }} onKeyDown={(e) => { if (e.key === 'Escape') cancel(); }}>
+      }}>
         <div className="auth-head">
-          <span className="auth-lock">🔒</span>
-          <div>
-            <h3>Authentication required</h3>
-            {session && <small className="muted">from “{session}”</small>}
-          </div>
+          <span className="notice-icon accent"><Icon icon={ShieldCheck} size={22} /></span>
+          <p className="auth-message">{r.message}</p>
         </div>
-        <p className="auth-message">{r.message}</p>
+        {session && <p className="k-weak">Asked by an app in “{session}”.</p>}
         {r.command && <code className="auth-command">{r.command}</code>}
         {r.users.length > 1 ? (
-          <label className="auth-row">As
-            <select value={r.user} onChange={(e) => auth.answer(r.id, { user: e.target.value })}>
-              {r.users.map((u) => <option key={u} value={u}>{u}</option>)}
-            </select>
-          </label>
-        ) : <div className="auth-row muted">As <b>{r.user}</b></div>}
-        <input ref={input} type={r.echo ? 'text' : 'password'} autoFocus value={text} disabled={!r.prompt || sent}
-          placeholder={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Waiting…'} autoComplete="current-password"
-          onChange={(e) => setText(e.target.value)} />
-        {r.error && <p className="auth-error">{r.error}</p>}
-        {r.info && <p className="muted">{r.info}</p>}
-        {insecure && <p className="auth-error">This page isn't encrypted (plain HTTP): the password crosses the network readable. Use HTTPS.</p>}
-        <small className="muted auth-action">{r.action}</small>
-        <div className="dialog-buttons">
-          <button type="button" onClick={cancel}>Cancel</button>
-          <button type="submit" className="primary" disabled={!r.prompt || sent}>Authenticate</button>
-        </div>
+          <div className="auth-row"><span className="k-weak">As</span>
+            <Select label="User" value={r.user} options={r.users.map((u) => [u, u] as const)} onChange={(u) => auth.answer(r.id, { user: u })} />
+          </div>
+        ) : <div className="auth-row k-weak">As <b>{r.user}</b></div>}
+        <TextField ref={input} type={r.echo ? 'text' : 'password'} autoFocus data-autofocus value={text} disabled={!r.prompt || sent}
+          aria-label={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Password'} invalid={!!r.error}
+          placeholder={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Waiting…'} autoComplete="current-password" onChange={setText} />
+        {r.error && <p className="k-error">{r.error}</p>}
+        {r.info && <p className="k-weak">{r.info}</p>}
+        {insecure && <p className="k-error">This page isn't encrypted (plain HTTP), so the password crosses the network readable. Use HTTPS.</p>}
+        <small className="k-weak auth-action">{r.action}</small>
       </form>
-    </div>
+    </Dialog>
   );
 }

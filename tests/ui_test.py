@@ -44,7 +44,21 @@ default shell in headless Chromium through the DevTools protocol:
              shows in the Frequent row; the arrows move from it to the list;
              WebDE's own Settings is found; a search for nothing offers to
              run it; Super on its own opens and closes it
-  errors     the page reported no errors
+  widgets    the desktop's menu adds a clock and a note; each widget's
+             menu removes it
+  monitor    the launcher finds the system monitor, which shows the
+             machine and the sessions
+  auth       an authentication prompt (the server's answers faked) asks
+             for the password, with the field focused; Enter sends it
+  picker     with no session shown, the picker lists them; one opens
+  mobile     a mobile session shows the home screen and the navigation
+             bar; the status bar opens the quick settings
+  lock       a password change elsewhere locks this browser: the lock
+             screen says a wrong password is wrong, and the right one
+             unlocks it
+  login      without its cookie, the browser shows the login screen
+  errors     the page reported no errors (but the refused requests of
+             the lock and login steps)
 
 Standard library only (the browser client is the shell test's).
 """
@@ -81,6 +95,26 @@ FAKE_KIOSK = """(() => {
     const url = String(u), method = (o && o.method) || 'GET';
     if (url.endsWith('/api/config') && method === 'GET') { const j = await (await real(u, o)).json(); j.kiosk = true; return answer(j); }
     if (url.endsWith('/api/kiosk')) { if (method === 'PUT') { window.__kioskPuts.push(JSON.parse(o.body)); return answer({}); } return answer(info); }
+    return real(u, o);
+  };
+})()"""
+
+# Authentication prompts, for the page only (polkit isn't here): one
+# request, gone once it's answered.
+FAKE_AUTH = """(() => {
+  const real = window.fetch;
+  window.__authAnswers = [];
+  const req = {id: 7, action: 'org.example.webde.test', message: 'Authentication is needed to change the test settings.', icon: '',
+    command: '/usr/bin/true --test', users: ['root'], user: 'root', session: null, prompt: 'Password: ', echo: false, error: '', info: ''};
+  const answer = (v) => new Response(JSON.stringify(v), {status: 200, headers: {'content-type': 'application/json'}});
+  window.fetch = async (u, o) => {
+    const url = String(u);
+    if (url.includes('/api/auth/wait/')) {
+      if (!/\\/wait\\/0$/.test(url)) await new Promise((r) => setTimeout(r, 300));
+      const done = window.__authAnswers.length > 0;
+      return answer({version: done ? 2 : 1, registered: true, status: '', requests: done ? [] : [req]});
+    }
+    if (/\\/api\\/auth\\/\\d+$/.test(url)) { window.__authAnswers.push(JSON.parse(o.body)); return answer({}); }
     return real(u, o);
   };
 })()"""
@@ -441,6 +475,8 @@ def main():
                 tab.type("\n")
                 tab.until("!document.querySelector('.k-dialog')", 5, "Enter to rename")
             tab.until("document.querySelector('.sessions-btn span')?.textContent === 'Renamed'", 10, "the session renamed")
+            tab.js("if (document.querySelector('.sessions-menu')) document.querySelector('.sessions-btn').click()")
+            tab.until("!document.querySelector('.sessions-menu')", 5, "the sessions to close")
 
         def notify():
             cmd = ("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
@@ -454,9 +490,11 @@ def main():
             tab.until("!document.querySelector('.notification')", 5, "Dismiss to take it away")
             if args.shots:
                 # The crash screen, faked (for the screenshot only).
-                tab.js("(() => { const s = webde.manager.active; s.crash = {name: 'x', reason: 'The compositor stopped (signal 11).'}; s.status = 'ended'; s.changed(); })()")
+                tab.js("(() => { const s = webde.manager.active; window.__was = [s.crash, s.status]; s.crash = {name: 'x', reason: 'The compositor stopped (signal 11).'}; s.status = 'ended'; s.changed(); })()")
                 time.sleep(0.3)
                 shot("crash")
+                tab.js("(() => { const s = webde.manager.active; [s.crash, s.status] = window.__was; s.changed(); })()")
+                tab.until("!document.querySelector('.notice-card')", 5, "the faked crash screen gone")
 
         def files():
             root = f"{tmp}/files"
@@ -502,9 +540,110 @@ def main():
                 out = f.read()
             check("photo.png" in out, f"the app got the file: {out!r}")
 
+        def context_menu(sel, item):
+            tab.js(f"""(() => {{ const e = [...document.querySelectorAll({json.dumps(sel)})].at(-1), r = e.getBoundingClientRect();
+              e.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, clientX: r.x + 8, clientY: r.y + 8}})); }})()""")
+            tab.until("document.querySelector('.k-context-menu')", 5, f"the menu of {sel}")
+            tab.js(f"[...document.querySelectorAll('.k-context-menu .k-menu-item')].find(b => b.textContent.startsWith({json.dumps(item)})).click()")
+            tab.until("!document.querySelector('.k-context-menu')", 5, "the menu to close")
+
+        def widgets():
+            def count(kind):
+                return tab.js(f"document.querySelectorAll('.desk-widget.kind-{kind}').length")
+            had = {k: count(k) for k in ("clock", "note")}
+            for kind, item in (("clock", "Add clock"), ("note", "Add note")):
+                context_menu(".desktop-bg", item)
+                tab.until(f"document.querySelectorAll('.desk-widget.kind-{kind}').length === {had[kind] + 1}", 5, f"a {kind} widget added")
+            check(tab.js("/\\d:\\d\\d/.test(document.querySelector('.big-clock').textContent)"), "the clock shows the time")
+            shot("widgets")
+            for kind in ("clock", "note"):
+                context_menu(f".desk-widget.kind-{kind}", "Remove widget")
+                tab.until(f"document.querySelectorAll('.desk-widget.kind-{kind}').length === {had[kind]}", 5, f"the {kind} widget removed")
+
+        def monitor():
+            tab.js("document.querySelector('.menu-btn').click()")
+            tab.until("document.querySelector('.app-menu input[type=search]')", 10, "the launcher")
+            tab.type("monitor")
+            tab.until("[...document.querySelectorAll('.app-menu .app-item')].some(b => b.innerText.includes('System monitor'))", 5, "the monitor found")
+            tab.js("[...document.querySelectorAll('.app-menu .app-item')].find(b => b.innerText.includes('System monitor')).click()")
+            tab.until("document.querySelectorAll('.sysmon .mon-card').length >= 3", 15, "the monitor, measuring")
+            tab.until("document.querySelector('.sysmon .mon-session')", 10, "with the session")
+            shot("monitor")
+            tab.js("document.querySelector('.sysmon').closest('[data-id]').querySelector('.wbtn.close').click()")
+            tab.until("!document.querySelector('.sysmon')", 5, "the monitor to close")
+
+        def auth():
+            tab.call("Page.enable")
+            sid = tab.call("Page.addScriptToEvaluateOnNewDocument", source=FAKE_AUTH)["identifier"]
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.auth-dialog input')", 20, "the authentication prompt")
+            tab.until("document.activeElement === document.querySelector('.auth-dialog input')", 5, "its field to have the keyboard")
+            check("change the test settings" in tab.js("document.querySelector('.auth-dialog').innerText"), "the app's message")
+            shot("auth")
+            tab.type("secret\n")
+            tab.until("window.__authAnswers.some(a => a.response === 'secret')", 5, "the password sent")
+            tab.until("!document.querySelector('.auth-dialog')", 5, "the prompt to go")
+            tab.call("Page.removeScriptToEvaluateOnNewDocument", identifier=sid)
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "the desktop again")
+
+        def picker():
+            tab.js("webde.manager.list.forEach(i => webde.manager.detach(i.id))")
+            tab.until("document.querySelector('.notice-card.picker .session-row')", 10, "the session picker")
+            shot("picker")
+            tab.js("document.querySelector('.picker .session-main').click()")
+            tab.until("!document.querySelector('.picker') && document.querySelector('.bar .conn-dot.up')", 20, "the session opened")
+
+        def mobile():
+            was = tab.js("webde.manager.activeId")
+            tab.js("webde.manager.create(undefined, true)")
+            tab.until("document.querySelector('.shell.mobile .m-nav') && document.querySelector('.m-home .m-search input')", 30, "the mobile shell")
+            tab.until("document.querySelectorAll('.m-home .m-app').length > 0", 15, "the home screen's apps")
+            shot("mobile-home")
+            tab.js("""(() => { const c = document.querySelector('.m-clock');
+              c.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, clientY: 10}));
+              c.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, clientY: 10})); })()""")
+            tab.until("document.querySelectorAll('.m-sheet .m-tile').length >= 6", 5, "the quick settings")
+            time.sleep(0.4)  # its opening animation
+            shot("mobile-sheet")
+            tab.js("document.querySelector('.m-sheet-grip').click()")
+            tab.until("!document.querySelector('.m-sheet')", 5, "the quick settings to close")
+            mid = tab.js("webde.manager.activeId")
+            check(mid != was, "a new session")
+            tab.js(f"webde.manager.end({json.dumps(mid)})")
+            tab.js(f"webde.manager.activate({json.dumps(was)})")
+            tab.until("!document.querySelector('.shell.mobile') && document.querySelector('.bar .conn-dot.up')", 20, "back on the desktop session")
+
+        refused = []  # the events of the lock and login steps (requests answered 401/403 there)
+
+        def lock():
+            start = len(tab.events)
+            check(w.post("/api/password", {"current": smoke.PASSWORD, "new": smoke.NEW_PASSWORD}, cookie=cookie)[0] == 200, "changing the password")
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.login-card input[type=password]')", 20, "the lock screen")
+            tab.until("document.activeElement === document.querySelector('.login-card input')", 5, "its field to have the keyboard")
+            tab.type("wrong\n")
+            tab.until("document.querySelector('.login-card .k-error')", 10, "a wrong password refused")
+            shot("lock")
+            tab.type(smoke.NEW_PASSWORD + "\n")
+            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "unlocked, the desktop")
+            refused.append((start, len(tab.events)))
+
+        def login():
+            start = len(tab.events)
+            tab.call("Network.clearBrowserCookies")
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.login-card h2')?.textContent === 'Log in to WebDE'", 20, "the login screen")
+            check(tab.js("document.querySelector('.login-command')?.textContent") == "webde --login-link", "with the command to run here")
+            shot("login")
+            refused.append((start, len(tab.events)))
+            desktop()
+
         def errors():
             bad = []
-            for m in tab.events:
+            for i, m in enumerate(tab.events):
+                if m.get("method") == "Log.entryAdded" and any(a <= i < b for a, b in refused) and m["params"]["entry"].get("source") == "network":
+                    continue
                 if m.get("method") == "Runtime.exceptionThrown":
                     bad.append(m["params"]["exceptionDetails"].get("text", ""))
                 elif m.get("method") == "Log.entryAdded" and m["params"]["entry"]["level"] == "error":
@@ -517,7 +656,8 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify), ("errors", errors))
+                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                 ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:
             if only is None or name == "desktop" or name in only:

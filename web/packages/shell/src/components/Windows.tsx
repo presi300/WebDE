@@ -65,7 +65,7 @@ export function LayerSurface({ s, w }: { s: Session; w: Win }) {
 }
 
 /** Icons of the shell's own windows. */
-const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon };
+export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon };
 
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];

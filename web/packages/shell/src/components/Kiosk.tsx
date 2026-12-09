@@ -34,7 +34,8 @@ function keysym(code: string): string | null {
 function KeyCapture({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [listening, setListening] = useState(false);
   return (
-    <input className={`key-capture${listening ? ' listening' : ''}`} readOnly aria-label="Keys" value={listening ? 'Press the keys…' : value || 'Click to set'}
+    <span className={`k-field key-capture${listening ? ' listening' : ''}`}>
+    <input readOnly aria-label="Keys" value={listening ? 'Press the keys…' : value || 'Click to set'}
       onFocus={() => setListening(true)} onBlur={() => setListening(false)}
       onKeyDown={(e) => {
         e.preventDefault();
@@ -46,6 +47,7 @@ function KeyCapture({ value, onChange }: { value: string; onChange: (v: string) 
         onChange([...mods, k].join('+'));
         (e.target as HTMLInputElement).blur();
       }} />
+    </span>
   );
 }
 
@@ -132,7 +134,7 @@ function Status() {
   return (
     <div className="set-prose">
       {!k.info.available && <p><b>It isn’t running right now</b>: changes apply when it next starts.</p>}
-      {k.error && <p className="error">{k.error}</p>}
+      {k.error && <p className="k-error">{k.error}</p>}
       {k.info.available && !k.error && <p className="k-weak">Running. Changes apply at once.</p>}
     </div>
   );

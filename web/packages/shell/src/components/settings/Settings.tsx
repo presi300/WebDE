@@ -245,9 +245,9 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
   if (asLink) {
     control = <Button size="sm" variant="plain" icon={ChevronRight} onClick={onShow}>Show</Button>;
   } else if (needsServer && !server) {
-    control = serverError ? <span className="error">{serverError}</span> : <span className="k-weak">Loading…</span>;
+    control = serverError ? <span className="k-error">{serverError}</span> : <span className="k-weak">Loading…</span>;
   } else if (needsKiosk && !kiosk) {
-    control = kioskError ? <span className="error">{kioskError}</span> : <span className="k-weak">Loading…</span>;
+    control = kioskError ? <span className="k-error">{kioskError}</span> : <span className="k-weak">Loading…</span>;
   } else {
     control = <LabelContext.Provider value={def.label}><def.Control /></LabelContext.Provider>;
     if (needsServer && server) {

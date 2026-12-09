@@ -2,11 +2,12 @@
 // isn't logged in sees instead of the desktop.
 
 import { useEffect, useState } from 'react';
-import { Copy, Link, Plus } from 'lucide-react';
+import { Copy, KeyRound, Link, LockKeyhole, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Badge, Button, Panel, Select, TextField } from '../kit';
 import { ask, confirmDialog } from './ui';
+import { NoticeCard } from './Notice';
 
 const KIND: Record<DeviceInfo['kind'], string> = {
   local: 'on this machine',
@@ -102,7 +103,7 @@ export function DeviceList() {
     else load();
   };
 
-  if (error) return <p className="error">{error}</p>;
+  if (error) return <p className="k-error">{error}</p>;
   if (!list) return <p className="k-weak">Loading…</p>;
   return (
     <div className="set-devices">
@@ -185,15 +186,15 @@ function PasswordConfirm({ label, onConfirm, onCancel }: { label: string; onConf
     setBusy(false);
   };
   return (
-    <div className="password-confirm">
-      <div className="muted">{label}</div>
-      <div className="row">
-        <input type="password" className="grow" value={pw} autoFocus autoComplete="current-password" onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
-        <button className="primary" disabled={busy || !pw} onClick={go}>OK</button>
-        <button onClick={onCancel}>Cancel</button>
+    <form className="password-confirm" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <div className="k-weak">{label}</div>
+      <div className="password-row">
+        <TextField type="password" className="set-grow" value={pw} autoFocus autoComplete="current-password" aria-label="Password" invalid={!!error} onChange={setPw} />
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy || !pw}>OK</Button>
       </div>
-      {error && <p className="error">{error}</p>}
-    </div>
+      {error && <p className="k-error">{error}</p>}
+    </form>
   );
 }
 
@@ -217,12 +218,12 @@ function NewPassword({ min, onSubmit, button }: { min: number; onSubmit: (pw: st
     setBusy(false);
   };
   return (
-    <div className="new-password">
-      <input type="password" placeholder="New password" autoFocus autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} />
-      <input type="password" placeholder="Again" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} />
-      {(problem || error) && <p className="error">{problem || error}</p>}
-      <div className="row"><button className="primary" disabled={busy || !!problem || !a || a !== b} onClick={go}>{button}</button></div>
-    </div>
+    <form className="new-password" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <TextField type="password" placeholder="New password" aria-label="New password" autoFocus autoComplete="new-password" value={a} onChange={setA} />
+      <TextField type="password" placeholder="The same again" aria-label="The same again" autoComplete="new-password" value={b} invalid={b.length > 0 && a !== b} onChange={setB} />
+      {(problem || error) && <p className="k-error">{problem || error}</p>}
+      <div className="password-submit"><Button type="submit" variant="primary" disabled={busy || !!problem || !a || a !== b}>{button}</Button></div>
+    </form>
   );
 }
 
@@ -239,7 +240,7 @@ function PasswordSection({ source, onChange }: { source: PasswordSource; onChang
       ) : (
         <Panel className="password-card">
           {source === 'stored' && (
-            <input type="password" placeholder="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <TextField type="password" placeholder="Current password" aria-label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} />
           )}
           <NewPassword
             min={8}
@@ -296,37 +297,33 @@ export function LockScreen({ me }: { me: Me }) {
   };
   if (me.state === 'setup') {
     return (
-      <div className="session-notice blocking">
-        <div className="panel notice-card login-card">
-          <h2>Set a password for WebDE</h2>
-          <p>
-            It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and other paired devices when they lock
-            (unused for a while, or the kiosk left idle). New devices still need a one-time link.
-          </p>
-          <NewPassword
-            min={me.min_password}
-            button="Set password"
-            onSubmit={async (p) => {
-              await api.setPassword(p);
-              location.reload();
-            }}
-          />
-        </div>
-      </div>
+      <NoticeCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
+        <p>
+          It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and the other paired devices when they lock
+          (after going unused, or the kiosk left idle). New devices still need a one-time link.
+        </p>
+        <NewPassword
+          min={me.min_password}
+          button="Set password"
+          onSubmit={async (p) => {
+            await api.setPassword(p);
+            location.reload();
+          }}
+        />
+      </NoticeCard>
     );
   }
+  const kiosk = me.device.kind === 'kiosk';
   return (
-    <div className="session-notice blocking">
-      <div className="panel notice-card login-card">
-        <h2>{me.device.kind === 'kiosk' ? 'WebDE is locked' : 'Unlock this device'}</h2>
-        <p className="muted">{me.device.kind === 'kiosk' ? 'Enter the WebDE password.' : `${me.device.name}: paired, but locked. Enter the WebDE password.`}</p>
-        <div className="row">
-          <input type="password" className="grow" autoFocus autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && unlock()} />
-          <button className="primary" disabled={busy || !pw || wait > 0} onClick={unlock}>Unlock</button>
-        </div>
-        {wait > 0 ? <p className="error">Too many wrong passwords. Try again in {wait} s.</p> : error && <p className="error">{error}</p>}
-      </div>
-    </div>
+    <NoticeCard icon={LockKeyhole} tone="accent" title={kiosk ? 'WebDE is locked' : 'Unlock this device'} className="login-card">
+      <p>{kiosk ? 'Enter the WebDE password to unlock.' : `“${me.device.name}” is paired, but locked. Enter the WebDE password to unlock it.`}</p>
+      <form className="password-row" onSubmit={(e) => { e.preventDefault(); unlock(); }}>
+        <TextField type="password" className="set-grow" autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password"
+          value={pw} invalid={!!error} onChange={setPw} />
+        <Button type="submit" variant="primary" disabled={busy || !pw || wait > 0}>Unlock</Button>
+      </form>
+      {wait > 0 ? <p className="k-error">Too many wrong passwords. Try again in {wait} s.</p> : error && <p className="k-error">{error}</p>}
+    </NoticeCard>
   );
 }
 
@@ -386,7 +383,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
             <div className="grow">
               <p>Enter this code in the login service:</p>
               <code className="pair-code">{code.code}</code>
-              <p className="muted">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Or, on this machine: <code>webde --pair</code>.</p>
+              <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Or, on this machine: <code>webde --pair</code>.</p>
             </div>
           ) : <p className="k-weak">The code expired. Make a new one.</p>}
         </Panel>
@@ -424,7 +421,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       {link && (
         <Panel className="device-link">
           {!link.reachable && (
-            <p className="error">WebDE only listens on this machine, so other devices can't reach it. Change the listen address in System (then restart WebDE).</p>
+            <p className="k-error">WebDE only listens on this machine, so other devices can't reach it. Change the listen address in System (then restart WebDE).</p>
           )}
           {left > 0 ? (
             <>
@@ -432,12 +429,12 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
               <div className="grow">
                 <p>Open this on the device, or scan the code{link.urls.length > 1 ? ' (if it doesn’t load, try the other addresses)' : ''}:</p>
                 {link.urls.map((u) => (
-                  <div key={u} className="row">
+                  <div key={u} className="link-row">
                     <code className="grow link-url">{u}</code>
                     <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('copied'), () => toasts.show("couldn't copy"))}>Copy</Button>
                   </div>
                 ))}
-                <p className="muted">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
+                <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
               </div>
             </>
           ) : <p className="k-weak">The link expired. Make a new one.</p>}
@@ -453,43 +450,40 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
   const href = (s: LoginOption) =>
     `${s.url}/login?webde=${encodeURIComponent(s.instance)}&return=${encodeURIComponent(location.origin)}`;
   return (
-    <div className="session-notice blocking">
-      <div className="panel notice-card login-card">
-        <h2>Log in to WebDE</h2>
-        {services.length > 0 && (
-          <>
-            <div className="login-services">
-              {services.map((s) => (
-                <a key={s.url} className="button primary" href={href(s)}>Log in with {s.name || 'the login service'}</a>
-              ))}
-            </div>
-            <p className="muted">Or:</p>
-          </>
-        )}
-        {local ? (
-          <>
-            <p>This browser isn't logged in. In a terminal on this machine, run</p>
-            <pre>webde --login-link</pre>
-            <p>and open the link it prints here. It works once.</p>
-          </>
-        ) : (
-          <>
-            <p>This device isn't logged in. On a device that is, open <b>Settings → Devices → Add a device</b>, then open the link here or scan its code.</p>
-            <p className="muted">Or, in a terminal on the machine WebDE runs on: <code>webde --login-link --device "Name"</code>.</p>
-          </>
-        )}
-        {origins.length > 0 && (
-          <>
-            <p className="muted">Logged in at another address of this machine? Log in here from there:</p>
-            <div className="login-services">
-              {origins.map((o) => (
-                <a key={o} className="button" href={`${o}/handoff?to=${encodeURIComponent(location.origin)}`}>From {o.replace(/^https?:\/\//, '')}</a>
-              ))}
-            </div>
-          </>
-        )}
-        <div className="row"><button className="primary" onClick={() => location.reload()}>Try again</button></div>
-      </div>
-    </div>
+    <NoticeCard icon={LogIn} tone="accent" title="Log in to WebDE" className="login-card"
+      actions={<Button icon={RotateCw} onClick={() => location.reload()}>Try again</Button>}>
+      {services.length > 0 && (
+        <>
+          <div className="login-services">
+            {services.map((s) => (
+              <a key={s.url} className="k-btn k-btn-primary" href={href(s)}><span className="k-btn-label">Log in with {s.name || 'the login service'}</span></a>
+            ))}
+          </div>
+          <p className="login-or">or</p>
+        </>
+      )}
+      {local ? (
+        <>
+          <p>This browser isn't logged in. In a terminal on this machine, run</p>
+          <pre className="login-command">webde --login-link</pre>
+          <p>and open the link it prints here. The link works once.</p>
+        </>
+      ) : (
+        <>
+          <p>This device isn't logged in. On a device that is, open <b>Settings → Devices &amp; sign-in</b> and make a link, then open it here or scan its code.</p>
+          <p>Or, in a terminal on the machine WebDE runs on: <code>webde --login-link --device "Name"</code></p>
+        </>
+      )}
+      {origins.length > 0 && (
+        <>
+          <p>Logged in at another address of this machine? Log in here from there:</p>
+          <div className="login-services">
+            {origins.map((o) => (
+              <a key={o} className="k-btn k-btn-secondary" href={`${o}/handoff?to=${encodeURIComponent(location.origin)}`}><span className="k-btn-label">From {o.replace(/^https?:\/\//, '')}</span></a>
+            ))}
+          </div>
+        </>
+      )}
+    </NoticeCard>
   );
 }

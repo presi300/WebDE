@@ -362,6 +362,11 @@ folders; none touches a running WebDE or anything user-wide.
   click, closes one from its preview, and switches to a button per window; window buttons
   sit on the left and leave the keyboard with the app; the title bar's menu works by
   keyboard; a rename dialog takes Enter and Escape; an app's file dialog lists, selects by
-  keyboard, finds a folder below by searching, opens it, goes up and returns the file; an app's notification shows its actions
-  and can be dismissed; no page errors. Other changes to the default shell are also checked by running it in a
+  keyboard, finds a folder below by searching, opens it, goes up and returns the file; an
+  app's notification shows its actions and can be dismissed; desktop widgets are added and
+  removed from their menus; the launcher opens the system monitor; an authentication prompt
+  (faked in the page) takes the password with Enter; the session picker opens a session; a
+  mobile session shows its home screen and quick settings; a password change elsewhere locks
+  the browser, whose lock screen refuses a wrong password and takes the right one; without
+  its cookie the browser shows the login screen; no page errors. Other changes to the default shell are also checked by running it in a
   browser against a WebDE on a spare port.
