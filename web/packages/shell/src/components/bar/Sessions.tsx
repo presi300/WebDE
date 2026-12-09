@@ -58,7 +58,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
               <span className="session-text">
                 <b>{info.mobile && <Phone />}{info.name}</b>
                 <small>
-                  {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? 'open in another tab: click to move it here' : 'running in the background'}
+                  {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? 'open in another tab. Click to move it here.' : 'running in the background'}
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
                 {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from its menu.">not responding</small>}
@@ -83,7 +83,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
               <span className="dot stopped" />
               <span className="session-text">
                 <b>{r.mobile && <Phone />}{r.name}</b>
-                <small>stopped {new Date(r.saved * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}: click to restore</small>
+                <small>stopped {new Date(r.saved * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}. Click to restore.</small>
                 {apps && <small>{apps}</small>}
               </span>
             </button>

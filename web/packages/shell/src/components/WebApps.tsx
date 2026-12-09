@@ -12,7 +12,7 @@ const Settings = lazy(() => import('./settings/Settings'));
 export function openSettings(section?: string, setting?: string) {
   const s = manager.active;
   if (!s) {
-    toasts.show('open a session first');
+    toasts.show('Open a session first.');
     return;
   }
   s.openWeb('settings', 'Settings', { w: 900, h: 640 }, section || setting ? { section, setting, at: Date.now() } : undefined);
@@ -21,7 +21,7 @@ export function openSettings(section?: string, setting?: string) {
 /** Open the system monitor in the session in front. */
 export function openMonitor() {
   const s = manager.active;
-  if (!s) { toasts.show('open a session first'); return; }
+  if (!s) { toasts.show('Open a session first.'); return; }
   s.openWeb('monitor', 'System Monitor', { w: 900, h: 640 });
 }
 

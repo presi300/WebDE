@@ -827,15 +827,15 @@ the link:
   their changes add up and go out when they show again. Their apps are told to draw at most
   once a second and, with xdg-shell 6, that they're suspended, so a music player in the
   background doesn't keep redrawing at 60 fps.
-- **When windows move** (Settings → Displays & input; the default for every browser under Advanced): *Prefer
+- **Motion** (Settings → Displays & input; the default for every browser under Advanced): *Prefer
   smoothness* switches to video after two quick big changes, sends big windows (over about
   1.6 MP) at half resolution while they move, and waits a little longer before
   sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
   motion, at a higher bitrate, and sharpens sooner. Fullscreen windows (games) aren't
   affected.
-- **Resizing windows** (Settings → Displays & input; the default for every browser under Advanced): each new size
+- **Window resizing** (Settings → Displays & input; the default for every browser under Advanced): each new size
   means a redraw and a full frame at that size, so resizing live trails the pointer on a
-  slow link. *Live* tells the app every size as you drag. *When the pointer pauses* tells it
+  slow link. *Live* tells the app every size as you drag. *When paused* tells it
   once the pointer has stood still for 250 ms, and on release. *On release* tells it only
   then. Until the app has drawn the size shown, the window shows its last frame stretched
   to that size, dimmed, with the app's icon. *Automatic* (the default) is live on this

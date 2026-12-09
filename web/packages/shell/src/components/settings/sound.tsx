@@ -63,8 +63,8 @@ function SessionMixer() {
 
 export const sound: SettingDef[] = [
   {
-    id: 'sound.mixer', section: 'sound', group: 'Volume', scope: 'session', layout: 'bare', label: 'Volume, and the sound of each app',
-    description: 'Every device connected to the session hears the same mix',
+    id: 'sound.mixer', section: 'sound', group: 'Volume', scope: 'session', layout: 'bare', label: 'Volume mixer',
+    description: 'Every device connected to the session hears the same mix.',
     words: 'mixer mute speakers loud quiet microphone mic share live recording apps playing', Control: SessionMixer,
   },
   {
@@ -73,28 +73,28 @@ export const sound: SettingDef[] = [
   },
   {
     id: 'sound.input', section: 'sound', group: 'This device', scope: 'browser', label: 'Microphone',
-    description: 'Names appear once the microphone has been shared', words: 'mic input audio device', Control: Microphone,
+    description: 'Device names appear once you allow microphone access.', words: 'mic input audio device', Control: Microphone,
   },
   {
     id: 'sound.echoCancellation', section: 'sound', group: 'This device', scope: 'browser', label: 'Echo cancellation',
-    description: 'Keeps the speakers out of the microphone (headphones don’t need it)', words: 'mic microphone', Control: processing('echoCancellation'),
+    description: 'Stops the speakers from echoing into the microphone. Not needed with headphones.', words: 'mic microphone', Control: processing('echoCancellation'),
   },
   {
     id: 'sound.noiseSuppression', section: 'sound', group: 'This device', scope: 'browser', label: 'Noise suppression',
-    description: 'Filters out background noise', words: 'mic microphone', Control: processing('noiseSuppression'),
+    description: 'Filters out background noise.', words: 'mic microphone', Control: processing('noiseSuppression'),
   },
   {
-    id: 'sound.autoGain', section: 'sound', group: 'This device', scope: 'browser', label: 'Automatic level',
-    description: 'Evens out how loud you are; off for music', words: 'mic microphone gain agc', Control: processing('autoGainControl'),
+    id: 'sound.autoGain', section: 'sound', group: 'This device', scope: 'browser', label: 'Automatic gain',
+    description: 'Keeps your voice at an even volume. Turn it off for music.', words: 'mic microphone gain agc', Control: processing('autoGainControl'),
   },
   {
     id: 'session.audio', section: 'sound', group: 'Sessions', label: 'Sound in sessions',
-    description: 'A virtual speaker and microphone in each new session', words: 'audio pulseaudio pipewire',
+    description: 'A virtual speaker and microphone in each new session.', words: 'audio pulseaudio pipewire',
     ...serverToggle('session.audio'),
   },
   {
     id: 'browser.sound', section: 'sound', group: 'Defaults for other browsers', advanced: true, label: 'Play sound',
-    description: 'Whether a browser plays the session’s sound until it’s told otherwise', words: 'audio default',
+    description: 'Whether a browser plays the session’s sound until it’s changed there.', words: 'audio default',
     ...serverToggle('browser.sound'),
   },
   {
@@ -106,7 +106,7 @@ export const sound: SettingDef[] = [
     ...serverToggle('browser.noise_suppression'),
   },
   {
-    id: 'browser.auto_gain', section: 'sound', group: 'Defaults for other browsers', advanced: true, label: 'Automatic level', words: 'mic microphone gain default',
+    id: 'browser.auto_gain', section: 'sound', group: 'Defaults for other browsers', advanced: true, label: 'Automatic gain', words: 'mic microphone gain default',
     ...serverToggle('browser.auto_gain'),
   },
 ];

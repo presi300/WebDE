@@ -68,7 +68,7 @@ export const MODULES: Record<BarWidgetType, BarModule> = {
     options: { seconds: { label: 'Seconds', default: false }, date: { label: 'Date', default: false } }, View: ClockModule },
   clipboard: { name: 'Clipboard sync', description: 'Send the browser clipboard to apps now (the status menu does this too)', icon: ClipboardPaste,
     View: ({ s }) => (
-      <button className="bar-btn icon" disabled={!s} title="Send the browser clipboard to apps (it also goes whenever this tab comes back to the front)"
+      <button className="bar-btn icon" disabled={!s} title="Send this browser’s clipboard to apps. It’s also sent whenever this tab comes back to the front."
         onClick={() => s?.syncClipboardFromBrowser(true)}><Icon icon={ClipboardPaste} /></button>
     ) },
   settings: { name: 'Settings', description: 'Opens the settings', icon: SettingsIcon,
@@ -108,13 +108,13 @@ function PinnedModule({ s, bar }: ModuleProps) {
         <button key={p.id} className="bar-btn icon pinned-app" title={p.name} onClick={() => launch(s, p.cmd, p.name, p.icon)}
           onContextMenu={(e) => openMenu(e, [
             { label: 'Open', icon: PlayIcon, action: () => launch(s, p.cmd, p.name, p.icon) },
-            { label: 'Add to desktop', icon: MonitorIcon, action: () => addToDesktop(p) },
+            { label: 'Add to the desktop', icon: MonitorIcon, action: () => addToDesktop(p) },
             { label: 'Rename…', icon: PencilIcon, action: async () => {
               const name = await ask('Rename', p.name, 'Rename');
               if (name) shell.update((c) => { c.pinned = c.pinned.map((x) => (x.id === p.id ? { ...x, name } : x)); return c; });
             } },
             { separator: true },
-            { label: 'Unpin', icon: XIcon, danger: true, action: () => unpin(p.id) },
+            { label: 'Unpin from the bar', icon: XIcon, danger: true, action: () => unpin(p.id) },
           ])}>
           <AppIcon name={p.icon} label={p.name} size={20} />
           <Elsewhere cmd={p.cmd} icon={p.icon} dot />

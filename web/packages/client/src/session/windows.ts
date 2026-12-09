@@ -658,7 +658,7 @@ export abstract class Windows extends Connection {
 
   ringBell(w?: Win) {
     if (w) { w.bell++; this.changed(); }
-    else toasts.show('🔔');
+    else toasts.show('An app rang the bell.', 2000);
   }
 
   /** Windows change all the time: work out which can be seen once things

@@ -327,13 +327,13 @@ export abstract class Keyboard extends Pointer {
 
   protected onClipboardText(text: string) {
     this.lastClip = text;
-    writeClipboard(() => navigator.clipboard.writeText(text), 'copied');
+    writeClipboard(() => navigator.clipboard.writeText(text), 'Copied.');
   }
 
   protected onClipboardImage(buf: ArrayBuffer) {
     this.lastClip = null;
     const blob = new Blob([new Uint8Array(buf, 1)], { type: 'image/png' });
-    writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]), 'image copied');
+    writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]), 'Image copied.');
   }
 
   /** Pull the browser clipboard into the host (for pastes the browser
@@ -352,10 +352,10 @@ export abstract class Keyboard extends Pointer {
       if (text && text !== this.lastClip) {
         this.lastClip = text;
         this.send({ t: 'set_clipboard', text });
-        toasts.show('clipboard synced');
-      } else if (ask) toasts.show('clipboard already in sync');
+        toasts.show('Clipboard synced.');
+      } else if (ask) toasts.show('The clipboard is already in sync.');
     } catch {
-      if (ask) toasts.show('clipboard access denied');
+      if (ask) toasts.show('The browser didn\'t allow clipboard access.');
     }
   }
 

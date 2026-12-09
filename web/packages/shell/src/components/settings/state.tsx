@@ -66,11 +66,11 @@ export function SettingsState({ session, children }: { session: Session; childre
         setSaving(true);
         try {
           loaded(await api.patchConfig(changes ?? {}));
-          toasts.show('settings saved — new sessions use them');
+          toasts.show('Saved. New sessions use the new settings.');
           // Streaming defaults apply at once.
           manager.loadDefaults();
         } catch (e: any) {
-          toasts.show(`saving failed: ${e.message || e}`, 5000);
+          toasts.show(`Couldn't save: ${e.message || e}`, 5000);
         }
         setSaving(false);
       },
@@ -91,7 +91,7 @@ export function SettingsState({ session, children }: { session: Session; childre
         timer.current = window.setTimeout(() => {
           api.saveKiosk(next).then(() => { setKioskError(''); if (refresh) setTimeout(loadKiosk, 800); }, (e) => {
             setKioskError(String(e?.message || e));
-            toasts.show('this screen: settings not applied');
+            toasts.show('Couldn\'t apply the settings to this screen.');
           });
         }, 250);
         return next;

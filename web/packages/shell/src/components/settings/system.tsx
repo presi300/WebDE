@@ -151,91 +151,91 @@ export const system: SettingDef[] = [
   // ---------------------------------------------------------- sessions
   {
     id: 'sessions', section: 'sessions', group: 'Sessions', scope: 'none', layout: 'stacked', label: 'Your sessions',
-    description: 'Each session is a desktop with its own apps, running on the server whatever the browser does. A tab can show several; opening one that another tab shows moves it here, and closing a tab leaves its sessions running.',
+    description: 'Each session is a desktop with its own apps, running on the server. A tab can show several. Opening one that another tab shows moves it here; closing a tab leaves its sessions running.',
     words: 'desktops workspaces switch new end close reconnect', Control: Sessions,
   },
   {
-    id: 'session.restore', section: 'sessions', group: 'Sessions', label: 'Restore after a crash',
-    description: 'Start a session that crashed or was shut down again, with its apps and windows',
-    words: 'recover recovery reopen resume reboot shutdown',
+    id: 'session.restore', section: 'sessions', group: 'Sessions', label: 'Restore sessions',
+    description: 'Start a session that crashed or was shut down again, with its apps and windows.',
+    words: 'crash recover recovery reopen resume reboot shutdown',
     ...serverSelect('session.restore', [['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']], 'ask'),
   },
   // ---------------------------------------------------------- devices & sign-in
   {
     id: 'devices', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Logged-in browsers',
-    description: 'Logging one out also closes the sessions it has open (they keep running)',
+    description: 'Logging one out closes its sessions there. They keep running.',
     words: 'devices log out logout rename lock sign out phones laptops', Control: DeviceList,
   },
   {
     id: 'devices.add', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Add a device',
-    description: 'Makes a link (and a QR code) that logs one device in. It works once, for 10 minutes.',
+    description: 'Makes a link and a QR code that log one device in. It works once, within 10 minutes.',
     words: 'pair login link qr code phone new', Control: AddDevicePanel,
   },
   {
     id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'On this machine',
-    description: 'In a terminal, “webde --login-link” prints a link for a browser on this machine. These logins only work here, not from other devices or through a proxy.',
+    description: 'In a terminal, “webde --login-link” prints a link for a browser on this machine. It doesn’t work from other devices or through a proxy.',
     words: 'terminal command login link', Control: () => null,
   },
   {
     id: 'password', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'WebDE password',
-    description: 'Unlocks paired devices that locked: unused for too long, the kiosk at start or when left idle, or after the password changed. It never pairs a new device: that takes a link.',
+    description: 'Unlocks paired devices that locked: after going unused, the kiosk at start or when idle, or after a password change. New devices still need a link.',
     words: 'change set unlock lock screen', Control: PasswordPanel,
   },
   {
     id: 'login-services', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'Login services',
-    description: 'A login service (WebDE-auth) logs people in with passkeys or passwords and sends them here, logged in',
+    description: 'A login service (WebDE-auth) signs people in with passkeys or passwords, then sends them here.',
     words: 'webde-auth passkeys pair unpair sso', Control: LoginServicesPanel,
   },
   {
-    id: 'auth.prompts', section: 'devices', group: ACCOUNT, scope: 'none', layout: 'stacked', label: 'Password prompts of apps',
-    description: 'When an app needs an administrator’s password, WebDE asks for it here', words: 'polkit sudo admin authentication agent root',
+    id: 'auth.prompts', section: 'devices', group: ACCOUNT, scope: 'none', layout: 'stacked', label: 'App password prompts',
+    description: 'When an app needs an administrator’s password, WebDE asks for it here.', words: 'polkit sudo admin authentication agent root',
     Control: AuthStatus,
   },
   {
     id: 'lock_after_days', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock unused devices after (days)',
-    description: 'For devices paired from now on; each device can have its own above', words: 'lock timeout',
+    description: 'For devices paired from now on. Each device can be changed above.', words: 'lock timeout',
     ...serverNumber('lock_after_days', 1, 3650, 14),
   },
   {
-    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock this machine’s screen when idle for (minutes)',
+    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock this machine’s screen after (minutes idle)',
     words: 'kiosk lock timeout idle', when: (e) => e.kiosk, ...serverNumber('kiosk_lock_minutes', 1, 1440, 10),
   },
   {
     id: 'device_links', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login links for other devices',
-    description: 'Off: other devices only log in through a login service (this machine’s own links still work)', words: 'pair qr',
+    description: 'When off, other devices log in only through a login service. Links on this machine still work.', words: 'pair qr',
     ...serverToggle('device_links'),
   },
   {
-    id: 'ticket_hours', section: 'devices', group: ACCOUNT, advanced: true, label: 'Logins through a login service last (hours)',
+    id: 'ticket_hours', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login service sign-ins last (hours)',
     words: 'webde-auth session expiry', ...serverNumber('ticket_hours', 1, 24 * 365, 12),
   },
   // ---------------------------------------------------------- system
   {
     id: 'restart', section: 'system', group: 'Server', scope: 'none', label: 'Restart WebDE',
-    description: 'With the build on disk, if WebDE was updated; sessions and their apps keep running', words: 'reload update server', Control: Restart,
+    description: 'Runs the version on disk, if WebDE was updated. Sessions and their apps keep running.', words: 'reload update server', Control: Restart,
   },
   {
-    id: 'listen', section: 'system', group: 'Server', label: 'Listen address', description: 'Takes effect after restarting WebDE',
+    id: 'listen', section: 'system', group: 'Server', label: 'Listen address', description: 'Takes effect after restarting WebDE.',
     words: 'port address network bind ip host lan', ...serverText('listen'),
   },
   {
     id: 'tls', section: 'system', group: 'Server', label: 'HTTPS',
-    description: 'Needed on other devices for video, sound, the microphone and the clipboard (browsers only allow them on secure pages). Without a certificate of your own, a self-signed one is used: the browser warns once. Takes effect after restarting WebDE.',
+    description: 'Other devices need it for video, sound, the microphone and the clipboard. Without your own certificate a self-signed one is used, and the browser warns once. Takes effect after restarting WebDE.',
     words: 'tls ssl secure encryption', ...serverToggle('tls'),
   },
   {
     id: 'tls_cert', section: 'system', group: 'Server', scope: 'server', keys: ['tls_cert', 'tls_key'], label: 'Certificate',
-    description: 'PEM files; empty: self-signed', words: 'tls ssl https pem key', Control: Certificate,
+    description: 'PEM files. Leave empty for a self-signed one.', words: 'tls ssl https pem key', Control: Certificate,
   },
   {
     id: 'log_level', section: 'system', group: 'Problems', label: 'Log level',
-    description: 'How much WebDE writes to its logs (About → Logs). Use Debug while chasing a problem. New sessions use it; WebDE itself after a restart.',
+    description: 'How much WebDE writes to its logs (About → Logs). Use Debug when tracking down a problem. New sessions use it at once, WebDE after a restart.',
     words: 'logging debug verbose trace',
     ...serverSelect('log_level', [['error', 'Errors only'], ['warn', 'Warnings'], ['info', 'Normal'], ['debug', 'Debug'], ['trace', 'Everything (very large)']], 'info'),
   },
   {
-    id: 'session.check_damage', section: 'system', group: 'Problems', advanced: true, label: 'Check partial updates',
-    description: 'Compares each partial update of a window with a full copy and logs differences (slow; for finding drawing bugs)',
+    id: 'session.check_damage', section: 'system', group: 'Problems', advanced: true, label: 'Verify window updates',
+    description: 'Compares each partial update of a window with a full copy and logs differences. Slow; for finding drawing bugs.',
     words: 'damage debug drawing glitches', ...serverToggle('session.check_damage'),
   },
   {
@@ -244,7 +244,7 @@ export const system: SettingDef[] = [
   },
   {
     id: 'config.reset', section: 'system', group: 'Saved settings', scope: 'none', label: 'Reset system settings',
-    description: 'Every setting saved in config.toml back to the system’s default (then save to keep it)', words: 'defaults factory', Control: ResetAll,
+    description: 'Sets everything in config.toml back to the default. Save to keep it.', words: 'defaults factory', Control: ResetAll,
   },
   // ---------------------------------------------------------- about
   { id: 'about', section: 'about', scope: 'none', layout: 'bare', label: 'About WebDE', words: 'version info', Control: AboutWebDE },
@@ -255,6 +255,6 @@ export const system: SettingDef[] = [
   { id: 'tips', section: 'about', group: 'Tips', scope: 'none', layout: 'bare', label: 'Tips', words: 'help shortcuts alt drag paste', Control: Tips },
   {
     id: 'shell.reset', section: 'about', group: 'Reset', scope: 'shell', label: 'Reset the shell',
-    description: 'Bars, widgets, desktop icons, pinned apps and appearance go back to the defaults', words: 'factory defaults layout', Control: ResetShell,
+    description: 'Bars, widgets, desktop icons, pinned apps and appearance go back to the defaults.', words: 'factory defaults layout', Control: ResetShell,
   },
 ];

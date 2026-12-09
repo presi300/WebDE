@@ -152,7 +152,7 @@ class Manager extends Emitter {
       this.attach(info.id);
       return info;
     } catch (e: any) {
-      toasts.show(`can't start a session: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't start a session: ${e.message || e}`, 5000);
       return null;
     }
   }
@@ -161,7 +161,7 @@ class Manager extends Emitter {
     try {
       await api.renameSession(id, name);
     } catch (e: any) {
-      toasts.show(`rename failed: ${e.message || e}`);
+      toasts.show(`Couldn't rename it: ${e.message || e}`);
     }
     await this.refresh();
   }
@@ -173,7 +173,7 @@ class Manager extends Emitter {
     try {
       if (!this.info(id)) await api.restoreSession(id);
     } catch (e: any) {
-      toasts.show(`can't restore the session: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't restore the session: ${e.message || e}`, 5000);
       await this.refresh();
       return;
     }
@@ -196,7 +196,7 @@ class Manager extends Emitter {
     try {
       await api.forgetLayout(id);
     } catch (e: any) {
-      toasts.show(`couldn't forget the session: ${e.message || e}`);
+      toasts.show(`Couldn't forget the session: ${e.message || e}`);
     }
     await this.refresh();
   }
@@ -207,7 +207,7 @@ class Manager extends Emitter {
     try {
       await api.endSession(id);
     } catch (e: any) {
-      toasts.show(`couldn't end the session: ${e.message || e}`);
+      toasts.show(`Couldn't end the session: ${e.message || e}`);
     }
     await this.refresh();
   }

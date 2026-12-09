@@ -134,7 +134,7 @@ export const desktop: SettingDef[] = [
   },
   {
     id: 'desktop.icons', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop icons', layout: 'stacked',
-    description: 'Add apps from the app menu (right-click → Add to desktop) or by right-clicking the desktop; drag icons to arrange them',
+    description: 'Add apps from the app menu (right-click → Add to desktop) or by right-clicking the desktop. Drag icons to arrange them.',
     words: 'shortcuts launchers', Control: DesktopIcons,
   },
   {

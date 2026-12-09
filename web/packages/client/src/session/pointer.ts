@@ -283,7 +283,7 @@ export abstract class Pointer extends Moving {
         if (this.lockWin === w) {
           this.softLock = true;
           this.lockError = `${e?.name || 'Error'}: ${e?.message || e}`;
-          toasts.show('click the window to capture the mouse');
+          toasts.show('Click the window to capture the mouse.');
         }
       }
     } finally {
@@ -294,7 +294,7 @@ export abstract class Pointer extends Moving {
   onPointerLockError() {
     if (this.lockWin && !this.lockPending) {
       this.softLock = true;
-      toasts.show('click the window to capture the mouse');
+      toasts.show('Click the window to capture the mouse.');
     }
   }
 
@@ -400,12 +400,12 @@ export abstract class Pointer extends Moving {
     const files = items.filter((i) => i.kind === 'file' && !isDir(i)).map((i) => i.getAsFile()).filter((f): f is File => !!f);
     const text = dt.getData('text/plain') || null;
     const uris = dt.getData('text/uri-list') || null;
-    if (dirs) toasts.show(dirs === 1 ? "folders can't be dropped" : `${dirs} folders skipped`);
+    if (dirs) toasts.show(dirs === 1 ? "Folders can't be dropped." : `${dirs} folders were skipped.`);
     this.bdrag.uploading = true;
     try {
       this.send({ t: 'drop_begin', files: files.map((f) => ({ name: f.name })), text, uris });
       const total = files.reduce((n, f) => n + f.size, 0);
-      if (total > UPLOAD_NOTE) toasts.show(`uploading ${(total / 1048576).toFixed(0)} MiB…`);
+      if (total > UPLOAD_NOTE) toasts.show(`Uploading ${(total / 1048576).toFixed(0)} MiB…`);
       for (const [idx, f] of files.entries()) {
         const reader = f.stream().getReader();
         for (;;) {

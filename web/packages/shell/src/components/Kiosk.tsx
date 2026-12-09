@@ -133,7 +133,7 @@ function Status() {
   const k = useKiosk();
   return (
     <div className="set-prose">
-      {!k.info.available && <p><b>It isn’t running right now</b>: changes apply when it next starts.</p>}
+      {!k.info.available && <p><b>Not running.</b> Changes apply when it next starts.</p>}
       {k.error && <p className="k-error">{k.error}</p>}
       {k.info.available && !k.error && <p className="k-weak">Running. Changes apply at once.</p>}
     </div>
@@ -167,7 +167,7 @@ function Screens() {
                 options={[['', 'Preferred'], ...o.modes.map((m) => [m, modeLabel(m)] as const)]} onChange={(v) => setOutput(o.name, { mode: v })} /></div>
             <div className="set-output-row"><span>Scale <span className="k-weak">(now {Math.round(o.scale * 100)}%)</span></span>
               <Select value={String(c?.scale || 0)} disabled={!enabled} label={`${name}: scale`} options={SCALES} onChange={(v) => setOutput(o.name, { scale: Number(v) })} /></div>
-            <div className="set-output-row"><span>Variable refresh rate <span className="k-weak">(FreeSync / Adaptive-Sync, where the screen has it)</span></span>
+            <div className="set-output-row"><span>Variable refresh rate <span className="k-weak">(FreeSync, Adaptive-Sync)</span></span>
               <Toggle value={!!c?.adaptive_sync} label={`${name}: variable refresh rate`} disabled={!enabled} onChange={(v) => setOutput(o.name, { adaptive_sync: v })} /></div>
           </Panel>
         );
@@ -185,14 +185,14 @@ function Shortcuts() {
           <KeyCapture value={sc.keys} onChange={(v) => k.update((n) => { n.shortcuts[i].keys = v; })} />
           <Select value={sc.action} label="Action" options={[['logout', 'Log out'], ['screen_off', 'Screen off / on'], ['command', 'Run a command']]}
             onChange={(v) => k.update((n) => { n.shortcuts[i].action = v; })} />
-          {sc.action === 'command' && <TextField value={sc.command} placeholder="command" aria-label="Command" onCommit={(v) => k.update((n) => { n.shortcuts[i].command = v; })} />}
+          {sc.action === 'command' && <TextField value={sc.command} placeholder="Command" aria-label="Command" onCommit={(v) => k.update((n) => { n.shortcuts[i].command = v; })} />}
           <IconButton icon={X} size="sm" label="Remove" onClick={() => k.update((n) => { n.shortcuts.splice(i, 1); })} />
         </div>
       ))}
       <div className="set-actions">
         <Button size="sm" icon={Plus} onClick={() => k.update((n) => { n.shortcuts.push({ keys: '', action: 'screen_off', command: '' }); })}>Add a shortcut</Button>
       </div>
-      <p className="k-weak">Ctrl+Alt+F1…F12 switch to the machine’s text consoles, as always.</p>
+      <p className="k-weak">Ctrl+Alt+F1…F12 still switch to the machine’s text consoles.</p>
     </div>
   );
 }

@@ -62,8 +62,8 @@ function StatusMenu({ s, close }: { s: Session | null; close: () => void }) {
         </dl>
       )}
       <div className="status-actions">
-        {action(ClipboardPaste, 'Send the clipboard to apps', 'It also goes whenever this tab comes back to the front', () => { s?.syncClipboardFromBrowser(true); close(); }, !s)}
-        {action(Gauge, 'Streaming settings', 'Quality, video, frame rate', () => { close(); openSettings(undefined, 'stream.own.quality'); })}
+        {action(ClipboardPaste, 'Send the clipboard to apps', 'It’s also sent whenever this tab comes back to the front', () => { s?.syncClipboardFromBrowser(true); close(); }, !s)}
+        {action(Gauge, 'Streaming settings', 'Quality, video and frame rate', () => { close(); openSettings(undefined, 'stream.own.quality'); })}
         {action(Activity, 'System monitor', null, () => { close(); openMonitor(); })}
         {action(SettingsIcon, 'Settings', null, () => { close(); openSettings(); })}
       </div>

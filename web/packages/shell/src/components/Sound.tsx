@@ -45,7 +45,7 @@ function Stream({ s, x, target }: { s: Session; x: MixerStream; target: MixerTar
       <AppIcon name={x.icon || x.name.toLowerCase()} label={x.name} size={28} />
       <div className="mix-app-body">
         <div className="mix-app-name" title={x.title ? `${x.name} — ${x.title}` : x.name}>
-          {x.name}{x.title && <span className="muted"> · {x.title}</span>}
+          {x.name}{x.title && <span className="k-weak"> · {x.title}</span>}
         </div>
         <Level level={x} label={x.name} icon={target === 'source_output' ? 'mic' : 'speaker'} onChange={(c) => s.setVolume(target, c, x.id)} />
       </div>
@@ -57,7 +57,7 @@ function Stream({ s, x, target }: { s: Session; x: MixerStream; target: MixerTar
 export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClose?: () => void }) {
   useEmitter(s);
   const m = s.mixer;
-  if (!s.audioAvailable) return <p className="muted">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p>;
+  if (!s.audioAvailable) return <p className="k-weak">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p>;
   const canMic = !!navigator.mediaDevices && window.isSecureContext;
   return (
     <div className={`mixer${full ? ' full' : ''}`}>
@@ -71,7 +71,7 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
       {m?.output && <Level level={m.output} label="sound" icon="speaker" onChange={(c) => s.setVolume('sink', c)} />}
       <div className="mix-list">
         {m?.apps.length ? m.apps.map((x) => <Stream key={x.id} s={s} x={x} target="sink_input" />)
-          : <div className="mix-empty muted">No app is playing sound</div>}
+          : <div className="mix-empty k-weak">No app is playing sound.</div>}
       </div>
 
       <div className="mix-head">
@@ -84,7 +84,7 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
       {m?.input && <Level level={m.input} label="the microphone" icon="mic" onChange={(c) => s.setVolume('source', c)} />}
       <div className="mix-list">
         {m?.recording.length ? m.recording.map((x) => <Stream key={x.id} s={s} x={x} target="source_output" />)
-          : <div className="mix-empty muted">No app is listening</div>}
+          : <div className="mix-empty k-weak">No app is listening.</div>}
       </div>
       {!full && <button className="mix-more" onClick={() => { onClose?.(); openSettings('sound'); }}>Sound settings…</button>}
     </div>

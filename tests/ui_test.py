@@ -284,7 +284,7 @@ def main():
             check("keys.test" in shown(), "Advanced shows the key test")
 
         def save():
-            search("restore after")
+            search("restore sessions")
             choose("session.restore", "never")
             check(tab.js("document.querySelector('.settings-save')?.innerText.includes('1 system setting changed')"), "the Save bar")
             tab.js("[...document.querySelectorAll('.settings-save button')].find(b => b.textContent === 'Save').click()")

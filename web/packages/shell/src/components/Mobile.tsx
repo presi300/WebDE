@@ -118,7 +118,7 @@ export function HomeScreen({ s }: { s: Session }) {
   const appMenu = (a: App): MenuItem[] => [
     { label: 'Open', icon: PlayIcon, action: () => launch(a.name, launcherOf(a).cmd, a.icon || a.id) },
     { label: 'Add to favourites', icon: StarIcon, action: () => pin(launcherOf(a)) },
-    { label: 'Add to the desktop (desktop sessions)', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
+    { label: 'Add to the desktop', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
   ];
   return (
     <div className="m-home">
@@ -166,7 +166,7 @@ export function Switcher({ s }: { s: Session }) {
   const wins = s.appWindows;
   return (
     <div className="m-switcher" onClick={(e) => { if (e.target === e.currentTarget) s.setOverlay(null); }}>
-      {!wins.length && <div className="m-empty">No apps are open</div>}
+      {!wins.length && <div className="m-empty">No apps are open.</div>}
       <div className="m-cards">
         {wins.map((w) => <Card key={w.id} s={s} w={w} />)}
       </div>
@@ -232,7 +232,7 @@ export function QuickSettings({ s }: { s: Session }) {
           {tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
           {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
             if (fs) document.exitFullscreen().catch(() => {});
-            else document.documentElement.requestFullscreen?.().catch(() => toasts.show('full screen is not available here'));
+            else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn\'t available here.'));
             close();
           })}
           {tile(false, SettingsIcon, 'Settings', () => { openSettings(); close(); })}

@@ -16,25 +16,25 @@ import type { SettingDef } from './model';
 import { useLoaded, useSession } from './state';
 
 export const QUALITY: Options<StreamSettings['quality']> = [
-  ['auto', 'Automatic: lossless when the link allows'],
-  ['lossless', 'Lossless: pixel-exact (games get far fewer frames)'],
-  ['balanced', 'Balanced: lossy for big changes, then sharpened'],
-  ['low', 'Low bandwidth: strong compression'],
+  ['auto', 'Automatic (lossless when possible)'],
+  ['lossless', 'Lossless (exact, but fewer frames in games)'],
+  ['balanced', 'Balanced (lossy while changing, then sharp)'],
+  ['low', 'Low bandwidth (strong compression)'],
 ];
 const VIDEO: Options<StreamSettings['video']> = [
   ['auto', 'Automatic (hardware if available)'],
   ['vaapi', 'Hardware (VAAPI)'],
   ['x264', 'Software (x264)'],
-  ['off', 'Off: never use video'],
+  ['off', 'Off'],
 ];
 const PREFER: Options<Prefer> = [['smoothness', 'Prefer smoothness'], ['balanced', 'Balanced'], ['sharpness', 'Prefer sharpness']];
-const RESIZE: Options<Resize> = [['auto', 'Automatic'], ['live', 'Live'], ['pause', 'When the pointer pauses'], ['release', 'On release']];
-const RESOLUTION: Options<Resolution> = [['device', 'Full (screen pixels)'], ['standard', 'Standard (1×, lighter)']];
+const RESIZE: Options<Resize> = [['auto', 'Automatic'], ['live', 'Live'], ['pause', 'When paused'], ['release', 'On release']];
+const RESOLUTION: Options<Resolution> = [['device', 'Full (every screen pixel)'], ['standard', 'Standard (1×, lighter)']];
 const FPS: Options<string> = [['15', '15 fps'], ['24', '24 fps'], ['30', '30 fps'], ['60', '60 fps'], ['90', '90 fps'], ['120', '120 fps'], ['144', '144 fps']];
 const KBPS: [string, number][] = [['1 Mbit', 1000], ['5 Mbit', 5000], ['20 Mbit', 20000], ['None', 0]];
 
-const PREFER_HINT = 'Smoothness: scrolling and animations go to video at once. Balanced: video for scrolling and animations, sharp again shortly after. Sharpness: video only for lasting motion, sharp again quickly';
-const RESIZE_HINT = 'Automatic: live on this machine and on a fast network, otherwise when the pointer pauses. Live: the app redraws as you drag (laggy on a slow network)';
+const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
+const RESIZE_HINT = 'Automatic is live on this machine and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
 const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto' };
 
 /** This browser's streaming choices (over the server's defaults). */
@@ -224,44 +224,44 @@ export const input: SettingDef[] = [
     ...streamSelect('quality', QUALITY, 'auto'),
   },
   {
-    id: 'stream.own.video', section: 'input', group: STREAM, scope: 'browser', label: 'Video for busy windows',
-    description: 'Games and videos are sent as H.264', words: 'h264 encoder hardware vaapi gpu x264 games',
+    id: 'stream.own.video', section: 'input', group: STREAM, scope: 'browser', label: 'Video encoder',
+    description: 'Games and videos are sent as H.264 video.', words: 'h264 encoder hardware vaapi gpu x264 games',
     ...streamSelect('video', VIDEO, 'auto'),
   },
   {
     id: 'stream.own.resolution', section: 'input', group: STREAM, scope: 'browser', label: 'Resolution',
-    description: 'On high-DPI screens: full streams the screen’s own pixels; standard streams 1×, a little softer but far less to send',
+    description: 'For high-DPI screens. Standard is slightly softer, but sends far less.',
     words: 'hidpi retina scale pixels dpi', choices: RESOLUTION.map(([, l]) => l), Control: OwnResolution,
   },
   {
-    id: 'stream.own.prefer', section: 'input', group: STREAM, scope: 'browser', label: 'When windows move', description: PREFER_HINT,
+    id: 'stream.own.prefer', section: 'input', group: STREAM, scope: 'browser', label: 'Motion', description: PREFER_HINT,
     words: 'scrolling animation motion smooth sharp',
     ...streamSelect('prefer', PREFER, 'balanced'),
   },
   {
-    id: 'stream.own.resize', section: 'input', group: STREAM, scope: 'browser', label: 'Resizing windows', description: RESIZE_HINT,
+    id: 'stream.own.resize', section: 'input', group: STREAM, scope: 'browser', label: 'Window resizing', description: RESIZE_HINT,
     words: 'resize drag live',
     ...streamSelect('resize', RESIZE, 'auto'),
   },
   {
-    id: 'stream.own.max_fps', section: 'input', group: STREAM, scope: 'browser', label: 'Frame rate cap', description: 'For each window',
+    id: 'stream.own.max_fps', section: 'input', group: STREAM, scope: 'browser', label: 'Maximum frame rate', description: 'Per window.',
     words: 'fps frames per second refresh hz', choices: FPS.map(([, l]) => l), Control: Fps,
   },
   {
-    id: 'stream.own.max_kbps', section: 'input', group: STREAM, scope: 'browser', label: 'Bandwidth cap', description: '0: adapt to the link',
+    id: 'stream.own.max_kbps', section: 'input', group: STREAM, scope: 'browser', label: 'Bandwidth limit',
     words: 'bitrate data limit network speed kbps mbit', Control: Bandwidth,
   },
   {
     id: 'stream.own.reset', section: 'input', group: STREAM, scope: 'browser', label: 'This browser’s streaming settings',
-    description: 'Go back to what the server sets for every browser', words: 'reset defaults', Control: UseDefaults,
+    description: 'Use the server’s defaults again.', words: 'reset defaults', Control: UseDefaults,
   },
   {
     id: 'stream.live', section: 'input', group: STREAM, scope: 'none', advanced: true, layout: 'stacked', label: 'Live statistics',
-    description: 'Frame rate, bandwidth and latency of the session in front. Lossy updates are sharpened to lossless once a window settles.',
+    description: 'Frame rate, bandwidth and latency of the session shown.',
     words: 'monitor fps latency ping bandwidth debug', Control: Live,
   },
   {
-    id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'On Mac keyboards',
+    id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'On Mac keyboards.',
     words: 'mac macos apple meta super shortcuts', choices: ['Ctrl, Mac-style', 'Super'], Control: CommandKey,
   },
   {
@@ -270,7 +270,7 @@ export const input: SettingDef[] = [
   },
   {
     id: 'keyboard.layout', section: 'input', group: 'Keyboard', label: 'Keyboard layout for apps',
-    description: 'For new sessions; match the browser’s keyboard. Several: us,de', words: 'xkb language keymap qwerty azerty qwertz',
+    description: 'Match the keyboard you type on. For several, separate them with commas (us,de). New sessions use it.', words: 'xkb language keymap qwerty azerty qwertz',
     ...serverText('keyboard.layout', 'us'),
   },
   {
@@ -283,11 +283,11 @@ export const input: SettingDef[] = [
   },
   {
     id: 'keys.test', section: 'input', group: 'Tests', scope: 'none', advanced: true, layout: 'stacked', label: 'Key test',
-    description: 'Type here to see what the browser reports, if keys don’t reach apps', words: 'keyboard debug keycode', Control: KeyTest,
+    description: 'If keys don’t reach apps, type here to see what the browser reports.', words: 'keyboard debug keycode', Control: KeyTest,
   },
   {
     id: 'mouse.capture', section: 'input', group: 'Tests', scope: 'none', advanced: true, layout: 'stacked', label: 'Mouse capture test',
-    description: 'Games capture the mouse (pointer lock). Click the box to see whether this browser allows it, and what movement it reports. Esc lets go.',
+    description: 'Games capture the mouse. Click the box to check that this browser allows it and to see the movement it reports. Esc releases it.',
     words: 'pointer lock games debug raw input', Control: CaptureTest,
   },
   {
@@ -295,7 +295,7 @@ export const input: SettingDef[] = [
     ...serverSelect('stream.quality', QUALITY, 'auto'),
   },
   {
-    id: 'stream.video', section: 'input', group: DEFAULTS, advanced: true, label: 'Video', words: 'default h264 vaapi x264',
+    id: 'stream.video', section: 'input', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 vaapi x264',
     ...serverSelect('stream.video', VIDEO, 'auto'),
   },
   {
@@ -303,24 +303,24 @@ export const input: SettingDef[] = [
     ...serverSelect('stream.resolution', RESOLUTION, 'device'),
   },
   {
-    id: 'stream.prefer', section: 'input', group: DEFAULTS, advanced: true, label: 'When windows move', words: 'default',
+    id: 'stream.prefer', section: 'input', group: DEFAULTS, advanced: true, label: 'Motion', words: 'default',
     ...serverSelect('stream.prefer', PREFER, 'balanced'),
   },
   {
-    id: 'stream.resize', section: 'input', group: DEFAULTS, advanced: true, label: 'Resizing windows', words: 'default',
+    id: 'stream.resize', section: 'input', group: DEFAULTS, advanced: true, label: 'Window resizing', words: 'default',
     ...serverSelect('stream.resize', RESIZE, 'auto'),
   },
   {
-    id: 'stream.max_fps', section: 'input', group: DEFAULTS, advanced: true, label: 'Frame rate cap', words: 'default fps',
+    id: 'stream.max_fps', section: 'input', group: DEFAULTS, advanced: true, label: 'Maximum frame rate', words: 'default fps',
     ...serverNumber('stream.max_fps', 1, 240, 60),
   },
   {
-    id: 'stream.max_kbps', section: 'input', group: DEFAULTS, advanced: true, label: 'Bandwidth cap (kbit/s)', description: '0: none',
+    id: 'stream.max_kbps', section: 'input', group: DEFAULTS, advanced: true, label: 'Bandwidth limit (kbit/s)', description: '0 for no limit.',
     words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0),
   },
   {
     id: 'browser.command_key', section: 'input', group: DEFAULTS, advanced: true, label: 'Command (⌘) key', words: 'default mac',
-    ...serverSelect('browser.command_key', [['auto', 'Ctrl on a Mac'], ['ctrl', 'Ctrl, Mac-style'], ['super', 'Super']], 'auto'),
+    ...serverSelect('browser.command_key', [['auto', 'Ctrl on Macs'], ['ctrl', 'Ctrl, Mac-style'], ['super', 'Super']], 'auto'),
   },
   ...kiosk,
 ];

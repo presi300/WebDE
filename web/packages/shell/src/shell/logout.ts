@@ -10,6 +10,6 @@ export async function logOut() {
   try {
     await api.logout();
   } catch (e: any) {
-    toasts.show(`couldn't log out: ${e.message || e}`, 5000);
+    toasts.show(`Couldn't log out: ${e.message || e}`, 5000);
   }
 }

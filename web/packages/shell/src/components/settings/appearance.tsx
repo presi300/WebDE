@@ -52,7 +52,7 @@ function CursorTheme() {
   const t = useShell().theme;
   const [themes, setThemes] = useState<string[]>([]);
   useEffect(() => { fetch('/api/cursor-themes').then((r) => r.json()).then(setThemes, () => {}); }, []);
-  return <Select value={t.cursorTheme || ''} label={useLabel()} options={[['', 'The browser’s'], ...themes.map((n) => [n, n] as const)]}
+  return <Select value={t.cursorTheme || ''} label={useLabel()} options={[['', 'Browser default'], ...themes.map((n) => [n, n] as const)]}
     onChange={(v) => setShell((c) => { c.theme.cursorTheme = v; })} />;
 }
 
@@ -64,7 +64,7 @@ export const appearance: SettingDef[] = [
     ...shellSelect((c) => c.theme.mode, (c, v) => { c.theme.mode = v; }, [['dark', 'Dark'], ['light', 'Light']]),
   },
   {
-    id: 'theme.accent', section: 'appearance', group: 'Style', scope: 'shell', label: 'Accent colour', description: 'Buttons, switches and what is chosen',
+    id: 'theme.accent', section: 'appearance', group: 'Style', scope: 'shell', label: 'Accent colour', description: 'Buttons, switches and selections',
     words: 'color highlight tint', Control: Accent,
   },
   {
@@ -73,12 +73,12 @@ export const appearance: SettingDef[] = [
   },
   {
     id: 'theme.blur', section: 'appearance', group: 'Style', scope: 'shell', label: 'Translucent panels',
-    description: 'Frosted glass bars and menus (costs some GPU)', words: 'blur glass transparency transparent',
+    description: 'Frosted-glass bars and menus. Uses more GPU.', words: 'blur glass transparency transparent',
     ...shellToggle((c) => c.theme.blur, (c, v) => { c.theme.blur = v; }),
   },
   {
     id: 'theme.animations', section: 'appearance', group: 'Style', scope: 'shell', label: 'Animations',
-    description: 'Windows, menus and panels (off when the system asks for reduced motion)', words: 'motion effects transitions reduce',
+    description: 'For windows, menus and panels. Off when the system asks for reduced motion.', words: 'motion effects transitions reduce',
     ...shellToggle((c) => c.theme.animations !== false, (c, v) => { c.theme.animations = v; }),
   },
   {
@@ -86,7 +86,7 @@ export const appearance: SettingDef[] = [
     ...shellSlider((c) => c.theme.fontSize, (c, v) => { c.theme.fontSize = v; }, 11, 18, 1, (v) => `${v} px`),
   },
   {
-    id: 'theme.fontFamily', section: 'appearance', group: 'Text', scope: 'shell', label: 'Font', description: 'For the shell; apps use their own',
+    id: 'theme.fontFamily', section: 'appearance', group: 'Text', scope: 'shell', label: 'Font', description: 'For the shell. Apps use their own.',
     words: 'typeface',
     ...shellSelect((c) => c.theme.fontFamily || '', (c, v) => { c.theme.fontFamily = v; }, FONTS),
   },
@@ -110,7 +110,7 @@ export const appearance: SettingDef[] = [
   },
   {
     id: 'theme.cursorTheme', section: 'appearance', group: 'Pointer', scope: 'shell', label: 'Cursor theme',
-    description: 'For the shell and apps; apps that draw their own cursor pick it up when they start again', words: 'mouse pointer xcursor',
+    description: 'For the shell and apps. Apps that draw their own cursor use it after they restart.', words: 'mouse pointer xcursor',
     Control: CursorTheme,
   },
   {
@@ -120,6 +120,6 @@ export const appearance: SettingDef[] = [
   {
     id: 'theme.clock', section: 'appearance', group: 'Clock', scope: 'shell', label: 'Time format', words: '24 hour 12 hour am pm clock',
     ...shellSelect((c) => c.theme.clock || 'auto', (c, v) => { c.theme.clock = v; },
-      [['auto', `As usual here (${clockSample})`], ['24', '24-hour (15:05)'], ['12', '12-hour (3:05 PM)']]),
+      [['auto', `Automatic (${clockSample})`], ['24', '24-hour (15:05)'], ['12', '12-hour (3:05 PM)']]),
   },
 ];

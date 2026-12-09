@@ -115,7 +115,7 @@ function AuthDialog({ r }: { r: AuthRequest }) {
           placeholder={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Waiting…'} autoComplete="current-password" onChange={setText} />
         {r.error && <p className="k-error">{r.error}</p>}
         {r.info && <p className="k-weak">{r.info}</p>}
-        {insecure && <p className="k-error">This page isn't encrypted (plain HTTP), so the password crosses the network readable. Use HTTPS.</p>}
+        {insecure && <p className="k-error">This page isn’t encrypted (HTTP), so the password can be read on the network. Use HTTPS.</p>}
         <small className="k-weak auth-action">{r.action}</small>
       </form>
     </Dialog>

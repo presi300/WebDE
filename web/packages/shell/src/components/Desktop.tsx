@@ -45,7 +45,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
   const area = useRef<HTMLDivElement>(null);
 
   const desktopMenu: MenuItem[] = [
-    { label: 'Add shortcut…', icon: PlusIcon, action: () => addShortcut() },
+    { label: 'Add a shortcut…', icon: PlusIcon, action: () => addShortcut() },
     ...(Object.keys(DESKTOP_WIDGET_INFO) as DesktopWidgetType[]).map((t) => ({
       label: `Add ${DESKTOP_WIDGET_INFO[t].name.toLowerCase()} widget`, icon: LayoutDashboardIcon, action: () => addDesktopWidget(t),
     })),

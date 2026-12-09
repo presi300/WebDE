@@ -38,7 +38,7 @@ installLauncherKeys();
 // (WebCodecs), AudioWorklet, the microphone and the clipboard.
 if (!window.isSecureContext) {
   const https = `https://${location.host}${location.pathname}`;
-  setTimeout(() => toasts.show(`Not a secure page: no video (games come as still images), no microphone or clipboard sync, and choppier sound. Open ${https} instead (WebDE serves HTTPS unless it's turned off).`, 15000), 1500);
+  setTimeout(() => toasts.show(`This page isn’t secure (HTTP): no video (games come as still images), no microphone or clipboard sync, and choppier sound. Open ${https} instead.`, 15000), 1500);
 }
 
 // Logged in? Otherwise the page says how, and nothing else runs. (#gallery:

@@ -84,7 +84,7 @@ export function DeviceList() {
   const rename = async (d: DeviceInfo) => {
     const name = await ask('Rename device', d.name, 'Rename');
     if (!name?.trim()) return;
-    await api.renameDevice(d.id, name).catch((e) => toasts.show(`rename failed: ${e.message || e}`));
+    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn't rename it: ${e.message || e}`));
     load();
   };
   const remove = async (d: DeviceInfo) => {
@@ -96,7 +96,7 @@ export function DeviceList() {
     try {
       await api.removeDevice(d.id);
     } catch (e: any) {
-      toasts.show(`couldn't log it out: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't log it out: ${e.message || e}`, 5000);
       return;
     }
     if (d.current) location.reload();
@@ -129,7 +129,7 @@ export function DeviceList() {
             )}
             {lockFor?.id === d.id && lockFor.secs !== d.lock_after && (
               <PasswordConfirm
-                label={`Lock “${d.name}” after ${duration(lockFor.secs)}: enter the WebDE password`}
+                label={`Enter the WebDE password to lock “${d.name}” after ${duration(lockFor.secs)}.`}
                 onCancel={() => setLockFor(null)}
                 onConfirm={async (pw) => {
                   await api.setLockAfter(d.id, lockFor.secs, pw);
@@ -152,8 +152,8 @@ export function DeviceList() {
 /** Settings → Devices & sign-in: making a link for another device. */
 export function AddDevicePanel() {
   const { links, password, load } = store.use();
-  if (!links) return <p className="k-weak">Login links for other devices are turned off (<code>device_links</code> in config.toml). Devices log in through a login service.</p>;
-  if (password === 'none') return <p className="k-weak">Set a WebDE password first: other devices are only paired once there is one.</p>;
+  if (!links) return <p className="k-weak">Login links for other devices are off (<code>device_links</code> in config.toml). Devices log in through a login service.</p>;
+  if (password === 'none') return <p className="k-weak">Set a WebDE password first. Other devices can only be paired once there is one.</p>;
   return <AddDevice onAdded={load} />;
 }
 
@@ -220,7 +220,7 @@ function NewPassword({ min, onSubmit, button }: { min: number; onSubmit: (pw: st
   return (
     <form className="new-password" onSubmit={(e) => { e.preventDefault(); go(); }}>
       <TextField type="password" placeholder="New password" aria-label="New password" autoFocus autoComplete="new-password" value={a} onChange={setA} />
-      <TextField type="password" placeholder="The same again" aria-label="The same again" autoComplete="new-password" value={b} invalid={b.length > 0 && a !== b} onChange={setB} />
+      <TextField type="password" placeholder="Repeat the password" aria-label="Repeat the password" autoComplete="new-password" value={b} invalid={b.length > 0 && a !== b} onChange={setB} />
       {(problem || error) && <p className="k-error">{problem || error}</p>}
       <div className="password-submit"><Button type="submit" variant="primary" disabled={busy || !!problem || !a || a !== b}>{button}</Button></div>
     </form>
@@ -234,7 +234,7 @@ function PasswordSection({ source, onChange }: { source: PasswordSource; onChang
   return (
     <>
       {source === 'config' ? (
-        <p className="k-weak">It's set in the config (<code>password_file</code>, <code>password_hash</code> or <code>WEBDE_PASSWORD</code>): change it there.</p>
+        <p className="k-weak">It's set in the config (<code>password_file</code>, <code>password_hash</code> or <code>WEBDE_PASSWORD</code>). Change it there.</p>
       ) : !open ? (
         <div className="set-actions"><Button onClick={() => setOpen(true)}>{source === 'none' ? 'Set a password' : 'Change the password'}</Button></div>
       ) : (
@@ -347,7 +347,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
       setCode(r);
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`couldn't make a code: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't make a code: ${e.message || e}`, 5000);
     }
   };
   const unpair = async (s: LoginService) => {
@@ -356,7 +356,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
     try {
       await api.unpair(s.id);
     } catch (e: any) {
-      toasts.show(`couldn't unpair it: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't unpair it: ${e.message || e}`, 5000);
       return;
     }
     // This browser may have been one of them.
@@ -408,7 +408,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       setLink(await api.addDevice(name.trim() || 'Device'));
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`couldn't make a link: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't make a link: ${e.message || e}`, 5000);
     }
   };
   const left = link ? Math.max(0, Math.round(link.expires - now)) : 0;
@@ -431,7 +431,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
                 {link.urls.map((u) => (
                   <div key={u} className="link-row">
                     <code className="grow link-url">{u}</code>
-                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('copied'), () => toasts.show("couldn't copy"))}>Copy</Button>
+                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Copied.'), () => toasts.show("Couldn't copy it."))}>Copy</Button>
                   </div>
                 ))}
                 <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
