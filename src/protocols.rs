@@ -1,6 +1,8 @@
 //! Handlers for the smaller protocols: decorations, GPU buffers, primary
 //! selection, activation, viewporter and fractional scaling.
 
+use std::time::Duration;
+
 use serde_json::json;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
@@ -102,7 +104,20 @@ impl PrimarySelectionHandler for State {
 
 // ------------------------------------------------------------ activation
 // Lets apps raise their windows, e.g. a running app asked to open a file,
-// or a launcher handing focus to the app it started.
+// or a launcher handing focus to the app it started. Only when the user
+// asked for it: apps also ask on their own (a chat app on each new
+// message), which would pull minimized windows back up. As in KWin and
+// GNOME, a request counts when its token comes from the user's input in
+// the window that has the keyboard (since it got it), or follows a click
+// on a notification or tray item in the page (those reach the app over
+// D-Bus without a token).
+
+/// Older tokens are ignored: a request that late isn't the user's.
+const TOKEN_MAX_AGE: Duration = Duration::from_secs(10);
+/// How long after a click on a notification or tray item the app may
+/// raise itself: enough for an app that has to start up first, short
+/// enough that a later message doesn't count.
+const SHELL_CLICK_GRACE: Duration = Duration::from_secs(5);
 
 impl XdgActivationHandler for State {
     fn activation_state(&mut self) -> &mut XdgActivationState {
@@ -110,12 +125,20 @@ impl XdgActivationHandler for State {
     }
 
     fn request_activation(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData, surface: WlSurface) {
-        // Ignore stale tokens to limit focus stealing.
-        if data.timestamp.elapsed().as_secs() >= 10 {
+        let Some(id) = self.win_for_surface(&surface) else { return };
+        if data.timestamp.elapsed() >= TOKEN_MAX_AGE {
+            tracing::debug!("window {id}: activation refused (token too old)");
             return;
         }
-        if let Some(id) = self.win_for_surface(&surface) {
+        // The token was made for input since the keyboard focus last changed.
+        // (A session has one seat.)
+        let enter = self.seat.get_keyboard().and_then(|k| k.last_enter());
+        let from_input = data.serial.as_ref().zip(enter).is_some_and(|((serial, _), enter)| serial.is_no_older_than(&enter));
+        let after_click = self.shell_click.is_some_and(|c| data.timestamp >= c && data.timestamp.duration_since(c) < SHELL_CLICK_GRACE);
+        if from_input || after_click {
             self.send_json(json!({"t": "activate", "id": id}));
+        } else {
+            tracing::debug!("window {id}: activation refused (not asked for by the user)");
         }
     }
 }

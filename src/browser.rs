@@ -360,22 +360,32 @@ fn handle_msg(state: &mut State, msg: In) {
             let msg = crate::procs::list(state);
             state.send_json(msg);
         }
-        In::TrayActivate { id, kind, x, y } => tray(state, crate::tray::Cmd::Activate { id, kind, x, y }),
+        In::TrayActivate { id, kind, x, y } => {
+            state.shell_click = Some(std::time::Instant::now());
+            tray(state, crate::tray::Cmd::Activate { id, kind, x, y })
+        }
         In::TrayScroll { id, delta, horizontal } => tray(state, crate::tray::Cmd::Scroll { id, delta, horizontal }),
         In::TrayMenu { id } => tray(state, crate::tray::Cmd::Menu { id }),
-        In::TrayMenuEvent { id, item } => tray(state, crate::tray::Cmd::MenuEvent { id, item }),
+        In::TrayMenuEvent { id, item } => {
+            state.shell_click = Some(std::time::Instant::now());
+            tray(state, crate::tray::Cmd::MenuEvent { id, item })
+        }
         In::NotificationClosed { id, .. } if id >= crate::portal::NOTIFY_BASE => {
             if let Some(p) = &state.portal {
                 p.send(crate::portal::Cmd::NotificationClosed { id });
             }
         }
         In::NotificationAction { id, action } if id >= crate::portal::NOTIFY_BASE => {
+            state.shell_click = Some(std::time::Instant::now());
             if let Some(p) = &state.portal {
                 p.send(crate::portal::Cmd::NotificationAction { id, action });
             }
         }
         In::NotificationClosed { id, reason } => tray(state, crate::tray::Cmd::NotificationClosed { id, reason }),
-        In::NotificationAction { id, action } => tray(state, crate::tray::Cmd::NotificationAction { id, action }),
+        In::NotificationAction { id, action } => {
+            state.shell_click = Some(std::time::Instant::now());
+            tray(state, crate::tray::Cmd::NotificationAction { id, action })
+        }
         In::Hidden { id, on } => set_hidden(state, id, on),
         In::Wm { id, s } => {
             // Small, and an object: it only goes back to the page.

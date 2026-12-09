@@ -30,6 +30,12 @@ Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
 `xdg-system-bell`, `wlr-layer-shell` (see below); `wl_touch` and drag and drop on
 `wl_data_device`.
 
+**Activation** (`xdg-activation`): an app may bring its window to the front only when the
+user asked for it: its token comes from a click or key press in the window that has the
+keyboard, or it asks within 5 s of a click on one of its notifications or tray items.
+Requests an app makes on its own (a chat app on a new message) are ignored, so minimized
+windows stay minimized; they're logged at `debug`.
+
 **Layer shell** (`zwlr_layer_shell_v1`), for apps that use it (launchers like fuzzel,
 bars like waybar, overlays such as Discord's): surfaces are laid out on the desktop area
 by their anchors, margins and exclusive zones, and shown without a frame, background and

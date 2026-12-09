@@ -429,6 +429,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         syncobj_state,
         kde_decoration_state,
         activation_state,
+        shell_click: None,
         globals: (
             output_manager_state,
             decoration_state,
