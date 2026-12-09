@@ -5,6 +5,7 @@
   "type": "module",
   "description": "A minimal WebDE shell: the client library with no framework (see docs/SHELLS.md).",
   "scripts": {
+    "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit"
   },

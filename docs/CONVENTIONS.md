@@ -116,7 +116,9 @@ are.
 3. `cd web && npm run typecheck`.
 4. `nix develop -c ./tests/smoke.sh`: every check passes.
 5. Anything the web client does: run it in a browser against a WebDE on a spare port. The
-   smoke test doesn't run the web code.
+   smoke test doesn't run the web code. Changes to the client library: also
+   `nix develop -c ./tests/shell.sh` (the example shell in a browser), and SHELLS.md updated
+   for anything a shell uses.
 6. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
    the change moves where something lives.
 7. New files are added to git (`git add`) before a Nix build: Nix only sees tracked files.

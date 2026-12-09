@@ -2,16 +2,156 @@
 
 A **shell** is the web page WebDE serves: everything around the app windows (bars, menus,
 the desktop, settings). WebDE's server and compositor don't depend on it; any shell built on
-the client library works.
+the client library works. This page is for people and coding agents writing one.
+
+The quickest start is the example, [`web/examples/minimal-shell`](../web/examples/minimal-shell):
+a working desktop in about 200 lines of plain TypeScript. Copy it and grow it.
+
+For apps (what WebDE runs inside a shell, and how they fit in) see [APPS.md](APPS.md).
 
 ## The parts
 
 - **The client library** (`web/packages/client`, `@webde/client`): talks to the server and
   the sessions, draws app windows into canvases, sends them input, plays their sound,
-  forwards controllers and manages the windows. No React; React shells use the hooks in
-  `@webde/client/react`. Its entry point, `src/index.ts`, lists everything a shell may use.
+  forwards controllers and manages the windows (placement, stacking, maximize, fitting). No
+  React; React shells use the hooks in `@webde/client/react`. Its entry point,
+  [`src/index.ts`](../web/packages/client/src/index.ts), lists everything a shell may use:
+  anything not exported there is internal and may change.
 - **The default shell** (`web/packages/shell`, `@webde/shell`): a Vite + React app built on
-  the library.
+  the library. The full-featured reference: when unsure how something is done, look there.
+- **The example shell** (`web/examples/minimal-shell`): the library alone, no framework.
+  `tests/shell.sh` builds it and drives it in a browser, so it stays working.
+
+The library isn't published to npm yet (its API is settling); a shell lives in the `web/`
+npm workspace (add its folder to `workspaces` in `web/package.json`) and depends on
+`"@webde/client": "0.1.0"`.
+
+## What a shell does
+
+In order, as the example's `start()` does them:
+
+1. **`installErrorReporting()`**: page errors go to the server's log.
+2. **Logging in.** `await api.me()`:
+   - throws `LoginNeeded`: there's no login cookie. Login links (`webde --login-link`) and
+     login services are handled by the server's own pages; a shell just says so.
+   - `state` is `'setup'` (no password yet) or `'locked'`: show a password screen, call
+     `api.setPassword(p)` or `api.unlock(p)` (`PasswordError` has a message to show), then
+     reload.
+   - `state` is `'ok'`: go on.
+3. **`installGlobalInput()`**: page-wide keyboard, paste, controllers and media keys go to
+   the session in front.
+4. **`await manager.init()`**: attaches this tab's sessions (one nobody else shows, or a new
+   one). `manager.active` is the session shown; `manager.subscribe(fn)` tells you when it
+   changes.
+5. **The desktop.** Give the active session the element its windows live in:
+   `session.setDesktop(el)`. The library measures it: its size is the screen apps see. Call
+   `setDesktop(null)` on the session you stop showing.
+6. **Drawing windows.** `session.subscribe(render)` is called on every change (unsubscribe
+   when you stop showing it). `session.wins` holds every window (`Win`); draw each by kind:
+   - `toplevel`: an app window. Put a frame at `w.x, w.y` (stacked by `w.z`), with a title
+     bar when `session.hasTitlebar(w)` (`TITLEBAR_H` tall), and inside it a box of
+     `session.contentSize(w)` holding `w.surface.clip`, the library's element (canvas and
+     input area). Hide it when `w.minimized`.
+   - `popup` (menus, tooltips): `session.popupsOf(w.id)` gives a window's popups; place each
+     at `p.px, p.py` inside its parent's box, above everything.
+   - `override` (X11 menus) and `layer` (apps' bars and overlays, wlr-layer-shell): at
+     `w.ox, w.oy` on the desktop.
+   - `web`: a window the shell draws itself (`session.openWeb`); the default shell uses
+     them for Settings and the like.
+7. **Window actions**, from your frame's controls: `session.beginMove(w, pointerEvent)` and
+   `session.beginResize(w, edges, pointerEvent)` (edges: top 1, bottom 2, left 4, right 8;
+   the library follows the pointer until it's released), `focus(w.id)`, `close(w)`,
+   `minimize(w, on)`, `maximize(w, on)`, `setFullscreen(w, on)`. Focus on pointer down
+   (in the capture phase, so the app gets the click too).
+8. **Starting apps**: `session.spawn(command)` (a shell command, run in the session), or
+   `launch(session, command)` for installed apps (it asks what to do about apps already open
+   in another session).
+
+**Styles.** Import `@webde/client/base.css` before your own: the rules the library's
+elements need (the canvas, the input area, the hidden keyboard field). Without it, windows
+don't draw or take input properly.
+
+**The keyboard.** While an app window has focus, keys go to a hidden textarea, the
+keysink (`#keysink`). The library makes it if the page has none; a page may put its own in
+`index.html` (the default shell does, so phone keyboards behave from the start).
+
+## What the shell supplies
+
+The library asks the shell for a few things; each has a default.
+
+- **Its look, for apps**: `look.set({ dark, accent, animations, cursorTheme, cursorSize })`.
+  Apps follow it (the Settings portal, `XCURSOR_*`). Default: dark, a blue accent.
+- **Questions**: `setPrompts({ choose(title, message, choices) })` asks the user to pick an
+  action (for example where to open an app that's open in another session), resolving to a
+  choice's `value` or `null`. Default: the browser's `confirm()`.
+- **Window placement**: `setWindowPolicy({ place, maximizedArea })` (see below).
+
+## The window manager and its hooks
+
+The library manages windows: where new ones go, stacking, maximize and fullscreen, fitting
+windows to a smaller screen, the mobile layout, and windows shown in another tab before.
+A shell changes the defaults with `setWindowPolicy`, called once before windows arrive:
+
+```ts
+setWindowPolicy({
+  // Where a new window goes (its frame's top left). Its size isn't known
+  // yet; cascade() is the default place.
+  place: (w, desk, cascade) => ({ x: desk.workArea.x + 16, y: desk.workArea.y + 16 }),
+  // The area a maximized window fills, its title bar included.
+  maximizedArea: (w, desk) => ({ ...desk.workArea, y: desk.workArea.y + 40, h: desk.workArea.h - 40 }),
+});
+```
+
+`desk` has the desktop's `width`, `height`, `workArea` (what apps' bars leave free) and
+`mobile`. `place` isn't asked for windows restored as they were in another tab, X11 windows
+that chose their own place, or on mobile; dialogs are centred on their parent once their
+size is known. A shell's own bars are best kept outside the desktop element, so the library
+never places windows under them.
+
+## Settings
+
+Each shell keeps its own settings on the server, by an id of its choosing (small letters,
+digits, `-` and `_`):
+
+```ts
+const { defaults, user } = await api.shell('myshell'); // the system's defaults, your changes
+await api.saveShell(changes, 'myshell');               // save your changes
+```
+
+The shell has its own built-in defaults; it merges built-in ← `defaults` ← `user` and saves
+only what differs from the first two (`diff`, `merge` and `equal` in the library help).
+They're saved in `shell-<id>.json` next to `config.toml`; an administrator sets system
+defaults under `[shells.<id>]` in the defaults file, or as `WEBDE__SHELLS__<ID>__<name>`
+variables. The default shell has no id: `shell.json` and `[shell]`.
+
+Settings that belong to one browser (sound devices, stream quality, the Mac Command key)
+are kept in the browser by the library: `loadStreamPrefs`, `devicePrefs`, `keyPrefs` and
+the like.
+
+## Versions
+
+The library checks the server's and each session's protocol version (`PROTOCOL`) and
+tells the user when one is older. The API and the wire protocol only change incompatibly
+with a new version; new fields and messages can appear at any time, so ignore what you
+don't know. See REFERENCE.md's [HTTP API](REFERENCE.md#http-api-json) for the versioning
+rules.
+
+## Beyond the example
+
+The default shell does much more, all through the library; look there for how:
+
+| Feature | Library | Default shell |
+|---|---|---|
+| Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/Bar.tsx` (Sessions widget) |
+| Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/Sound.tsx` |
+| Media players | `session.media`, `mediaAction` | `components/Media.tsx` |
+| Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/Bar.tsx` |
+| Notifications | `session.notifications`, `notificationAction` | `components/ui.tsx` |
+| Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/FileDialog.tsx` |
+| Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
+| Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/Bar.tsx` (App menu) |
+| Phones and tablets | `session.mobile`, `setOverlay`, `appWindows` | `components/Mobile.tsx` |
+| Settings | `api.config`, `api.patchConfig` | `components/WebApps.tsx` |
 
 ## Serving a shell
 
@@ -29,5 +169,23 @@ isn't the API, a session socket or a login page.
 
 ## Developing
 
-See REFERENCE.md's [Development](REFERENCE.md#development) section: a WebDE of your own on a
-spare port, and the Vite dev server forwarding to it.
+Never develop against the WebDE you use: run one of your own on a spare port, with its own
+folders.
+
+```sh
+WEBDE_LISTEN=127.0.0.1:18080 WEBDE_RUNTIME_DIR=/tmp/webde-dev/run \
+  WEBDE_CONFIG=/tmp/webde-dev/config.toml cargo run --release
+```
+
+**With hot reload**: in your shell's folder, `WEBDE_DEV_TARGET=127.0.0.1:18080 npm run dev`
+(the example's `vite.config.ts` forwards the API, the session sockets and the login pages to
+WebDE), then open the login link WebDE printed with the dev server's address instead
+(`http://localhost:5173/login?t=…`).
+
+**As it will be served**: `npm run build` in your shell's folder, then start WebDE with
+`--shell-dir path/to/dist`.
+
+**Testing**: [`tests/shell_test.py`](../tests/shell_test.py) drives the example in headless
+Chromium through the DevTools protocol (log in, open an app, move it, type into it, close
+it, settings, no page errors); copy it for your own shell. Run it with
+`nix develop -c ./tests/shell.sh`.

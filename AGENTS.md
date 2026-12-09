@@ -8,6 +8,8 @@ Read before changing code:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit, and where things live.
 - [docs/CONVENTIONS.md](docs/CONVENTIONS.md): the rules for new code. Follow them.
 - [docs/REFERENCE.md](docs/REFERENCE.md): every option, the HTTP API and the wire protocol.
+- [docs/SHELLS.md](docs/SHELLS.md) and [docs/APPS.md](docs/APPS.md): building a shell on the
+  client library; apps in WebDE.
 
 The essentials:
 - Never run `cargo fmt`: the code isn't rustfmt-formatted.
@@ -19,5 +21,6 @@ The essentials:
 - Before calling work done: `cargo build --release` without warnings,
   `cargo clippy --workspace --all-targets` clean, `cargo test --workspace`,
   `cd web && npm run typecheck`, `nix develop -c ./tests/smoke.sh`. For changes to the
-  web client, also run it in a browser against your own WebDE.
+  web client, also run it in a browser against your own WebDE; for the client library,
+  also `nix develop -c ./tests/shell.sh`.
 - New files need `git add` before a Nix build.

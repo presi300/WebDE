@@ -815,8 +815,9 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md) (how the parts fit, where things l
 [CONVENTIONS.md](CONVENTIONS.md) (the rules for new code, and the checks before calling work
 done).
 
-The web client is two npm workspaces in `web/`: the client library (`packages/client`) and
-the default shell (`packages/shell`). To work on the shell with hot reload, run a WebDE of
+The web client is npm workspaces in `web/`: the client library (`packages/client`), the
+default shell (`packages/shell`) and the example shell (`examples/minimal-shell`; building
+a shell of your own: [SHELLS.md](SHELLS.md)). To work on the shell with hot reload, run a WebDE of
 your own on a spare port (not the one you use) and point the dev server at it:
 
 ```sh
@@ -837,7 +838,9 @@ Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of i
 port and folders; a running WebDE isn't touched) and checks logins, locking, a session, an
 app with keyboard input, sound, reconnecting, the security headers, the settings' layers,
 and fuzzes everything
-reachable without a login (tests/fuzz_http.py). `cargo test` runs the unit tests. The fuzz
+reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/shell.sh` runs the
+example shell in headless Chromium against a WebDE of its own (see ARCHITECTURE.md's
+Testing). `cargo test` runs the unit tests. The fuzz
 targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
 `cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
 

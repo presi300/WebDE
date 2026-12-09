@@ -3,6 +3,8 @@
 For anyone changing WebDE's code. It explains how the parts fit together and where things
 live. Options, the HTTP API and the wire protocol are listed in full in the
 [reference](REFERENCE.md); the rules for new code are in [CONVENTIONS.md](CONVENTIONS.md).
+Building another shell on the client library: [SHELLS.md](SHELLS.md); apps in WebDE:
+[APPS.md](APPS.md).
 
 ## The parts
 
@@ -205,7 +207,9 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 `@webde/shell`, a Vite + React app; its build is what the binary embeds). The library talks
 to the server and the sessions, draws app windows, sends them input and manages them; it
 has no React and never imports the shell, which imports it only as `@webde/client` (and
-`@webde/client/react` for the hooks).
+`@webde/client/react` for the hooks, `@webde/client/base.css` for the styles its elements
+need). Any shell built on it can be served instead of the default one (`shell_dir`; see
+[SHELLS.md](SHELLS.md)); `examples/minimal-shell` is one, with no framework.
 
 In `packages/client/src/`:
 
@@ -218,6 +222,8 @@ In `packages/client/src/`:
 | `session/apps.ts` | launching apps, and apps open in other sessions |
 | `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
 | `session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
+| `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
+| `base.css` | the styles the library's elements need (canvas, input area, keysink) |
 | `net-worker.js` | the network worker: socket, decoding, drawing |
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
@@ -258,7 +264,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   uses the same code
 - `nix/`: package, NixOS module, login-screen session
 - `contrib/`: a systemd unit
-- `tests/`: smoke test and HTTP fuzzer
+- `tests/`: smoke test, HTTP fuzzer, and the shell test (`tests/shell.sh`, `tests/shell_test.py`)
+- `web/examples/minimal-shell/`: the example shell (see SHELLS.md)
 - `fuzz/`: the cargo-fuzz target for `parse.rs`
 - `examples/`: encoder benchmarks
 
@@ -280,5 +287,10 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   (`src/settings/tests.rs`).
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
-- **The web client** has no automated tests. Changes to it are checked with `tsc` and by
+- **`nix develop -c ./tests/shell.sh`** builds the example shell and WebDE, serves the
+  shell with `shell_dir` and drives it in headless Chromium: logging in, an app window
+  (placed by the shell's window policy, started with the shell's own settings) that draws,
+  moves, takes keys and closes, saving the shell's settings, and no page errors. It tests
+  the client library as a shell uses it.
+- **The default shell** has no automated tests. Changes to it are checked with `tsc` and by
   running it in a browser against a WebDE on a spare port.
