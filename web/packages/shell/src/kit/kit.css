@@ -207,7 +207,7 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 
 /* ---------------------------------------------------------------- popovers and menus */
 
-.k-popover { position: fixed; z-index: 1000; padding: var(--space-2); max-height: calc(100vh - 12px); overflow: auto; outline: none; touch-action: pan-x pan-y; }
+.k-popover { position: fixed; z-index: 150000; padding: var(--space-2); max-height: calc(100vh - 12px); overflow: auto; outline: none; touch-action: pan-x pan-y; }
 .k-menu { display: flex; flex-direction: column; min-width: 200px; }
 .k-menu-item {
   display: flex; align-items: center; gap: var(--space-3); height: var(--control-h); padding: 0 var(--space-3);
@@ -229,7 +229,7 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 /* ---------------------------------------------------------------- dialogs */
 
 .k-backdrop {
-  position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 170000; display: flex; align-items: center; justify-content: center;
   padding: var(--space-5); background: rgba(0, 0, 0, 0.4);
 }
 .k-dialog { display: flex; flex-direction: column; max-height: 100%; width: 100%; outline: none; background: var(--surface-solid); }
@@ -245,7 +245,7 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 /* ---------------------------------------------------------------- tooltips and toasts */
 
 .k-tooltip {
-  position: fixed; z-index: 1200; max-width: 280px; padding: var(--space-1) var(--space-2);
+  position: fixed; z-index: 190000; max-width: 280px; padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm); background: var(--text); color: var(--surface-solid);
   font-size: var(--text-sm); pointer-events: none; box-shadow: var(--shadow-sm);
 }

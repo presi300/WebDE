@@ -7,7 +7,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, Panel, TextField } from '../../kit';
 import { shell } from '../../shell/config';
 import { auth } from '../Auth';
-import { SessionList } from '../Bar';
+import { SessionList } from '../bar';
 import { AddDevicePanel, DeviceList, LoginServicesPanel, PasswordPanel } from '../Devices';
 import { confirmDialog } from '../ui';
 import { serverNumber, serverSelect, serverText, serverToggle, useLabel } from './controls';

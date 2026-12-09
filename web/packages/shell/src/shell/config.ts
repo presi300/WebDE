@@ -17,7 +17,7 @@ export type BarWidgetType =
 export interface BarWidget {
   id: string;
   type: BarWidgetType;
-  /** Per-type options (see WIDGET_INFO). */
+  /** Per-type options (see MODULES in components/bar/modules.tsx). */
   props?: Record<string, unknown>;
 }
 
@@ -111,31 +111,6 @@ export const WALLPAPERS: Record<string, string> = {
 
 export const ACCENTS = ['#8ca0ff', '#5ec4ff', '#4fd1a5', '#f2c94c', '#ff8a65', '#ff6b9a', '#b18cff'];
 
-export interface WidgetInfo {
-  name: string;
-  description: string;
-  /** Option editors: key → kind. */
-  options?: Record<string, { label: string; kind: 'bool' | 'text' }>;
-}
-
-export const WIDGET_INFO: Record<BarWidgetType, WidgetInfo> = {
-  menu: { name: 'App menu', description: 'Installed apps, search, run commands', options: { label: { label: 'Show label', kind: 'bool' } } },
-  pinned: { name: 'Pinned apps', description: 'Your favourite apps, one click away' },
-  tasks: { name: 'Window list', description: 'Open windows', options: { labels: { label: 'Show titles', kind: 'bool' } } },
-  run: { name: 'Run box', description: 'Type a command to launch it' },
-  spacer: { name: 'Spacer', description: 'Pushes the following widgets to the end' },
-  separator: { name: 'Separator', description: 'A thin divider' },
-  clock: { name: 'Clock', description: 'Time and date', options: { seconds: { label: 'Seconds', kind: 'bool' }, date: { label: 'Date', kind: 'bool' } } },
-  sessions: { name: 'Sessions', description: 'Switch, create and move sessions' },
-  sound: { name: 'Sound', description: 'Volume of the session and of each app, and the microphone (scroll to change the volume)' },
-  clipboard: { name: 'Clipboard sync', description: 'Send the browser clipboard to apps' },
-  status: { name: 'Connection', description: 'Connection state and stream statistics', options: { stats: { label: 'Show statistics', kind: 'bool' } } },
-  tray: { name: 'Tray', description: 'Status icons of apps, and the running apps (including background ones)' },
-  settings: { name: 'Settings', description: 'Opens the settings' },
-  media: { name: 'Now playing', description: 'What an app is playing, with play/pause and skip buttons (hidden when nothing plays)' },
-  keyboard: { name: 'On-screen keyboard', description: 'Shows the phone or tablet keyboard, for typing into apps (only on touch screens)' },
-};
-
 export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; description: string }> = {
   clock: { name: 'Clock', description: 'A large clock and the date' },
   note: { name: 'Note', description: 'A sticky note' },
@@ -152,18 +127,14 @@ export const DEFAULT_CONFIG: ShellConfig = {
       size: 44,
       widgets: [
         { id: 'w-menu', type: 'menu', props: { label: true } },
-        { id: 'w-pinned', type: 'pinned' },
-        { id: 'w-sep', type: 'separator' },
-        { id: 'w-tasks', type: 'tasks', props: { labels: true } },
+        { id: 'w-tasks', type: 'tasks' },
         { id: 'w-media', type: 'media' },
-        { id: 'w-sessions', type: 'sessions' },
-        { id: 'w-sound', type: 'sound' },
-        { id: 'w-clip', type: 'clipboard' },
-        { id: 'w-kbd', type: 'keyboard' },
         { id: 'w-tray', type: 'tray' },
-        { id: 'w-status', type: 'status', props: { stats: true } },
-        { id: 'w-clock', type: 'clock', props: { date: false } },
-        { id: 'w-settings', type: 'settings' },
+        { id: 'w-kbd', type: 'keyboard' },
+        { id: 'w-sound', type: 'sound' },
+        { id: 'w-status', type: 'status' },
+        { id: 'w-sessions', type: 'sessions' },
+        { id: 'w-clock', type: 'clock' },
       ],
     },
   ],

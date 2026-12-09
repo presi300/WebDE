@@ -101,8 +101,7 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .bar-btn.open, .bar-btn:hover { background: var(--hover-strong); }
 .bar-btn.off { opacity: 0.5; }
 .bar-btn.live { background: #8a2a2a; color: #fff; }
-.bar-btn svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
-.menu-btn svg { fill: var(--accent); stroke: none; }
+.bar-btn svg:not(.k-icon) { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .bar.vertical .bar-btn { width: 36px; padding: 0; justify-content: center; }
 .pinned { display: flex; gap: 2px; }
 .bar.vertical .pinned { flex-direction: column; }
@@ -448,7 +447,7 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; border: 1px solid
 .media-buttons button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .media-buttons button:hover:not(:disabled) { background: var(--hover); }
 .media-buttons button:disabled { opacity: .35; }
-.media-buttons svg { fill: currentColor; }
+.media-buttons svg { fill: currentColor; } /* filled play/skip shapes */
 .media-buttons.big button { width: 34px; height: 34px; }
 .media-buttons.big .media-play { background: var(--accent); color: #fff; }
 .media-buttons.big .media-play:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }

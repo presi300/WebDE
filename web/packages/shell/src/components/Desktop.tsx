@@ -5,7 +5,7 @@ import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
-import { Elsewhere, useNow } from './Bar';
+import { Elsewhere, useNow } from './bar';
 import { openSettings } from './WebApps';
 
 export function wallpaperCss(w: string): string {

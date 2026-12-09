@@ -37,7 +37,7 @@ export function placeNear(a: Anchor, size: { width: number; height: number }) {
 
 /** Closes on Escape and on a press outside `ref` (and outside elements
  * marked data-popover-anchor: the button that opened it toggles it). */
-function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
+function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, escape = true) {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element;
@@ -45,28 +45,34 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
     };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key, true);
+    if (escape) window.addEventListener('keydown', key, true);
     return () => {
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
     };
-  }, [ref, onClose]);
+  }, [ref, onClose, escape]);
 }
 
 /** Takes the keyboard on open (the first field marked autoFocus, else the
  * overlay itself); gives it back to the app on close. */
-function useOverlayFocus(ref: React.RefObject<HTMLElement | null>) {
+function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const el = ref.current;
     if (el && !el.contains(document.activeElement)) {
       (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el).focus({ preventScroll: true });
     }
     return () => { setTimeout(() => returnFocusToApp(el), 0); };
-  }, [ref]);
+  }, [ref, enabled]);
 }
 
-/** A panel next to an anchor (a bar button), kept on screen. */
-export function Popover({ anchor, onClose, children, className, label }: { anchor: Anchor; onClose: () => void; children: ReactNode; className?: string; label?: string }) {
+/** A panel next to an anchor (a bar button), kept on screen. A `passive`
+ * one (shown on hover: previews, tips) leaves the keyboard with the app:
+ * it doesn't take focus or Escape. */
+export function Popover({ anchor, onClose, children, className, label, passive, onPointerEnter, onPointerLeave }: {
+  anchor: Anchor; onClose: () => void; children: ReactNode; className?: string; label?: string; passive?: boolean;
+  onPointerEnter?: (e: React.PointerEvent) => void; onPointerLeave?: (e: React.PointerEvent) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -78,11 +84,11 @@ export function Popover({ anchor, onClose, children, className, label }: { ancho
     ro.observe(el);
     return () => ro.disconnect();
   }, [anchor.x, anchor.y, anchor.w, anchor.h]);
-  useDismiss(ref, onClose);
-  useOverlayFocus(ref);
+  useDismiss(ref, onClose, !passive);
+  useOverlayFocus(ref, !passive);
   return createPortal(
-    <div ref={ref} className={cls('k-popover', className)} data-overlay role="dialog" aria-label={label} tabIndex={-1}
-      style={pos ?? { left: -9999, top: -9999 }}>{children}</div>,
+    <div ref={ref} className={cls('k-popover', passive && 'k-passive', className)} data-overlay={passive ? undefined : ''} role={passive ? 'tooltip' : 'dialog'}
+      aria-label={label} tabIndex={-1} style={pos ?? { left: -9999, top: -9999 }} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>{children}</div>,
     document.body,
   );
 }

@@ -7,7 +7,7 @@ import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge } from './shell/config';
 import { applyTheme } from './kit';
-import { Bar, SessionList } from './components/Bar';
+import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
 import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';

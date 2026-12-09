@@ -3,35 +3,21 @@
 
 import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioPref } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AppIcon, Popover, usePopover } from './ui';
+import { Mic, MicOff, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Icon, Popover, usePopover } from '../kit';
+import { AppIcon } from './ui';
 import { openSettings } from './WebApps';
 
 const MAX = 150;
 
-/** A speaker glyph showing the level (or muted). */
+/** A speaker showing the level (or muted). */
 export function SpeakerIcon({ level, muted, size = 16 }: { level: number; muted: boolean; size?: number }) {
-  return (
-    <svg className="speaker-icon" viewBox="0 0 16 16" width={size} height={size}>
-      <path className="fill" d="M2 6h2.5L8 3v10L4.5 10H2z" />
-      {muted
-        ? <path d="M10.5 6l4 4M14.5 6l-4 4" />
-        : <>
-          {level > 0 && <path d="M10.2 6.2a2.6 2.6 0 0 1 0 3.6" />}
-          {level > 40 && <path d="M12 4.6a5 5 0 0 1 0 6.8" />}
-          {level > 90 && <path d="M13.8 3a7.4 7.4 0 0 1 0 10" />}
-        </>}
-    </svg>
-  );
+  const I = muted ? VolumeX : level <= 0 ? Volume : level <= 50 ? Volume1 : Volume2;
+  return <Icon icon={I} size={size} />;
 }
 
 function MicIcon({ muted, size = 16 }: { muted?: boolean; size?: number }) {
-  return (
-    <svg className="speaker-icon" viewBox="0 0 16 16" width={size} height={size}>
-      <path className="fill" d="M6 2.5a2 2 0 0 1 4 0v5a2 2 0 0 1-4 0z" />
-      <path d="M3.8 7.2a4.2 4.2 0 0 0 8.4 0M8 11.5V14M5.5 14h5" />
-      {muted && <path d="M2.5 2.5l11 11" />}
-    </svg>
-  );
+  return <Icon icon={muted ? MicOff : Mic} size={size} />;
 }
 
 /** Mute button + slider + percentage. */
@@ -129,7 +115,7 @@ export function SoundWidget({ s }: { s: Session | null }) {
         <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={18} />
         {s.mic.on && <span className="mic-dot" />}
       </button>
-      {anchor && <Popover anchor={anchor} onClose={close} className="sound-popover"><Mixer s={s} onClose={close} /></Popover>}
+      {anchor && <Popover anchor={anchor} onClose={close} className="sound-popover" label="Sound"><Mixer s={s} onClose={close} /></Popover>}
     </>
   );
 }

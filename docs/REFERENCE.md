@@ -81,7 +81,8 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
     `paste` event. Its contents are sent to the host first, then the key is forwarded, so the
     app pastes the browser's clipboard.
   - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host
-    clipboard holds. The 📋 button in the taskbar pulls the browser clipboard in on demand;
+    clipboard holds. **Send the clipboard to apps** in the bar's status menu pulls the browser
+    clipboard in on demand;
     once clipboard permission is granted it also syncs whenever the tab regains focus.
   - Text both sides already agree on isn't sent back, so copy-paste within one app keeps
     its rich formats.
@@ -653,11 +654,23 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   when one changed), *this screen* (the kiosk); the rest are the shell's (shell.json).
 
 - **Bars** on any screen edge (several are fine), with a chosen size and widgets in any
-  order: app menu (installed apps from `.desktop` files, search, run a command), pinned
-  apps, window list, run box, clock with calendar, sessions, sound, microphone, clipboard
-  sync, connection and stream statistics, tray, on-screen keyboard (touch screens only),
-  now playing (media controls), settings, spacers and separators. Windows
+  order: app menu (installed apps from `.desktop` files, search, run a command), task
+  manager, pinned apps, run box, clock with calendar, sessions, sound (with the microphone),
+  status, tray, on-screen keyboard (touch screens only), now playing (media controls),
+  clipboard sync, settings, spacers and separators. The default bar has the app menu, task
+  manager, now playing, tray, keyboard, sound, status, sessions and clock. Windows
   are maximized into the space between the bars, which is also the output size apps see.
+- **Task manager**: an icon per app, pinned and running together, with a mark for each
+  open window (a count past three). Hovering over an icon shows the app's windows, each
+  with a still of it, its title and a close button; clicking starts the app, brings its
+  window forward (or minimizes it, if it's in front), or with several lists them to choose
+  from. Middle-click opens another window; right-click pins or unpins the app, opens a new
+  window, or closes its windows. Its option **A button per window** shows a button per
+  window instead (with **Window titles** on or off). A Pinned apps widget on the same bar
+  hides while the icons are shown, as they include the pinned apps.
+- **Status**: the connection's dot in the bar (and, with **Statistics in the bar**, the
+  frame rate and bandwidth); click it for the connection, the stream's numbers, **Send the
+  clipboard to apps**, the streaming settings, the system monitor and Settings.
 - **Tray**: apps' status icons (StatusNotifierItem: Qt/KDE, Electron, Steam, Ayatana
   indicators…). Click to activate, middle-click for the secondary action, scroll, and
   right-click for the app's menu (drawn as a web menu). Next to them, **Running apps**

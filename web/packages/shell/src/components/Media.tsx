@@ -3,13 +3,15 @@
 import { useEffect, useState } from 'react';
 import { type MediaPlayer, type Session, playerPosition } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AppIcon, Popover, usePopover } from './ui';
+import { Music, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { Icon, Popover, usePopover } from '../kit';
+import { AppIcon } from './ui';
 
 const ICON = {
-  prev: <svg viewBox="0 0 16 16" width="14" height="14"><path d="M3 3h2v10H3zM14 3v10L6 8z" /></svg>,
-  next: <svg viewBox="0 0 16 16" width="14" height="14"><path d="M11 3h2v10h-2zM2 3v10l8-5z" /></svg>,
-  play: <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9.5-5.5z" /></svg>,
-  pause: <svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" /></svg>,
+  prev: <Icon icon={SkipBack} size={14} />,
+  next: <Icon icon={SkipForward} size={14} />,
+  play: <Icon icon={Play} size={14} />,
+  pause: <Icon icon={Pause} size={14} />,
 };
 
 /** Play/pause and skip buttons for a player. */
@@ -69,11 +71,11 @@ export function MediaWidget({ s, vertical }: { s: Session | null; vertical: bool
   return (
     <div className={`media-widget${p.status === 'Playing' ? ' playing' : ''}`}>
       <button className="bar-btn media-now" data-popover-anchor title={[p.title, p.artist, p.app].filter(Boolean).join(' — ')} onClick={toggle}>
-        {p.art ? <img className="media-thumb" src={p.art} alt="" draggable={false} /> : <span className="media-note">♪</span>}
+        {p.art ? <img className="media-thumb" src={p.art} alt="" draggable={false} /> : <span className="media-note"><Icon icon={Music} /></span>}
         {!vertical && <span className="media-label">{p.title || p.app}</span>}
       </button>
       {!vertical && <MediaButtons s={s} p={p} />}
-      {anchor && <Popover anchor={anchor} onClose={close} className="media-popover">
+      {anchor && <Popover anchor={anchor} onClose={close} className="media-popover" label="Now playing">
         {s.media.map((x) => <MediaCard key={x.id} s={s} p={x} />)}
       </Popover>}
     </div>

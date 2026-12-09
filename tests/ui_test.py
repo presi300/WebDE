@@ -6,7 +6,10 @@ own (spare port, its own folders, like the smoke test) and drives the
 default shell in headless Chromium through the DevTools protocol:
 
   desktop    a login link opens the desktop, connected
-  settings   the bar's Settings button opens Settings; every section shows
+  menu       the app menu opens with its search focused; typing filters
+             the apps; Escape closes it
+  status     the status menu shows the connection; it opens Settings
+  settings   every section of Settings shows
   search     the search finds settings across sections, with the words
              marked; a search for nothing shows the empty state; Escape
              clears it; Enter shows the first result in its section
@@ -18,12 +21,19 @@ default shell in headless Chromium through the DevTools protocol:
              wallpaper…") shows it marked in its section
   kiosk      with this machine's screen in use (faked: the page's answers
              for it are replaced), its settings show, and a change is sent
+  tasks      the task manager: a pinned app's icon starts it; its icon
+             marks a window, then two (middle-click opens another);
+             hovering shows both, with stills, without taking the keyboard;
+             clicking lists them to choose from; a preview's close button
+             closes its window; Escape hides them
+  pills      the option "A button per window" shows the old window list
   errors     the page reported no errors
 
 Standard library only (the browser client is the shell test's).
 """
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -63,12 +73,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary", default=os.path.join(smoke.ROOT, "target/release/webde"))
     ap.add_argument("--keep", action="store_true", help="keep the temporary folder (logs) afterwards")
+    ap.add_argument("--shots", metavar="DIR", help="save screenshots of the steps there")
+    ap.add_argument("--dark", action="store_true", help="in the dark theme (the test's defaults have the light one)")
     args = ap.parse_args()
     if not shutil.which("chromium"):
         sys.exit("needs chromium on PATH (run it inside `nix develop`)")
     tmp = f"/tmp/webdeuitest{os.getpid()}"
     os.mkdir(tmp)
     w = smoke.WebDE(args.binary, tmp, smoke.free_port(), False)
+    if args.dark:
+        w.env["WEBDE__SHELL__THEME__MODE"] = "dark"
     browser, failed = None, []
     print(f"WebDE default shell test on port {w.port} ({tmp})", flush=True)
     try:
@@ -102,6 +116,21 @@ def main():
                 failed.append(name)
                 print(f"  FAIL  {name}: {e}", flush=True)
                 raise
+
+        def shot(name):
+            if args.shots:
+                os.makedirs(args.shots, exist_ok=True)
+                with open(f"{args.shots}/{name}.png", "wb") as f:
+                    f.write(base64.b64decode(tab.call("Page.captureScreenshot", format="png")["data"]))
+
+        def center(sel):
+            return tab.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+
+        def open_settings():
+            tab.js("document.querySelector('.status-btn').click()")
+            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
+            tab.js("[...document.querySelectorAll('.status-action')].find(b => b.textContent.startsWith('Settings')).click()")
+            tab.until("document.querySelector('.settings-nav input[type=search]')", 15, "Settings")
 
         def search(text):
             tab.js(f"""(() => {{
@@ -138,11 +167,35 @@ def main():
         def desktop():
             _, link2, _ = w.cli("--login-link")
             tab.call("Page.navigate", url=link2.strip().replace("http:", "https:"))
-            tab.until("document.body.innerText.includes('connected')", 30, "the desktop")
+            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "the desktop, connected")
+            check(tab.js("document.querySelectorAll('.bar .task-icons').length") == 1, "the bar has the task manager (icons)")
+            check(tab.js("document.querySelectorAll('.bar .task').length") == 0, "and no button per window")
+            shot("desktop")
+
+        def menu():
+            tab.js("document.querySelector('.menu-btn').click()")
+            tab.until("document.querySelectorAll('.app-menu .app-item').length > 0", 15, "the app menu and its apps")
+            check(tab.js("document.activeElement === document.querySelector('.app-menu input[type=search]')"), "the search has the keyboard")
+            shot("menu")
+            tab.type("foot")
+            tab.until("[...document.querySelectorAll('.app-menu .app-item b')].every(b => /foot/i.test(b.closest('.app-item').innerText))", 5, "the apps filtered")
+            tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
+            tab.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
+            tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
+            tab.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
+            tab.until("!document.querySelector('.app-menu')", 5, "Escape to close it (the first clears the search)")
+
+        def status():
+            tab.js("document.querySelector('.status-btn').click()")
+            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
+            text = tab.js("document.querySelector('.status-menu').innerText")
+            check("Connected" in text and "Frames" in text, f"the status menu: {text[:200]!r}")
+            shot("status")
+            tab.js("document.querySelector('.status-btn').click()")
+            tab.until("!document.querySelector('.status-menu')", 5, "the status menu to close")
+            open_settings()
 
         def settings():
-            tab.js("[...document.querySelectorAll('button')].find(b => b.title === 'Settings').click()")
-            tab.until("document.querySelector('.settings-nav input[type=search]')", 15, "Settings")
             names = tab.js("[...document.querySelectorAll('.settings-section')].map(b => b.textContent.trim())")
             check(names == SECTIONS, f"the sections: {names}")
             for name in SECTIONS:
@@ -208,8 +261,7 @@ def main():
         def kiosk():
             close_settings()
             tab.js(FAKE_KIOSK)
-            tab.js("[...document.querySelectorAll('button')].find(b => b.title === 'Settings').click()")
-            tab.until("document.querySelector('.settings')", 15, "Settings")
+            open_settings()
             open_section("Displays & input")
             tab.until("document.querySelector('[data-setting=\"kiosk.touchpad.tap\"]')", 10, "the kiosk's touchpad settings")
             tab.js("document.querySelector('[data-setting=\"kiosk.touchpad.tap\"] button').click()")
@@ -218,19 +270,70 @@ def main():
             search("refresh rate")
             check("kiosk.screens" in shown(), f"“refresh rate” finds the screens: {shown()}")
 
+        icon = ".task-icon[aria-label^='foot']"
+
+        def marks():
+            return tab.js(f"document.querySelector({json.dumps(icon)})?.querySelectorAll('.task-mark').length ?? -1")
+
+        def windows():
+            return tab.js("document.querySelectorAll('.window').length")
+
+        def tasks():
+            close_settings()
+            check(marks() == 0, "foot (pinned) is in the task manager, not running")
+            tab.js(f"document.querySelector({json.dumps(icon)}).click()")
+            tab.until(f"document.querySelector({json.dumps(icon)}).classList.contains('running')", 20, "foot to start from its icon")
+            check(marks() == 1, f"one window marked ({marks()})")
+            check(tab.js("document.querySelectorAll('.task-icon.running').length") == 1, "foot's window joins its pinned icon")
+            x, y = center(icon)
+            tab.call("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="middle", buttons=4, clickCount=1)
+            tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button="middle", buttons=0, clickCount=1)
+            tab.until(f"document.querySelector({json.dumps(icon)}).querySelectorAll('.task-mark').length === 2", 20, "a second window from a middle-click")
+            check(windows() == 2, f"two windows ({windows()})")
+            tab.mouse("mouseMoved", 640, 300)
+            tab.mouse("mouseMoved", x, y)
+            tab.until("document.querySelectorAll('.task-previews .task-preview').length === 2", 5, "both windows shown on hover")
+            check(tab.js("document.querySelector('.task-previews').classList.contains('k-passive')"), "shown passively")
+            check(not tab.js("document.querySelector('.task-previews').contains(document.activeElement)"), "the keyboard stays with the app")
+            tab.until("document.querySelectorAll('.task-preview canvas:not([style*=none])').length === 2", 10, "stills of both windows")
+            shot("previews")
+            tab.mouse("mouseMoved", 640, 300)
+            tab.until("!document.querySelector('.task-previews')", 5, "the previews to hide when the pointer leaves")
+            tab.js(f"document.querySelector({json.dumps(icon)}).click()")
+            tab.until("document.querySelector('.task-previews:not(.k-passive)')", 5, "a click to list the windows")
+            tab.js("document.querySelector('.task-preview-close').click()")
+            tab.until(f"document.querySelector({json.dumps(icon)}).querySelectorAll('.task-mark').length === 1", 10, "a preview's close button to close its window")
+            tab.until("document.querySelectorAll('.task-preview').length === 1", 5, "the list to follow")
+            tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
+            tab.call("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape")
+            tab.until("!document.querySelector('.task-previews')", 5, "Escape to hide the list")
+
+        def pills():
+            open_settings()
+            open_section("Desktop & bars")
+            tab.js("[...document.querySelectorAll('.set-bar button')].find(b => b.textContent === 'A button per window').click()")
+            tab.until("document.querySelectorAll('.bar .tasks .task').length === 2", 5, "a button per window (foot and Settings)")
+            check(tab.js("document.querySelectorAll('.bar .task-icons').length") == 0, "instead of the icons")
+            shot("pills")
+            tab.js("[...document.querySelectorAll('.set-bar button')].find(b => b.textContent === 'A button per window').click()")
+            tab.until("document.querySelectorAll('.bar .task-icons').length === 1", 5, "the icons back")
+
         def errors():
             bad = []
             for m in tab.events:
                 if m.get("method") == "Runtime.exceptionThrown":
                     bad.append(m["params"]["exceptionDetails"].get("text", ""))
                 elif m.get("method") == "Log.entryAdded" and m["params"]["entry"]["level"] == "error":
+                    # An app without an icon (this machine's apps): its letter shows.
+                    if "/api/icon/" in m["params"]["entry"].get("url", "") and "404" in m["params"]["entry"]["text"]:
+                        continue
                     bad.append(m["params"]["entry"]["text"] + " " + m["params"]["entry"].get("url", ""))
                 elif m.get("method") == "Runtime.consoleAPICalled" and m["params"]["type"] == "error":
                     bad.append(json.dumps(m["params"]["args"])[:200])
             check(not bad, f"page errors: {bad[:3]}")
 
-        for name, fn in (("desktop", desktop), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("errors", errors)):
+        for name, fn in (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
+                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("errors", errors)):
             step(name, fn)
     except (Failed, OSError, EOFError):
         pass

@@ -146,16 +146,35 @@ built from a small component kit (`packages/shell/src/kit/`: buttons, fields, li
 popovers, dialogs, setting rows, and the tokens they're styled with); open `#gallery` on a
 WebDE page to see them all.
 
+Its bars are rows of **modules** (`components/bar/modules.tsx`). A module is a name, a
+description, an icon, on/off options with their defaults, and a view; `MODULES` lists them
+by type, and Settings builds the bar editor from it. A view gets the session shown, whether
+the bar is vertical, its size, the widget's options (the defaults filled in) and the bar:
+
+```tsx
+export const MODULES: Record<BarWidgetType, BarModule> = {
+  clock: { name: 'Clock', description: 'Time and date, with a calendar', icon: Clock,
+    options: { seconds: { label: 'Seconds', default: false } }, View: ClockModule },
+  // …
+};
+
+function ClockModule({ s, vertical, size, props, bar }: ModuleProps) { /* … */ }
+```
+
+To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to `MODULES`.
+
 | Feature | Library | Default shell |
 |---|---|---|
-| Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/Bar.tsx` (Sessions widget) |
+| Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/bar/Sessions.tsx` |
+| Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/thumb.ts` |
 | Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/Sound.tsx` |
 | Media players | `session.media`, `mediaAction` | `components/Media.tsx` |
-| Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/Bar.tsx` |
+| Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |
+| Connection and stream numbers | `session.status`, `stats`, `net` | `components/bar/Status.tsx` |
 | Notifications | `session.notifications`, `notificationAction` | `components/ui.tsx` |
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/FileDialog.tsx` |
 | Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
-| Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/Bar.tsx` (App menu) |
+| Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |
 | Phones and tablets | `session.mobile`, `setOverlay`, `appWindows` | `components/Mobile.tsx` |
 | Settings | `api.config`, `api.patchConfig` | `components/settings/` |
 

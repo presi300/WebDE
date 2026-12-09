@@ -85,13 +85,23 @@ fn desktop_index() -> &'static HashMap<String, String> {
 }
 
 pub fn read_icon_file(path: &Path) -> Option<Icon> {
-    let mime = match path.extension()?.to_str()? {
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        _ => return None,
-    };
+    let ext = path.extension().and_then(|x| x.to_str());
+    if ext.is_some_and(|x| x != "svg" && x != "png") {
+        return None;
+    }
+    if std::fs::metadata(path).ok()?.len() >= 4 << 20 {
+        return None;
+    }
     let data = std::fs::read(path).ok()?;
-    (data.len() < 4 << 20).then_some(Icon { mime, data })
+    // By the extension, or (without one) by what the file holds.
+    let mime = match ext {
+        Some("svg") => "image/svg+xml",
+        Some(_) => "image/png",
+        None if data.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
+        None if String::from_utf8_lossy(&data[..data.len().min(512)]).contains("<svg") => "image/svg+xml",
+        None => return None,
+    };
+    Some(Icon { mime, data })
 }
 
 /// Find an icon by theme name (or absolute path).
@@ -128,6 +138,12 @@ pub fn by_name(name: &str) -> Option<Icon> {
     }
     cache.lock().unwrap().insert(name.to_string(), found.clone());
     found
+}
+
+/// An icon file an installed app names by its path (`Icon=/…`): the only
+/// paths the icon endpoint serves.
+pub fn is_app_icon_path(path: &str) -> bool {
+    path.starts_with('/') && desktop_index().values().any(|v| v == path)
 }
 
 /// Index the .desktop files ahead of time (it takes a moment).

@@ -1,0 +1,109 @@
+/* The bar's modules (the bar itself and older pieces: styles.css). */
+
+.menu-btn .k-icon { color: var(--accent-text); }
+
+/* ---------------------------------------------------------------- task manager */
+
+.task-icons { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.task-icons.vertical { flex-direction: column; min-height: 0; }
+.task-icon { position: relative; width: 40px; height: calc(100% - 4px); max-height: 44px; min-height: 30px; padding: 0; justify-content: center; flex: none; }
+.bar.vertical .task-icon { width: calc(100% - 8px); max-width: 44px; height: 40px; }
+.task-icon .app-icon, .task-icon .icon-fallback { transition: scale var(--ease); }
+.task-icon:active .app-icon { scale: 0.92; }
+.task-icon.active { background: var(--accent-weak); }
+.task-icon.active:hover, .task-icon.active.open { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+
+/* Marks (a dot per window, or a count) sit toward the screen edge. */
+.task-marks { position: absolute; display: flex; gap: 3px; pointer-events: none; }
+.task-mark { width: 4px; height: 4px; border-radius: 50%; background: var(--text-weak); }
+.task-icon.active .task-mark { background: var(--accent-text); width: 10px; border-radius: 2px; }
+.task-icon.active .task-mark ~ .task-mark { width: 4px; }
+.task-count {
+  min-width: 14px; height: 12px; padding: 0 3px; border-radius: 6px; font-size: 9px; line-height: 12px; font-weight: 700;
+  text-align: center; background: var(--surface-raised); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong);
+}
+.task-icon.active .task-count { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.task-marks { left: 50%; bottom: 1px; transform: translateX(-50%); }
+.bar.edge-top .task-marks { bottom: auto; top: 1px; }
+.bar.edge-left .task-marks, .bar.edge-right .task-marks { flex-direction: column; top: 50%; bottom: auto; transform: translateY(-50%); }
+.bar.edge-left .task-marks { left: 1px; }
+.bar.edge-right .task-marks { left: auto; right: 1px; }
+.bar.edge-left .task-icon.active .task-mark, .bar.edge-right .task-icon.active .task-mark { width: 4px; height: 10px; }
+.bar.edge-left .task-icon.active .task-mark ~ .task-mark, .bar.edge-right .task-icon.active .task-mark ~ .task-mark { height: 4px; }
+
+/* The windows of an app, shown on hover or click. */
+.task-previews { padding: var(--space-2); max-width: calc(100vw - 12px); }
+.task-previews-head { padding: 0 var(--space-1) var(--space-2); font-weight: var(--weight-strong); font-size: var(--text-sm); color: var(--text-weak); }
+.task-previews-list { display: flex; gap: var(--space-2); overflow-x: auto; }
+.task-previews-list.vertical { flex-direction: column; overflow: visible; }
+.task-preview { position: relative; flex: none; width: 236px; border-radius: var(--radius); }
+.task-preview-main {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius);
+  background: transparent; color: inherit; text-align: left; cursor: var(--cur-pointer, pointer);
+}
+.task-preview-main:hover, .task-preview-main:focus-visible { background: var(--hover); }
+.task-preview-main:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.task-preview.active .task-preview-main { background: var(--accent-weak); }
+.task-preview-title { padding-right: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-sm); }
+.task-preview-still {
+  display: grid; place-items: center; height: 132px; border-radius: var(--radius-sm); overflow: hidden;
+  background: var(--surface-sunken);
+}
+.task-preview-still canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.task-preview.minimized .task-preview-still { opacity: 0.55; }
+.task-preview-close { position: absolute; top: 4px; right: 4px; opacity: 0; }
+.task-preview:hover .task-preview-close, .task-preview-close:focus-visible, .task-preview.active .task-preview-close { opacity: 1; }
+@media (hover: none) { .task-preview-close { opacity: 1; } }
+
+/* ---------------------------------------------------------------- status menu */
+
+.status-btn { gap: 8px; }
+.status-btn .stats { font-size: var(--text-sm); color: var(--text-weak); font-variant-numeric: tabular-nums; }
+.conn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-disabled); }
+.conn-dot.up { background: var(--ok); }
+.conn-dot.down { background: var(--critical); }
+.status-menu { width: 320px; padding: var(--space-2); }
+.status-inner { display: flex; flex-direction: column; gap: var(--space-2); }
+.status-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2); }
+.status-head .conn-dot { width: 10px; height: 10px; }
+.status-head-text, .status-action-text { display: flex; flex-direction: column; min-width: 0; }
+.status-head-text small, .status-action-text small { color: var(--text-weak); font-size: var(--text-sm); }
+.status-stats {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0; padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
+}
+.status-stats dt { color: var(--text-weak); }
+.status-stats dd { margin: 0; text-align: right; }
+.status-actions { display: flex; flex-direction: column; }
+.status-action {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; text-align: left;
+}
+.status-action:hover:not(:disabled), .status-action:focus-visible { background: var(--hover); }
+.status-action:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.status-action:disabled { color: var(--text-disabled); }
+
+/* ---------------------------------------------------------------- popovers */
+
+.app-menu { width: 440px; padding: 0; }
+.app-menu-search { margin: var(--space-3) var(--space-3) var(--space-2); }
+.app-run-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--surface-sunken); }
+.app-menu-footer { align-items: center; gap: var(--space-1); }
+.app-menu-footer .k-btn { padding-inline: var(--space-2); }
+
+.calendar-popover { padding: var(--space-3); }
+.calendar { padding: 0; width: 252px; }
+.cal-today { display: flex; flex-direction: column; padding: 0 var(--space-1) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.cal-today b { font-size: var(--text-lg); }
+.cal-head { margin-bottom: var(--space-2); }
+.cal-month { border: 0; background: transparent; color: inherit; font-weight: var(--weight-strong); padding: 4px 8px; border-radius: var(--radius-sm); }
+.cal-month:not(:disabled):hover { background: var(--hover); }
+.cal-month:disabled { opacity: 1; cursor: default; }
+
+.sessions-menu { width: 360px; }
+.session-actions { gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-1); margin-top: var(--space-1); border-top: 1px solid var(--border); }
+.phone-badge { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--text-weak); }
+.session-row > .k-btn { align-self: center; margin-right: var(--space-1); }
+
+.apps-panel { width: 380px; max-height: 70vh; }
+.app-row .k-btn { flex: none; }

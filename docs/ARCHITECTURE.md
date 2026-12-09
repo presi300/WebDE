@@ -252,7 +252,11 @@ In `packages/shell/src/`:
 | `components/` | the shell's React components (below) |
 
 The components (`web/packages/shell/src/components/`):
-- `Bar.tsx`: bars and their widgets
+- `bar/`: the bars (`Bar.tsx`) and their modules (`modules.tsx`: the list, with names,
+  icons, options and views): the app menu (`AppMenu.tsx`), the task manager
+  (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the status menu
+  (`Status.tsx`), sessions, tray and running apps, clock and calendar
+- `thumb.ts`: a still of a window (task manager previews, the mobile app switcher)
 - `Desktop.tsx`: wallpaper, icons, desktop widgets
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups
@@ -342,11 +346,15 @@ folders; none touches a running WebDE or anything user-wide.
   moves, takes keys and closes, saving the shell's settings, and no page errors. It tests
   the client library as a shell uses it.
 - **`nix develop -c ./tests/ui.sh`** builds WebDE and drives the default shell in headless
-  Chromium (`tests/ui_test.py`): Settings opens with every section; its search finds
+  Chromium (`tests/ui_test.py`): the app menu opens with its search focused and filters;
+  the status menu shows the connection and opens Settings, which has every section; its
+  search finds
   settings across sections (choices and advanced ones too), marks the words, shows an empty
   state, clears with Escape and shows the first result with Enter; Advanced unfolds; a
   system setting changed in the results is saved to config.toml with the Save bar and
   reset; a shell setting applies at once; the desktop's "Change wallpaper…" opens at that
   setting; the kiosk's settings (with its answers faked in the page) show and send changes;
-  no page errors. Other changes to the default shell are also checked by running it in a
+  the task manager starts a pinned app, marks its windows, opens another on a middle-click,
+  shows the windows with stills on hover (without taking the keyboard) and lists them on a
+  click, closes one from its preview, and switches to a button per window; no page errors. Other changes to the default shell are also checked by running it in a
   browser against a WebDE on a spare port.

@@ -1,4 +1,4 @@
-// Small shared pieces: icons, popovers, context menus, dialogs, toasts.
+// Small shared pieces: icons, context menus, dialogs, toasts.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,67 +17,7 @@ export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: 
   return <img className="app-icon" src={url} width={size} height={size} alt="" draggable={false} onError={() => setFailed(true)} />;
 }
 
-// ------------------------------------------------------------ popovers
-
-export interface Anchor { x: number; y: number; w: number; h: number }
-
-/** A panel next to an anchor rectangle (a bar button), kept on screen. */
-export function Popover({ anchor, onClose, children, className = '' }: { anchor: Anchor; onClose: () => void; children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const place = () => {
-      const r = el.getBoundingClientRect();
-      const vw = window.innerWidth, vh = window.innerHeight;
-      // Below/above or beside the anchor, whichever side has room.
-      let left = anchor.x, top = anchor.y + anchor.h + 6;
-      if (top + r.height > vh - 6) top = anchor.y - r.height - 6;
-      if (top < 6) { top = Math.min(vh - r.height - 6, Math.max(6, anchor.y)); left = anchor.x + anchor.w + 6; if (left + r.width > vw - 6) left = anchor.x - r.width - 6; }
-      left = Math.max(6, Math.min(left, vw - r.width - 6));
-      setPos({ left, top: Math.max(6, top) });
-    };
-    place();
-    // Content that arrives later (lists loading) changes the size.
-    const ro = new ResizeObserver(place);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [anchor.x, anchor.y, anchor.w, anchor.h]);
-  useEffect(() => {
-    const down = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element).closest?.('[data-popover-anchor]')) onClose();
-    };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key, true);
-    return () => {
-      document.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
-    };
-  }, [onClose]);
-  // Closed: the keyboard goes back to the app (the focus rule, kit/overlays.tsx).
-  useEffect(() => { const el = ref.current; return () => { setTimeout(() => returnFocusToApp(el), 0); }; }, []);
-  return createPortal(
-    <div ref={ref} className={`popover panel ${className}`} style={pos ? pos : { left: -9999, top: -9999 }}>{children}</div>,
-    document.body,
-  );
-}
-
-export function anchorOf(el: Element): Anchor {
-  const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
-}
-
-/** A bar button with a popover. */
-export function usePopover(): [Anchor | null, (e: React.MouseEvent) => void, () => void] {
-  const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const toggle = (e: React.MouseEvent) => {
-    // Measured now: React clears currentTarget before the updater runs.
-    const at = anchorOf(e.currentTarget);
-    setAnchor((a) => (a ? null : at));
-  };
-  return [anchor, toggle, () => setAnchor(null)];
-}
+// (Popovers: Popover and usePopover in the kit.)
 
 // ------------------------------------------------------------ context menus
 

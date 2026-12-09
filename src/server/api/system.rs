@@ -261,7 +261,14 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["apps"]) => json_response(stream, "200 OK", &json!({"apps": apps_cached()})),
         ("GET", ["icon", name]) => {
             let name = percent_decode(name);
-            let icon = if name.contains('/') { None } else { icons::by_name(&name).or_else(|| icons::for_app(&name)) };
+            // Paths only as installed apps give them (not any file).
+            let icon = if icons::is_app_icon_path(&name) {
+                icons::by_name(&name)
+            } else if name.contains('/') {
+                None
+            } else {
+                icons::by_name(&name).or_else(|| icons::for_app(&name))
+            };
             match icon {
                 Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600")]),
                 None => respond(stream, "404 Not Found", "text/plain", b"no icon", &[("Cache-Control", "public, max-age=600")]),

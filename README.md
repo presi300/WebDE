@@ -13,7 +13,7 @@ the apps themselves run on the host, with its GPU.
 ## What you get
 
 - **A full desktop in a tab**: movable, resizable windows, a taskbar with an app menu,
-  pinned apps, a tray, notifications, desktop icons and widgets. All of it can be customized:
+  an icon per app (hover to see its windows), a tray, notifications, desktop icons and widgets. All of it can be customized:
   themes, wallpapers, fonts, cursors, bars on any edge.
 - **Smooth enough for games and video**: busy windows are streamed as hardware-encoded
   video, still ones losslessly, adapting to your network (it holds up over Wi-Fi). Game
@@ -110,7 +110,8 @@ A few things worth knowing:
 
 ## Settings worth a look
 
-Everything lives in **Settings** (the ⚙ in the taskbar; its search finds any setting):
+Everything lives in **Settings** (in the taskbar's status menu, the dot by the clock, and
+the app menu; its search finds any setting):
 
 | If… | Try |
 |---|---|

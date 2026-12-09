@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, MonitorUp, Pin, X } from 'lucide-react';
 import { Button, IconButton, List, ListItem, SearchField } from '../../kit';
 import { useShell } from '../../shell/config';
-import { addToDesktop, launcherOf, loadApps, pin } from '../Bar';
+import { addToDesktop, launcherOf, loadApps, pin } from '../bar';
 import { AppIcon } from '../ui';
 import { serverLines, serverText, serverToggle, setShell } from './controls';
 import type { SettingDef } from './model';

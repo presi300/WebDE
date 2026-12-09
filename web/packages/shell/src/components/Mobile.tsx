@@ -9,9 +9,10 @@ import { useEmitter } from '@webde/client/react';
 import { logOut } from '../shell/logout';
 import { Mixer, SpeakerIcon } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';
-import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './Bar';
+import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
 import { openMonitor, openSettings } from './WebApps';
+import { drawThumbnail } from './thumb';
 import { MediaCard } from './Media';
 
 /** The quick settings sheet (pulled down from the status bar). */
@@ -174,18 +175,7 @@ function Card({ s, w }: { s: Session; w: Win }) {
   const thumb = useRef<HTMLCanvasElement>(null);
   const [dx, setDx] = useState(0);
   const drag = useRef<{ x: number; id: number } | null>(null);
-  useLayoutEffect(() => {
-    const src = w.surface?.canvas, c = thumb.current;
-    if (!src || !c || !src.width || !src.height) return;
-    // The window geometry part of the buffer (no CSD shadow).
-    const g = w.geo, k = src.width / Math.max(1, w.surf?.w || src.width);
-    const sx = (g?.x || 0) * k, sy = (g?.y || 0) * k;
-    const sw = g ? g.w * k : src.width, sh = g ? g.h * k : src.height;
-    const scale = Math.min(1, 480 / sw);
-    c.width = Math.max(1, Math.round(sw * scale));
-    c.height = Math.max(1, Math.round(sh * scale));
-    c.getContext('2d')?.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  }, [w]);
+  useLayoutEffect(() => { if (thumb.current) drawThumbnail(w, thumb.current, 480); }, [w]);
   const gone = Math.abs(dx) > 110;
   return (
     <div className={`m-card${gone ? ' gone' : ''}`} style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(0.7, Math.abs(dx) / 250) }}

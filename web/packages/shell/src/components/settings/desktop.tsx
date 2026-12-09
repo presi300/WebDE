@@ -4,15 +4,15 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, RotateCcw, X } from 'lucide-react';
 import { Button, IconButton, List, ListItem, Panel, Select, Slider } from '../../kit';
-import { DESKTOP_WIDGET_INFO, WIDGET_INFO, shell, uid, useShell, type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig } from '../../shell/config';
-import { addBar } from '../Bar';
+import { DESKTOP_WIDGET_INFO, shell, uid, useShell, type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig } from '../../shell/config';
+import { addBar, MODULES, option } from '../bar';
 import { addDesktopWidget } from '../Desktop';
 import { AppIcon, confirmDialog } from '../ui';
 import { setShell, shellSlider, shellToggle } from './controls';
 import type { SettingDef } from './model';
 
 const EDGES: [Edge, string][] = [['bottom', 'Bottom'], ['top', 'Top'], ['left', 'Left'], ['right', 'Right']];
-const WIDGET_TYPES = Object.keys(WIDGET_INFO) as BarWidgetType[];
+const WIDGET_TYPES = Object.keys(MODULES) as BarWidgetType[];
 
 type BarConfig = ShellConfig['bars'][number];
 
@@ -34,12 +34,12 @@ function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: Ba
       </div>
       <List label={`Widgets of bar ${index + 1}`}>
         {bar.widgets.map((wd, i) => {
-          const info = WIDGET_INFO[wd.type];
+          const info = MODULES[wd.type];
           return (
             <ListItem key={wd.id} title={info?.name || wd.type} tooltip={info?.description}
               trailing={<>
                 {info?.options && Object.entries(info.options).map(([k, o]) => {
-                  const on = wd.props?.[k] !== undefined ? !!wd.props[k] : k === 'labels' || k === 'stats';
+                  const on = option(wd.type, wd.props, k);
                   return <Button key={k} size="sm" variant="plain" active={on}
                     onClick={() => update((b) => { const x = b.widgets[i]; x.props = { ...(x.props || {}), [k]: !on }; })}>{o.label}</Button>;
                 })}
@@ -58,9 +58,9 @@ function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: Ba
         })}
       </List>
       <div className="set-add">
-        <Select size="sm" value={adding} label="Widget to add" options={WIDGET_TYPES.map((k) => [k, WIDGET_INFO[k].name] as const)} onChange={setAdding} />
+        <Select size="sm" value={adding} label="Widget to add" options={WIDGET_TYPES.map((k) => [k, MODULES[k].name] as const)} onChange={setAdding} />
         <Button size="sm" icon={Plus} onClick={() => update((b) => { b.widgets.push({ id: uid(), type: adding }); })}>Add widget</Button>
-        <span className="k-weak set-add-hint">{WIDGET_INFO[adding].description}</span>
+        <span className="k-weak set-add-hint">{MODULES[adding].description}</span>
       </div>
     </Panel>
   );
@@ -121,7 +121,7 @@ export const desktop: SettingDef[] = [
     id: 'bars', section: 'desktop', group: 'Bars', scope: 'shell', label: 'Bars and their widgets', layout: 'stacked',
     description: 'Bars sit on the screen edges; maximized windows fill the space between them. Right-click a bar for quick changes.',
     words: 'panel taskbar dock widgets tray clock window list edge',
-    choices: WIDGET_TYPES.map((k) => WIDGET_INFO[k].name),
+    choices: WIDGET_TYPES.map((k) => MODULES[k].name),
     Control: Bars,
   },
   {
