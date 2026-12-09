@@ -1,0 +1,27 @@
+{
+  "name": "@webde/client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The WebDE client library: what a WebDE shell is built on (see docs/SHELLS.md).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "typescript": "^5.8.0"
+  }
+}

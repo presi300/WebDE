@@ -1,5 +1,6 @@
-# WebDE: the web client (built with npm, dependencies pinned by hash) and
-# the server/compositor binary that embeds it.
+# WebDE: the web client (the client library and the default shell, npm
+# workspaces built with npm, dependencies pinned by hash) and the
+# server/compositor binary that embeds it.
 {
   lib,
   rustPlatform,
@@ -33,13 +34,17 @@ let
       ../build.rs
       ../src
       ../crates
-      ../web/index.html
       ../web/package.json
       ../web/package-lock.json
-      ../web/tsconfig.json
-      ../web/vite.config.ts
-      ../web/src
-      ../web/public
+      ../web/tsconfig.base.json
+      ../web/packages/client/package.json
+      ../web/packages/client/tsconfig.json
+      ../web/packages/client/src
+      ../web/packages/shell/package.json
+      ../web/packages/shell/tsconfig.json
+      ../web/packages/shell/src
+      ../web/packages/shell/index.html
+      ../web/packages/shell/vite.config.ts
     ];
   };
 
@@ -47,10 +52,10 @@ let
     pname = "webde-web";
     inherit version;
     src = "${src}/web";
-    npmDepsHash = "sha256-qDjq5YoSA1oYmpWzUmOCAI8R41+18Al49Co/7fxiLCA=";
+    npmDepsHash = "sha256-rW47L32EY1W9nQ0Q+NCJRdZKJtQF0XhMY8/ggHu/GUY=";
     installPhase = ''
       runHook preInstall
-      cp -r dist $out
+      cp -r packages/shell/dist $out
       runHook postInstall
     '';
   };

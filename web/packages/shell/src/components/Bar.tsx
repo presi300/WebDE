@@ -1,8 +1,8 @@
 // Bars (panels) on the screen edges, and their widgets.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type App, manager, type RunningApp, type Session, type TrayItem, type TrayMenuItem, elsewhere, launch as launchApp } from '../client';
-import { useEmitter } from '../client/react';
+import { api, type App, manager, type RunningApp, type Session, type TrayItem, type TrayMenuItem, elsewhere, launch as launchApp } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { logOut } from '../shell/logout';
 import { shell, timeFormat, uid, useShell, type Bar as BarT, type BarWidget, type Launcher } from '../shell/config';
 import { AppIcon, Popover, ask, confirmDialog, openMenu, usePopover, type MenuItem } from './ui';

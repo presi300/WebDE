@@ -253,7 +253,8 @@ cargo run --release -- foot          # optional: apps to launch in the first ses
 # open http://127.0.0.1:8080
 ```
 
-The build compiles the web client (`web/`, with npm) and embeds it in the binary. Launch
+The build compiles the web client (`web/`: the client library and the default shell, with
+npm) and embeds the shell in the binary. Launch
 apps from the app menu, the run box, desktop icons, or from any shell with
 `WAYLAND_DISPLAY` set to a session's socket (printed at startup, and shown in
 Settings → About).
@@ -760,7 +761,7 @@ the link:
 - **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
 - If the browser decodes video too slowly (over 25 ms a frame, seen in Firefox on some
   systems), a notice says so; Chromium-based browsers decode with the GPU.
-- Decoding and drawing happen in a worker (`web/public/net-worker.js`) on
+- Decoding and drawing happen in a worker (`web/packages/client/src/net-worker.js`) on
   `OffscreenCanvas`es, off the page's main thread.
 
 Measured on a 1080p animation (localhost): before, 14 fps at ~22 MiB/s; now 60 fps at ~1 MiB/s.

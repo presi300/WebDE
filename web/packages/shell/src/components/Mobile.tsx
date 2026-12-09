@@ -4,8 +4,8 @@
 // the screen between the bars.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '../client';
-import { useEmitter } from '../client/react';
+import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { logOut } from '../shell/logout';
 import { Mixer, SpeakerIcon } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';

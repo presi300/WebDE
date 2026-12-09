@@ -2,8 +2,8 @@
 // tabs, CPU and memory of its compositor and apps). From /api/monitor.
 
 import { useEffect, useRef, useState } from 'react';
-import { manager } from '../client';
-import { useEmitter } from '../client/react';
+import { manager } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 
 interface SessionStat {
   id: string; name: string; state: string; mobile?: boolean;

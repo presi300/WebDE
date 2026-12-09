@@ -1,8 +1,8 @@
 // Shell apps shown in windows: Settings.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings, atPath, diff, equal, getPath, merge, manager, type Session, type Win, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution, EVDEV, isMac, keyPrefs, type CmdKey, toasts } from '../client';
-import { useEmitter } from '../client/react';
+import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings, atPath, diff, equal, getPath, merge, manager, type Session, type Win, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution, EVDEV, isMac, keyPrefs, type CmdKey, toasts } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import {
   ACCENTS, DESKTOP_WIDGET_INFO, WALLPAPERS, WIDGET_INFO, shell, uid, useShell,
   type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig,

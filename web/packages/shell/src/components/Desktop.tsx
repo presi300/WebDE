@@ -1,8 +1,8 @@
 // The desktop behind the windows: wallpaper, icons and widgets.
 
 import { useRef, useState } from 'react';
-import { manager, launch as launchApp } from '../client';
-import { useEmitter } from '../client/react';
+import { manager, launch as launchApp } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere, useNow } from './Bar';

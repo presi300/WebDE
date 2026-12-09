@@ -2,8 +2,8 @@
 // output and microphone, with a volume for every app playing or recording.
 
 import { useEffect, useState } from 'react';
-import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from '../client';
-import { useEmitter } from '../client/react';
+import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { AppIcon, Popover, usePopover } from './ui';
 import { openSettings } from './WebApps';
 

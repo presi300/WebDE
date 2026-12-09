@@ -2,7 +2,7 @@
 // isn't logged in sees instead of the desktop.
 
 import { useEffect, useState } from 'react';
-import { api, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '../client';
+import { api, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { ask, confirmDialog } from './ui';
 
 const KIND: Record<DeviceInfo['kind'], string> = {

@@ -6,7 +6,7 @@
 // what differs from the defaults is stored.
 
 import { useSyncExternalStore } from 'react';
-import { api, diff, equal, merge, reportError, toasts } from '../client';
+import { api, diff, equal, merge, reportError, toasts } from '@webde/client';
 
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 

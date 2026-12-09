@@ -48,7 +48,7 @@ export abstract class Connection extends Emitter {
     super();
     this.id = id;
     this.name = name;
-    this.worker = new Worker('/net-worker.js');
+    this.worker = new Worker(new URL('../net-worker.js', import.meta.url));
     this.worker.onmessage = (e) => this.onWorker(e.data);
     this.worker.onerror = (e) => reportError('network worker', `${e.message} (${e.filename}:${e.lineno})`);
   }

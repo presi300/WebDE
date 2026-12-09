@@ -2,7 +2,7 @@
 // shell windows like Settings), plus popups and X11 menus.
 
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { type Session, type Win } from '../client';
+import { type Session, type Win } from '@webde/client';
 import { useShell } from '../shell/config';
 import { AppIcon, openMenu } from './ui';
 import { WebApp } from './WebApps';

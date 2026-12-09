@@ -3,8 +3,8 @@
 
 import { AuthHost } from './components/Auth';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { manager } from './client';
-import { useEmitter } from './client/react';
+import { manager } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge, type Theme } from './shell/config';
 import { Bar, SessionList } from './components/Bar';
 import { Desktop } from './components/Desktop';

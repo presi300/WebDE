@@ -1,9 +1,11 @@
 //! Embeds the web client in the binary.
 //!
-//! The client is a Vite + React app in `web/`. Its build output
-//! (`web/dist`) is embedded; it's rebuilt here (with npm, from the
-//! devshell) when its sources are newer. Packagers build it separately
-//! and point `WEBDE_WEB_DIST` at the output (no npm here then).
+//! The web client is two npm workspaces in `web/`: the client library
+//! (`packages/client`) and the default shell built on it (`packages/shell`,
+//! a Vite + React app). The shell's build output
+//! (`web/packages/shell/dist`) is embedded; it's rebuilt here (with npm,
+//! from the devshell) when its sources are newer. Packagers build it
+//! separately and point `WEBDE_WEB_DIST` at the output (no npm here then).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,12 +63,18 @@ fn main() {
     println!("cargo:rerun-if-env-changed=WEBDE_WEB_DIST");
     let web = Path::new("web");
     let prebuilt = std::env::var_os("WEBDE_WEB_DIST").map(PathBuf::from);
-    let dist = prebuilt.clone().unwrap_or_else(|| web.join("dist"));
-    let sources = ["src", "public", "index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"];
+    let dist = prebuilt.clone().unwrap_or_else(|| web.join("packages/shell/dist"));
+    // Not whole package folders: the output is inside one.
+    let sources = [
+        "package.json", "package-lock.json", "tsconfig.base.json",
+        "packages/client/package.json", "packages/client/tsconfig.json", "packages/client/src",
+        "packages/shell/package.json", "packages/shell/tsconfig.json", "packages/shell/src",
+        "packages/shell/index.html", "packages/shell/vite.config.ts",
+    ];
     for s in sources {
         println!("cargo:rerun-if-changed=web/{s}");
     }
-    println!("cargo:rerun-if-changed=web/dist");
+    println!("cargo:rerun-if-changed=web/packages/shell/dist");
     // A new build id whenever the program changes.
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-env-changed=WEBDE_SKIP_WEB_BUILD");

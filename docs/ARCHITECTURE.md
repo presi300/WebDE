@@ -101,7 +101,7 @@ device shows the desktop as it was.
    thread, so the event loop moves on.
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.
-5. In the page, `web/public/net-worker.js` owns the socket. It decodes the frame
+5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame
    (`createImageBitmap`, or WebCodecs for H.264) and draws it into the window's
    OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
    once it's drawn.
@@ -115,9 +115,9 @@ other binary kinds; REFERENCE.md lists them.
 ## Life of a key press
 
 1. The page keeps keyboard focus on a hidden textarea, the keysink
-   (`web/src/client/session/page.ts`).
-2. `web/src/client/session/keyboard.ts` maps the key's `code` to a Linux evdev code
-   (`web/src/client/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
+   (`web/packages/client/src/session/page.ts`).
+2. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
+   (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
    `ime_preedit`/`ime_commit`/`text` instead (`src/ime.rs`).
 3. In the session, `src/web.rs` passes the message to the event loop. `src/browser.rs`
@@ -199,30 +199,39 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
 | `logging.rs` | log files, levels, crash reports, bug reports |
 
-**Web client** (`web/src/`): a client library (`client/`) that a shell is built on, and
-the default shell around it. The library talks to the server and the sessions, draws app
-windows, sends them input and manages them; it has no React and never imports the shell,
-which imports it only through `client/index.ts` (and the hooks in `client/react.ts`).
+**Web client** (`web/`, npm workspaces): a client library that a shell is built on
+(`packages/client`, `@webde/client`), and the default shell around it (`packages/shell`,
+`@webde/shell`, a Vite + React app; its build is what the binary embeds). The library talks
+to the server and the sessions, draws app windows, sends them input and manages them; it
+has no React and never imports the shell, which imports it only as `@webde/client` (and
+`@webde/client/react` for the hooks).
+
+In `packages/client/src/`:
 
 | Path | What it does |
 |---|---|
-| `client/index.ts` | the library's entry point: everything a shell may use |
-| `client/api.ts` | the JSON API |
-| `client/session/Session.ts` and its layers | one attached session, built in layers (below) |
-| `client/session/manager.ts` | the sessions attached to this tab |
-| `client/session/apps.ts` | launching apps, and apps open in other sessions |
-| `client/session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
-| `client/session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
-| `client/look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
-| `client/cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
-| `client/store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
-| `client/react.ts` | React hooks for the library |
+| `index.ts` | the library's entry point: everything a shell may use |
+| `api.ts` | the JSON API |
+| `session/Session.ts` and its layers | one attached session, built in layers (below) |
+| `session/manager.ts` | the sessions attached to this tab |
+| `session/apps.ts` | launching apps, and apps open in other sessions |
+| `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
+| `session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
+| `net-worker.js` | the network worker: socket, decoding, drawing |
+| `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
+| `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
+| `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
+| `react.ts` | React hooks for the library |
+
+In `packages/shell/src/`:
+
+| Path | What it does |
+|---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`) |
 | `components/` | the shell's React components (below) |
-| `../public/net-worker.js` | the network worker: socket, decoding, drawing |
 
-The components (`web/src/components/`):
+The components (`web/packages/shell/src/components/`):
 - `Bar.tsx`: bars and their widgets
 - `Desktop.tsx`: wallpaper, icons, desktop widgets
 - `SessionDesktop.tsx`: one session's windows

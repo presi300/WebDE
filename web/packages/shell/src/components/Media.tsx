@@ -1,8 +1,8 @@
 // Media controls: what the session's apps play (MPRIS players).
 
 import { useEffect, useState } from 'react';
-import { type MediaPlayer, type Session, playerPosition } from '../client';
-import { useEmitter } from '../client/react';
+import { type MediaPlayer, type Session, playerPosition } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { AppIcon, Popover, usePopover } from './ui';
 
 const ICON = {
