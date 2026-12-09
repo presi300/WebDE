@@ -3,7 +3,7 @@
 // bar with the window list and a terminal button. See docs/SHELLS.md.
 
 import {
-  api, installErrorReporting, installGlobalInput, LoginNeeded, manager, PasswordError,
+  api, installErrorReporting, installGlobalInput, LoginNeeded, manager, PasswordError, setWindowPolicy,
   type Session, type Win,
 } from '@webde/client';
 import '@webde/client/base.css';
@@ -16,6 +16,11 @@ const app = document.getElementById('app')!;
 // (shell-minimal.json, saved with api.saveShell(changes, ID)).
 const ID = 'minimal';
 const settings = { terminal: 'foot' };
+
+// The window manager is the library's; a shell changes its defaults with
+// hooks. Here new windows open at the top left of the free area (by default
+// they cascade).
+setWindowPolicy({ place: (_w, desk) => ({ x: desk.workArea.x + 16, y: desk.workArea.y + 16 }) });
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);

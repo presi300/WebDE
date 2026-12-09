@@ -8,6 +8,7 @@ import { outputScale } from './prefs';
 import { cursors } from '../cursors';
 import { Connection } from './connection';
 import { animationsOn, keysink } from './page';
+import { windowPolicy, type DesktopInfo } from './policy';
 import { TITLEBAR_H, type Rect, type Size, type Win, type WinKind } from './types';
 
 /** Size a window gets back when it never had one of its own (restored
@@ -94,6 +95,11 @@ export abstract class Windows extends Connection {
     if (!a || this.mobile) return { x: 0, y: 0, w: W, h: H };
     const x = Math.max(0, Math.min(a.x, W - MIN_WORK)), y = Math.max(0, Math.min(a.y, H - MIN_WORK));
     return { x, y, w: Math.max(MIN_WORK, Math.min(a.w, W - x)), h: Math.max(MIN_WORK, Math.min(a.h, H - y)) };
+  }
+
+  /** What the shell's window policy hooks are told (see policy.ts). */
+  get desktopInfo(): DesktopInfo {
+    return { width: this.width, height: this.height, workArea: this.workArea, mobile: this.mobile };
   }
 
   get width() { return this.desktop?.clientWidth || window.innerWidth; }
@@ -210,13 +216,20 @@ export abstract class Windows extends Connection {
     }
     // X11 apps may ask for a position (m.x/m.y = content origin); honour
     // it if it's on screen, otherwise cascade.
-    if (m.x11 && (m.x || m.y) && m.x < this.width - ON_SCREEN && m.y < this.height - ON_SCREEN) {
+    const ownPlace = m.x11 && (m.x || m.y) && m.x < this.width - ON_SCREEN && m.y < this.height - ON_SCREEN;
+    if (ownPlace) {
       w.x = Math.max(0, m.x);
       w.y = Math.max(0, m.y - (m.ssd ? TITLEBAR_H : 0));
     }
     // Shown in a tab before (this one reconnecting, or another): as it was
     // there, kept on this screen.
     const st = !this.mobile && m.wm && typeof m.wm === 'object' ? m.wm : null;
+    const place = windowPolicy().place;
+    if (place && !ownPlace && !st && !this.mobile) {
+      const cascaded = { x: w.x, y: w.y };
+      const p = place(w, this.desktopInfo, () => ({ ...cascaded }));
+      if (p && isFinite(p.x) && isFinite(p.y)) { w.x = Math.round(p.x); w.y = Math.round(p.y); }
+    }
     if (st) {
       const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
       w.x = Math.max(0, Math.min(num(st.x, w.x), this.width - KEEP_ON_SCREEN.x));
@@ -475,8 +488,9 @@ export abstract class Windows extends Connection {
     if (on) {
       if (!w.maximized) w.restore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h };
       w.maximized = true;
-      // What layer surfaces' exclusive zones (an app's bar) leave free.
-      const a = this.workArea;
+      // What layer surfaces' exclusive zones (an app's bar) leave free,
+      // unless the shell says otherwise.
+      const a = windowPolicy().maximizedArea?.(w, this.desktopInfo) ?? this.workArea;
       w.x = a.x; w.y = a.y;
       w.sizeOverride = { w: a.w, h: a.h - t };
       w.fitAsked = undefined;

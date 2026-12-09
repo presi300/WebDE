@@ -7,10 +7,13 @@ shell, web/examples/minimal-shell, from a folder (--shell-dir), and drives it
 in headless Chromium through the DevTools protocol:
 
   login     the shell's password screen sets the WebDE password
-  app       the bar's Terminal button opens a window that draws
+  app       the bar's Terminal button opens a window that draws, placed by
+            the shell's window policy, started with the command from the
+            shell's own settings ([shells.minimal], a system default here)
   move      dragging its title bar moves it
   input     keys typed into it reach the app (it creates a file)
   close     its close button closes it
+  settings  the shell saves its settings to shell-minimal.json, not shell.json
   errors    the page reported no errors
 
 Standard library only (the WebSocket client is the smoke test's).
@@ -158,6 +161,9 @@ def main():
             tab.until("[...document.querySelectorAll('.bar button')].some(b=>b.textContent==='Terminal')", 15, "the Terminal button")
             tab.js("[...document.querySelectorAll('.bar button')].find(b=>b.textContent==='Terminal').click()")
             tab.until("(()=>{const c=document.querySelector('.win canvas'); return c && c.width > 0})()", 20, "the terminal's first frame")
+            # Placed by the shell's window policy (setWindowPolicy).
+            at = tab.js("(()=>{const d=document.querySelector('.desk').getBoundingClientRect(), r=document.querySelector('.win').getBoundingClientRect(); return [r.x-d.x, r.y-d.y]})()")
+            check(at == [16, 16], f"the window opened where the shell's policy put it: {at}")
             # Started with the command from the shell's settings.
             tab.until("[...document.querySelectorAll('.bar button')].some(b=>b.textContent==='minimal-term')", 10, "the title from the shell's settings")
 
