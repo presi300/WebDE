@@ -5,7 +5,7 @@
 
 import { toasts } from '../store';
 import { outputScale } from './prefs';
-import { cursors } from '../shell/cursors';
+import { cursors } from '../cursors';
 import { Connection } from './connection';
 import { animationsOn, keysink } from './page';
 import { TITLEBAR_H, type Rect, type Size, type Win, type WinKind } from './types';

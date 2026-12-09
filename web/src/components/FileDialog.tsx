@@ -3,8 +3,8 @@
 // from the browser's machine in the folder shown and picks them.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FileDialogReq, Session } from '../session/Session';
-import { toasts, useEmitter } from '../store';
+import { type FileDialogReq, type Session, toasts } from '../client';
+import { useEmitter } from '../client/react';
 import { ask, confirmDialog } from './ui';
 
 interface Entry { name: string; dir: boolean; size: number; mtime: number }

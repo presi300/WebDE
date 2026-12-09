@@ -6,7 +6,7 @@
 // it's closed there and started here), or open another one here.
 
 import { api, type SessionInfo } from '../api';
-import { choose } from '../components/ui';
+import { choose } from '../prompts';
 import { toasts } from '../store';
 import { isTerminal } from './keys';
 import { manager } from './manager';

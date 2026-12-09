@@ -1,0 +1,50 @@
+// The WebDE client library: what a shell is built on. It talks to the
+// server (the JSON API) and to sessions (the wire protocol, in a network
+// worker), draws app windows into canvases, sends them input, plays their
+// sound and forwards controllers, and manages the windows (placement,
+// stacking, maximize, fitting). A shell draws everything around them: bars,
+// menus, the desktop, its settings.
+//
+// No React here: React shells use the hooks in ./react.
+//
+// Getting started: `installErrorReporting()`, `installGlobalInput()`, then
+// `manager` restores this tab's sessions; each `Session` holds its
+// windows (`wins`) and notifies its subscribers on changes. A shell calls
+// `setPrompts()` to ask questions its own way, and sets `look` so apps
+// match it. See docs/SHELLS.md.
+
+// The server's JSON API.
+export {
+  api, iconUrl, LoginNeeded, PasswordError,
+  type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type KioskInfo, type KioskPointer,
+  type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
+  type PasswordSource, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings,
+} from './api';
+
+// Sessions and their windows.
+export { manager } from './session/manager';
+export {
+  type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
+  type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
+} from './session/Session';
+export { installGlobalInput } from './session/globalInput';
+export { launch, elsewhere } from './session/apps';
+export { playerPosition } from './session/media';
+
+// Settings this browser keeps for itself.
+export { loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
+export { isMac, keyPrefs, type CmdKey } from './session/keys';
+export { audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
+export { EVDEV } from './session/evdev';
+
+// What the shell supplies: its look (for apps), its dialogs.
+export { look, type Look } from './look';
+export { setPrompts, type Prompts, type Choice } from './prompts';
+
+// Where the page runs.
+export { kiosk, forwardControllers } from './kiosk';
+
+// Plumbing: change notifiers, toasts, errors, settings trees.
+export { Emitter, toasts } from './store';
+export { installErrorReporting, reportError } from './log';
+export { atPath, diff, equal, getPath, merge } from './tree';

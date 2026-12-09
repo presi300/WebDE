@@ -3,8 +3,7 @@
 // to sway at once.
 
 import { useEffect, useRef, useState } from 'react';
-import { api, type KioskInfo, type KioskPointer, type KioskSettings } from '../api';
-import { toasts } from '../store';
+import { api, type KioskInfo, type KioskPointer, type KioskSettings, toasts } from '../client';
 import { Field, Row, Select, Toggle } from './WebApps';
 
 /** e.code → xkb keysym name (what sway's bindsym takes). */

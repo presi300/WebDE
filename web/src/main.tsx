@@ -5,12 +5,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager } from './session/manager';
-import { launch } from './session/apps';
-import { installGlobalInput } from './session/globalInput';
-import { toasts } from './store';
-import { installErrorReporting } from './log';
-import { api, LoginNeeded } from './api';
+import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts } from './client';
+import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
 import './styles.css';
 
@@ -20,6 +16,15 @@ installErrorReporting();
 for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
   window.addEventListener(type, (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); }, true);
 }
+// What this shell supplies to the library: its dialogs, and its look for
+// apps (from its theme settings).
+setPrompts({ choose });
+const followTheme = () => {
+  const t = shell.get().theme;
+  look.set({ dark: t.mode !== 'light', accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24 });
+};
+followTheme();
+shell.subscribe(followTheme);
 installGlobalInput();
 // For debugging from the browser console.
 (window as unknown as { webde: unknown }).webde = { manager, shell, launch };

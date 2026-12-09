@@ -14,7 +14,11 @@ are.
   `src/server/api/mod.rs`.
 - **Server modules:** the children of `src/server/` use `use super::*`. Their items are
   `pub(super)` unless something outside the server needs them.
-- **Session layers** (`web/src/session/`): a feature goes in the layer it belongs to
+- **The client library and the shell** (`web/src/client/`, the rest of `web/src/`): the
+  library never imports the shell or React (React hooks go in `client/react.ts`). What it
+  needs from the shell is supplied to it (`setPrompts`, `look`). The shell imports it only
+  through `client/index.ts`; export what a shell needs there.
+- **Session layers** (`web/src/client/session/`): a feature goes in the layer it belongs to
   (connection → windows → move → pointer → keyboard → Session). Something needed from a
   later layer is declared `abstract` in the earlier one, so tsc checks that it's provided.
   Fields used by more than one layer are `protected`; the rest are `private`. Types of the

@@ -7,7 +7,7 @@
 
 import { toasts } from '../store';
 import { manager } from './manager';
-import { forwardControllers } from '../shell/local';
+import { forwardControllers } from '../kiosk';
 import type { Session } from './Session';
 
 /** Per controller (Gamepad API index): what the session has. */

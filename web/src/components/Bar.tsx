@@ -1,18 +1,15 @@
 // Bars (panels) on the screen edges, and their widgets.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type App } from '../api';
-import { manager } from '../session/manager';
-import type { RunningApp, Session, TrayItem, TrayMenuItem } from '../session/Session';
+import { api, type App, manager, type RunningApp, type Session, type TrayItem, type TrayMenuItem, elsewhere, launch as launchApp } from '../client';
+import { useEmitter } from '../client/react';
+import { logOut } from '../shell/logout';
 import { shell, timeFormat, uid, useShell, type Bar as BarT, type BarWidget, type Launcher } from '../shell/config';
-import { useEmitter } from '../store';
 import { AppIcon, Popover, ask, confirmDialog, openMenu, usePopover, type MenuItem } from './ui';
 import { windowMenu } from './Windows';
 import { openMonitor, openSettings } from './WebApps';
 import { MediaWidget } from './Media';
 import { SoundWidget } from './Sound';
-import { logOut } from '../shell/local';
-import { elsewhere, launch as launchApp } from '../session/apps';
 
 export function Bar({ bar }: { bar: BarT }) {
   const vertical = bar.edge === 'left' || bar.edge === 'right';

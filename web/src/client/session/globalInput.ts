@@ -4,9 +4,9 @@ import { activeSession, retryClipboardWrite } from './Session';
 import { manager } from './manager';
 import { installMediaSession } from './media';
 import { installGamepads } from './gamepads';
-import { installKiosk } from '../shell/local';
-import { shell } from '../shell/config';
-import { cursors } from '../shell/cursors';
+import { installKiosk } from '../kiosk';
+import { look } from '../look';
+import { cursors } from '../cursors';
 
 export function installGlobalInput() {
   const s = activeSession;
@@ -15,16 +15,11 @@ export function installGlobalInput() {
   installGamepads();
   installKiosk();
   // Apps follow the shell's look (Settings portal).
-  let look = '';
-  const applyCursors = () => { const t = shell.get().theme; cursors.set(t.cursorTheme || '', t.cursorSize || 24); };
+  const applyCursors = () => cursors.set(look.value.cursorTheme, look.value.cursorSize);
   applyCursors();
   cursors.subscribe(() => { for (const x of manager.sessions.values()) x.refreshCursor(); });
-  shell.subscribe(() => {
+  look.subscribe(() => {
     applyCursors();
-    const t = shell.get().theme;
-    const now = JSON.stringify([t.mode, t.accent, t.animations, t.cursorTheme, t.cursorSize]);
-    if (now === look) return;
-    look = now;
     for (const x of manager.sessions.values()) x.sendAppearance();
   });
 

@@ -1,9 +1,8 @@
 // One session's windows, with notices when the session isn't here.
 
 import { useCallback } from 'react';
-import type { Session } from '../session/Session';
-import { manager } from '../session/manager';
-import { useEmitter } from '../store';
+import { type Session, manager } from '../client';
+import { useEmitter } from '../client/react';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { FileDialogs } from './FileDialog';
 

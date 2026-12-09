@@ -2,7 +2,7 @@
 // and apps' named ones (cursor-shape-v1) come from the theme's images
 // (served as PNGs by the server, src/cursors.rs).
 
-import { Emitter } from '../store';
+import { Emitter } from './store';
 
 interface Img { png: string; x: number; y: number }
 

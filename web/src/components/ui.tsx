@@ -2,9 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { iconUrl } from '../api';
-import { manager } from '../session/manager';
-import { Emitter, toasts, useEmitter } from '../store';
+import { iconUrl, manager, Emitter, toasts, type Choice } from '../client';
+import { useEmitter } from '../client/react';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
 export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {
@@ -171,7 +170,7 @@ interface DialogReq {
   resolve: (v: string | null) => void;
 }
 
-export interface Choice { value: string; label: string; primary?: boolean; danger?: boolean }
+export type { Choice };
 
 const dialogState = new (class extends Emitter {
   current: DialogReq | null = null;

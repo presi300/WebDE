@@ -1,9 +1,7 @@
-// Small shared state for React components: a change notifier, the hook
-// that watches one, and the toasts.
+// Small shared state: a change notifier and the toasts. (React's hook for
+// watching a notifier is in react.ts.)
 
-import { useSyncExternalStore } from 'react';
-
-/** Something React components can watch: `changed()` re-renders them. */
+/** Something a shell can watch: `subscribe` is called on `changed()`. */
 export class Emitter {
   private listeners = new Set<() => void>();
   version = 0;
@@ -20,13 +18,6 @@ export class Emitter {
     for (const fn of [...this.listeners]) fn();
   }
 }
-
-/** Re-render when `e` changes. */
-export function useEmitter(e: Emitter | null | undefined): number {
-  return useSyncExternalStore(e ? e.subscribe : noop, e ? e.getVersion : zero);
-}
-const noop = () => () => {};
-const zero = () => 0;
 
 /** Short messages at the bottom of the screen. */
 export const toasts = new (class extends Emitter {

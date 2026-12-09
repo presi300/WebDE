@@ -25,7 +25,7 @@
 import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
-import { shell } from '../shell/config';
+import { look } from '../look';
 import { padError, rumble } from './gamepads';
 import { Keyboard } from './keyboard';
 import { keysink } from './page';
@@ -237,8 +237,8 @@ export class Session extends Keyboard {
 
   /** The shell's look, for apps (Settings portal: dark mode, accent…). */
   sendAppearance() {
-    const t = shell.get().theme;
-    this.send({ t: 'appearance', dark: t.mode !== 'light', accent: t.accent, animations: t.animations !== false, cursor_theme: t.cursorTheme || '', cursor_size: t.cursorSize || DEFAULT_CURSOR_SIZE });
+    const l = look.value;
+    this.send({ t: 'appearance', dark: l.dark, accent: l.accent, animations: l.animations, cursor_theme: l.cursorTheme, cursor_size: l.cursorSize || DEFAULT_CURSOR_SIZE });
   }
 
   /** Control the session's (first) media player. */

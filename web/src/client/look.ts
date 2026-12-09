@@ -1,0 +1,27 @@
+// What apps should look like: dark or light, the accent colour,
+// animations, the cursor theme. Apps get it through the Settings portal
+// and XCURSOR_*; the library draws named cursors from the theme. The shell
+// sets it from its own settings.
+
+import { Emitter } from './store';
+
+export interface Look {
+  dark: boolean;
+  /** A CSS colour (#rrggbb). */
+  accent: string;
+  animations: boolean;
+  /** An installed cursor theme's name; empty: the browser's own cursors. */
+  cursorTheme: string;
+  cursorSize: number;
+}
+
+export const look = new (class extends Emitter {
+  value: Look = { dark: true, accent: '#8ca0ff', animations: true, cursorTheme: '', cursorSize: 24 };
+
+  set(l: Partial<Look>) {
+    const next = { ...this.value, ...l };
+    if (JSON.stringify(next) === JSON.stringify(this.value)) return;
+    this.value = next;
+    this.changed();
+  }
+})();

@@ -1,12 +1,11 @@
 // The desktop behind the windows: wallpaper, icons and widgets.
 
 import { useRef, useState } from 'react';
-import { manager } from '../session/manager';
+import { manager, launch as launchApp } from '../client';
+import { useEmitter } from '../client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
-import { useEmitter } from '../store';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere, useNow } from './Bar';
-import { launch as launchApp } from '../session/apps';
 import { openSettings } from './WebApps';
 
 export function wallpaperCss(w: string): string {

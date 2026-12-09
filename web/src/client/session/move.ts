@@ -4,7 +4,7 @@
 import { BTN } from './evdev';
 import { Windows } from './windows';
 import { effectiveStreamPrefs } from './prefs';
-import { kiosk } from '../shell/local';
+import { kiosk } from '../kiosk';
 import { TITLEBAR_H, type Size, type Win } from './types';
 import type { Resize } from '../api';
 

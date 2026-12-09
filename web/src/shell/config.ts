@@ -6,10 +6,7 @@
 // what differs from the defaults is stored.
 
 import { useSyncExternalStore } from 'react';
-import { api } from '../api';
-import { diff, equal, merge } from '../tree';
-import { reportError } from '../log';
-import { toasts } from '../store';
+import { api, diff, equal, merge, reportError, toasts } from '../client';
 
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 

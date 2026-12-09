@@ -1,18 +1,12 @@
 // Shell apps shown in windows: Settings.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings } from '../api';
-import { atPath, diff, equal, getPath, merge } from '../tree';
-import { manager } from '../session/manager';
-import type { Session, Win } from '../session/Session';
-import { loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from '../session/prefs';
-import { EVDEV } from '../session/evdev';
-import { isMac, keyPrefs, type CmdKey } from '../session/keys';
+import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings, atPath, diff, equal, getPath, merge, manager, type Session, type Win, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution, EVDEV, isMac, keyPrefs, type CmdKey, toasts } from '../client';
+import { useEmitter } from '../client/react';
 import {
   ACCENTS, DESKTOP_WIDGET_INFO, WALLPAPERS, WIDGET_INFO, shell, uid, useShell,
   type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig,
 } from '../shell/config';
-import { toasts, useEmitter } from '../store';
 import { addBar, addToDesktop, loadApps, launcherOf, pin, SessionList } from './Bar';
 import { addDesktopWidget, StreamMonitor, wallpaperCss } from './Desktop';
 import { AppIcon, confirmDialog } from './ui';

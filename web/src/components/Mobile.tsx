@@ -4,19 +4,15 @@
 // the screen between the bars.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { App } from '../api';
-import type { Session, Win } from '../session/Session';
-import { audioPref } from '../session/audio';
+import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '../client';
+import { useEmitter } from '../client/react';
+import { logOut } from '../shell/logout';
 import { Mixer, SpeakerIcon } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';
-import { Emitter, toasts, useEmitter } from '../store';
 import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './Bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
 import { openMonitor, openSettings } from './WebApps';
 import { MediaCard } from './Media';
-import { logOut } from '../shell/local';
-import { manager } from '../session/manager';
-import { launch as launchApp } from '../session/apps';
 
 /** The quick settings sheet (pulled down from the status bar). */
 const sheet = new (class extends Emitter {

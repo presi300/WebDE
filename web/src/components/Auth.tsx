@@ -3,8 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { manager } from '../session/manager';
-import { Emitter, toasts, useEmitter } from '../store';
+import { manager, Emitter, toasts } from '../client';
+import { useEmitter } from '../client/react';
 
 export interface AuthRequest {
   id: number;

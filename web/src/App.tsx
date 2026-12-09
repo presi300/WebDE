@@ -3,9 +3,9 @@
 
 import { AuthHost } from './components/Auth';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { manager } from './session/manager';
+import { manager } from './client';
+import { useEmitter } from './client/react';
 import { useShell, type Edge, type Theme } from './shell/config';
-import { useEmitter } from './store';
 import { Bar, SessionList } from './components/Bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
