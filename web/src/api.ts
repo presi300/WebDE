@@ -42,7 +42,11 @@ export interface StreamSettings {
   prefer: Prefer;
   /** When a window being resized is told its new size. */
   resize: Resize;
+  /** The pixels apps render at (applied by the page, see prefs.ts). */
+  resolution?: Resolution;
 }
+
+export type Resolution = 'device' | 'standard';
 
 export type Resize = 'auto' | 'live' | 'pause' | 'release';
 
@@ -67,8 +71,21 @@ export interface ServerConfig {
   };
   keyboard: { layout: string; variant: string; options: string; model: string };
   stream: StreamSettings;
+  /** Defaults for each browser's own settings. */
+  browser: BrowserDefaults;
   log_level: LogLevel;
 }
+
+export interface BrowserDefaults {
+  command_key: 'auto' | 'ctrl' | 'super';
+  sound: boolean;
+  echo_cancellation: boolean;
+  noise_suppression: boolean;
+  auto_gain: boolean;
+}
+
+/** Where a setting's value comes from (src/settings.rs). */
+export type SettingSource = 'builtin' | 'defaults' | 'env' | 'user' | 'flag';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace';
 
@@ -78,11 +95,17 @@ export interface Logs { dir: string; logs: LogFile[]; crashes: CrashReport[] }
 
 export interface ConfigInfo {
   path: string;
-  file: ServerConfig;
+  /** System defaults file, if any. */
+  defaults_file: string | null;
+  /** Your choices (config.toml): only what differs from the defaults. */
+  user: Record<string, unknown>;
   effective: ServerConfig;
+  /** The system's defaults: what Reset goes back to. */
   defaults: ServerConfig;
-  /** Dotted names set by launch options or environment variables. */
-  overridden: string[];
+  /** Where each setting's value comes from, by dotted name. */
+  sources: Record<string, SettingSource>;
+  /** Deployment settings the system sets: not changeable in Settings. */
+  locked: string[];
   version: string;
   runtime_dir: string;
   /** Started from the login screen: the shell can log out. */
@@ -238,11 +261,14 @@ export const api = {
   /** End the login WebDE is the desktop of. */
   logout: () => call('POST', 'logout', {}),
   config: () => call<ConfigInfo>('GET', 'config'),
-  saveConfig: (c: ServerConfig) => call<ConfigInfo>('PUT', 'config', c),
+  /** Change settings: only what changes; null goes back to the default. */
+  patchConfig: (patch: Record<string, unknown>) => call<ConfigInfo>('PATCH', 'config', patch),
   kiosk: () => call<KioskInfo>('GET', 'kiosk'),
   saveKiosk: (k: KioskSettings) => call<{ ok: boolean }>('PUT', 'kiosk', k),
-  shell: () => call<Record<string, unknown>>('GET', 'shell'),
-  saveShell: (s: unknown) => call('PUT', 'shell', s),
+  /** The shell's system defaults and your changes (shell.json). */
+  shell: () => call<{ defaults: Record<string, unknown>; user: Record<string, unknown> }>('GET', 'shell'),
+  /** Your changes to the shell's settings: only what differs from the defaults. */
+  saveShell: (changes: Record<string, unknown>) => call('PUT', 'shell', changes),
   apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
 };
 

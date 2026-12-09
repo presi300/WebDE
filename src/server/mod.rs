@@ -33,6 +33,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::config::{self, Cli, Config};
+use crate::settings::{self, Layers};
 use crate::{icons, kiosk, sessions, web};
 
 /// How often locked devices lose their connections and active ones are
@@ -373,7 +374,11 @@ struct Ctx {
 
 /// The settings, the password's state, and the lock times now.
 fn lock_now(server: &Server) -> (Config, crate::password::Status, crate::access::Lock) {
-    let config = session_config(server).unwrap_or_else(|_| server.cli.apply(Config::default()));
+    // config.toml unreadable: the system's settings still count (a
+    // password file, say).
+    let config = session_config(server)
+        .or_else(|_| crate::settings::Layers::load_system(&server.cli).and_then(|l| l.config()))
+        .unwrap_or_default();
     let status = server.password.status(&config);
     let lock = crate::access::Lock {
         epoch: status.epoch,
@@ -433,8 +438,8 @@ fn login_session() -> Option<String> {
     std::env::var("WEBDE_LOGIN_SESSION").ok().filter(|v| !v.is_empty()).and_then(|_| std::env::var("XDG_SESSION_ID").ok())
 }
 
-/// Settings for a new session: the config file as it is now, with the
-/// server's flags and environment applied.
+/// Settings for a new session: every layer as it is now (config.toml may
+/// have changed since the server started).
 fn session_config(server: &Server) -> Result<Config, String> {
-    config::read_file(&server.config_path).map(|file| server.cli.apply(file))
+    crate::settings::Layers::load(&server.cli).and_then(|l| l.config())
 }

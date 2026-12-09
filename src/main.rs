@@ -24,6 +24,7 @@ mod sessions;
 mod stream;
 mod video;
 mod config;
+mod settings;
 mod dnd;
 mod ime;
 mod extras;
@@ -83,26 +84,45 @@ const APPS_REPORT_EVERY: Duration = Duration::from_secs(3);
 const TICK: Duration = Duration::from_millis(16);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use clap::Parser;
     // Before anything starts, so nothing inherits it.
     password::take_from_env();
-    let cli = config::Cli::parse();
+    let cli = config::Cli::parse_with_sources();
     if let Some(id) = &cli.session_id
         && !sessions::valid_id(id) {
         return Err(format!("invalid session id {id:?}").into());
+    }
+    // Said once logging is set up (the server's log, or the terminal):
+    // (a warning?, text).
+    let mut notes: Vec<(bool, String)> = Vec::new();
+    if cli.session_id.is_none() {
+        let path = cli.config_path();
+        match settings::migrate(&path) {
+            Ok(true) => notes.push((false, format!("{} now holds only the settings that differ from the defaults (the old file is {})", path.display(), settings::backup_path(&path).display()))),
+            Ok(false) => {}
+            Err(e) => notes.push((true, format!("can't update {}: {e}", path.display()))),
+        }
     }
     // A session's settings come from the server that started it.
     let from_server = cli.session_id.as_ref().and_then(|_| std::env::var(sessions::CONFIG_ENV).ok());
     let config = match from_server {
         Some(text) => toml::from_str(&text)?,
-        None => match config::read_file(&cli.config_path()) {
-            Ok(file) => cli.apply(file),
+        None => match settings::Layers::load(&cli).and_then(|l| {
+            notes.extend(l.warnings.iter().map(|w| (true, w.clone())));
+            l.config()
+        }) {
+            Ok(c) => c,
             Err(e) => {
                 eprintln!("webde: {e}");
                 std::process::exit(2);
             }
         },
     };
+    let tool = cli.print_config || cli.login_link || cli.kiosk_token || cli.pair || cli.hash_password || cli.set_password || cli.report;
+    if tool {
+        for (_, n) in &notes {
+            eprintln!("webde: {n}");
+        }
+    }
     if cli.print_config {
         print!("{}", toml::to_string_pretty(&config)?);
         return Ok(());
@@ -138,6 +158,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => {
             logging::init(&config.log_level, logging::Role::Server);
+            for (warning, n) in &notes {
+                if *warning { tracing::warn!("{n}") } else { tracing::info!("{n}") }
+            }
             let r = server::run(cli, config);
             if let Err(e) = &r {
                 tracing::error!("server stopped: {e}");

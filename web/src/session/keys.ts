@@ -8,6 +8,7 @@
 
 import { EVDEV } from './evdev';
 import { Emitter } from '../store';
+import { serverSettings } from './prefs';
 
 /** What the Command (⌘) key is: Ctrl, Mac-style, or Super (as is). */
 export type CmdKey = 'ctrl' | 'super';
@@ -23,15 +24,19 @@ export const isMac = (() => {
   return /mac/i.test(p) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints === 0);
 })();
 
+/** This browser's choices; the rest follows the server's defaults. */
+function ownKeyPrefs(): Partial<KeyPrefs> {
+  try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+}
+
 export const keyPrefs = new (class extends Emitter {
-  value: KeyPrefs = { cmd: isMac ? 'ctrl' : 'super' };
-  constructor() {
-    super();
-    try { Object.assign(this.value, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
+  get value(): KeyPrefs {
+    const server = serverSettings()?.browser.command_key;
+    const fallback: CmdKey = server && server !== 'auto' ? server : isMac ? 'ctrl' : 'super';
+    return { cmd: fallback, ...ownKeyPrefs() };
   }
   set(p: Partial<KeyPrefs>) {
-    this.value = { ...this.value, ...p };
-    localStorage.setItem(KEY, JSON.stringify(this.value));
+    localStorage.setItem(KEY, JSON.stringify({ ...ownKeyPrefs(), ...p }));
     this.changed();
   }
 })();

@@ -1,14 +1,15 @@
-//! Settings: command-line flags, then environment variables, then the
-//! config file (`$XDG_CONFIG_HOME/webde/config.toml`), then defaults.
+//! Settings: what there is (`Config` and its parts, with their built-in
+//! defaults) and the command-line options. How the layers combine (system
+//! defaults, your choices, flags) is in settings.rs.
 //!
-//! The settings menu edits the config file through the server. Settings
-//! apply to sessions started afterwards (`listen` after a server restart);
-//! streaming settings can also be changed per browser, at once.
+//! Settings apply to sessions started afterwards (`listen` after a server
+//! restart); streaming settings can also be changed per browser, at once.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use clap::{ArgAction, Parser};
+use clap::{ArgAction, CommandFactory, FromArgMatches, Parser};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 /// Effective settings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -28,6 +29,8 @@ pub struct Config {
     pub session: Session,
     pub keyboard: Keyboard,
     pub stream: Stream,
+    /// Defaults for each browser's own settings.
+    pub browser: Browser,
     /// The login session's kiosk (this machine's own screen).
     pub kiosk: Kiosk,
     /// How much WebDE logs: error, warn, info, debug or trace (see
@@ -203,6 +206,48 @@ pub struct Stream {
     /// When a window being resized is told its new size (the page does
     /// this; the session only keeps the default).
     pub resize: Resize,
+    /// The pixels apps render at: the browser's screen's, or 1× (a quarter
+    /// of the data on a 2× screen, a little softer). The page applies it.
+    pub resolution: Resolution,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Resolution {
+    #[default]
+    Device,
+    Standard,
+}
+
+/// Defaults for the settings each browser keeps for itself (Settings on
+/// that device changes them there).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Browser {
+    /// What the Command key of a Mac sends.
+    pub command_key: CommandKey,
+    /// Play the session's sound in the browser.
+    pub sound: bool,
+    /// The browser's processing of the microphone.
+    pub echo_cancellation: bool,
+    pub noise_suppression: bool,
+    pub auto_gain: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CommandKey {
+    /// Ctrl on a Mac (copy, paste… as on Linux), Super elsewhere.
+    #[default]
+    Auto,
+    Ctrl,
+    Super,
+}
+
+impl Default for Browser {
+    fn default() -> Self {
+        Browser { command_key: CommandKey::Auto, sound: true, echo_cancellation: true, noise_suppression: true, auto_gain: true }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
@@ -273,6 +318,7 @@ impl Default for Config {
             session: Session::default(),
             keyboard: Keyboard::default(),
             stream: Stream::default(),
+            browser: Browser::default(),
             kiosk: Kiosk::default(),
             log_level: "info".into(),
             device_links: true,
@@ -316,7 +362,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto }
+        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: Resolution::Device }
     }
 }
 
@@ -344,9 +390,15 @@ pub struct Cli {
     /// TLS private key (PEM)
     #[arg(long, env = "WEBDE_TLS_KEY", value_name = "FILE")]
     pub tls_key: Option<PathBuf>,
-    /// Config file [default: $XDG_CONFIG_HOME/webde/config.toml]
+    /// Config file: your choices, as Settings saves them [default: $XDG_CONFIG_HOME/webde/config.toml]
     #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
+    /// System defaults (TOML, any settings), under your choices; the Nix module writes it
+    #[arg(long, env = "WEBDE_DEFAULTS", value_name = "FILE")]
+    pub defaults: Option<PathBuf>,
+    /// Set any setting for this run, e.g. --set stream.max_fps=30 (repeatable; the value is TOML)
+    #[arg(long = "set", value_name = "KEY=VALUE")]
+    pub set: Vec<String>,
     /// Import GPU buffers (dmabuf) [default: true]
     #[arg(long, env = "WEBDE_GPU", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub gpu: Option<bool>,
@@ -440,6 +492,10 @@ pub struct Cli {
     /// Apps to launch in each new session (each one a shell command)
     #[arg(value_name = "APP")]
     pub apps: Vec<String>,
+    /// Options given on the command line (not through their environment
+    /// variable): they win over everything, for this run.
+    #[arg(skip)]
+    pub from_command_line: Vec<String>,
 }
 
 pub fn default_path() -> PathBuf {
@@ -451,18 +507,10 @@ pub fn default_path() -> PathBuf {
 }
 
 /// `~/x` → `$HOME/x`.
-fn expand(p: PathBuf) -> PathBuf {
+pub fn expand(p: PathBuf) -> PathBuf {
     match (p.strip_prefix("~"), std::env::var_os("HOME")) {
         (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => p,
-    }
-}
-
-pub fn read_file(path: &Path) -> Result<Config, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
 
@@ -474,117 +522,62 @@ fn parse_names(v: &str) -> Vec<String> {
     v.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect()
 }
 
-pub fn write_file(path: &Path, config: &Config) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let text = toml::to_string_pretty(config).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("toml.tmp");
-    std::fs::write(&tmp, format!("# WebDE settings (also editable in the settings menu)\n{text}"))?;
-    std::fs::rename(tmp, path)
-}
-
 impl Cli {
+    /// The command line, noting which options were given on it.
+    pub fn parse_with_sources() -> Cli {
+        let matches = Cli::command().get_matches();
+        let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+        cli.from_command_line = matches
+            .ids()
+            .filter(|id| matches.value_source(id.as_str()) == Some(clap::parser::ValueSource::CommandLine))
+            .map(|id| id.to_string())
+            .collect();
+        cli
+    }
+
     /// Config file path in use.
     pub fn config_path(&self) -> PathBuf {
         self.config.clone().map(expand).unwrap_or_else(default_path)
     }
 
-    /// Flags and env applied over the file's settings.
-    pub fn apply(&self, mut c: Config) -> Config {
-        // Older name of WEBDE_LISTEN.
-        if let (None, Ok(addr)) = (&self.listen, std::env::var("WEBDE_ADDR")) {
-            c.listen = addr;
-        }
-        if let Some(v) = &self.listen {
-            c.listen = v.clone();
-        }
-        if let Some(v) = self.tls {
-            c.tls = v;
-        }
-        if let Some(v) = &self.tls_cert {
-            c.tls_cert = Some(v.clone());
-        }
-        if let Some(v) = &self.tls_key {
-            c.tls_key = Some(v.clone());
-        }
-        c.tls_cert = c.tls_cert.map(expand);
-        c.tls_key = c.tls_key.map(expand);
-        if !self.apps.is_empty() {
-            c.apps = self.apps.clone();
-        }
-        // Older switch: WEBDE_NO_GPU=1.
-        if std::env::var_os("WEBDE_NO_GPU").is_some() {
-            c.session.gpu = false;
-        }
-        if let Some(v) = self.gpu {
-            c.session.gpu = v;
-        }
-        if let Some(v) = &self.render_node {
-            c.session.render_node = Some(v.clone());
-        }
-        if let Some(v) = self.xwayland {
-            c.session.xwayland = v;
-        }
-        if let Some(v) = self.audio {
-            c.session.audio = v;
-        }
-        if let Some(v) = self.dbus {
-            c.session.dbus = v;
-        }
-        if let Some(v) = &self.drop_dir {
-            c.session.drop_dir = v.clone();
-        }
-        if let Some(v) = &self.single_instance_apps {
-            c.session.single_instance_apps = parse_names(v);
-        }
-        c.session.single_instance_apps = c.session.single_instance_apps.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
-        c.session.drop_dir = expand(c.session.drop_dir);
-        c.session.render_node = c.session.render_node.map(expand);
-        c.session.check_damage |= self.check_damage;
-        for (field, v) in [
-            (&mut c.keyboard.layout, &self.xkb_layout),
-            (&mut c.keyboard.variant, &self.xkb_variant),
-            (&mut c.keyboard.options, &self.xkb_options),
-        ] {
+    /// Settings given through the named options (a flag, or its
+    /// environment variable): (option, setting, value).
+    pub fn named(&self) -> Vec<(&'static str, &'static str, Value)> {
+        let mut out = Vec::new();
+        let mut add = |id: &'static str, path: &'static str, v: Option<Value>| {
             if let Some(v) = v {
-                *field = v.clone();
+                out.push((id, path, v));
             }
+        };
+        fn val<T: Serialize>(v: &Option<T>) -> Option<Value> {
+            v.as_ref().map(|v| serde_json::to_value(v).expect("settings are plain values"))
         }
-        if let Some(v) = self.quality {
-            c.stream.quality = v;
-        }
-        if let Some(v) = self.video {
-            c.stream.video = v;
-        }
-        if let Some(v) = self.max_fps {
-            c.stream.max_fps = v.clamp(1, 240);
-        }
-        if let Some(v) = self.max_kbps {
-            c.stream.max_kbps = v;
-        }
-        if let Some(v) = self.resize {
-            c.stream.resize = v;
-        }
-        if let Some(v) = &self.log_level {
-            c.log_level = v.clone();
-        }
-        if let Some(v) = self.device_links {
-            c.device_links = v;
-        }
-        if let Some(v) = &self.password_file {
-            c.password_file = Some(v.clone());
-        }
-        if let Some(v) = &self.password_hash {
-            c.password_hash = v.clone();
-        }
-        c.ticket_hours = c.ticket_hours.clamp(1, 24 * 30);
-        c.lock_after_days = c.lock_after_days.clamp(1, 90);
-        c.kiosk_lock_minutes = c.kiosk_lock_minutes.clamp(1, 24 * 60);
-        if !crate::logging::LEVELS.contains(&c.log_level.as_str()) {
-            c.log_level = "info".into();
-        }
-        c
+        add("listen", "listen", val(&self.listen));
+        add("tls", "tls", val(&self.tls));
+        add("tls_cert", "tls_cert", val(&self.tls_cert));
+        add("tls_key", "tls_key", val(&self.tls_key));
+        add("apps", "apps", (!self.apps.is_empty()).then(|| json!(self.apps)));
+        add("gpu", "session.gpu", val(&self.gpu));
+        add("render_node", "session.render_node", val(&self.render_node));
+        add("xwayland", "session.xwayland", val(&self.xwayland));
+        add("audio", "session.audio", val(&self.audio));
+        add("dbus", "session.dbus", val(&self.dbus));
+        add("drop_dir", "session.drop_dir", val(&self.drop_dir));
+        add("single_instance_apps", "session.single_instance_apps", self.single_instance_apps.as_deref().map(|v| json!(parse_names(v))));
+        add("check_damage", "session.check_damage", self.check_damage.then_some(json!(true)));
+        add("xkb_layout", "keyboard.layout", val(&self.xkb_layout));
+        add("xkb_variant", "keyboard.variant", val(&self.xkb_variant));
+        add("xkb_options", "keyboard.options", val(&self.xkb_options));
+        add("quality", "stream.quality", val(&self.quality));
+        add("video", "stream.video", val(&self.video));
+        add("max_fps", "stream.max_fps", val(&self.max_fps));
+        add("max_kbps", "stream.max_kbps", val(&self.max_kbps));
+        add("resize", "stream.resize", val(&self.resize));
+        add("log_level", "log_level", val(&self.log_level));
+        add("device_links", "device_links", val(&self.device_links));
+        add("password_file", "password_file", val(&self.password_file));
+        add("password_hash", "password_hash", val(&self.password_hash));
+        out
     }
 }
 

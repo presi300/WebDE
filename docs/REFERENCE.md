@@ -222,10 +222,11 @@ with `user`.
 | `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
 | `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
 | `openFirewall` | `false` | open the port |
-| `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `extraArgs` has `--tls-cert`/`--tls-key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
+| `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `settings` has `tls_cert`/`tls_key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
 | `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
 | `portals.enable` | `true` | xdg-desktop-portal with the GTK backend (WebDE's own backend comes first in its sessions) |
-| `environment` | `{ }` | extra environment (`WEBDE_QUALITY`, `WEBDE_XKB_LAYOUT`, … see Options) |
+| `settings` | `{ }` | system defaults for any setting, as in config.toml, plus `shell` (see Options): e.g. `{ keyboard.layout = "de"; stream.quality = "balanced"; }`. Users change them in Settings; deployment settings set here are fixed |
+| `environment` | `{ }` | extra environment (`WEBDE__STREAM__QUALITY`, … see Options) |
 | `extraArgs` | `[ ]` | extra command-line options |
 | `package` | the flake's | |
 
@@ -235,7 +236,8 @@ session: install its `share/wayland-sessions/webde.desktop` where your display m
 The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio
 tools) after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps are
 started with your login environment (the service runs `webde` from a login shell).
-Settings changed in the web UI are still saved to `~/.config/webde`.
+Settings changed in the web UI are saved to `~/.config/webde`, on top of `settings`;
+`listen` and `tls` are always set by the module, so they're fixed there.
 
 ## Run from source
 
@@ -252,15 +254,46 @@ Settings → About).
 
 ## Options
 
-Every option can be given as a launch option, an environment variable or in the config file
-(`$XDG_CONFIG_HOME/webde/config.toml`, editable in Settings → System), in that order of
-precedence. `webde --print-config` prints the effective settings as a config file;
-`webde --help` lists everything.
+Settings come in layers; each one wins over those before it:
 
-| Launch option | Environment | Config file | Default |
+1. **Built in**: the defaults in the table below.
+2. **System defaults**: a defaults file (`--defaults FILE` or `WEBDE_DEFAULTS`; on NixOS,
+   `services.webde.settings`), then environment variables.
+3. **Your choices**: `$XDG_CONFIG_HOME/webde/config.toml` (`--config FILE`), which holds only
+   what you changed. Settings → System writes it (and Reset takes a setting out of it); it
+   can also be edited by hand.
+4. **The command line**, for that run only.
+
+The defaults file and config.toml use the same names (the "Setting" column, `.` being a
+TOML table: `stream.max_fps` is `max_fps` under `[stream]`). Besides the named variables
+and options in the table, any setting can be given by its name: `WEBDE__STREAM__MAX_FPS=30`
+(`__` between the parts; parts in capitals are lowercased) or `--set stream.max_fps=30`
+(repeatable). Their values are TOML (`30`, `true`, `["foot", "kitty"]`), else text. Unknown
+names are warned about and ignored (`--set` refuses them).
+
+**Deployment settings** (`listen`, `tls`, `tls_cert`, `tls_key`, `password_file`,
+`password_hash`) set by the system (defaults file or environment) can't be changed in
+config.toml or Settings: the login session and services rely on them. Settings → System
+marks them, and settings the command line sets, and disables them.
+
+The shell's settings (theme, bars, desktop: what `shell.json` holds, see Shell) take
+system defaults the same way, under `[shell]` in the defaults file or as
+`WEBDE__SHELL__…` variables (`WEBDE__SHELL__THEME__mode=light`: a part with small
+letters keeps its case, as the shell's names are camelCase), but not from the command
+line. `[browser]` holds defaults for what each browser keeps for itself (sound, the
+microphone's processing, the Mac Command key); `stream.resolution` too.
+
+An older config.toml that held every setting is converted once on start: it keeps only
+what differs from the built-in defaults, and the original is kept as `config.toml.bak`
+(`shell.json`'s as `shell.json.bak`). `webde --print-config` prints the settings in effect;
+`webde --help` lists every option.
+
+| Launch option | Environment | Setting | Default |
 |---|---|---|---|
 | `--listen ADDR:PORT` | `WEBDE_LISTEN` (or `WEBDE_ADDR`) | `listen` | `127.0.0.1:8080` |
 | `--config FILE` | `WEBDE_CONFIG` | | `$XDG_CONFIG_HOME/webde/config.toml` |
+| `--defaults FILE` | `WEBDE_DEFAULTS` | | none (the system defaults file) |
+| `--set NAME=VALUE` | `WEBDE__NAME__PARTS` | any | |
 | `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see below) |
 | `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
 | `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
@@ -278,6 +311,10 @@ precedence. `webde --print-config` prints the effective settings as a config fil
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
+| | | `stream.resolution` | `device` (apps render at the screen's own pixels; `standard`: 1×) |
+| | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
+| | | `browser.sound` | `true` (play the session's sound) |
+| | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
 | `--runtime-dir DIR` | `WEBDE_RUNTIME_DIR` | | `$XDG_RUNTIME_DIR/webde` |
 | `--check-damage` | `WEBDE_CHECK_DAMAGE` | `session.check_damage` | off |
 | `--log-level error\|warn\|info\|debug\|trace` | `WEBDE_LOG` (`RUST_LOG` overrides it with a full filter) | `log_level` | `info` |
@@ -295,8 +332,8 @@ precedence. `webde --print-config` prints the effective settings as a config fil
 | | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
 
 Settings apply to sessions started afterwards (`listen` after a restart). The streaming
-settings are defaults: each browser can choose its own in Settings → Streaming, which apply
-at once.
+and `[browser]` settings are defaults: each browser can choose its own (Settings →
+Streaming, Sound, Keyboard & mouse), which apply at once and win over them.
 
 ## Other devices (HTTPS)
 
@@ -615,13 +652,15 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   apps' named ones are drawn from the theme; new apps get `XCURSOR_THEME`/`XCURSOR_SIZE`
   and the Settings portal), title alignment, what double-clicking a title bar does, and a
   12/24-hour clock. Apps follow the dark/light theme and accent colour (Settings portal).
-- **Streaming** (per browser), **Sessions**, and **System** (the server's config file; options
-  set by launch options or environment variables are marked as overridden; whether
+- **Streaming** (per browser), **Sessions**, and **System** (the server's settings: each
+  shows whether it's a system default, set on the command line or set by the system, and
+  Reset goes back to the system's default; whether
   password prompts come to WebDE; **Restart WebDE**, which restarts the server with the
   build on disk while sessions keep running).
 
-The layout and appearance are stored on the server (`shell.json` next to `config.toml`), so
-they follow you to any browser.
+The layout and appearance are stored on the server (`shell.json` next to `config.toml`,
+holding only what differs from the defaults, built-in or the system's `[shell]`), so they
+follow you to any browser.
 
 ## Controllers
 
@@ -774,7 +813,8 @@ to the sessions and the shell settings.
 
 Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of its own (own
 port and folders; a running WebDE isn't touched) and checks logins, locking, a session, an
-app with keyboard input, sound, reconnecting, the security headers, and fuzzes everything
+app with keyboard input, sound, reconnecting, the security headers, the settings' layers,
+and fuzzes everything
 reachable without a login (tests/fuzz_http.py). `cargo test` runs the unit tests. The fuzz
 targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
 `cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
@@ -819,10 +859,14 @@ loopback host names are accepted (against DNS rebinding).
   apps); `POST /api/sessions {name?, mobile?}`: start one;
   `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
   `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
-- `GET /api/config`: `{path, file, effective, defaults, overridden, version, runtime_dir,
-  logout}` (`logout`: started from the login screen, so it can log out);
-  `PUT /api/config` (a whole config): save the config file.
-- `GET`/`PUT /api/shell`: the shell's layout and appearance.
+- `GET /api/config`: `{path, defaults_file, user, effective, defaults, sources, locked,
+  version, runtime_dir, logout, kiosk}` (`user`: config.toml; `defaults`: the system's,
+  what Reset goes back to; `sources`: per setting name, `builtin`, `defaults`, `env`, `user`
+  or `flag`; `locked`: deployment settings the system sets; `logout`: started from the
+  login screen, so it can log out). `PATCH /api/config` (a JSON merge patch: only what
+  changes, `null` back to the default): change your choices; 409 for a locked setting.
+- `GET /api/shell`: `{defaults, user}` (the system's `[shell]`, and shell.json);
+  `PUT /api/shell`: save shell.json (only what differs from the defaults).
 - `GET /api/apps`: installed apps; `GET /api/icon/<name or app id>`: an icon.
 - `GET /api/monitor`: system, WebDE and per-session load (rates since the last call).
 - `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.

@@ -29,11 +29,15 @@ are.
   file. A doc comment says why that value: what's traded against what. Exceptions: how long
   a toast shows, and offsets in a wire format documented next to the format.
 - **Settings.** A value a user could reasonably want to change goes into config, not into a
-  constant (`src/config.rs`). A new setting gets a config-file key, an environment variable
-  (so the Nix module's `environment` can set it) and a flag, and a row in REFERENCE.md's
-  options table. If people will commonly set it, it also gets an option of its own in
-  `nix/module.nix`. Some older settings are config-file only; backlog item 22 (one settings
-  model) fixes that.
+  constant: a field in `src/config.rs`'s `Config` with its built-in default. That alone
+  makes it settable in every layer (`src/settings.rs`): the defaults file (and so
+  `services.webde.settings`), `WEBDE__…` variables, config.toml and `--set`. Give it a row in
+  Settings when people will change it there, and a row in REFERENCE.md's options table.
+  A named flag and variable (`--max-fps`, `WEBDE_MAX_FPS`) are for settings commonly given
+  at launch; add them to `Cli::named` too. A setting the service or login session relies
+  on (an address, a secret) goes in `settings::DEPLOYMENT`. Settings a browser keeps for
+  itself get a server default under `[browser]`, and store only the browser's own choices.
+  The shell's settings take defaults from `[shell]`; shell.json keeps only changes.
 - **Shared data.** Anything both the server and the page need (such as the single-instance
   apps list) is owned by the server, which sends it. The page never keeps its own copy.
 - **Wire protocol and API.** A new message or endpoint is added to REFERENCE.md's lists in

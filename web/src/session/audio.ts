@@ -4,6 +4,8 @@
 // mono. One AudioContext serves all sessions of the tab; each session has
 // its own player.
 
+import { serverSettings } from './prefs';
+
 const WORKLET = `
 const RATE = 48000;
 class Player extends AudioWorkletProcessor {
@@ -74,7 +76,8 @@ export function audioContext(): Promise<AudioContext> {
   if (!ready) {
     ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     const c = ctx;
-    if (devicePrefs.output) applyOutput(devicePrefs.output);
+    const out = devicePrefs().output;
+    if (out) applyOutput(out);
     if (c.audioWorklet) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       ready = c.audioWorklet.addModule(url).then(() => c);
@@ -100,17 +103,34 @@ export interface DevicePrefs {
 }
 
 const DEVICE_DEFAULTS: DevicePrefs = { output: '', input: '', echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const DEVICE_KEY = 'webde.audio-devices';
+/** Where older versions kept every one of these, defaults included. */
+const OLD_DEVICE_KEY = 'webde-audio-devices';
 
-function loadDevicePrefs(): DevicePrefs {
-  try { return { ...DEVICE_DEFAULTS, ...JSON.parse(localStorage.getItem('webde-audio-devices') || '{}') }; } catch { return { ...DEVICE_DEFAULTS }; }
+/** This browser's choices (older versions' stored defaults dropped once,
+ * so the server's can apply). */
+function ownDevicePrefs(): Partial<DevicePrefs> {
+  const old = localStorage.getItem(OLD_DEVICE_KEY);
+  if (old !== null) {
+    localStorage.removeItem(OLD_DEVICE_KEY);
+    try {
+      const own = Object.fromEntries(Object.entries(JSON.parse(old)).filter(([k, v]) => k in DEVICE_DEFAULTS && DEVICE_DEFAULTS[k as keyof DevicePrefs] !== v));
+      localStorage.setItem(DEVICE_KEY, JSON.stringify(own));
+    } catch { /* nothing worth keeping */ }
+  }
+  try { return JSON.parse(localStorage.getItem(DEVICE_KEY) || '{}'); } catch { return {}; }
 }
 
-export const devicePrefs: DevicePrefs = loadDevicePrefs();
+/** This browser's choices over the server's defaults. */
+export function devicePrefs(): DevicePrefs {
+  const b = serverSettings()?.browser;
+  const server = b ? { echoCancellation: b.echo_cancellation, noiseSuppression: b.noise_suppression, autoGainControl: b.auto_gain } : {};
+  return { ...DEVICE_DEFAULTS, ...server, ...ownDevicePrefs() };
+}
 
 export function saveDevicePrefs(p: Partial<DevicePrefs>) {
-  Object.assign(devicePrefs, p);
-  localStorage.setItem('webde-audio-devices', JSON.stringify(devicePrefs));
-  if ('output' in p) applyOutput(devicePrefs.output);
+  localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...ownDevicePrefs(), ...p }));
+  if ('output' in p) applyOutput(devicePrefs().output);
 }
 
 /** The browser can choose which speakers play (Chromium). */
@@ -132,9 +152,12 @@ export async function audioDevices(): Promise<{ inputs: MediaDeviceInfo[]; outpu
   };
 }
 
-/** Whether app sound is wanted (per browser). */
+/** Whether app sound is wanted: this browser's choice, or the server's. */
 export const audioPref = {
-  get on() { return localStorage.getItem('webde-audio') !== 'off'; },
+  get on() {
+    const own = localStorage.getItem('webde-audio');
+    return own === null ? serverSettings()?.browser.sound !== false : own !== 'off';
+  },
   set on(v: boolean) { localStorage.setItem('webde-audio', v ? 'on' : 'off'); },
 };
 
@@ -206,7 +229,7 @@ export class Mic {
     if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('the microphone needs a secure page (HTTPS)');
     const c = await audioContext();
     await c.resume();
-    const p = devicePrefs;
+    const p = devicePrefs();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,

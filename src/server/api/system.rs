@@ -33,34 +33,20 @@ pub(super) fn client_log_allowed() -> bool {
     *n <= CLIENT_LOG_MAX
 }
 
-/// Dotted names of the settings where `a` and `b` differ.
-pub(super) fn differences(a: &Value, b: &Value, prefix: &str, out: &mut Vec<String>) {
-    match (a, b) {
-        (Value::Object(a), Value::Object(b)) => {
-            for (k, va) in a {
-                let name = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-                differences(va, b.get(k).unwrap_or(&Value::Null), &name, out);
-            }
-        }
-        _ if a != b => out.push(prefix.to_string()),
-        _ => {}
-    }
-}
-
 pub(super) fn config_info(server: &Server) -> Result<Value, String> {
-    let file = config::read_file(&server.config_path)?;
-    let effective = server.cli.apply(file.clone());
-    let (fv, ev) = (serde_json::to_value(&file).unwrap(), serde_json::to_value(&effective).unwrap());
-    let mut overridden = Vec::new();
-    differences(&fv, &ev, "", &mut overridden);
+    let layers = Layers::load(&server.cli)?;
     Ok(json!({
         "path": server.config_path,
-        "file": fv,
-        "effective": ev,
-        "defaults": Config::default(),
-        // Set by launch options or environment variables, which win over
-        // the file.
-        "overridden": overridden,
+        "defaults_file": server.cli.defaults,
+        // Your choices (config.toml).
+        "user": layers.user,
+        "effective": layers.config()?,
+        // What Reset goes back to: the system's defaults.
+        "defaults": layers.system_config()?,
+        // Where each setting's value comes from (see settings.rs).
+        "sources": layers.sources(),
+        // Deployment settings the system sets: not changeable here.
+        "locked": layers.locked(),
         "version": env!("CARGO_PKG_VERSION"),
         "runtime_dir": server.dir,
         // Started as a login's desktop (webde-session): the shell offers to
@@ -69,6 +55,18 @@ pub(super) fn config_info(server: &Server) -> Result<Value, String> {
         // This machine's own screen shows WebDE (the login session's kiosk).
         "kiosk": kiosk::available(),
     }))
+}
+
+/// Change your choices (a merge patch) and save them.
+fn save_settings(server: &Server, patch: &Value) -> Result<(), (&'static str, String)> {
+    let layers = Layers::load(&server.cli).map_err(|e| ("500 Internal Server Error", e))?;
+    let user = layers.patched_user(patch).map_err(|e| {
+        let status = if e.ends_with("is set by the system") { "409 Conflict" } else { "400 Bad Request" };
+        (status, e)
+    })?;
+    settings::write_user(&server.config_path, &user).map_err(|e| ("500 Internal Server Error", e.to_string()))?;
+    tracing::info!("settings saved to {}", server.config_path.display());
+    Ok(())
 }
 
 pub(super) fn shell_path(server: &Server) -> PathBuf {
@@ -180,20 +178,17 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             Ok(v) => json_response(stream, "200 OK", &v),
             Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
         },
-        ("PUT", ["config"]) => {
-            let mut new: Config = match serde_json::from_slice(body) {
-                Ok(c) => c,
+        // Only what changes: {"stream": {"max_fps": 30}}; null goes back to
+        // the default.
+        ("PATCH", ["config"]) => {
+            let patch: Value = match serde_json::from_slice(body) {
+                Ok(v @ Value::Object(_)) => v,
+                Ok(_) => return bad(stream, "expected a JSON object".into()),
                 Err(e) => return bad(stream, format!("invalid settings: {e}")),
             };
-            // The kiosk's settings have their own page (PUT /api/kiosk):
-            // keep them as they are.
-            if let Ok(old) = config::read_file(&server.config_path) {
-                new.kiosk = old.kiosk;
+            if let Err((status, e)) = save_settings(server, &patch) {
+                return json_response(stream, status, &json!({"error": e}));
             }
-            if let Err(e) = config::write_file(&server.config_path, &new) {
-                return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()}));
-            }
-            tracing::info!("settings saved to {}", server.config_path.display());
             match config_info(server) {
                 Ok(v) => json_response(stream, "200 OK", &v),
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
@@ -201,7 +196,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         }
         ("GET", ["kiosk"]) => {
             let mut info = kiosk::info();
-            let settings = config::read_file(&server.config_path).map(|c| server.cli.apply(c).kiosk).unwrap_or_default();
+            let settings = session_config(server).map(|c| c.kiosk).unwrap_or_default();
             info["settings"] = serde_json::to_value(settings).unwrap();
             json_response(stream, "200 OK", &info)
         }
@@ -210,22 +205,24 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Ok(k) => k,
                 Err(e) => return bad(stream, format!("invalid kiosk settings: {e}")),
             };
-            let mut file = match config::read_file(&server.config_path) {
-                Ok(c) => c,
-                Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e})),
-            };
-            file.kiosk = k.clone();
-            if let Err(e) = config::write_file(&server.config_path, &file) {
-                return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()}));
+            // All of the kiosk's settings: a list replaces the one below.
+            let patch = json!({"kiosk": serde_json::to_value(&k).expect("settings are plain values")});
+            if let Err((status, e)) = save_settings(server, &patch) {
+                return json_response(stream, status, &json!({"error": e}));
             }
+            let k = session_config(server).map(|c| c.kiosk).unwrap_or(k);
             match kiosk::apply(&k) {
                 Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
             }
         }
+        // The shell's system defaults, and your changes (shell.json). The
+        // page has the built-in defaults, merges the three and saves only
+        // what differs.
         ("GET", ["shell"]) => {
-            let body = std::fs::read(shell_path(server)).unwrap_or_else(|_| b"{}".to_vec());
-            respond(stream, "200 OK", "application/json", &body, &[])
+            let user: Value = std::fs::read(shell_path(server)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
+            let defaults = Layers::load_system(&server.cli).map(|l| l.shell_defaults()).unwrap_or_else(|_| json!({}));
+            json_response(stream, "200 OK", &json!({"defaults": defaults, "user": user}))
         }
         ("PUT", ["shell"]) => {
             if serde_json::from_slice::<Value>(body).map_or(true, |v| !v.is_object()) {
@@ -235,6 +232,13 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let write = || -> std::io::Result<()> {
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir)?;
+                }
+                // Once: shell.json from an older version held every setting
+                // (it has a version number; changes alone don't).
+                let bak = path.with_extension("json.bak");
+                let old = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                if old.is_some_and(|o| o.get("version").is_some()) && !bak.exists() {
+                    std::fs::copy(&path, &bak)?;
                 }
                 let tmp = path.with_extension("json.tmp");
                 std::fs::write(&tmp, body)?;

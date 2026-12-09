@@ -15,6 +15,9 @@ Checks, in order:
   locking   a device that locks loses its connection
   security  the cookie's __Host- name (the old one still works), the
             security headers
+  settings  the layers: system defaults (a defaults file, environment),
+            your changes (PATCH /api/config, Reset), deployment settings
+            the system sets, the command line; migrating an old config.toml
   fuzz      mangled requests to everything reachable without a login
             (tests/fuzz_http.py; last, as they count as failed logins)
 
@@ -35,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +46,15 @@ PASSWORD = "smoke test pass 1"
 NEW_PASSWORD = "smoke test pass 2"
 # evdev key codes for typing into the terminal.
 KEYS = {"t": 20, "o": 24, "u": 22, "c": 46, "h": 35, "k": 37, " ": 57, "\n": 28, "s": 31, "m": 50, "e": 18}
+
+
+# The test server's system defaults: harmless to the other checks
+# (ticket_hours as built in).
+DEFAULTS = """ticket_hours = 12
+
+[shell.theme]
+mode = "light"
+"""
 
 
 class Failed(Exception):
@@ -66,6 +79,7 @@ class WebDE:
             WEBDE_ADDR=f"127.0.0.1:{port}",
             WEBDE_RUNTIME_DIR=f"{tmp}/run",
             WEBDE_CONFIG=f"{tmp}/cfg/config.toml",
+            WEBDE_DEFAULTS=f"{tmp}/cfg/defaults.toml",
             WEBDE_LOG_DIR=f"{tmp}/logs",
             WEBDE_KIOSK_DIR=f"{tmp}/run",
             WEBDE_TLS="true",
@@ -80,6 +94,8 @@ class WebDE:
 
     def start(self):
         os.makedirs(f"{self.tmp}/cfg", exist_ok=True)
+        with open(f"{self.tmp}/cfg/defaults.toml", "w") as f:
+            f.write(DEFAULTS)
         out = open(f"{self.tmp}/server.out", "wb")
         self.proc = subprocess.Popen([self.binary], env=self.env, stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True)
         for _ in range(150):
@@ -124,8 +140,8 @@ class WebDE:
         if self.proc:
             self.proc.wait(5)
 
-    def cli(self, *args, stdin=None):
-        r = subprocess.run([self.binary, *args], env=self.env, input=stdin, capture_output=True, text=True, timeout=60)
+    def cli(self, *args, stdin=None, env=None):
+        r = subprocess.run([self.binary, *args], env={**self.env, **(env or {})}, input=stdin, capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout.strip(), r.stderr.strip()
 
     def request(self, method, path, body=None, cookie=None, headers=None, host=None):
@@ -335,6 +351,80 @@ def check_security(w, main):
     check(r.getheader("Strict-Transport-Security") is None, "no HSTS with a self-signed certificate")
 
 
+def check_settings(w, cookie):
+    def config():
+        status, info, _, _ = w.get("/api/config", cookie=cookie)
+        check(status == 200, f"GET /api/config: {status}")
+        return info
+
+    def patch(body):
+        status, out, _, _ = w.request("PATCH", "/api/config", body, cookie=cookie)
+        return status, out
+
+    def stored():
+        try:
+            with open(f"{w.tmp}/cfg/config.toml", "rb") as f:
+                return tomllib.load(f)
+        except FileNotFoundError:
+            return {}
+
+    info = config()
+    src = info["sources"]
+    check(src.get("ticket_hours") == "defaults", f"ticket_hours from the defaults file: {src.get('ticket_hours')}")
+    check(src.get("listen") == "env" and "listen" in info["locked"], f"listen locked by the environment: {src.get('listen')}, {info['locked']}")
+    check(src.get("stream.max_fps") == "builtin", f"stream.max_fps built in: {src.get('stream.max_fps')}")
+    status, shell, _, _ = w.get("/api/shell", cookie=cookie)
+    check(status == 200 and shell.get("defaults") == {"theme": {"mode": "light"}}, f"shell defaults: {status} {shell}")
+
+    status, out = patch({"listen": "0.0.0.0:1"})
+    check(status == 409, f"changing a locked setting: {status} {out}")
+    status, out = patch({"nope": 1})
+    check(status == 400, f"an unknown setting: {status} {out}")
+    status, out = patch({"shell": {"theme": {"mode": "dark"}}})
+    check(status == 400, f"a shell setting through /api/config: {status} {out}")
+
+    status, out = patch({"stream": {"max_fps": 30}, "ticket_hours": 12})
+    check(status == 200, f"PATCH /api/config: {status} {out}")
+    check(out["effective"]["stream"]["max_fps"] == 30 and out["sources"].get("stream.max_fps") == "user", "a change takes effect")
+    check(stored() == {"stream": {"max_fps": 30}}, f"config.toml holds only the change: {stored()}")
+    status, out = patch({"stream": {"max_fps": None}})
+    check(status == 200 and out["effective"]["stream"]["max_fps"] == 60, f"Reset: {status}")
+    check(out["sources"].get("stream.max_fps") == "builtin" and stored() == {}, f"Reset empties config.toml: {stored()}")
+
+    # The layers in order, without the server: --print-config with files of
+    # its own.
+    d = f"{w.tmp}/layers"
+    os.makedirs(d)
+    with open(f"{d}/defaults.toml", "w") as f:
+        f.write('listen = "127.0.0.1:1"\n[keyboard]\nlayout = "de"\n[stream]\nquality = "balanced"\nmax_kbps = 100\n')
+    with open(f"{d}/config.toml", "w") as f:
+        f.write('listen = "127.0.0.1:2"\n[stream]\nquality = "low"\n')
+    env = {"WEBDE_DEFAULTS": f"{d}/defaults.toml", "WEBDE_CONFIG": f"{d}/config.toml", "WEBDE__STREAM__MAX_FPS": "45", "WEBDE__STREAM__MAX_KBPS": "200"}
+    code, out, err = w.cli("--print-config", "--max-fps", "50", "--set", "session.xwayland=false", env=env)
+    check(code == 0, f"--print-config: {err}")
+    c = tomllib.loads(out)
+    check(c["keyboard"]["layout"] == "de", "the defaults file")
+    check(c["stream"]["max_kbps"] == 200, "the environment over the defaults file")
+    check(c["stream"]["quality"] == "low", "config.toml over the system defaults")
+    check(c["stream"]["max_fps"] == 50 and c["session"]["xwayland"] is False, "the command line over the rest")
+    check(c["listen"] == w.env["WEBDE_LISTEN"], f"a locked setting ignores config.toml: {c['listen']}")
+    code, _, err = w.cli("--print-config", "--set", "shell.theme.mode=dark", env=env)
+    check(code != 0 and "shell" in err, f"--set refuses shell settings: {code} {err}")
+    code, _, err = w.cli("--print-config", "--set", "nope=1", env=env)
+    check(code != 0 and "no such setting" in err, f"--set refuses unknown settings: {code} {err}")
+
+    # An old config.toml (every setting) keeps only what differs from the
+    # built-in defaults, and is backed up.
+    old = f"{d}/old.toml"
+    with open(old, "w") as f:
+        f.write('# WebDE settings (also editable in the settings menu)\n[stream]\nquality = "auto"\nmax_fps = 60\n[keyboard]\nlayout = "fr"\n')
+    code, _, err = w.cli("--print-config", env={"WEBDE_CONFIG": old})
+    check(code == 0 and os.path.exists(f"{d}/old.toml.bak"), f"migrating: {code} {err}")
+    with open(old, "rb") as f:
+        migrated = tomllib.load(f)
+    check(migrated == {"keyboard": {"layout": "fr"}}, f"the migrated config.toml keeps only the change: {migrated}")
+
+
 def check_fuzz(w):
     import fuzz_http
     problems = fuzz_http.run(w.port, 1500, seed=int(os.environ.get("WEBDE_FUZZ_SEED", "1")),
@@ -460,6 +550,7 @@ def main():
             main_cookie, phone, remote = logins
             w.main = main_cookie
             step("security", check_security, w, main_cookie)
+            step("settings", check_settings, w, main_cookie)
             sid = step("session", check_session, w, main_cookie)
         if sid:
             opened = step("socket", open_socket, w, main_cookie, sid)

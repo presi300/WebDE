@@ -186,7 +186,8 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 
 | File | What it does |
 |---|---|
-| `config.rs` | settings: flags, environment, config file, defaults |
+| `config.rs` | the settings and their built-in defaults; command-line options |
+| `settings.rs` | the settings' layers (built-in, system defaults, config.toml, command line), where each value comes from, saving changes |
 | `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |
 | `access.rs`, `password.rs`, `trust.rs` | logging in (see above) |
 | `tls.rs` | HTTPS: the certificate, and the TLS relay |
@@ -212,6 +213,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `shell/` | the shell's saved layout and look (`config.ts`), the cursor theme (`cursors.ts`), whether this is the kiosk (`local.ts`) |
 | `components/` | the React components (below) |
 | `store.ts`, `log.ts` | change notifiers and toasts; page errors sent to the server's log |
+| `tree.ts` | settings as JSON trees: merging layers, keeping only differences |
 | `../public/net-worker.js` | the network worker: socket, decoding, drawing |
 
 The components (`web/src/components/`):
@@ -248,6 +250,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 - **`nix develop -c ./tests/smoke.sh`** builds everything and starts a WebDE of its own,
   on a spare port with temporary folders. It checks:
   - logins and the security headers
+  - the settings' layers: system defaults, your changes and Reset, locked deployment
+    settings, the command line, migrating an old config.toml
   - a session, with an app that draws and takes keyboard and mouse input
   - sound
   - reconnecting and locking
@@ -255,7 +259,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 
   It talks the wire protocol itself, so **it doesn't run the web client**.
 - **`cargo test --workspace`**: unit tests: logins and locking, passwords, pairing and
-  tickets, request parsing, logging, the kiosk's sway snippet.
+  tickets, request parsing, logging, the kiosk's sway snippet, the settings' layers
+  (`src/settings/tests.rs`).
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
 - **The web client** has no automated tests. Changes to it are checked with `tsc` and by

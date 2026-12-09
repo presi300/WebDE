@@ -1,14 +1,15 @@
 // Shell apps shown in windows: Settings.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type StreamSettings } from '../api';
+import { api, type ConfigInfo, type LogLevel, type Logs, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings } from '../api';
+import { atPath, diff, equal, getPath, merge } from '../tree';
 import { manager } from '../session/manager';
 import type { Session, Win } from '../session/Session';
-import { loadResolution, loadStreamPrefs, saveResolution, saveStreamPrefs, type Resolution } from '../session/prefs';
+import { loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from '../session/prefs';
 import { EVDEV } from '../session/evdev';
 import { isMac, keyPrefs, type CmdKey } from '../session/keys';
 import {
-  ACCENTS, DEFAULT_CONFIG, DESKTOP_WIDGET_INFO, WALLPAPERS, WIDGET_INFO, shell, uid, useShell,
+  ACCENTS, DESKTOP_WIDGET_INFO, WALLPAPERS, WIDGET_INFO, shell, uid, useShell,
   type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig,
 } from '../shell/config';
 import { toasts, useEmitter } from '../store';
@@ -278,7 +279,7 @@ function Bars() {
       <div className="row">
         <button className="primary" onClick={addBar}>+ Add bar</button>
         <button onClick={async () => {
-          if (await confirmDialog('Reset bars?', 'Back to the default bar and widgets.', 'Reset')) set((c) => { c.bars = structuredClone(DEFAULT_CONFIG.bars); });
+          if (await confirmDialog('Reset bars?', 'Back to the default bar and widgets.', 'Reset')) set((c) => { c.bars = structuredClone(shell.defaults.bars); });
         }}>Reset to default</button>
       </div>
     </>
@@ -426,11 +427,13 @@ function Streaming({ s }: { s: Session }) {
         </span>
       </Row>
       <div className="row">
-        <button disabled={!prefs} onClick={() => {
+        <button disabled={!prefs && !ownResolution()} onClick={() => {
           setPrefs(null);
           saveStreamPrefs(null);
+          saveResolution(null);
+          setResolution(loadResolution());
           // The host keeps a viewer's settings until told otherwise.
-          for (const x of manager.sessions.values()) x.sendStreamPrefs();
+          for (const x of manager.sessions.values()) { x.sendStreamPrefs(); x.sendOutput(); }
         }}>Use the server defaults</button>
       </div>
       <h3>Live</h3>
@@ -653,26 +656,64 @@ function Sessions() {
 
 // ------------------------------------------------------------ system
 
+/** Where a server setting's value comes from, as a badge (nothing when it's
+ * built in or your own choice). */
+const SOURCE_BADGE: Partial<Record<SettingSource, [string, string]>> = {
+  defaults: ['system default', 'Set in the system defaults file: Reset goes back to it'],
+  env: ['system default', 'Set by an environment variable when WebDE was started: Reset goes back to it'],
+  flag: ['set on the command line', 'A launch option sets this for as long as WebDE runs, whatever is saved here'],
+};
+
+interface SettingProps {
+  keys: string[];
+  label: ReactNode;
+  hint?: ReactNode;
+  info: ConfigInfo;
+  draft: ServerConfig;
+  setDraft: (fn: (d: ServerConfig | null) => ServerConfig) => void;
+  children: ReactNode;
+}
+
+/** A server setting's row: its label with where the value comes from, its
+ * control (disabled when the system or a launch option sets it) and Reset,
+ * which goes back to the system's default. */
+function Setting({ keys, label, hint, info, draft, setDraft, children }: SettingProps) {
+  const locked = keys.some((k) => info.locked.includes(k));
+  const fixed = locked || keys.some((k) => info.sources[k] === 'flag');
+  const changed = keys.some((k) => !equal(getPath(draft, k), getPath(info.defaults, k)));
+  // A system default is marked while the value still is one.
+  const source = keys.map((k) => info.sources[k]).find((s) => s === 'flag' || ((s === 'defaults' || s === 'env') && !changed));
+  const [text, title] = locked
+    ? ['set by the system', 'The system sets this when WebDE is started: change it there']
+    : (source && SOURCE_BADGE[source]) ?? [];
+  const reset = !fixed && changed;
+  return (
+    <Row label={<span>{label}{text && <span className="badge" title={title}>{text}</span>}</span>} hint={hint}>
+      {fixed ? <fieldset disabled className="set-fixed">{children}</fieldset> : children}
+      {reset && <button className="set-reset" title="Go back to the system's default"
+        onClick={(e) => { e.preventDefault(); setDraft((d) => keys.reduce((n, k) => merge(n, atPath(k, getPath(info.defaults, k))), d!)); }}>Reset</button>}
+    </Row>
+  );
+}
+
 function System() {
   const [info, setInfo] = useState<ConfigInfo | null>(null);
   const [draft, setDraft] = useState<ServerConfig | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const loaded = (i: ConfigInfo) => { setInfo(i); setDraft(structuredClone(i.effective)); };
   useEffect(() => {
-    api.config().then((i) => { setInfo(i); setDraft(structuredClone(i.file)); }, (e) => setError(String(e.message || e)));
+    api.config().then(loaded, (e) => setError(String(e.message || e)));
   }, []);
   if (error) return <><h2>System</h2><p className="error">{error}</p></>;
   if (!info || !draft) return <><h2>System</h2><p className="muted">Loading…</p></>;
-  const over = (k: string) => info.overridden.includes(k);
-  const note = (k: string) => (over(k) ? <span className="badge" title="Set by a launch option or environment variable, which wins over this file">overridden</span> : null);
   const edit = (fn: (c: ServerConfig) => void) => setDraft((d) => { const n = structuredClone(d!); fn(n); return n; });
-  const dirty = JSON.stringify(draft) !== JSON.stringify(info.file);
+  const changes = diff(draft, info.effective) as Record<string, unknown> | undefined;
+  const ctx = { info, draft, setDraft: (fn: (d: ServerConfig | null) => ServerConfig) => setDraft(fn) };
   const save = async () => {
     setSaving(true);
     try {
-      const i = await api.saveConfig(draft);
-      setInfo(i);
-      setDraft(structuredClone(i.file));
+      loaded(await api.patchConfig(changes ?? {}));
       toasts.show('settings saved — new sessions use them');
       // Streaming defaults apply at once.
       manager.loadDefaults();
@@ -681,64 +722,77 @@ function System() {
     }
     setSaving(false);
   };
+  /** Every setting back to the system's default, except those a launch
+   * option sets. */
+  const resetAll = () => setDraft(Object.entries(info.sources).filter(([, s]) => s === 'flag')
+    .reduce((n, [k]) => merge(n, atPath(k, getPath(info.effective, k))), structuredClone(info.defaults)));
   return (
     <>
       <h2>System</h2>
-      <p className="muted">Saved to <code>{info.path}</code>. These apply to <b>new sessions</b> (the listen address after restarting WebDE). Launch options and environment variables override the file.</p>
+      <p className="muted">
+        Your changes are saved to <code>{info.path}</code>
+        {info.defaults_file && <>, on top of the system defaults in <code>{info.defaults_file}</code></>}.
+        They apply to <b>new sessions</b> (the listen address after restarting WebDE). Settings the system or a launch
+        option sets are marked, and can't be changed here.
+      </p>
 
       <h3>Sessions</h3>
-      <Row label={<>Apps to start {note('apps')}</>} hint="One shell command per line, run in each new session">
+      <Setting {...ctx} keys={['apps']} label="Apps to start" hint="One shell command per line, run in each new session">
         <textarea rows={3} value={draft.apps.join('\n')} spellCheck={false} onChange={(e) => edit((c) => { c.apps = e.target.value.split('\n').filter((l) => l.trim()); })} />
-      </Row>
-      <Row label={<>X11 apps (Xwayland) {note('session.xwayland')}</>}><Toggle value={draft.session.xwayland} onChange={(v) => edit((c) => { c.session.xwayland = v; })} /></Row>
-      <Row label={<>Sound {note('session.audio')}</>} hint="Virtual speaker and microphone per session"><Toggle value={draft.session.audio} onChange={(v) => edit((c) => { c.session.audio = v; })} /></Row>
-      <Row label={<>Private D-Bus {note('session.dbus')}</>} hint="Apps started through D-Bus (file managers, links, notifications) open in the session, not on this computer's desktop"><Toggle value={draft.session.dbus} onChange={(v) => edit((c) => { c.session.dbus = v; })} /></Row>
-      <Row label={<>GPU apps {note('session.gpu')}</>} hint="Import GPU (dmabuf) buffers"><Toggle value={draft.session.gpu} onChange={(v) => edit((c) => { c.session.gpu = v; })} /></Row>
-      <Row label={<>Render node {note('session.render_node')}</>} hint="Empty: the first one found">
+      </Setting>
+      <Setting {...ctx} keys={['session.xwayland']} label="X11 apps (Xwayland)"><Toggle value={draft.session.xwayland} onChange={(v) => edit((c) => { c.session.xwayland = v; })} /></Setting>
+      <Setting {...ctx} keys={['session.audio']} label="Sound" hint="Virtual speaker and microphone per session"><Toggle value={draft.session.audio} onChange={(v) => edit((c) => { c.session.audio = v; })} /></Setting>
+      <Setting {...ctx} keys={['session.dbus']} label="Private D-Bus" hint="Apps started through D-Bus (file managers, links, notifications) open in the session, not on this computer's desktop"><Toggle value={draft.session.dbus} onChange={(v) => edit((c) => { c.session.dbus = v; })} /></Setting>
+      <Setting {...ctx} keys={['session.gpu']} label="GPU apps" hint="Import GPU (dmabuf) buffers"><Toggle value={draft.session.gpu} onChange={(v) => edit((c) => { c.session.gpu = v; })} /></Setting>
+      <Setting {...ctx} keys={['session.render_node']} label="Render node" hint="Empty: the first one found">
         <Field value={draft.session.render_node || ''} placeholder="/dev/dri/renderD128" onCommit={(v) => edit((c) => { c.session.render_node = v.trim() || null; })} />
-      </Row>
-      <Row label={<>Dropped files folder {note('session.drop_dir')}</>} hint="Files dropped from your computer are saved here">
+      </Setting>
+      <Setting {...ctx} keys={['session.drop_dir']} label="Dropped files folder" hint="Files dropped from your computer are saved here">
         <Field value={draft.session.drop_dir} onCommit={(v) => edit((c) => { c.session.drop_dir = v.trim(); })} />
-      </Row>
+      </Setting>
 
       <h3>Keyboard</h3>
-      <Row label={<>Layout {note('keyboard.layout')}</>} hint="e.g. us, de, us,ru — match the browser's keyboard">
+      <Setting {...ctx} keys={['keyboard.layout']} label="Layout" hint="e.g. us, de, us,ru — match the browser's keyboard">
         <Field value={draft.keyboard.layout} placeholder="us" onCommit={(v) => edit((c) => { c.keyboard.layout = v.trim(); })} />
-      </Row>
-      <Row label={<>Variant {note('keyboard.variant')}</>}><Field value={draft.keyboard.variant} placeholder="e.g. dvorak" onCommit={(v) => edit((c) => { c.keyboard.variant = v.trim(); })} /></Row>
-      <Row label={<>Options {note('keyboard.options')}</>}><Field value={draft.keyboard.options} placeholder="e.g. ctrl:nocaps" onCommit={(v) => edit((c) => { c.keyboard.options = v.trim(); })} /></Row>
+      </Setting>
+      <Setting {...ctx} keys={['keyboard.variant']} label="Variant"><Field value={draft.keyboard.variant} placeholder="e.g. dvorak" onCommit={(v) => edit((c) => { c.keyboard.variant = v.trim(); })} /></Setting>
+      <Setting {...ctx} keys={['keyboard.options']} label="Options"><Field value={draft.keyboard.options} placeholder="e.g. ctrl:nocaps" onCommit={(v) => edit((c) => { c.keyboard.options = v.trim(); })} /></Setting>
 
       <h3>Streaming defaults</h3>
-      <Row label={<>Quality {note('stream.quality')}</>}><Select value={draft.stream.quality} options={QUALITY} onChange={(v) => edit((c) => { c.stream.quality = v; })} /></Row>
-      <Row label={<>Video {note('stream.video')}</>}><Select value={draft.stream.video} options={VIDEO} onChange={(v) => edit((c) => { c.stream.video = v; })} /></Row>
-      <Row label={<>When windows move {note('stream.prefer')}</>}><Select value={draft.stream.prefer || 'balanced'} options={[['smoothness', 'Prefer smoothness'], ['balanced', 'Balanced'], ['sharpness', 'Prefer sharpness']]} onChange={(v) => edit((c) => { c.stream.prefer = v as Prefer; })} /></Row>
-      <Row label={<>Resizing windows {note('stream.resize')}</>}><Select value={draft.stream.resize || 'auto'} options={RESIZE} onChange={(v) => edit((c) => { c.stream.resize = v; })} /></Row>
-      <Row label={<>Frame rate cap {note('stream.max_fps')}</>}><Field type="number" value={draft.stream.max_fps} width={80} onCommit={(v) => edit((c) => { c.stream.max_fps = Math.max(1, Math.min(240, Number(v) || 60)); })} /></Row>
-      <Row label={<>Bandwidth cap (kbit/s) {note('stream.max_kbps')}</>} hint="0 = none"><Field type="number" value={draft.stream.max_kbps} width={100} onCommit={(v) => edit((c) => { c.stream.max_kbps = Math.max(0, Number(v) || 0); })} /></Row>
+      <p className="muted">What each browser starts with: Settings → Streaming changes them for one browser.</p>
+      <Setting {...ctx} keys={['stream.quality']} label="Quality"><Select value={draft.stream.quality} options={QUALITY} onChange={(v) => edit((c) => { c.stream.quality = v; })} /></Setting>
+      <Setting {...ctx} keys={['stream.video']} label="Video"><Select value={draft.stream.video} options={VIDEO} onChange={(v) => edit((c) => { c.stream.video = v; })} /></Setting>
+      <Setting {...ctx} keys={['stream.prefer']} label="When windows move"><Select value={draft.stream.prefer || 'balanced'} options={[['smoothness', 'Prefer smoothness'], ['balanced', 'Balanced'], ['sharpness', 'Prefer sharpness']]} onChange={(v) => edit((c) => { c.stream.prefer = v as Prefer; })} /></Setting>
+      <Setting {...ctx} keys={['stream.resize']} label="Resizing windows"><Select value={draft.stream.resize || 'auto'} options={RESIZE} onChange={(v) => edit((c) => { c.stream.resize = v; })} /></Setting>
+      <Setting {...ctx} keys={['stream.resolution']} label="Resolution" hint="On high-DPI screens: full streams the screen's own pixels; standard streams 1×, a little softer but much less to send">
+        <Select value={draft.stream.resolution || 'device'} options={[['device', 'Full (screen pixels)'], ['standard', 'Standard (1×, lighter)']]} onChange={(v) => edit((c) => { c.stream.resolution = v as Resolution; })} />
+      </Setting>
+      <Setting {...ctx} keys={['stream.max_fps']} label="Frame rate cap"><Field type="number" value={draft.stream.max_fps} width={80} onCommit={(v) => edit((c) => { c.stream.max_fps = Math.max(1, Math.min(240, Number(v) || 60)); })} /></Setting>
+      <Setting {...ctx} keys={['stream.max_kbps']} label="Bandwidth cap (kbit/s)" hint="0 = none"><Field type="number" value={draft.stream.max_kbps} width={100} onCommit={(v) => edit((c) => { c.stream.max_kbps = Math.max(0, Number(v) || 0); })} /></Setting>
 
       <h3>Authentication prompts</h3>
       <AuthStatus />
       <h3>Server</h3>
       <RestartRow />
-      <Row label={<>Log level {note('log_level')}</>} hint="How much WebDE writes to its logs (Settings → About → Logs). Use Debug while chasing a problem. Sessions started afterwards use it; WebDE itself after a restart">
+      <Setting {...ctx} keys={['log_level']} label="Log level" hint="How much WebDE writes to its logs (Settings → About → Logs). Use Debug while chasing a problem. Sessions started afterwards use it; WebDE itself after a restart">
         <Select value={draft.log_level || 'info'} options={[['error', 'Errors only'], ['warn', 'Warnings'], ['info', 'Normal'], ['debug', 'Debug'], ['trace', 'Everything (very large)']]} onChange={(v) => edit((c) => { c.log_level = v as LogLevel; })} />
-      </Row>
-      <Row label={<>Listen address {note('listen')}</>} hint="Takes effect after restarting WebDE">
+      </Setting>
+      <Setting {...ctx} keys={['listen']} label="Listen address" hint="Takes effect after restarting WebDE">
         <Field value={draft.listen} onCommit={(v) => edit((c) => { c.listen = v.trim(); })} />
-      </Row>
-      <Row label={<>HTTPS {note('tls')}</>} hint="Needed on other devices for video, sound, microphone and clipboard (browsers only allow them on secure pages). Without a certificate of your own, a self-signed one is used: the browser warns once. Takes effect after restarting WebDE">
+      </Setting>
+      <Setting {...ctx} keys={['tls']} label="HTTPS" hint="Needed on other devices for video, sound, microphone and clipboard (browsers only allow them on secure pages). Without a certificate of your own, a self-signed one is used: the browser warns once. Takes effect after restarting WebDE">
         <Toggle value={draft.tls} onChange={(v) => edit((c) => { c.tls = v; })} />
-      </Row>
-      <Row label={<>Certificate {note('tls_cert')}</>} hint="PEM files; empty: self-signed">
+      </Setting>
+      <Setting {...ctx} keys={['tls_cert', 'tls_key']} label="Certificate" hint="PEM files; empty: self-signed">
         <Field value={draft.tls_cert || ''} placeholder="/path/to/cert.pem" onCommit={(v) => edit((c) => { c.tls_cert = v.trim() || null; })} />
         <Field value={draft.tls_key || ''} placeholder="/path/to/key.pem" onCommit={(v) => edit((c) => { c.tls_key = v.trim() || null; })} />
-      </Row>
+      </Setting>
 
       <div className="save-bar">
-        <button className="primary" disabled={!dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
-        <button disabled={!dirty} onClick={() => setDraft(structuredClone(info.file))}>Discard changes</button>
+        <button className="primary" disabled={!changes || saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
+        <button disabled={!changes} onClick={() => setDraft(structuredClone(info.effective))}>Discard changes</button>
         <span className="spacer" />
-        <button onClick={() => setDraft(structuredClone(info.defaults))}>Defaults</button>
+        <button onClick={resetAll} title="Every setting back to the system's default (save to keep it)">Reset all</button>
       </div>
     </>
   );

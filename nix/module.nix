@@ -15,10 +15,13 @@ let
 
   port = lib.toInt (lib.last (lib.splitString ":" cfg.listen));
 
+  toml = pkgs.formats.toml { };
+
   environment = {
     WEBDE_LISTEN = cfg.listen;
     WEBDE_TLS = lib.boolToString cfg.tls;
   } // lib.optionalAttrs (cfg.logLevel != null) { WEBDE_LOG = cfg.logLevel; }
+    // lib.optionalAttrs (cfg.settings != { }) { WEBDE_DEFAULTS = "${toml.generate "webde-defaults.toml" cfg.settings}"; }
     // lib.optionalAttrs (cfg.passwordFile != null) { WEBDE_PASSWORD_FILE = cfg.passwordFile; }
     // lib.optionalAttrs (cfg.singleInstanceApps != null) {
       WEBDE_SINGLE_INSTANCE_APPS = if cfg.singleInstanceApps == [ ] then "none" else lib.concatStringsSep "," cfg.singleInstanceApps;
@@ -72,8 +75,8 @@ in
       default = null;
       example = "debug";
       description = ''
-        How much WebDE logs (`WEBDE_LOG`). Null: the config file's setting
-        (Settings → System), `info` by default. Logs are in
+        How much WebDE logs (`WEBDE_LOG`). Null: `settings.log_level`, or
+        the user's choice in Settings → System, `info` by default. Logs are in
         `~/.local/state/webde/logs` (Settings → About → Logs).
       '';
     };
@@ -126,7 +129,7 @@ in
       description = ''
         Serve HTTPS (on the same port as HTTP). Browsers on other devices need
         it for sound, video, the microphone and the clipboard. Without a
-        certificate of your own (see `extraArgs`: `--tls-cert`, `--tls-key`),
+        certificate of your own (`settings.tls_cert` and `settings.tls_key`),
         a self-signed one is made.
       '';
     };
@@ -178,11 +181,35 @@ in
       '';
     };
 
+    settings = mkOption {
+      type = toml.type;
+      default = { };
+      example = lib.literalExpression ''
+        {
+          apps = [ "foot" ];
+          keyboard.layout = "de";
+          stream.quality = "balanced";
+          shell.theme.mode = "light";
+        }
+      '';
+      description = ''
+        System defaults for WebDE's settings, as in `config.toml` (see
+        docs/REFERENCE.md), plus `shell` for the desktop's own (panels,
+        theme…). Users start from these and can change them in Settings,
+        which keeps only their changes: Reset goes back to these. Deployment
+        settings set here (`listen`, `tls`, `tls_cert`, `tls_key`,
+        `password_file`, `password_hash`) can't be changed in Settings.
+      '';
+    };
+
     environment = mkOption {
       type = types.attrsOf types.str;
       default = { };
-      example = { WEBDE_QUALITY = "balanced"; };
-      description = "Extra environment for WebDE (and the apps it starts).";
+      example = { WEBDE__STREAM__QUALITY = "balanced"; };
+      description = ''
+        Extra environment for WebDE (and the apps it starts). `WEBDE__A__B`
+        sets the setting `a.b`, like `settings` (which is usually clearer).
+      '';
     };
 
     extraArgs = mkOption {

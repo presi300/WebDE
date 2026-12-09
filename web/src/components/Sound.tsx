@@ -138,7 +138,7 @@ export function SoundWidget({ s }: { s: Session | null }) {
 
 /** Settings → Sound: the mixer, and this device's speakers and microphone. */
 export function SoundSettings({ s }: { s: Session }) {
-  const [prefs, setPrefs] = useState<DevicePrefs>({ ...devicePrefs });
+  const [prefs, setPrefs] = useState<DevicePrefs>(devicePrefs());
   const [devices, setDevices] = useState<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }>({ inputs: [], outputs: [] });
   useEmitter(s);
   useEffect(() => {
@@ -149,7 +149,7 @@ export function SoundSettings({ s }: { s: Session }) {
   }, [s.mic.on]);
   const update = (p: Partial<DevicePrefs>, restartMic = false) => {
     saveDevicePrefs(p);
-    setPrefs({ ...devicePrefs });
+    setPrefs(devicePrefs());
     if (restartMic) s.restartMic();
   };
   const name = (d: MediaDeviceInfo, i: number, kind: string) => d.label || `${kind} ${i + 1}`;

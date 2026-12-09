@@ -8,7 +8,7 @@
 import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type SessionInfo } from '../api';
 import { Session } from './Session';
-import { setServerStreamDefaults } from './prefs';
+import { setServerSettings } from './prefs';
 
 /** The session list is refreshed this often, and this soon after this
  * tab starts or ends one (the server has caught up by then). */
@@ -63,15 +63,15 @@ class Manager extends Emitter {
     this.pollTimer = window.setInterval(() => this.refresh(), REFRESH_EVERY);
   }
 
-  /** The server's streaming defaults (sessions get them merged with this
-   * browser's choices). */
+  /** The server's settings: the defaults for this browser's own
+   * (streaming, resolution, keyboard, sound). */
   async loadDefaults() {
     try {
       const info = await api.config();
-      setServerStreamDefaults(info.effective.stream);
+      setServerSettings(info.effective);
       this.canLogout = !!info.logout;
       this.changed();
-      for (const s of this.sessions.values()) s.sendStreamPrefs();
+      for (const s of this.sessions.values()) { s.sendStreamPrefs(); s.sendOutput(); }
     } catch { /* keep going without */ }
   }
 

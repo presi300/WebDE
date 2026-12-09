@@ -1,9 +1,13 @@
 // The shell's layout and look: bars and their widgets, desktop icons and
-// widgets, theme. Stored on the server (~/.config/webde/shell.json), so it
-// follows the user to any browser.
+// widgets, theme. Layered like the server's settings: the built-in
+// defaults here, the system's defaults (the defaults file or environment,
+// `shell.…`), then your changes, stored on the server
+// (~/.config/webde/shell.json) so they follow you to any browser. Only
+// what differs from the defaults is stored.
 
 import { useSyncExternalStore } from 'react';
 import { api } from '../api';
+import { diff, equal, merge } from '../tree';
 import { reportError } from '../log';
 import { toasts } from '../store';
 
@@ -224,6 +228,8 @@ const LOCAL_KEY = 'webde.shell';
 
 class ShellStore {
   config: ShellConfig = normalize(JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'));
+  /** The defaults: built-in, then the system's. */
+  defaults: ShellConfig = structuredClone(DEFAULT_CONFIG);
   private listeners = new Set<() => void>();
   private saveTimer = 0;
 
@@ -236,8 +242,14 @@ class ShellStore {
 
   async load() {
     try {
-      const stored = await api.shell();
-      if (stored && Object.keys(stored).length) this.set(normalize(stored), false);
+      const { defaults, user } = await api.shell();
+      this.defaults = merge(structuredClone(DEFAULT_CONFIG), defaults);
+      // (A copy: upgrading an old layout edits its lists in place.)
+      const config = normalize(structuredClone(merge(this.defaults, user)));
+      // Older versions stored every setting, which would hide the
+      // system's defaults: keep only the changes.
+      const save = !equal(diff(config, this.defaults) ?? {}, user);
+      this.set(config, save);
     } catch (e) {
       reportError('shell settings (loading)', e);
     }
@@ -249,7 +261,10 @@ class ShellStore {
     for (const fn of [...this.listeners]) fn();
     if (save) {
       clearTimeout(this.saveTimer);
-      this.saveTimer = window.setTimeout(() => api.saveShell(this.config).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000); }), 400);
+      this.saveTimer = window.setTimeout(() => {
+        const changes = (diff(this.config, this.defaults) ?? {}) as Record<string, unknown>;
+        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000); });
+      }, 400);
     }
   }
 
@@ -257,8 +272,9 @@ class ShellStore {
     this.set(fn(structuredClone(this.config)));
   }
 
+  /** Back to the defaults (the system's, if it sets any). */
   reset() {
-    this.set(structuredClone(DEFAULT_CONFIG));
+    this.set(structuredClone(this.defaults));
   }
 }
 
