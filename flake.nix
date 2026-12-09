@@ -46,7 +46,16 @@
           # eglgears_wayland and vulkan-tools vkcube for testing GPU clients;
           # pulseaudio provides pactl/parec/pacat, which WebDE uses for audio
           # with either PulseAudio or PipeWire)
-          packages = with pkgs; [ python3 foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus ];
+          # Python with GTK and D-Bus for the test apps in tests/apps (the
+          # smoke test itself needs only the standard library), and
+          # gtk-layer-shell for its layer-shell app.
+          packages = with pkgs; [
+            (python3.withPackages (p: [ p.pygobject3 p.dbus-next ]))
+            foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus gtk-layer-shell
+          ];
+          # Where Python's GTK finds GTK 3's (and gtk-layer-shell's)
+          # introspection data.
+          GI_TYPELIB_PATH = pkgs.lib.makeSearchPath "lib/girepository-1.0" (with pkgs; [ gtk3 gtk-layer-shell pango.out gdk-pixbuf atk harfbuzz glib.out gobject-introspection ]);
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
           # Link the system libjpeg-turbo instead of building a copy.
           TURBOJPEG_SOURCE = "pkg-config";

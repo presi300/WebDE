@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""WebDE session test: what a session does for apps, over the wire protocol.
+
+Run it with `nix develop -c ./tests/session.sh`. Like the smoke test it
+starts a WebDE of its own (spare port, its own folders) and acts as the page
+itself, with no browser. The apps it runs are in tests/apps (a scripted GTK
+app, a layer-shell surface, a tray icon, a media player). It checks:
+
+  windows     a Wayland app: its window and frames, a resize, maximize and
+              fullscreen requests answered, a dialog on its parent, a popup,
+              closing it
+  x11         the same app through Xwayland: window, a menu, maximize, closing
+  layer       a bar reserving space (the work area shrinks), a launcher
+              taking the keyboard
+  clipboard   from the page to an app, and from an app to the page
+  dbus        the session's own bus; notifications and their actions; the
+              tray and its menu; a media player and its controls
+  activation  an app can't come to the front on its own, but can right after
+              a click on its notification (bug 8)
+  mixer       an app playing is listed (read-only: WirePlumber would remember
+              a volume change user-wide)
+  input       mouse side buttons, a touchpad scroll and its end (bug 7), touch
+  sessions    a second session is independent, and ends
+
+Standard library only, apart from what the apps need (the dev shell has it).
+"""
+
+import argparse
+import os
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smoke  # noqa: E402
+from smoke import Failed, check  # noqa: E402
+
+APPS = os.path.join(smoke.ROOT, "tests/apps")
+SCREEN = (1280, 800)
+# evdev codes
+BTN_LEFT, BTN_SIDE, BTN_EXTRA = 0x110, 0x113, 0x114
+
+
+class Page:
+    """The test's side of a session socket: sends like a page, and keeps
+    every message so a check can look back as well as wait."""
+
+    def __init__(self, ws):
+        self.ws = ws
+        self.seen = []
+        self.frames = set()
+
+    def send(self, msg):
+        self.ws.send(msg)
+
+    def mark(self):
+        return len(self.seen)
+
+    def _read(self, timeout):
+        m = self.ws.recv(timeout)
+        if not m:
+            return
+        kind, msg = m
+        if kind == "text":
+            self.seen.append(msg)
+        elif msg[:1] == b"\x07" and len(msg) >= 5:
+            self.frames.add(int.from_bytes(msg[1:5], "little"))
+
+    def pump(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            self._read(end - time.time())
+
+    def expect(self, pred, timeout, what, since=0):
+        """The first message from `since` on for which pred(msg) is true."""
+        end = time.time() + timeout
+        i = since
+        while True:
+            while i < len(self.seen):
+                if pred(self.seen[i]):
+                    return self.seen[i]
+                i += 1
+            if time.time() >= end:
+                raise Failed(f"timed out waiting for {what}")
+            self._read(end - time.time())
+
+    def none(self, pred, seconds, what, since=0):
+        """No message matching pred arrives within `seconds`."""
+        self.pump(seconds)
+        bad = [m for m in self.seen[since:] if pred(m)]
+        check(not bad, f"{what}: {bad[:1]}")
+
+    def frame(self, wid, timeout, what):
+        end = time.time() + timeout
+        while wid not in self.frames:
+            if time.time() >= end:
+                raise Failed(f"timed out waiting for {what}")
+            self._read(end - time.time())
+
+    def spawn(self, cmd):
+        self.send({"t": "spawn", "cmd": cmd})
+
+    def click(self, wid, x, y, button=BTN_LEFT):
+        self.send({"t": "motion", "id": wid, "x": x, "y": y, "dx": 0, "dy": 0})
+        self.send({"t": "button", "button": button, "pressed": True})
+        self.send({"t": "button", "button": button, "pressed": False})
+
+
+def is_(t, **fields):
+    return lambda m: m.get("t") == t and all(m.get(k) == v for k, v in fields.items())
+
+
+class App:
+    """A test app in tests/apps, with its folder (its log, its FIFO)."""
+
+    def __init__(self, page, tmp, name, script, args="", env=""):
+        self.page, self.dir = page, f"{tmp}/apps/{name}"
+        os.makedirs(self.dir, exist_ok=True)
+        page.spawn(f"{env} python3 {APPS}/{script} {self.dir} {args}".strip())
+        self.wait_log(lambda line: line == "ready", 20, f"{name} to start")
+
+    def lines(self):
+        try:
+            with open(f"{self.dir}/log") as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def wait_log(self, pred, timeout, what, since=0):
+        end = time.time() + timeout
+        while True:
+            for line in self.lines()[since:]:
+                if pred(line):
+                    return line
+            if time.time() >= end:
+                raise Failed(f"timed out waiting for {what} (its log: {self.lines()[-5:]})")
+            self.page.pump(0.1)
+
+    def mark(self):
+        return len(self.lines())
+
+    def do(self, cmd):
+        fd = os.open(f"{self.dir}/ctl", os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            os.write(fd, (cmd + "\n").encode())
+        finally:
+            os.close(fd)
+
+    def stop(self):
+        """For apps that have no window to close."""
+        self.page.spawn(f"pkill -f {self.dir}")
+
+
+class Probe(App):
+    """The scripted GTK app (tests/apps/probe.py) and its main window."""
+
+    def __init__(self, page, tmp, name, x11=False):
+        since = page.mark()
+        super().__init__(page, tmp, name, "probe.py", name, env=f"GDK_BACKEND={'x11' if x11 else 'wayland'}")
+        self.win = page.expect(lambda m: m.get("t") == "new_toplevel" and m.get("title") == name, 15, f"{name}'s window", since)
+        self.id = self.win["id"]
+        page.frame(self.id, 15, f"a frame of {name}")
+
+
+# ---------------------------------------------------------------- checks
+
+def check_windows(page, tmp):
+    p = Probe(page, tmp, "probe-wl")
+    check(p.win.get("app_id") == "webde-probe" and not p.win.get("x11") and not p.win.get("parent"), f"its window: {p.win}")
+
+    # A resize from the page: the app takes the size.
+    m = page.mark()
+    page.send({"t": "configure", "id": p.id, "w": 500, "h": 350, "maximized": False})
+    page.expect(lambda g: g.get("t") == "geometry" and g.get("id") == p.id and (g.get("w"), g.get("h")) == (500, 350), 10, "the new size", m)
+
+    # The app asks; the page decides and answers.
+    for ask, field, state in (("maximize", "maximized", "maximized"), ("fullscreen", "fullscreen", "fullscreen")):
+        m, lm = page.mark(), p.mark()
+        p.do(ask)
+        page.expect(is_(f"{ask}_request", id=p.id, on=True), 10, f"the {ask} request", m)
+        page.send({"t": "configure", "id": p.id, "w": SCREEN[0], "h": SCREEN[1], "maximized": field == "maximized", "fullscreen": field == "fullscreen"})
+        p.wait_log(lambda line: line.startswith("state") and state in line, 10, f"the app to be {state}", lm)
+        m = page.mark()
+        p.do("un" + ask)
+        page.expect(is_(f"{ask}_request", id=p.id, on=False), 10, f"the un{ask} request", m)
+        page.send({"t": "configure", "id": p.id, "w": 500, "h": 350, "maximized": False, "fullscreen": False})
+        p.wait_log(lambda line: line.startswith("state") and state not in line, 10, f"the app to be no longer {state}", lm)
+
+    # A dialog has its parent; a popup belongs to its window.
+    m = page.mark()
+    p.do("dialog")
+    dialog = page.expect(lambda d: d.get("t") == "new_toplevel" and d.get("parent") == p.id, 10, "the dialog", m)
+    p.do("close-dialog")
+    page.expect(is_("destroy", id=dialog["id"]), 10, "the dialog to close", m)
+    m = page.mark()
+    p.do("popover")
+    popup = page.expect(is_("new_popup", parent=p.id), 10, "the popup", m)
+    p.do("popdown")
+    page.expect(is_("destroy", id=popup["id"]), 10, "the popup to close", m)
+
+    # Closed from the page.
+    m = page.mark()
+    page.send({"t": "close", "id": p.id})
+    page.expect(is_("destroy", id=p.id), 10, "the window to close", m)
+
+
+def check_x11(page, tmp):
+    p = Probe(page, tmp, "probe-x11", x11=True)
+    check(p.win.get("x11") is True, f"an X11 window: {p.win}")
+    m = page.mark()
+    p.do("menu")
+    page.expect(is_("new_override"), 10, "its menu (an override-redirect window)", m)
+    page.send({"t": "dismiss_popups"})
+    m = page.mark()
+    p.do("maximize")
+    page.expect(is_("maximize_request", id=p.id, on=True), 10, "the maximize request", m)
+    m = page.mark()
+    page.send({"t": "close", "id": p.id})
+    page.expect(is_("destroy", id=p.id), 10, "the window to close (WM_DELETE_WINDOW)", m)
+
+
+def check_layer(page, tmp):
+    m = page.mark()
+    bar = App(page, tmp, "bar", "layer.py", "bar")
+    surf = page.expect(is_("new_layer", namespace="webde-test-bar"), 10, "the bar's layer surface", m)
+    check(surf.get("layer") == 2 and surf.get("keyboard") == "none", f"a top-layer bar without the keyboard: {surf}")
+    page.expect(lambda w: w.get("t") == "work_area" and w.get("y") == 30 and w.get("h") == SCREEN[1] - 30, 10, "the work area below the bar", m)
+
+    m = page.mark()
+    launcher = App(page, tmp, "launcher", "layer.py", "launcher")
+    surf = page.expect(is_("new_layer", namespace="webde-test-launcher"), 10, "the launcher's layer surface", m)
+    check(surf.get("layer") == 3 and surf.get("keyboard") == "exclusive", f"an overlay taking the keyboard: {surf}")
+    page.pump(0.5)
+    page.send({"t": "key", "code": smoke.KEYS["t"], "pressed": True})
+    page.send({"t": "key", "code": smoke.KEYS["t"], "pressed": False})
+    launcher.wait_log(lambda line: line == "key t", 10, "a key typed into the launcher")
+
+    m = page.mark()
+    bar.stop()
+    launcher.stop()
+    page.expect(lambda w: w.get("t") == "work_area" and w.get("y") == 0 and w.get("h") == SCREEN[1], 10, "the whole screen free again", m)
+
+
+def check_clipboard(page, tmp):
+    page.send({"t": "set_clipboard", "text": "from the page 123"})
+    page.pump(0.5)
+    out = f"{tmp}/pasted"
+    page.spawn(f"wl-paste -n > {out}")
+    end = time.time() + 10
+    while time.time() < end and not (os.path.exists(out) and open(out).read()):
+        page.pump(0.2)
+    check(os.path.exists(out) and open(out).read() == "from the page 123", "an app pastes what the page copied")
+    m = page.mark()
+    page.spawn("wl-copy 'from an app 456'")
+    page.expect(is_("clipboard", text="from an app 456"), 10, "what an app copied", m)
+
+
+def check_dbus(page, tmp, hello):
+    out = f"{tmp}/bus"
+    page.spawn(f"sh -c 'echo \"$DBUS_SESSION_BUS_ADDRESS\" > {out}'")
+    end = time.time() + 10
+    while time.time() < end and not (os.path.exists(out) and open(out).read()):
+        page.pump(0.2)
+    bus = open(out).read().strip() if os.path.exists(out) else ""
+    check(f"{tmp}/run" in bus, f"apps get the session's own bus: {bus!r}")
+
+    # Notifications: shown, and their actions reach the app.
+    p = Probe(page, tmp, "probe-notify")
+    m, lm = page.mark(), p.mark()
+    p.do("notify")
+    n = page.expect(lambda x: x.get("t") == "notify" and x.get("summary") == "Probe", 10, "the notification", m)
+    check(any(a.get("key") == "default" for a in n.get("actions", [])), f"its action: {n}")
+    page.send({"t": "notification_action", "id": n["id"], "action": "default"})
+    p.wait_log(lambda line: line == "action default", 10, "the action to reach the app", lm)
+    page.send({"t": "close", "id": p.id})
+
+    # The tray, and an item's menu.
+    check(hello.get("tray"), "the session has a tray")
+    m = page.mark()
+    tray_dir = f"{tmp}/apps/tray"
+    os.makedirs(tray_dir, exist_ok=True)
+    page.spawn(f"python3 {APPS}/tray_item.py {tray_dir}/log")
+    msg = page.expect(lambda x: x.get("t") == "tray" and any(i.get("app") == "webde-test-tray" for i in x.get("items", [])), 15, "the tray item", m)
+    item = next(i for i in msg["items"] if i.get("app") == "webde-test-tray")
+    check(item.get("title") == "Test Tray" and item.get("menu") and (item.get("icon") or "").startswith("data:image/png"), f"the item: {item}")
+    tray = TrayLog(page, f"{tray_dir}/log")
+    page.send({"t": "tray_activate", "id": item["id"], "kind": "primary", "x": 1, "y": 1})
+    tray.wait(lambda line: line.startswith("Activate"), "a click on the item")
+    m = page.mark()
+    page.send({"t": "tray_menu", "id": item["id"]})
+    menu = page.expect(is_("tray_menu", id=item["id"]), 10, "the item's menu", m)
+    labels = str(menu.get("items"))
+    check("Hello" in labels and "Inner item" in labels and "Hidden" not in labels, f"the menu: {labels[:300]}")
+    page.send({"t": "tray_menu_event", "id": item["id"], "item": 1})
+    tray.wait(lambda line: line == "Event 1 clicked", "a click on a menu item")
+    page.spawn(f"pkill -f {tray_dir}")
+
+    # A media player and its controls.
+    media_dir = f"{tmp}/apps/media"
+    os.makedirs(media_dir, exist_ok=True)
+    m = page.mark()
+    page.spawn(f"python3 {APPS}/media_player.py {media_dir}/log")
+    msg = page.expect(lambda x: x.get("t") == "media" and any(pl.get("title") == "First Song" for pl in x.get("players", [])), 15, "the media player", m)
+    player = next(pl for pl in msg["players"] if pl.get("title") == "First Song")
+    check(player.get("status") == "Playing" and player.get("app") == "Test Player" and player.get("can_next"), f"the player: {player}")
+    m = page.mark()
+    page.send({"t": "media", "player": player["id"], "action": "next"})
+    page.expect(lambda x: x.get("t") == "media" and any(pl.get("title") == "Second Song" for pl in x.get("players", [])), 10, "the next track", m)
+    page.send({"t": "media", "player": player["id"], "action": "play_pause"})
+    page.expect(lambda x: x.get("t") == "media" and any(pl.get("status") == "Paused" for pl in x.get("players", [])), 10, "paused", m)
+    page.spawn(f"pkill -f {media_dir}")
+
+
+class TrayLog:
+    """Waits for lines in a log file while keeping the socket read."""
+
+    def __init__(self, page, path):
+        self.page, self.path = page, path
+
+    def wait(self, pred, what, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end:
+            if os.path.exists(self.path) and any(pred(line) for line in open(self.path).read().splitlines()):
+                return
+            self.page.pump(0.1)
+        raise Failed(f"timed out waiting for {what}")
+
+
+def check_activation(page, tmp):
+    a = Probe(page, tmp, "probe-front")
+    b = Probe(page, tmp, "probe-other")
+    # The other window is in front and has the keyboard.
+    page.send({"t": "focus", "id": b.id})
+    page.pump(0.5)
+    m = page.mark()
+    a.do("present")
+    page.none(is_("activate", id=a.id), 2, "an app came to the front on its own", m)
+    # After a click on its notification, it may.
+    m, lm = page.mark(), a.mark()
+    a.do("notify")
+    n = page.expect(lambda x: x.get("t") == "notify" and x.get("summary") == "Probe", 10, "the notification", m)
+    page.send({"t": "notification_action", "id": n["id"], "action": "default"})
+    a.wait_log(lambda line: line.startswith("token"), 10, "the activation token", lm)
+    page.expect(is_("activate", id=a.id), 10, "the app to come to the front after its notification was clicked", m)
+    for p in (a, b):
+        page.send({"t": "close", "id": p.id})
+
+
+def check_mixer(page, hello):
+    if not hello.get("audio"):
+        raise Failed("the session has no sound (is PipeWire/PulseAudio running?)")
+    m = page.mark()
+    # As the smoke test plays: short, never moved to another output.
+    page.spawn("head -c 960000 /dev/urandom | timeout 6 pacat --rate=48000 --channels=2 --format=s16le "
+               "--client-name=webde-session-test --property=node.dont-reconnect=true")
+    page.expect(lambda x: x.get("t") == "mixer" and any(a.get("name") == "webde-session-test" for a in x.get("apps", [])), 15,
+                "the app playing in the mixer", m)
+
+
+def check_input(page, tmp):
+    p = Probe(page, tmp, "probe-input")
+    page.send({"t": "position", "id": p.id, "x": 100, "y": 100})
+    page.send({"t": "focus", "id": p.id})
+    page.pump(0.5)
+    lm = p.mark()
+    # In the window's body, below its button.
+    x, y = 200, 220
+    page.click(p.id, x, y, BTN_SIDE)
+    page.click(p.id, x, y, BTN_EXTRA)
+    p.wait_log(lambda line: line == "button 8", 10, "the back button", lm)
+    p.wait_log(lambda line: line == "button 9", 10, "the forward button", lm)
+    # A touchpad scroll (not in steps), then its end.
+    for _ in range(3):
+        page.send({"t": "axis", "dx": 0, "dy": 10, "discrete": False})
+    page.send({"t": "axis_stop", "v": True})
+    p.wait_log(lambda line: line.startswith("scroll ") and line != "scroll stop", 10, "the scroll", lm)
+    p.wait_log(lambda line: line == "scroll stop", 10, "the end of the scroll", lm)
+    page.send({"t": "touch", "kind": "down", "id": p.id, "slot": 0, "x": x, "y": y})
+    page.send({"t": "touch", "kind": "up", "id": p.id, "slot": 0})
+    p.wait_log(lambda line: line == "touch begin", 10, "a touch", lm)
+    p.wait_log(lambda line: line == "touch end", 10, "its end", lm)
+    page.send({"t": "close", "id": p.id})
+
+
+def check_sessions(w, cookie, page, tmp):
+    status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
+    check(status == 200 and info.get("id"), f"a second session: {status} {info}")
+    sid = info["id"]
+    ws, _ = smoke.open_socket(w, cookie, sid)
+    second = Page(ws)
+    m = page.mark()
+    Probe(second, tmp, "probe-second")
+    page.none(lambda x: x.get("t") == "new_toplevel" and x.get("title") == "probe-second", 1, "the second session's window showed in the first", m)
+    status, _, _, _ = w.request("DELETE", f"/api/sessions/{sid}", cookie=cookie)
+    check(status == 200, f"ending it: {status}")
+    end = time.time() + 15
+    while time.time() < end and any(s["id"] == sid for s in w.get("/api/sessions", cookie=cookie)[1].get("sessions", [])):
+        time.sleep(0.3)
+    check(not any(s["id"] == sid for s in w.get("/api/sessions", cookie=cookie)[1].get("sessions", [])), "it's gone")
+    try:
+        second.pump(3)
+        check(second.ws.closed, "its socket closes")
+    except EOFError:
+        pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--binary", default=os.path.join(smoke.ROOT, "target/release/webde"))
+    ap.add_argument("--keep", action="store_true", help="keep the temporary folder (logs) afterwards")
+    ap.add_argument("--only", help="run only these checks (comma-separated names)")
+    args = ap.parse_args()
+    tmp = f"/tmp/webdesessiontest{os.getpid()}"
+    os.mkdir(tmp)
+    w = smoke.WebDE(args.binary, tmp, smoke.free_port(), False)
+    failed, done = [], 0
+    print(f"WebDE session test on port {w.port} ({tmp})", flush=True)
+    try:
+        w.start()
+        _, link, _ = w.cli("--login-link")
+        cookie = w.login(link.strip().replace("http:", "https:"))
+        check(w.post("/api/password", {"new": smoke.PASSWORD}, cookie=cookie)[0] == 200, "setting the password")
+        sid = smoke.check_session(w, cookie)
+        ws, hello = smoke.open_socket(w, cookie, sid)
+        page = Page(ws)
+        checks = [
+            ("windows", lambda: check_windows(page, tmp)),
+            ("x11", lambda: check_x11(page, tmp)),
+            ("layer", lambda: check_layer(page, tmp)),
+            ("clipboard", lambda: check_clipboard(page, tmp)),
+            ("dbus", lambda: check_dbus(page, tmp, hello)),
+            ("activation", lambda: check_activation(page, tmp)),
+            ("mixer", lambda: check_mixer(page, hello)),
+            ("input", lambda: check_input(page, tmp)),
+            ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
+        ]
+        only = set(args.only.split(",")) if args.only else None
+        for name, fn in checks:
+            if only and name not in only:
+                continue
+            t = time.time()
+            try:
+                fn()
+                done += 1
+                print(f"  ok    {name} ({time.time() - t:.1f}s)", flush=True)
+            except (Failed, EOFError, OSError) as e:
+                failed.append(name)
+                print(f"  FAIL  {name}: {e or type(e).__name__}", flush=True)
+                page.pump(1)
+    except (Failed, EOFError, OSError) as e:
+        failed.append("setup")
+        print(f"  FAIL  setup: {e or type(e).__name__}", flush=True)
+    finally:
+        w.stop()
+        if failed or args.keep:
+            print(f"logs: {tmp}/logs, {tmp}/server.out")
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print(f"{done} passed, {len(failed)} failed" + (f": {', '.join(failed)}" if failed else ""))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
