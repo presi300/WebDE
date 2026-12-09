@@ -18,8 +18,19 @@ Keep these in mind while working on improvements. They need to be fixed ASAP, bu
 4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
 5. Sessions appear to be broken: using them or messing around seems to get the server stuck in a "too many open files, failed to start session" state, even when not in kiosk mode (have not experienced this when running WebDE through nix develop/cargo run --release). *Fixed 2026-12-09.*
 7. Touchpad scrolling is clunky: sometimes the wrong element scrolls, and content scrolled past its end stays half off-screen until scrolled back by hand (only with a touchpad). Cause: touchpad scrolling reaches apps as finger scrolling, but the end of the gesture (`axis_stop`) was never sent, which GTK/Qt wait for to snap back and to let go of the scrolled widget. *Fixed 2026-12-09: the page ends a touchpad scroll after 150 ms without scrolling (or when the pointer leaves the window) and the session sends `axis_stop`.*
-
+8. Apps (notably telegram-desktop) force themselves onto the screen even when minimized when receiving a notification
+9. Some apps still do not handle scaling from a client with a bigger screen to a client with a smaller screen well, notably telegram-desktop (the app initially renders at an absurd size, requiring the window to be moved around a bit in order to scale properly... though it's not entirely consistent)
+10. Some apps (notibly games) still do not play well when they try to launch in "fullscreen" mode
+11. I've noticed the session framerate reach as high as 150FPS when displaying certain apps (notibly telegram-desktop), despite a supposed 60FPS cap... Is there a technical reason for this or is it a bug?
 More will be added as I use WebDE more.
+12. Fullscreen bug: A game (warframe, running on wayland via PROTON_ENABLE_WAYLAND) has a bug with running extremely poorly until I moved it to "windowed" mode, after which the performance became normal-ish (though still somewhat poor for running on the kiosk), notably, the performance issues and mouse skipping were less pronounced when running in Xwayland, though Xwayland had a separate bug where mouse inputs completely broke when the game was running in "Fullscreen" mode (the cursor just started going crazy)
+13. The same game also has mouse skipping issues, as well as the performance being suboptiomal
+14. The rest of the shell seemed to slow down a ton when a game is running, even in the background, barely being able to maintain 20FPS on the kiosk with a ton of compression
+
+*Pinned 2026-12-09: 10–14 wait for the optimization and rendering pass, then are looked at together. Notes so far:*
+- *11: probably not a broken cap. The cap applies to each window (src/browser.rs, `can_send`), while the fps counter adds up the frames of every window and popup in the session (web/public/net-worker.js), so several surfaces updating at once add up past 60. To decide then: count the busiest window instead, or cap the whole session (which may also help 14).*
+- *12–14 need data first; today's logs don't record the pointer at all. Plan: add debug-level log points (pointer lock, confinement and warps; mouse events received vs forwarded, per second; fullscreen requests with the size asked for and the size drawn; per busy window and per second: frames drawn, sent and skipped by the cap, encode time, encoder type and size, bytes). Then a live session: the user plays Warframe (A: Wayland fullscreen, B: Wayland windowed, C: Xwayland fullscreen until the cursor breaks, D: game in the background while using the shell) and says in chat what happens; Claude follows the session log and samples CPU/GPU from /proc and the driver.*
+- *A suspicion for 14: a game rendering uncapped (ignoring frame callbacks) takes the GPU from the kiosk's Chromium on the same machine.*
 
 ## Improvements
 
@@ -60,8 +71,10 @@ Phases in order; within a phase, earlier items unblock or make later ones cheape
    - Right after 24: 28's resize behaviour, its setting (in today's Settings) and a plain placeholder; the placeholder's final look goes with 11/12.
    - Then 22, 19, the rest of 9's backend tests, and 21, each with its own plan. *22 done 2026-12-09.*
 4. **The shell:** 11 + 12 + 13 + 25 as one pass (components, Grommet look, clean-up, text), then 5's login pages, 14 (with 4), 26 (PWA), 3's UI, 16's settings.
+   - 30 (window switcher): the first new UI after the 11/12 pass, ahead of the rest of 14.
 5. **Streaming:** 6 (Opus; independent and cheap, can go earlier), 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI).
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) after phase 3 (it needs 22's settings model); its streaming tuning with 18; its UI parts (the address to open, who's connected) after 11/12.
+   - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) after phase 3, as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) after 11/12.
 6. **The rest:** 15 and 10 as filler between larger items; 1 and 3's app pinning (large, touch the session core: after it's stable and tested); 23's full docs pass (kept current along the way; 19's shell-developer docs go with 19); the extra apps last.
 
 ### Dependencies behind this order
@@ -154,7 +167,7 @@ Phases in order; within a phase, earlier items unblock or make later ones cheape
     - Keep the client bundle small (it's ~435 KB now); budget any growth.
 14. Usability (standard desktop features):
     - Window snapping: drag to edges for halves and corners, to the top to maximize, with a preview outline (with 4).
-    - (Low priority) Keyboard shortcuts for the shell. In a normal browser tab the OS takes Alt+Tab and Super (Start menu, GNOME overview, Cmd+Tab); they only reach the page in the kiosk or in full screen with Chromium's keyboard lock. Apps inside WebDE may also need them (games, VMs). So:
+    - Keyboard shortcuts for the shell (the window switcher is now its own item, 30, with a higher priority). In a normal browser tab the OS takes Alt+Tab and Super (Start menu, GNOME overview, Cmd+Tab); they only reach the page in the kiosk or in full screen with Chromium's keyboard lock. Apps inside WebDE may also need them (games, VMs). So:
         - a window switcher with thumbnails (each window's latest frame is already in the page): Alt+Tab where it reaches the page, plus a default that works in any tab (e.g. Alt+`);
         - an app menu with search focused: Super where it reaches the page, otherwise a configurable shortcut;
         - a "Shell shortcuts" setting to change each one or send it to apps instead (the key tester shows what reaches the page).
@@ -211,6 +224,16 @@ Phases in order; within a phase, earlier items unblock or make later ones cheape
     - Split (decided 2026-12-09): the behaviour, the setting and a plain placeholder now (right after 24); the placeholder's final look with 11/12's new window frame.
     - *Done 2026-12-09 (all but the placeholder's final look): "Resizing windows" in Settings → Streaming (per browser) and System (server default; `stream.resize`, `--resize`, `WEBDE_RESIZE`): Automatic / Live / When the pointer pauses (250 ms) / On release. Automatic is live on this machine, in the kiosk and at a round trip of 10 ms or less without congestion, otherwise it waits for pauses. Not live, the window shows its last frame stretched and dimmed with the app's icon until the app has drawn the size shown (the placeholder ends with the frame drawn at the new size, or after 1.5 s if the app never answers); on release the window keeps the size shown until then. Settings and other shell windows always resize live. Checked in a browser: configure messages per mode, the placeholder, an app that never answers, a left-edge resize keeping the right edge, a click on an edge, and the settings rows.*
     - Encoder restarts at each new size stay a cost for 8/18; releasing once makes them rare.
+29. A window in its own browser tab (added 2026-12-09): the user can move a window, typically a fullscreen game, into a separate browser tab for a better experience. An option, never automatic: fullscreen keeps working in the WebDE tab as it does now.
+    - How it's offered: a button the user can bring up for any window (e.g. in the title bar's menu: "Open in its own tab"), and a small prompt that pops up when an app goes fullscreen, which can be dismissed and turned off. Browsers only open a tab, and only go fullscreen, right after a click or key press, so the user's click opens the tab, and the new tab needs one more click or key (or F11) to go truly fullscreen; the kiosk's Chromium can be started with flags that relax this.
+    - Design: the tab is a second Wayland output (screen) of the session, with that tab's own size and scale, not a special case for one window. A fullscreen window fills it at exactly its size, with no bar or frame. Xwayland reports it to X11 programs as a monitor of its own (RandR), so Wine/Proton and other games that size themselves to "the monitor" rather than asking for fullscreen get the right size. The same work gives multi-monitor support later (a desktop across two browser windows or screens).
+    - Overlays: layer-shell surfaces (notifications, on-screen displays, panels) for that output are drawn in that tab. The Steam overlay and MangoHud draw inside the game's own picture, so they work anyway.
+    - Server: a session streams to more than one tab at once. A second kind of connection, "this output only", which doesn't take the session over, with its own stream state (bandwidth, frame pacing, video encoder). The largest part of the work.
+    - Input and sound: keyboard, pointer lock and controllers come from whichever tab has focus (browsers give them to the focused tab). Sound stays in the desktop tab (background tabs keep playing); the microphone stays with the desktop tab.
+    - Closing the tab removes the output: the window goes back to the main screen as an ordinary window (an unfullscreen, which apps handle).
+    - Not solved by this: games that change the screen resolution (old games, some Wine titles) need resolution emulation in Xwayland either way.
+    - Makes most of bug 10 moot for games that ask for fullscreen: look at 10 again after this.
+30. Window switcher (Alt+Tab) (added 2026-12-09; was a low-priority part of 14). Many apps expect it (they tell the user to Alt+Tab out, or rely on it to get back), and its absence has caused problems. A switcher with thumbnails of the session's windows (each window's latest frame is already in the page), in most-recently-used order; Alt+Shift+Tab goes backwards. Alt+Tab where it reaches the page (the kiosk; full screen with Chromium's keyboard lock), plus a default that works in any tab, where the OS takes Alt+Tab (e.g. Alt+`). Minimized windows included. Settable with 14's "Shell shortcuts", including sending Alt+Tab to apps instead.
 
 ## Basic functionality
 
