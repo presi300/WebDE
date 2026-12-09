@@ -1,6 +1,7 @@
 // Page-wide events go to the session in front.
 
 import { activeSession, retryClipboardWrite } from './Session';
+import { keysink } from './page';
 import { manager } from './manager';
 import { installMediaSession } from './media';
 import { installGamepads } from './gamepads';
@@ -10,7 +11,7 @@ import { cursors } from '../cursors';
 
 export function installGlobalInput() {
   const s = activeSession;
-  const keysink = document.getElementById('keysink') as HTMLTextAreaElement;
+  const sink = keysink();
   installMediaSession();
   installGamepads();
   installKiosk();
@@ -27,11 +28,11 @@ export function installGlobalInput() {
   window.addEventListener('keyup', (e) => s()?.onKeyUp(e));
   window.addEventListener('focus', () => s()?.onWindowFocus());
   document.addEventListener('paste', (e) => s()?.onPaste(e), true);
-  keysink.addEventListener('input', (e) => s()?.onKeysinkInput(e as InputEvent));
-  keysink.addEventListener('compositionstart', () => s()?.onCompositionStart());
-  keysink.addEventListener('compositionupdate', (e) => s()?.onCompositionUpdate(e));
-  keysink.addEventListener('compositionend', (e) => s()?.onCompositionEnd(e));
-  keysink.addEventListener('blur', () => s()?.onKeysinkBlur());
+  sink.addEventListener('input', (e) => s()?.onKeysinkInput(e as InputEvent));
+  sink.addEventListener('compositionstart', () => s()?.onCompositionStart());
+  sink.addEventListener('compositionupdate', (e) => s()?.onCompositionUpdate(e));
+  sink.addEventListener('compositionend', (e) => s()?.onCompositionEnd(e));
+  sink.addEventListener('blur', () => s()?.onKeysinkBlur());
   window.visualViewport?.addEventListener('resize', () => s()?.onViewportResize());
 
   for (const ev of ['pointerdown', 'keydown'] as const) {

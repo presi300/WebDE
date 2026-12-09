@@ -3,6 +3,8 @@ result
 web/node_modules/
 web/packages/*/node_modules/
 web/packages/*/dist/
+web/examples/*/dist/
+web/examples/*/node_modules/
 # Build output from before the npm workspaces.
 web/dist/
 __pycache__/

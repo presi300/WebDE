@@ -2,7 +2,22 @@
 // keyboard input (the keysink), and what the shell is doing (typing into
 // its own fields, animations on).
 
-export const keysink = () => document.getElementById('keysink') as HTMLTextAreaElement;
+/** The hidden textarea that has the keyboard while an app window is
+ * focused. Made here if the page doesn't have one (base.css hides it). */
+export function keysink(): HTMLTextAreaElement {
+  let k = document.getElementById('keysink') as HTMLTextAreaElement | null;
+  if (!k) {
+    k = document.createElement('textarea');
+    k.id = 'keysink';
+    k.tabIndex = -1;
+    k.setAttribute('aria-hidden', 'true');
+    // Phone keyboards stay away until asked for (Session.showKeyboard).
+    k.inputMode = 'none';
+    for (const [a, v] of [['autocomplete', 'off'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['spellcheck', 'false']]) k.setAttribute(a, v);
+    document.body.append(k);
+  }
+  return k;
+}
 
 export const viewHeight = () => window.visualViewport?.height ?? window.innerHeight;
 

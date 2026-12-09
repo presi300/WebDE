@@ -1,0 +1,16 @@
+/* What the client library's elements need to work, in any shell. Import it
+   before the shell's own styles, which may add to it (rounded corners, a
+   background behind windows, cursors…).
+
+   Each app window's surface is a .clip holding the canvas the network
+   worker draws into, and a .hit element covering the app's input region.
+   The shell puts the .clip into the box it shows the window in: that box
+   must be positioned, and exactly the window's content size
+   (Session.contentSize). */
+.clip { position: absolute; inset: 0; overflow: hidden; }
+.clip canvas { position: absolute; pointer-events: none; }
+.hit { position: absolute; touch-action: none; }
+
+/* Takes the keyboard while an app window is focused (so the browser sends
+   real paste events and input methods compose here); never seen. */
+#keysink { position: fixed; left: -1000px; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; }

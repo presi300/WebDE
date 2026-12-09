@@ -8,6 +8,7 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts } from '@webde/client';
 import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
+import '@webde/client/base.css';
 import './styles.css';
 
 installErrorReporting();

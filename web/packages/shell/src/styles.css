@@ -288,14 +288,13 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
    the whole buffer, offset so the geometry lines up (CSD shadows clipped). */
 .content { position: relative; flex: none; }
 .surface-host { position: absolute; inset: 0; }
-.clip { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 var(--radius) var(--radius); background: #000; }
+.clip { border-radius: 0 0 var(--radius) var(--radius); background: #000; }
 .window.maximized .clip { border-radius: 0; }
-.clip canvas { position: absolute; pointer-events: none; }
 /* Resizing, not live: the app's last frame stretched to the new size,
    dimmed, with its icon (see move.ts). */
 .window.resize-preview .clip canvas { filter: brightness(0.45) saturate(0.6); }
 .resize-icon { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0.9; }
-.hit { position: absolute; cursor: var(--app-cursor, var(--cur-default, default)); touch-action: none; }
+.hit { cursor: var(--app-cursor, var(--cur-default, default)); }
 
 /* Client-side decorated windows draw their own title bar, border and
    shadow: no web frame at all, and the shadow isn't clipped. */
@@ -341,7 +340,6 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .drag-shield { position: fixed; inset: 0; z-index: 100000; }
 /* Drag-and-drop icon, follows the pointer. */
 .dnd-icon { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 100000; }
-#keysink { position: fixed; left: -1000px; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; }
 
 /* ---------------------------------------------------------------- shell windows */
 

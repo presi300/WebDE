@@ -6,7 +6,8 @@
   "description": "The WebDE client library: what a WebDE shell is built on (see docs/SHELLS.md).",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react.ts"
+    "./react": "./src/react.ts",
+    "./base.css": "./src/base.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
