@@ -754,6 +754,11 @@ pub fn spawn_app(state: &State, cmd: &str) {
     let child = command.spawn();
     match child {
         Ok(mut c) => {
+            let mut launched = state.launched.borrow_mut();
+            // SAFETY: signal 0 only checks that the process exists.
+            launched.retain(|&pid, _| unsafe { libc::kill(pid, 0) } == 0);
+            launched.insert(c.id() as i32, cmd.to_string());
+            drop(launched);
             // Exited at once: it may have handed over to a copy running
             // elsewhere (single-instance apps). The page checks.
             let (tx, cmd, at) = (state.to_page.clone(), cmd.to_string(), std::time::Instant::now());

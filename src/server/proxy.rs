@@ -96,5 +96,7 @@ pub(super) fn default_session(server: &Server) -> Result<String, String> {
         return Ok(s.meta.id);
     }
     let config = session_config(server)?;
-    sessions::create(&server.dir, "Session 1", false, &config).map(|s| s.meta.id).map_err(|e| e.to_string())
+    let started = sessions::start_first(&server.dir, &config).map_err(|e| e.to_string())?;
+    // The oldest of those restored.
+    Ok(sessions::list(&server.dir).into_iter().next().map_or_else(|| started[0].meta.id.clone(), |s| s.meta.id))
 }

@@ -188,6 +188,33 @@ pub fn list(state: &State) -> Json {
     json!({"t": "apps_running", "apps": apps})
 }
 
+/// One of the session's apps: the process at the top of its tree, the
+/// command line that started it, and its windows.
+pub struct App {
+    pub root: i32,
+    pub command: Vec<String>,
+    pub windows: Vec<u32>,
+}
+
+/// The session's apps (see layout.rs).
+pub fn apps(state: &State) -> Vec<App> {
+    let procs = session_procs(state);
+    let wins = windows_by_pid(state);
+    groups(&procs)
+        .into_iter()
+        .map(|(root, pids)| {
+            let windows = pids.iter().flat_map(|p| wins.get(p).into_iter().flatten().map(|w| w.0)).collect();
+            let command = std::fs::read(format!("/proc/{root}/cmdline"))
+                .unwrap_or_default()
+                .split(|&b| b == 0)
+                .filter(|a| !a.is_empty())
+                .map(|a| String::from_utf8_lossy(a).into_owned())
+                .collect();
+            App { root, command, windows }
+        })
+        .collect()
+}
+
 /// The session's running apps for other sessions' pages: each app's root
 /// pid and the names it goes by (app ids and program names, lowercase).
 /// A move follows the pid: an app hidden in the tray keeps running under

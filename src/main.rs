@@ -36,6 +36,7 @@ mod frame;
 mod gpu;
 mod protocols;
 mod restart;
+mod layout;
 mod watchdog;
 mod state;
 mod web;
@@ -448,6 +449,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         audio: None,
         audio_lost: None,
         audio_restarts: Default::default(),
+        launched: Default::default(),
+        restore: None,
         audio_wanted: false,
         visible: true,
         bus: None,
@@ -513,14 +516,20 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         xwayland::start(&mut state);
     }
 
+    // The saved apps, if this session is being restored; then the
+    // autostart apps not among them.
+    let restored = layout::start(&mut state);
     for cmd in state.config.apps.clone() {
-        browser::spawn_app(&state, &cmd);
+        if !restored.contains(&cmd) {
+            browser::spawn_app(&state, &cmd);
+        }
     }
 
     event_loop.run(None, &mut state, |state| {
         watchdog::tick();
         let _ = state.dh.flush_clients();
     })?;
+    layout::on_exit(&state);
     drop(state); // unloads the audio devices
     Ok(())
 }

@@ -22,6 +22,18 @@ export interface SessionInfo {
   app_groups?: { pid: number; names: string[]; windows: number }[];
 }
 
+/** A session that stopped (it crashed, or the computer restarted) and
+ * can be started again with its apps and windows. */
+export interface RestorableSession {
+  id: string;
+  name: string;
+  /** When its layout was saved (Unix seconds). */
+  saved: number;
+  mobile?: boolean;
+  /** Its apps' names. */
+  apps: string[];
+}
+
 export interface App {
   id: string;
   name: string;
@@ -254,10 +266,14 @@ export const api = {
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
-  sessions: () => call<{ sessions: SessionInfo[]; build: string; host_apps?: string[]; single_instance_apps?: string[] }>('GET', 'sessions'),
+  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[] }>('GET', 'sessions'),
   createSession: (name?: string, mobile = false) => call<SessionInfo>('POST', 'sessions', { ...(name ? { name } : {}), ...(mobile ? { mobile } : {}) }),
   renameSession: (id: string, name: string) => call('POST', `sessions/${id}`, { name }),
   endSession: (id: string) => call('DELETE', `sessions/${id}`),
+  /** Start a stopped session again from its saved layout. */
+  restoreSession: (id: string) => call<SessionInfo>('POST', `sessions/${id}/restore`),
+  /** Forget a stopped session's saved layout. */
+  forgetLayout: (id: string) => call('DELETE', `sessions/${id}/layout`),
   /** Close apps in a session (by `SessionInfo.apps` names). */
   closeApps: (id: string, body: { names?: string[]; pids?: number[]; mode?: 'close' | 'term' | 'kill' }) => call('POST', `sessions/${id}/close-apps`, body),
   /** Ask single-instance apps running outside WebDE to quit. */

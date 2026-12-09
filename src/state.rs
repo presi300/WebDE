@@ -148,6 +148,11 @@ pub struct State {
     /// up again (see restart.rs).
     pub audio_lost: Option<smithay::reexports::calloop::channel::Sender<()>>,
     pub audio_restarts: crate::restart::Restarts,
+    /// What WebDE started each app with (by the app's top process), so it
+    /// can be started again (layout.rs).
+    pub launched: std::cell::RefCell<std::collections::HashMap<i32, String>>,
+    /// Saved windows still to come back, while the session is restored.
+    pub restore: Option<crate::layout::Restore>,
     /// The bus is restarted if it dies (see restart.rs).
     pub bus_restarts: crate::restart::Restarts,
     /// Where the portal backend's threads send their events.
@@ -706,6 +711,7 @@ impl State {
             w.canvas = Default::default();
             w.sent_geo = None;
             w.stream.reset();
+            crate::layout::match_window(self, id);
             let msg = self.announce(self.win(id).unwrap());
             tracing::debug!("window {id} announced");
             self.send_json(msg);

@@ -375,6 +375,27 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
         );
       })}
       {!manager.list.length && <div className="muted pad">No sessions are running.</div>}
+      {manager.restorable.map((r) => {
+        const menu: MenuItem[] = [
+          { label: 'Restore', icon: '↺', action: () => { manager.restore(r.id); close?.(); } },
+          { separator: true },
+          { label: 'Forget', icon: '✕', danger: true, action: () => manager.forget(r.id) },
+        ];
+        const apps = r.apps.length > 3 ? `${r.apps.slice(0, 3).join(', ')} and ${r.apps.length - 3} more` : r.apps.join(', ');
+        return (
+          <div key={r.id} className="session-row stopped" onContextMenu={(e) => openMenu(e, menu)}>
+            <button className="session-main" title="Start it again, with its apps and windows" onClick={() => { manager.restore(r.id); close?.(); }}>
+              <span className="dot stopped" />
+              <span className="session-text">
+                <b>{r.mobile && <span className="phone-badge" title="Mobile session">📱</span>}{r.name}</b>
+                <small>stopped {new Date(r.saved * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })} — click to restore</small>
+                {apps && <small>{apps}</small>}
+              </span>
+            </button>
+            <button className="session-more" title="More" onClick={(e) => openMenu(e, menu)}>⋯</button>
+          </div>
+        );
+      })}
       <div className="session-actions">
         <button className="primary" onClick={() => { manager.create(); close?.(); }}>+ New session</button>
         <button title="A session that works like a phone: apps fill the screen, with Back, Home and app switcher buttons" onClick={() => { manager.create(undefined, true); close?.(); }}>+ New mobile session</button>

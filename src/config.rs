@@ -179,6 +179,9 @@ pub struct Session {
     pub single_instance_apps: Vec<String>,
     /// Debug: check every partial frame update against a full copy.
     pub check_damage: bool,
+    /// After a session crashes, or the machine restarts: start its apps
+    /// again and put their windows back (see layout.rs).
+    pub restore: Restore,
 }
 
 /// xkb keymap; empty fields use libxkbcommon's defaults (and its
@@ -253,6 +256,20 @@ impl Default for Browser {
     fn default() -> Self {
         Browser { command_key: CommandKey::Auto, sound: true, echo_cancellation: true, noise_suppression: true, auto_gain: true }
     }
+}
+
+/// Bringing a session's windows back (`session.restore`).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Restore {
+    /// Offered: the page has a Restore button for each saved session.
+    #[default]
+    Ask,
+    /// Done by itself: when WebDE starts with no sessions running, and when
+    /// a session crashes (not again if it crashes soon after).
+    Always,
+    /// Nothing is saved.
+    Never,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
@@ -362,6 +379,7 @@ impl Default for Session {
             drop_dir: home.join("Downloads/WebDE"),
             single_instance_apps: DEFAULT_SINGLE_INSTANCE_APPS.iter().map(|s| s.to_string()).collect(),
             check_damage: false,
+            restore: Restore::Ask,
         }
     }
 }

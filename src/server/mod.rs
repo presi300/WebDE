@@ -182,8 +182,8 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
 
     let running = sessions::list(&server.dir);
     if running.is_empty() {
-        match sessions::create(&server.dir, "Session 1", false, &config) {
-            Ok(s) => print_session(&s),
+        match sessions::start_first(&server.dir, &config) {
+            Ok(started) => started.iter().for_each(print_session),
             Err(e) => tracing::error!("can't start a session: {e}"),
         }
     } else {

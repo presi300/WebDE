@@ -204,9 +204,44 @@ fn exe() -> std::io::Result<PathBuf> {
 /// Start a session with `config` and wait (briefly) until it accepts
 /// connections.
 pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io::Result<Info> {
+    start(dir, &new_id(), name, mobile, config, false)
+}
+
+/// Start a session again from its saved layout (layout.rs), with the same
+/// id and name.
+pub fn restore(dir: &Path, id: &str, config: &Config) -> std::io::Result<Info> {
+    let layout = crate::layout::load(id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no saved layout"))?;
+    if get(dir, id).is_some() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "the session is running"));
+    }
+    // Leftovers of the crashed session.
+    remove_files(dir, id);
+    start(dir, id, &layout.name, layout.mobile, config, true)
+}
+
+/// No session is running: start the saved ones again (with
+/// `session.restore = "always"`), else a new one.
+pub fn start_first(dir: &Path, config: &Config) -> std::io::Result<Vec<Info>> {
+    if config.session.restore == crate::config::Restore::Always {
+        let restored: Vec<Info> = crate::layout::saved()
+            .iter()
+            .filter_map(|l| restore(dir, &l.id, config).inspect_err(|e| tracing::warn!("can't restore session {}: {e}", l.id)).ok())
+            .collect();
+        if !restored.is_empty() {
+            return Ok(restored);
+        }
+    }
+    Ok(vec![create(dir, "Session 1", false, config)?])
+}
+
+/// Restored this soon after a restore, a session that crashes again isn't
+/// restored automatically (what it restores may be what crashes it).
+const RESTORE_AGAIN_AFTER: Duration = Duration::from_secs(120);
+
+fn start(dir: &Path, id: &str, name: &str, mobile: bool, config: &Config, restoring: bool) -> std::io::Result<Info> {
     use std::os::unix::process::CommandExt;
     ensure_dir(dir)?;
-    let id = new_id();
+    let id = id.to_string();
     let meta = Meta { id: id.clone(), name: clean_name(name), created: now(), mobile };
     write_json(&meta_path(dir, &id), &meta)?;
     crate::logging::prune_sessions(&list(dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
@@ -220,6 +255,7 @@ pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io:
         .arg(dir)
         .env(CONFIG_ENV, toml)
         .env(MOBILE_ENV, if mobile { "1" } else { "" })
+        .env(crate::layout::RESTORE_ENV, if restoring { "1" } else { "" })
         .stdin(std::process::Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -246,11 +282,19 @@ pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io:
     };
     let pid = child.id();
     // Reap it if it exits while we run; an unexpected end is recorded.
-    let (rid, rname) = (id.clone(), meta.name.clone());
+    let (rid, rname, rdir, rconfig, started) = (id.clone(), meta.name.clone(), dir.to_path_buf(), config.clone(), std::time::Instant::now());
     std::thread::spawn(move || {
         let Ok(status) = child.wait() else { return };
-        if !status.success() {
-            crate::logging::session_died(&rid, &rname, Some(status));
+        if status.success() {
+            return;
+        }
+        crate::logging::session_died(&rid, &rname, Some(status));
+        let again = !restoring || started.elapsed() > RESTORE_AGAIN_AFTER;
+        if rconfig.session.restore == crate::config::Restore::Always && again && crate::layout::load(&rid).is_some() {
+            tracing::info!("restoring session {rid} ({rname:?})");
+            if let Err(e) = restore(&rdir, &rid, &rconfig) {
+                tracing::warn!("can't restore session {rid}: {e}");
+            }
         }
     });
     let sock = sock_path(dir, &id);
@@ -265,7 +309,7 @@ pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io:
         std::thread::sleep(EXIT_POLL);
     }
     let tail = crate::logging::tail(&log_file, 5);
-    end(dir, &id);
+    stop(dir, &id);
     Err(std::io::Error::other(format!("session didn't start: {tail}")))
 }
 
@@ -280,8 +324,14 @@ pub fn rename(dir: &Path, id: &str, name: &str) -> bool {
     write_json(&meta_path(dir, id), &meta).is_ok()
 }
 
-/// End a session (its apps are closed with it).
+/// End a session (its apps are closed with it, and not brought back).
 pub fn end(dir: &Path, id: &str) -> bool {
+    let ended = stop(dir, id);
+    crate::layout::remove(id);
+    ended
+}
+
+fn stop(dir: &Path, id: &str) -> bool {
     let Some(info) = get(dir, id) else { return false };
     if let Some(run) = &info.run {
         // SAFETY: plain syscall. The session cleans up on SIGTERM.
@@ -300,6 +350,11 @@ pub struct Own {
 }
 
 impl Own {
+    /// Its metadata; none once it's been ended (see `end`).
+    pub fn meta(&self) -> Option<Meta> {
+        read_json(&meta_path(&self.dir, &self.id))
+    }
+
     pub fn report_apps(&self, apps: &serde_json::Value) {
         crate::logging::OrLog::or_warn(write_json(&apps_path(&self.dir, &self.id), apps), "writing the session's app list");
     }

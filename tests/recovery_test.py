@@ -16,9 +16,17 @@ by the marker in their environment):
               devices are touched.
   hang        the session frozen (SIGSTOP): the session list says it's not
               responding; resumed, it is again
+  restore     a second session with two windows placed by the page is
+              killed: it's offered for restoring, and restored its apps
+              start again and their windows come back where they were, at
+              their size. Ended by the user, it isn't offered any more.
+  always      with session.restore = "always", a killed session comes back
+              by itself; killed again soon after, it's only offered (what
+              it restores may be what crashes it)
 """
 
 import argparse
+import json
 import os
 import shutil
 import signal
@@ -150,6 +158,125 @@ def check_hang(w, cookie, sid, page):
     # logs; it can't be caused from outside, so its unit tests cover it.)
 
 
+def restorable(w, cookie):
+    return w.get("/api/sessions", cookie=cookie)[1].get("restorable", [])
+
+
+def check_restore(w, cookie, tmp):
+    status, info, _, _ = w.post("/api/sessions", {"name": "Restore me"}, cookie=cookie)
+    check(status == 200 and info.get("id"), f"a second session: {status} {info}")
+    sid = info["id"]
+    end = time.time() + 20
+    while time.time() < end and session_info(w, cookie, sid).get("state") != "running":
+        time.sleep(0.3)
+    ws, _ = smoke.open_socket(w, cookie, sid)
+    page = Page(ws)
+    # Two windows the page has placed (one maximized), the first resized.
+    a, b = Probe(page, tmp, "restore-a"), Probe(page, tmp, "restore-b")
+    wm = {a.id: {"x": 40, "y": 60, "z": 1}, b.id: {"x": 300, "y": 80, "z": 2, "max": True}}
+    m = page.mark()
+    page.send({"t": "configure", "id": a.id, "w": 520, "h": 340, "maximized": False})
+    page.expect(lambda g: g.get("t") == "geometry" and g.get("id") == a.id and (g.get("w"), g.get("h")) == (520, 340), 10, "a's new size", m)
+    for wid, s in wm.items():
+        page.send({"t": "wm", "id": wid, "s": s})
+
+    # Saved (every 10 s).
+    path = f"{tmp}/logs/layouts/{sid}.json"
+    def saved():
+        try:
+            with open(path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    end = time.time() + 25
+    while time.time() < end and sum(len(x["windows"]) for x in saved().get("apps", [])) < 2:
+        page.pump(0.5)
+    layout = saved()
+    windows = {x["title"]: x for app in layout.get("apps", []) for x in app["windows"]}
+    check(set(windows) == {"restore-a", "restore-b"}, f"both windows saved: {layout}")
+    check((windows["restore-a"]["w"], windows["restore-a"]["h"]) == (520, 340), f"with a's size: {windows['restore-a']}")
+    check(windows["restore-b"]["wm"] == wm[b.id], f"with the page's placement: {windows['restore-b']}")
+
+    # It crashes; it's offered.
+    pid = session_info(w, cookie, sid).get("pid")
+    check(pid in w.ours(), "the session is the test's own")
+    os.kill(pid, signal.SIGKILL)
+    ws.close()
+    end = time.time() + 15
+    while time.time() < end and not any(r["id"] == sid for r in restorable(w, cookie)):
+        time.sleep(0.5)
+    offered = next((r for r in restorable(w, cookie) if r["id"] == sid), None)
+    check(offered and offered["name"] == "Restore me" and offered["apps"] == ["webde-probe", "webde-probe"], f"offered for restoring: {restorable(w, cookie)}")
+
+    # Restored: the same session, its windows back.
+    status, info, _, _ = w.post(f"/api/sessions/{sid}/restore", cookie=cookie)
+    check(status == 200 and info.get("id") == sid and info.get("name") == "Restore me", f"restored: {status} {info}")
+    check(w.post(f"/api/sessions/{sid}/restore", cookie=cookie)[0] == 409, "not twice")
+    check(not any(r["id"] == sid for r in restorable(w, cookie)), "no longer offered while it runs")
+    ws, _ = smoke.open_socket(w, cookie, sid)
+    page = Page(ws)
+    back = {}
+    for title in ("restore-a", "restore-b"):
+        back[title] = page.expect(lambda x: x.get("t") == "new_toplevel" and x.get("title") == title, 30, f"{title} back")
+    check(back["restore-a"].get("wm") == wm[a.id] and back["restore-b"].get("wm") == wm[b.id], f"where they were: {back}")
+    aid = back["restore-a"]["id"]
+    page.expect(lambda g: g.get("t") == "geometry" and g.get("id") == aid and (g.get("w"), g.get("h")) == (520, 340), 15, "a at its size")
+
+    # Ended by the user: not offered any more.
+    check(w.request("DELETE", f"/api/sessions/{sid}", cookie=cookie)[0] == 200, "ending it")
+    ws.close()
+    end = time.time() + 10
+    while time.time() < end and os.path.exists(path):
+        time.sleep(0.3)
+    check(not os.path.exists(path) and not any(r["id"] == sid for r in restorable(w, cookie)), "an ended session isn't offered")
+
+
+def check_always(w, cookie, tmp):
+    def patch(body):
+        status, out, _, _ = w.request("PATCH", "/api/config", body, cookie=cookie)
+        check(status == 200, f"PATCH /api/config: {status} {out}")
+    patch({"session": {"restore": "always"}})
+    try:
+        status, info, _, _ = w.post("/api/sessions", {"name": "Always"}, cookie=cookie)
+        check(status == 200, f"a session: {status} {info}")
+        sid = info["id"]
+        end = time.time() + 20
+        while time.time() < end and session_info(w, cookie, sid).get("state") != "running":
+            time.sleep(0.3)
+        ws, _ = smoke.open_socket(w, cookie, sid)
+        page = Page(ws)
+        Probe(page, tmp, "always")
+        path = f"{tmp}/logs/layouts/{sid}.json"
+        end = time.time() + 25
+        while time.time() < end and not os.path.exists(path):
+            page.pump(0.5)
+        check(os.path.exists(path), "its layout saved")
+        pid = session_info(w, cookie, sid)["pid"]
+        check(pid in w.ours(), "the session is the test's own")
+        os.kill(pid, signal.SIGKILL)
+        ws.close()
+        end = time.time() + 20
+        while time.time() < end and session_info(w, cookie, sid).get("pid") in (None, pid):
+            time.sleep(0.3)
+        again = session_info(w, cookie, sid)
+        check(again.get("pid") not in (None, pid) and again.get("name") == "Always", f"back by itself: {again}")
+        ws, _ = smoke.open_socket(w, cookie, sid)
+        page = Page(ws)
+        page.expect(lambda x: x.get("t") == "new_toplevel" and x.get("title") == "always", 30, "its window back")
+        # Again, at once: not restored in a loop.
+        os.kill(again["pid"], signal.SIGKILL)
+        ws.close()
+        end = time.time() + 15
+        while time.time() < end and not any(r["id"] == sid for r in restorable(w, cookie)):
+            time.sleep(0.5)
+        time.sleep(2)
+        check(not session_info(w, cookie, sid) and any(r["id"] == sid for r in restorable(w, cookie)), "crashing again soon after: only offered")
+        check(w.request("DELETE", f"/api/sessions/{sid}/layout", cookie=cookie)[0] == 200, "forgetting it")
+        check(not any(r["id"] == sid for r in restorable(w, cookie)), "forgotten")
+    finally:
+        patch({"session": {"restore": "ask"}})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary", default=os.path.join(smoke.ROOT, "target/release/webde"))
@@ -174,6 +301,8 @@ def main():
             ("bus", lambda: check_bus(w, page, tmp)),
             ("sound", lambda: check_sound(page, hello)),
             ("hang", lambda: check_hang(w, cookie, sid, page)),
+            ("restore", lambda: check_restore(w, cookie, tmp)),
+            ("always", lambda: check_always(w, cookie, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None
         for name, fn in checks:

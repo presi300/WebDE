@@ -25,7 +25,14 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                     v
                 })
                 .collect();
-            json_response(stream, "200 OK", &json!({"sessions": list, "build": sessions::BUILD, "host_apps": crate::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
+            // Saved layouts of sessions not running (layout.rs).
+            let live: Vec<&str> = list.iter().filter_map(|s| s["id"].as_str()).collect();
+            let restorable: Vec<Value> = crate::layout::saved()
+                .into_iter()
+                .filter(|l| !live.contains(&l.id.as_str()))
+                .map(|l| json!({"id": l.id, "name": l.name, "saved": l.saved, "mobile": l.mobile, "apps": l.apps.iter().map(|a| &a.name).collect::<Vec<_>>()}))
+                .collect();
+            json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
         }
         ("POST", ["sessions"]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
@@ -75,6 +82,31 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
             }
+        }
+        ("POST", ["sessions", id, "restore"]) => {
+            let config = match session_config(server) {
+                Ok(c) => c,
+                Err(e) => return bad(stream, e),
+            };
+            let restored = {
+                let _guard = server.creating.lock().unwrap();
+                sessions::restore(&server.dir, id, &config)
+            };
+            match restored {
+                Ok(s) => {
+                    tracing::info!("session {id} restored from the web client");
+                    print_session(&s);
+                    json_response(stream, "200 OK", &serde_json::to_value(&s)?)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => json_response(stream, "404 Not Found", &json!({"error": e.to_string()})),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => json_response(stream, "409 Conflict", &json!({"error": e.to_string()})),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+            }
+        }
+        // Forget a saved layout.
+        ("DELETE", ["sessions", id, "layout"]) => {
+            crate::layout::remove(id);
+            json_response(stream, "200 OK", &json!({"ok": true}))
         }
         ("DELETE", ["sessions", id]) => {
             if sessions::end(&server.dir, id) {

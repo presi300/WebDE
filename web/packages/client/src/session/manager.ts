@@ -6,7 +6,7 @@
 // here (the other tab can bring it back). Detaching leaves it running.
 
 import { Emitter, toasts } from '../store';
-import { api, LoginNeeded, type SessionInfo } from '../api';
+import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
 import { Session } from './Session';
 import { setServerSettings } from './prefs';
 import { checkProtocol } from '../protocol';
@@ -24,6 +24,8 @@ class Manager extends Emitter {
   activeId: string | null = null;
   /** All sessions on the server (refreshed now and then). */
   list: SessionInfo[] = [];
+  /** Sessions that stopped and can be started again (see `restore`). */
+  restorable: RestorableSession[] = [];
   /** The server's build; sessions started by an older one lack newer features. */
   build = '';
   /** Single-instance apps running outside WebDE (on the host's desktop). */
@@ -81,6 +83,7 @@ class Manager extends Emitter {
     try {
       const r = await api.sessions();
       this.list = r.sessions;
+      this.restorable = r.restorable || [];
       this.build = r.build;
       this.hostApps = r.host_apps || [];
       this.singleInstance = new Set(r.single_instance_apps || []);
@@ -159,6 +162,41 @@ class Manager extends Emitter {
       await api.renameSession(id, name);
     } catch (e: any) {
       toasts.show(`rename failed: ${e.message || e}`);
+    }
+    await this.refresh();
+  }
+
+  /** Start a stopped session again, with its apps and windows, and show it
+   * (in place of its "stopped" screen if this tab had it). Already
+   * started again (`session.restore = "always"`): just shown. */
+  async restore(id: string) {
+    try {
+      if (!this.info(id)) await api.restoreSession(id);
+    } catch (e: any) {
+      toasts.show(`can't restore the session: ${e.message || e}`, 5000);
+      await this.refresh();
+      return;
+    }
+    const at = [...this.sessions.keys()].indexOf(id);
+    this.detach(id);
+    await this.refresh();
+    this.attach(id);
+    // Back in its place among the tab's sessions.
+    if (at >= 0) {
+      const entries = [...this.sessions.entries()].filter(([k]) => k !== id);
+      entries.splice(at, 0, [id, this.sessions.get(id)!]);
+      this.sessions = new Map(entries);
+      this.save();
+      this.changed();
+    }
+  }
+
+  /** Forget a stopped session (its saved layout). */
+  async forget(id: string) {
+    try {
+      await api.forgetLayout(id);
+    } catch (e: any) {
+      toasts.show(`couldn't forget the session: ${e.message || e}`);
     }
     await this.refresh();
   }
