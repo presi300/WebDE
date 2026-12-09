@@ -34,6 +34,28 @@ pub const DEPLOYMENT: &[&str] = &["listen", "tls", "tls_cert", "tls_key", "passw
 /// Settings that are absent unless set (not in the built-in layer).
 const OPTIONAL: &[&str] = &["password_file", "password_hash", "shell_dir"];
 
+/// The shells' settings, which are the page's business: `[shell]` for the
+/// default shell, `[shells.<id>]` for others (see docs/SHELLS.md).
+const SHELL_TABLES: &[&str] = &["shell", "shells"];
+
+fn is_shell_path(path: &str) -> bool {
+    SHELL_TABLES.iter().any(|t| path == *t || path.strip_prefix(t).is_some_and(|r| r.starts_with('.')))
+}
+
+/// A shell's id, as in `shell-<id>.json`: small letters, digits, `-` and
+/// `_`, up to 40, starting with a letter.
+pub fn valid_shell_id(id: &str) -> bool {
+    id.len() <= 40
+        && id.starts_with(|c: char| c.is_ascii_lowercase())
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+fn remove_shells(v: &mut Value) {
+    for t in SHELL_TABLES {
+        remove(v, t);
+    }
+}
+
 /// Environment variables naming a setting by its path:
 /// `WEBDE__STREAM__MAX_FPS` is `stream.max_fps`.
 const ENV_PREFIX: &str = "WEBDE__";
@@ -185,7 +207,7 @@ fn unknown(layer: &Value, builtin: &Value, prefix: &str, out: &mut Vec<String>) 
     let Value::Object(o) = layer else { return };
     for (k, v) in o {
         let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-        if path == "shell" {
+        if SHELL_TABLES.contains(&path.as_str()) {
             continue;
         }
         match builtin.get(k) {
@@ -323,8 +345,8 @@ impl Layers {
         for item in &cli.set {
             let (path, raw) = item.split_once('=').ok_or_else(|| format!("--set {item}: expected KEY=VALUE"))?;
             let path = path.trim();
-            if path == "shell" || path.starts_with("shell.") {
-                return Err(format!("--set {path}: the shell's settings take defaults from the defaults file or WEBDE__SHELL__… variables, not the command line"));
+            if is_shell_path(path) {
+                return Err(format!("--set {path}: the shells' settings take defaults from the defaults file or WEBDE__SHELL__… variables, not the command line"));
             }
             set(&mut flags, path, parse_value(raw.trim()));
         }
@@ -354,7 +376,7 @@ impl Layers {
         let mut v = self.builtin.clone();
         merge(&mut v, &self.defaults);
         merge(&mut v, &self.env);
-        remove(&mut v, "shell");
+        remove_shells(&mut v);
         v
     }
 
@@ -363,7 +385,7 @@ impl Layers {
         let mut v = self.system();
         merge(&mut v, &self.user_counted());
         merge(&mut v, &self.flags);
-        remove(&mut v, "shell");
+        remove_shells(&mut v);
         v
     }
 
@@ -374,7 +396,7 @@ impl Layers {
             for (name, layer) in [("defaults file", &self.defaults), ("environment", &self.env), ("config.toml", &self.user), ("command line", &self.flags)] {
                 let mut v = self.builtin.clone();
                 merge(&mut v, layer);
-                remove(&mut v, "shell");
+                remove_shells(&mut v);
                 if let Err(e) = to_config(v) {
                     return format!("{name}: {e}");
                 }
@@ -413,11 +435,16 @@ impl Layers {
         }).collect()
     }
 
-    /// The shell's system defaults (the defaults file, then environment).
-    pub fn shell_defaults(&self) -> Value {
+    /// A shell's system defaults (the defaults file, then environment):
+    /// `[shell]` for the default shell (no id), `[shells.<id>]` for others.
+    pub fn shell_defaults(&self, id: Option<&str>) -> Value {
         let mut v = Value::Object(Map::new());
         for layer in [&self.defaults, &self.env] {
-            if let Some(s) = layer.get("shell") {
+            let table = match id {
+                None => layer.get("shell"),
+                Some(id) => layer.get("shells").and_then(|s| s.get(id)),
+            };
+            if let Some(s) = table {
                 merge(&mut v, s);
             }
         }
@@ -435,7 +462,7 @@ impl Layers {
         if let Some(p) = paths.iter().find(|p| locked.iter().any(|k| *p == k || p.starts_with(&format!("{k}.")))) {
             return Err(format!("{p} is set by the system"));
         }
-        if paths.iter().any(|p| p == "shell" || p.starts_with("shell.")) {
+        if paths.iter().any(|p| is_shell_path(p)) {
             return Err("the shell's settings are saved through /api/shell".into());
         }
         let mut bad = Vec::new();

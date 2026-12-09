@@ -100,6 +100,7 @@ fn changes_from_settings() {
     assert!(l.patched_user(&json!({"stream": {"nope": 1}})).unwrap_err().contains("no such setting"));
     assert!(l.patched_user(&json!({"stream": {"max_fps": "fast"}})).is_err());
     assert!(l.patched_user(&json!({"shell": {"theme": {}}})).is_err());
+    assert!(l.patched_user(&json!({"shells": {"mine": {"x": 1}}})).is_err());
     // Optional settings exist although the built-in layer lacks them.
     assert!(l.patched_user(&json!({"password_file": "/run/secret"})).is_ok());
 }
@@ -141,7 +142,7 @@ fn flags_and_environment() {
     assert_eq!(l.env["stream"]["quality"], json!("low"));
     let c = l.config().unwrap();
     assert_eq!((c.stream.max_fps, c.stream.max_kbps, c.stream.quality), (30, 2000, Quality::Low));
-    for bad in ["stream.nope=1", "shell.theme.accent=red", "no-equals-sign"] {
+    for bad in ["stream.nope=1", "shell.theme.accent=red", "shells.mine.x=1", "no-equals-sign"] {
         let cli = Cli { set: vec![bad.into()], ..Default::default() };
         assert!(Layers::load_system(&cli).is_err(), "{bad}");
     }
@@ -149,11 +150,29 @@ fn flags_and_environment() {
 
 #[test]
 fn shell_defaults() {
-    let l = layers(json!({"shell": {"theme": {"accent": "red", "dark": false}}}), json!({"shell": {"theme": {"dark": true}}}), json!({}), json!({}));
-    assert_eq!(l.shell_defaults(), json!({"theme": {"accent": "red", "dark": true}}));
+    let l = layers(
+        json!({"shell": {"theme": {"accent": "red", "dark": false}}, "shells": {"mine": {"dock": "left"}}}),
+        json!({"shell": {"theme": {"dark": true}}, "shells": {"mine": {"size": 3}}}),
+        json!({}),
+        json!({}),
+    );
+    assert_eq!(l.shell_defaults(None), json!({"theme": {"accent": "red", "dark": true}}));
+    // Other shells have their own table, kept apart from the default shell's.
+    assert_eq!(l.shell_defaults(Some("mine")), json!({"dock": "left", "size": 3}));
+    assert_eq!(l.shell_defaults(Some("other")), json!({}));
     // Not settings of the server's: they don't get in its way.
     assert!(l.config().is_ok());
     assert!(!l.sources().keys().any(|k| k.starts_with("shell")));
+}
+
+#[test]
+fn shell_ids() {
+    for good in ["mine", "my-shell", "s2", "a_b"] {
+        assert!(valid_shell_id(good), "{good}");
+    }
+    for bad in ["", "Mine", "2s", "-x", "a/b", "a.b", "..", &"x".repeat(41)] {
+        assert!(!valid_shell_id(bad), "{bad}");
+    }
 }
 
 #[test]

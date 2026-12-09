@@ -11,6 +11,12 @@ import './style.css';
 
 const app = document.getElementById('app')!;
 
+// This shell's settings, under its own id: built in here, then the system's
+// defaults (`[shells.minimal]` in the defaults file), then your changes
+// (shell-minimal.json, saved with api.saveShell(changes, ID)).
+const ID = 'minimal';
+const settings = { terminal: 'foot' };
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -112,7 +118,7 @@ function desktop() {
     );
 
     const term = el('button', '', 'Terminal');
-    term.onclick = () => s?.spawn('foot');
+    term.onclick = () => s?.spawn(settings.terminal);
     const list = tops.filter((w) => !(w.parent && s!.wins.has(w.parent))).map((w) => {
       const b = el('button', w.id === s!.focusedId && !w.minimized ? 'focused' : '', w.title || w.appId || 'window');
       // Focusing brings a minimized window back; a click on the focused
@@ -139,6 +145,8 @@ async function start() {
     }
     throw e;
   }
+  const { defaults, user } = await api.shell(ID);
+  Object.assign(settings, defaults, user);
   installGlobalInput();
   // A session nobody else shows, or a new one (the library decides).
   await manager.init();

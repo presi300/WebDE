@@ -114,6 +114,8 @@ def main():
     os.mkdir(tmp)
     w = smoke.WebDE(args.binary, tmp, smoke.free_port(), False)
     w.env["WEBDE_SHELL_DIR"] = SHELL
+    # The shell's own setting, as a system default ([shells.minimal]).
+    w.env["WEBDE__SHELLS__MINIMAL__terminal"] = "foot --title minimal-term"
     browser, failed = None, []
     print(f"WebDE shell test on port {w.port} ({tmp})", flush=True)
     try:
@@ -156,6 +158,8 @@ def main():
             tab.until("[...document.querySelectorAll('.bar button')].some(b=>b.textContent==='Terminal')", 15, "the Terminal button")
             tab.js("[...document.querySelectorAll('.bar button')].find(b=>b.textContent==='Terminal').click()")
             tab.until("(()=>{const c=document.querySelector('.win canvas'); return c && c.width > 0})()", 20, "the terminal's first frame")
+            # Started with the command from the shell's settings.
+            tab.until("[...document.querySelectorAll('.bar button')].some(b=>b.textContent==='minimal-term')", 10, "the title from the shell's settings")
 
         def move():
             x, y, _, _ = win_box(tab)
@@ -186,6 +190,14 @@ def main():
             tab.js("document.querySelector('.win .title button').click()")
             tab.until("!document.querySelector('.win')", 10, "the window to close")
 
+        def settings():
+            status = tab.js("""fetch('/api/shell/minimal', {method: 'PUT', headers: {'X-WebDE': '1', 'Content-Type': 'application/json'},
+                               body: JSON.stringify({terminal: 'foot'})}).then(r => r.status)""")
+            check(status == 200, f"saving the shell's settings: {status}")
+            with open(f"{tmp}/cfg/shell-minimal.json") as f:
+                check(json.load(f) == {"terminal": "foot"}, "shell-minimal.json holds the change")
+            check(not os.path.exists(f"{tmp}/cfg/shell.json"), "the default shell's shell.json is left alone")
+
         def errors():
             bad = []
             for m in tab.events:
@@ -197,7 +209,7 @@ def main():
                     bad.append(json.dumps(m["params"]["args"])[:200])
             check(not bad, f"page errors: {bad[:3]}")
 
-        for name, fn in (("login", login), ("app", app), ("move", move), ("input", input_), ("close", close), ("errors", errors)):
+        for name, fn in (("login", login), ("app", app), ("move", move), ("input", input_), ("close", close), ("settings", settings), ("errors", errors)):
             step(name, fn)
     except (Failed, OSError, EOFError):
         pass

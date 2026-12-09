@@ -57,6 +57,9 @@ DEFAULTS = """ticket_hours = 12
 
 [shell.theme]
 mode = "light"
+
+[shells.mine]
+dock = "left"
 """
 
 
@@ -378,6 +381,13 @@ def check_settings(w, cookie):
     check(src.get("stream.max_fps") == "builtin", f"stream.max_fps built in: {src.get('stream.max_fps')}")
     status, shell, _, _ = w.get("/api/shell", cookie=cookie)
     check(status == 200 and shell.get("defaults") == {"theme": {"mode": "light"}}, f"shell defaults: {status} {shell}")
+    # Other shells have their own, by id.
+    status, shell, _, _ = w.get("/api/shell/mine", cookie=cookie)
+    check(status == 200 and shell.get("defaults") == {"dock": "left"}, f"another shell's defaults: {status} {shell}")
+    status, _, _, _ = w.get("/api/shell/..", cookie=cookie)
+    check(status in (400, 404), f"a bad shell id: {status}")
+    status, _, _, _ = w.get("/api/shell/Mine", cookie=cookie)
+    check(status == 400, f"a bad shell id: {status}")
 
     status, out = patch({"listen": "0.0.0.0:1"})
     check(status == 409, f"changing a locked setting: {status} {out}")

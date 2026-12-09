@@ -215,6 +215,8 @@ export class LoginNeeded extends Error {
   constructor(public local: boolean, public services: LoginOption[] = [], public origins: string[] = []) { super('log in first'); }
 }
 
+const shellPath = (id?: string) => (id ? `shell/${encodeURIComponent(id)}` : 'shell');
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, {
     method,
@@ -265,10 +267,12 @@ export const api = {
   patchConfig: (patch: Record<string, unknown>) => call<ConfigInfo>('PATCH', 'config', patch),
   kiosk: () => call<KioskInfo>('GET', 'kiosk'),
   saveKiosk: (k: KioskSettings) => call<{ ok: boolean }>('PUT', 'kiosk', k),
-  /** The shell's system defaults and your changes (shell.json). */
-  shell: () => call<{ defaults: Record<string, unknown>; user: Record<string, unknown> }>('GET', 'shell'),
-  /** Your changes to the shell's settings: only what differs from the defaults. */
-  saveShell: (changes: Record<string, unknown>) => call('PUT', 'shell', changes),
+  /** A shell's system defaults and your changes. Without an id, the
+   * default shell's (`[shell]`, shell.json); other shells pass their own
+   * (`[shells.<id>]`, shell-<id>.json; see docs/SHELLS.md). */
+  shell: (id?: string) => call<{ defaults: Record<string, unknown>; user: Record<string, unknown> }>('GET', shellPath(id)),
+  /** Your changes to a shell's settings: only what differs from the defaults. */
+  saveShell: (changes: Record<string, unknown>, id?: string) => call('PUT', shellPath(id), changes),
   apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
 };
 

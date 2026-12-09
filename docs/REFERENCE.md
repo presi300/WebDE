@@ -290,7 +290,8 @@ The shell's settings (theme, bars, desktop: what `shell.json` holds, see Shell) 
 system defaults the same way, under `[shell]` in the defaults file or as
 `WEBDE__SHELL__…` variables (`WEBDE__SHELL__THEME__mode=light`: a part with small
 letters keeps its case, as the shell's names are camelCase), but not from the command
-line. `[browser]` holds defaults for what each browser keeps for itself (sound, the
+line. Other shells (see [SHELLS.md](SHELLS.md)) have a table each, by their id:
+`[shells.<id>]`, or `WEBDE__SHELLS__<ID>__…`. `[browser]` holds defaults for what each browser keeps for itself (sound, the
 microphone's processing, the Mac Command key); `stream.resolution` too.
 
 An older config.toml that held every setting is converted once on start: it keeps only
@@ -896,7 +897,9 @@ loopback host names are accepted (against DNS rebinding).
   login screen, so it can log out). `PATCH /api/config` (a JSON merge patch: only what
   changes, `null` back to the default): change your choices; 409 for a locked setting.
 - `GET /api/shell`: `{defaults, user}` (the system's `[shell]`, and shell.json);
-  `PUT /api/shell`: save shell.json (only what differs from the defaults).
+  `PUT /api/shell`: save shell.json (only what differs from the defaults). Other shells
+  use `/api/shell/<id>` the same way (`[shells.<id>]`, `shell-<id>.json`); an id is small
+  letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise).
 - `GET /api/apps`: installed apps; `GET /api/icon/<name or app id>`: an icon.
 - `GET /api/monitor`: system, WebDE and per-session load (rates since the last call).
 - `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.

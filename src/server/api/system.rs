@@ -69,8 +69,13 @@ fn save_settings(server: &Server, patch: &Value) -> Result<(), (&'static str, St
     Ok(())
 }
 
-pub(super) fn shell_path(server: &Server) -> PathBuf {
-    server.config_path.with_file_name("shell.json")
+/// Where a shell's settings are saved: shell.json for the default shell,
+/// shell-<id>.json for others (the id checked by the caller).
+fn shell_path(server: &Server, id: Option<&str>) -> PathBuf {
+    server.config_path.with_file_name(match id {
+        None => "shell.json".to_string(),
+        Some(id) => format!("shell-{id}.json"),
+    })
 }
 
 pub(super) fn apps_cached() -> Vec<icons::App> {
@@ -216,19 +221,23 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
             }
         }
-        // The shell's system defaults, and your changes (shell.json). The
-        // page has the built-in defaults, merges the three and saves only
-        // what differs.
-        ("GET", ["shell"]) => {
-            let user: Value = std::fs::read(shell_path(server)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
-            let defaults = Layers::load_system(&server.cli).map(|l| l.shell_defaults()).unwrap_or_else(|_| json!({}));
-            json_response(stream, "200 OK", &json!({"defaults": defaults, "user": user}))
-        }
-        ("PUT", ["shell"]) => {
+        // A shell's system defaults, and your changes (shell.json for the
+        // default shell, shell-<id>.json for others). The page has the
+        // built-in defaults, merges the three and saves only what differs.
+        ("GET" | "PUT", ["shell", rest @ ..]) if rest.len() <= 1 => {
+            let id = rest.first().copied();
+            if id.is_some_and(|id| !settings::valid_shell_id(id)) {
+                return bad(stream, "a shell's id is small letters, digits, - and _ (up to 40, starting with a letter)".into());
+            }
+            let path = shell_path(server, id);
+            if req.method == "GET" {
+                let user: Value = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
+                let defaults = Layers::load_system(&server.cli).map(|l| l.shell_defaults(id)).unwrap_or_else(|_| json!({}));
+                return json_response(stream, "200 OK", &json!({"defaults": defaults, "user": user}));
+            }
             if serde_json::from_slice::<Value>(body).map_or(true, |v| !v.is_object()) {
                 return bad(stream, "expected a JSON object".into());
             }
-            let path = shell_path(server);
             let write = || -> std::io::Result<()> {
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir)?;
