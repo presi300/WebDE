@@ -164,6 +164,18 @@ Phases in order; within a phase, earlier items unblock or make later ones cheape
     - The shell needs to be very customizable, comparable to something like KDE.
     - The UI components need to be written in a way that allows easier creation of future modules (no hardcoded backend functions unless strictly necessary, etc...), well defined and simple to use functions, intuitive controls, etc...
     - The default style presented by WebDE needs to be approachable to users, yet elegant and fast. Bar on the bottom, simple widgets, window decorations on the left side.
+    - Plan for 11 + 12 + 13 + 25 (approved 2026-12-09), one commit per step, each checked in a browser:
+      - Decisions: our own components in Grommet's look (no Grommet library: styled-components' runtime and size, and its own focus handling against WebDE's key capture); Lucide icons instead of emoji; the bundle stays under 500 KB (checked by `tests/all.sh`); bar at the bottom, simple widgets, window buttons on the left; plain CSS transitions only.
+      1. Foundation: design tokens (one spacing scale, type scale, radii; light and dark colours from any accent, contrast checked), the component kit (Button, IconButton, Toggle, Select, TextField, SearchField, Slider, Tabs, List, Menu, Popover, Dialog, Toast, Panel, Badge, Tooltip, SettingRow, Section) with one hover/pressed/focus/disabled look, one focus rule (keys go back to the app when a menu or dialog closes), and a gallery page for approving the look (screenshots to the user first).
+      2. Settings with a search bar (the user insists): settings as data (label, description, search words, section, advanced, where stored, control), searched by labels, descriptions, words, section names and choices, results across sections with matches highlighted, advanced matches shown, Enter/Esc, empty state; deep links to one setting; regrouped sections (Appearance, Desktop & bars, Sound, Displays & input, Apps, Sessions, Devices & sign-in, System, About), advanced options folded.
+      3. Bar and widgets as modules (id, name, icon, view, settings; documented in SHELLS.md); fewer default widgets (clipboard sync and stream statistics into the status menu); popovers rebuilt.
+      4. App launcher: grouped by category, a Frequent row, search over names, descriptions and keywords, full keyboard control.
+      5. Window frames (buttons on the left by default), dialogs, context menus, toasts, notification pop-ups; the crash screen's final look.
+      6. File dialog, with matching folders shown when searching.
+      7. The remaining screens (desktop and widgets, sessions, devices, sign-in, authentication prompts, monitor, kiosk settings), then the mobile shell.
+      8. Text (25) rewritten with each screen, then one sweep over everything users read.
+      - Tests: a browser test of the default shell in `tests/all.sh` (sign in, launcher, settings search changing a setting, window buttons, keys reaching the app after menus and dialogs, no page errors); light and dark screenshots per step. Docs: SHELLS.md, CONVENTIONS.md.
+      - Not in this pass: 14's new features, the window switcher (30, right after), animations.
 13. Clean-up pass:
     - One spacing scale, one type scale, consistent corner radii, used everywhere.
     - Real icons instead of emoji (Grommet Icons, or Lucide), consistent in size and colour.
