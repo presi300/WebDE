@@ -179,7 +179,10 @@ fn apply(set: &Set, sink: &str, source: &str) {
 }
 
 impl Mixer {
-    pub fn start(sink: String, source: String, out: LoopSender<Json>) -> Mixer {
+    /// Follow the session's devices and their streams. `lost` hears when
+    /// the session's sink is gone (the sound server restarted, or it was
+    /// removed): see restart.rs.
+    pub fn start(sink: String, source: String, out: LoopSender<Json>, lost: LoopSender<()>) -> Mixer {
         let (tx, rx) = mpsc::channel::<Cmd>();
         let subscribe = Arc::new(Mutex::new(None::<Child>));
 
@@ -223,8 +226,16 @@ impl Mixer {
 
         std::thread::spawn(move || {
             let mut last = String::new();
-            let send = |force: bool, last: &mut String| {
+            let mut gone = false;
+            let mut send = |force: bool, last: &mut String| {
                 let snap = snapshot(&sink, &source);
+                // Reported once, until it's back.
+                if snap["output"].is_null() != gone {
+                    gone = !gone;
+                    if gone {
+                        let _ = lost.send(());
+                    }
+                }
                 let text = snap.to_string();
                 if force || text != *last {
                     *last = text;

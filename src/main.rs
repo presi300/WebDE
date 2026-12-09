@@ -35,6 +35,7 @@ mod clipboard;
 mod frame;
 mod gpu;
 mod protocols;
+mod restart;
 mod state;
 mod web;
 mod xwayland;
@@ -347,19 +348,6 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         }
     })?;
 
-    // Audio: PCM captured from our sink goes to the browser.
-    let audio = match config.session.audio.then(|| audio::Audio::new(&socket_name)).flatten() {
-        Some((audio, pcm_rx)) => {
-            handle.insert_source(pcm_rx, |ev, _, state| {
-                if let channel::Event::Msg(pcm) = ev {
-                    browser::send_audio(state, pcm);
-                }
-            })?;
-            Some(audio)
-        }
-        None => None,
-    };
-
     // Exit cleanly on SIGINT/SIGTERM/SIGHUP, so the audio devices (and
     // Xwayland) are cleaned up.
     let stop = event_loop.get_signal();
@@ -451,13 +439,19 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         focused: None,
         xwm: None,
         xdisplay: None,
+        xwayland_source: None,
+        xwayland_restarts: Default::default(),
         x11_windows: Vec::new(),
         xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh),
         web: None,
-        audio,
+        audio: None,
+        audio_lost: None,
+        audio_restarts: Default::default(),
         audio_wanted: false,
         visible: true,
         bus: None,
+        portal_events: None,
+        bus_restarts: Default::default(),
         tray: None,
         media: None,
         mixer: None,
@@ -478,16 +472,6 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     // The session's own portal setup (XDG_CURRENT_DESKTOP=WebDE…), for its
     // bus and apps.
     state.portal_env = portal::setup(&state.session.dir, &state.session.id);
-    if state.config.session.dbus {
-        let env = browser::app_env(&state);
-        let (forward, block) = dbus::plan(&state.config.session.dbus_forward);
-        state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, browser::ENV_REMOVE, &block);
-        if let Some(bus) = &state.bus {
-            dbus::forward(&bus.address, &forward);
-        }
-    }
-    // The tray needs the private bus: on the host's, the host desktop is
-    // the tray (and would get our apps' icons anyway).
     // Messages for the page from other threads.
     let (tx, rx) = channel::channel::<serde_json::Value>();
     state.loop_handle.insert_source(rx, |ev, _, state| {
@@ -496,27 +480,35 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         }
     })?;
     state.to_page = Some(tx.clone());
-    if let Some(a) = &state.audio {
-        state.mixer = Some(mixer::Mixer::start(a.sink.clone(), a.mic_source.clone(), tx.clone()));
+    let (lost_tx, lost_rx) = channel::channel::<()>();
+    state.loop_handle.insert_source(lost_rx, |ev, _, state| {
+        if let channel::Event::Msg(()) = ev {
+            restart::audio_lost(state);
+        }
+    })?;
+    state.audio_lost = Some(lost_tx);
+    // Before the bus: services it starts get the session's sound devices.
+    if state.config.session.audio {
+        start_audio(&mut state);
     }
-    if let Some(bus) = &state.bus {
-        let (ptx, prx) = channel::channel::<portal::Event>();
-        state.loop_handle.insert_source(prx, |ev, _, state| {
-            if let channel::Event::Msg(portal::Event::Inhibit(on)) = ev {
-                state.set_portal_inhibit(on);
-            }
-        })?;
-        state.portal = portal::Portal::start(&bus.address, tx.clone(), ptx);
-        state.media = media::Media::start(&bus.address, tx.clone());
-        state.tray = tray::Tray::start(&bus.address, tx);
+    let (ptx, prx) = channel::channel::<portal::Event>();
+    state.loop_handle.insert_source(prx, |ev, _, state| {
+        if let channel::Event::Msg(portal::Event::Inhibit(on)) = ev {
+            state.set_portal_inhibit(on);
+        }
+    })?;
+    state.portal_events = Some(ptx);
+    if state.config.session.dbus {
+        start_bus(&mut state);
     }
+    restart::watch(&state.loop_handle)?;
     // Build the .desktop index off the main thread.
     std::thread::spawn(icons::warm);
 
     // X11 apps. Startup is asynchronous; apps launched before it's ready
     // just don't get a DISPLAY.
     if state.config.session.xwayland {
-        xwayland::start(&state.loop_handle, &dh);
+        xwayland::start(&mut state);
     }
 
     for cmd in state.config.apps.clone() {
@@ -528,6 +520,44 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     })?;
     drop(state); // unloads the audio devices
     Ok(())
+}
+
+/// The session's sound devices (a sink apps play into, a microphone), the
+/// mixer following them, and PCM captured from the sink going to the
+/// browser. False if there's no sound server (or no pactl). Run again if
+/// the devices go away (restart.rs).
+pub fn start_audio(state: &mut State) -> bool {
+    let Some((audio, pcm_rx)) = audio::Audio::new(&state.socket_name) else { return false };
+    let inserted = state.loop_handle.insert_source(pcm_rx, |ev, _, state| {
+        if let channel::Event::Msg(pcm) = ev {
+            browser::send_audio(state, pcm);
+        }
+    });
+    if let Err(e) = inserted {
+        tracing::warn!("audio: can't receive captured sound: {e}");
+        return false;
+    }
+    if let (Some(tx), Some(lost)) = (state.to_page.clone(), state.audio_lost.clone()) {
+        state.mixer = Some(mixer::Mixer::start(audio.sink.clone(), audio.mic_source.clone(), tx, lost));
+    }
+    state.audio = Some(audio);
+    true
+}
+
+/// The session's private D-Bus bus, and what WebDE runs on it: names
+/// forwarded to the host's bus, the portal backend, media players, the tray
+/// and notifications. The tray needs the private bus: on the host's, the
+/// host desktop is the tray (and would get our apps' icons anyway). Run
+/// again if the bus dies (restart.rs).
+pub fn start_bus(state: &mut State) {
+    let env = browser::app_env(state);
+    let (forward, block) = dbus::plan(&state.config.session.dbus_forward);
+    state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, browser::ENV_REMOVE, &block);
+    let (Some(bus), Some(tx), Some(ptx)) = (&state.bus, state.to_page.clone(), state.portal_events.clone()) else { return };
+    dbus::forward(&bus.address, &forward);
+    state.portal = portal::Portal::start(&bus.address, tx.clone(), ptx);
+    state.media = media::Media::start(&bus.address, tx.clone());
+    state.tray = tray::Tray::start(&bus.address, tx);
 }
 
 /// A pipe that becomes readable when SIGINT, SIGTERM or SIGHUP arrives.

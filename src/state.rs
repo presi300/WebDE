@@ -144,6 +144,14 @@ pub struct State {
     pub visible: bool,
     /// The session's private D-Bus session bus.
     pub bus: Option<crate::dbus::Bus>,
+    /// The mixer reports here when the sound devices are gone; they're set
+    /// up again (see restart.rs).
+    pub audio_lost: Option<smithay::reexports::calloop::channel::Sender<()>>,
+    pub audio_restarts: crate::restart::Restarts,
+    /// The bus is restarted if it dies (see restart.rs).
+    pub bus_restarts: crate::restart::Restarts,
+    /// Where the portal backend's threads send their events.
+    pub portal_events: Option<smithay::reexports::calloop::channel::Sender<crate::portal::Event>>,
     /// The system tray, served on that bus.
     pub tray: Option<crate::tray::Tray>,
     /// Media players (MPRIS) on that bus.
@@ -222,6 +230,10 @@ pub struct State {
     /// every X11 window it knows about (mapped or not).
     pub xwm: Option<X11Wm>,
     pub xdisplay: Option<u32>,
+    /// Xwayland's event source (it holds the display's lock until removed),
+    /// and its restarts if it dies (see restart.rs).
+    pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,
+    pub xwayland_restarts: crate::restart::Restarts,
     pub x11_windows: Vec<X11Surface>,
     pub xwayland_shell_state: XWaylandShellState,
     pub focused: Option<u32>,

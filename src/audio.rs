@@ -250,6 +250,14 @@ impl Audio {
     }
 }
 
+impl Audio {
+    /// The devices are gone (the sound server restarted): don't unload
+    /// their modules on drop, as their numbers may now be someone else's.
+    pub fn forget_devices(&mut self) {
+        self.modules.clear();
+    }
+}
+
 impl Drop for Audio {
     fn drop(&mut self) {
         self.stop_capture();

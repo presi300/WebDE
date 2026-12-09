@@ -157,6 +157,11 @@ impl Bus {
         self.child.id()
     }
 
+    /// dbus-daemon has exited.
+    pub fn exited(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+    }
+
     /// Add variables to what activated services get (e.g. DISPLAY once
     /// Xwayland is up).
     pub fn update_env(&self, vars: &[(&str, String)]) {

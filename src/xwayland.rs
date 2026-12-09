@@ -1,6 +1,8 @@
 //! X11 apps via Xwayland.
 //!
 //! Xwayland is started at launch; apps spawned from WebDE get its DISPLAY.
+//! If it dies, it's started again on the same display (X11 apps that were
+//! open are gone, but new ones work).
 //! The X11 window manager (smithay's `X11Wm`) reports X windows to us; once
 //! a window has a wl_surface it becomes an ordinary WebDE window.
 //!
@@ -13,9 +15,7 @@
 use std::process::Stdio;
 
 use serde_json::json;
-use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::compositor::get_parent;
@@ -33,10 +33,20 @@ const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Start Xwayland. It becomes usable (DISPLAY set for new apps) once it
 /// reports ready; failing to start (e.g. no `Xwayland` binary) is not fatal.
-pub fn start(handle: &LoopHandle<'static, State>, dh: &DisplayHandle) {
+pub fn start(state: &mut State) {
+    start_on(state, None);
+}
+
+/// Start Xwayland on `display` (any free one if None).
+fn start_on(state: &mut State, display: Option<u32>) {
+    let (handle, dh) = (state.loop_handle.clone(), state.dh.clone());
+    // The last one's source holds the display's lock: let it go first.
+    if let Some(old) = state.xwayland_source.take() {
+        handle.remove(old);
+    }
     let spawned = XWayland::spawn(
-        dh,
-        None,
+        &dh,
+        display,
         std::iter::empty::<(String, String)>(),
         true,
         Stdio::null(),
@@ -70,8 +80,9 @@ pub fn start(handle: &LoopHandle<'static, State>, dh: &DisplayHandle) {
         }
         XWaylandEvent::Error => tracing::warn!("Xwayland exited during startup; X11 apps won't work"),
     });
-    if let Err(e) = inserted {
-        tracing::warn!("couldn't watch Xwayland: {e}");
+    match inserted {
+        Ok(token) => state.xwayland_source = Some(token),
+        Err(e) => tracing::warn!("couldn't watch Xwayland: {e}"),
     }
 }
 
@@ -295,14 +306,25 @@ impl XwmHandler for State {
     }
 
     fn disconnected(&mut self, _xwm: XwmId) {
-        tracing::warn!("Xwayland disconnected; X11 apps no longer available");
         let ids: Vec<u32> = self.windows.iter().filter(|w| w.x11().is_some()).map(|w| w.id).collect();
         for id in ids {
             self.remove_window_by_id(id);
         }
         self.x11_windows.clear();
         self.xwm = None;
-        self.xdisplay = None;
+        let number = self.xdisplay.take();
+        if !self.xwayland_restarts.allow() {
+            tracing::error!("Xwayland keeps stopping; not restarting it (X11 apps won't work until the session restarts)");
+            self.error_to_page("X11 apps keep stopping (Xwayland quit several times), so they're off until this session restarts.".into());
+            return;
+        }
+        tracing::warn!("Xwayland stopped; restarting it on display {number:?}");
+        self.error_to_page("X11 apps stopped (Xwayland quit unexpectedly). It was restarted: open them again.".into());
+        let timer = Timer::from_duration(crate::restart::RESTART_DELAY);
+        let _ = self.loop_handle.insert_source(timer, move |_, _, state| {
+            start_on(state, number);
+            TimeoutAction::Drop
+        });
     }
 }
 
