@@ -741,6 +741,9 @@ function System() {
       <Setting {...ctx} keys={['session.render_node']} label="Render node" hint="Empty: the first one found">
         <Field value={draft.session.render_node || ''} placeholder="/dev/dri/renderD128" onCommit={(v) => edit((c) => { c.session.render_node = v.trim() || null; })} />
       </Setting>
+      <Setting {...ctx} keys={['session.restore']} label="Restore after a crash" hint="Start a session that crashed or was shut down again, with its apps and windows">
+        <Select value={draft.session.restore || 'ask'} options={[['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']]} onChange={(v) => edit((c) => { c.session.restore = v; })} />
+      </Setting>
       <Setting {...ctx} keys={['session.drop_dir']} label="Dropped files folder" hint="Files dropped from your computer are saved here">
         <Field value={draft.session.drop_dir} onCommit={(v) => edit((c) => { c.session.drop_dir = v.trim(); })} />
       </Setting>

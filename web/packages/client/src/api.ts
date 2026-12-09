@@ -82,6 +82,8 @@ export interface ServerConfig {
     dbus_forward: string[];
     drop_dir: string;
     check_damage: boolean;
+    /** Bringing back a session that crashed or was stopped by a shutdown. */
+    restore: 'ask' | 'always' | 'never';
   };
   keyboard: { layout: string; variant: string; options: string; model: string };
   stream: StreamSettings;
