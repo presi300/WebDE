@@ -110,15 +110,18 @@ are.
 
 ## Before calling work done
 
-1. `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
-   clean.
-2. `cargo test --workspace`.
-3. `cd web && npm run typecheck`.
-4. `nix develop -c ./tests/smoke.sh`: every check passes.
-5. Anything the web client does: run it in a browser against a WebDE on a spare port. The
-   smoke test doesn't run the web code. Changes to the client library: also
-   `nix develop -c ./tests/shell.sh` (the example shell in a browser), and SHELLS.md updated
+1. `nix develop -c ./tests/all.sh` passes. It runs, and lists what failed:
+   - `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
+     clean;
+   - `cargo test --workspace`;
+   - `cd web && npm run typecheck`;
+   - the smoke test, the session test and the shell test (`tests/smoke.sh`,
+     `tests/session.sh`, `tests/shell.sh`; each runs alone too, `--keep` keeps its logs).
+2. A new thing a session does for apps gets a check in the session test (with a test app
+   in `tests/apps/` if needed); a fixed bug gets one where it can.
+3. Anything the default shell does: run it in a browser against a WebDE on a spare port.
+   No automated test runs its UI yet. Changes to the client library: SHELLS.md updated
    for anything a shell uses.
-6. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
+4. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
    the change moves where something lives.
-7. New files are added to git (`git add`) before a Nix build: Nix only sees tracked files.
+5. New files are added to git (`git add`) before a Nix build: Nix only sees tracked files.

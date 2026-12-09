@@ -18,9 +18,7 @@ The essentials:
   port with temporary folders, as `tests/smoke.sh` does.
 - Tests must not change anything user-wide (sound volumes, settings, files outside their
   own folders).
-- Before calling work done: `cargo build --release` without warnings,
-  `cargo clippy --workspace --all-targets` clean, `cargo test --workspace`,
-  `cd web && npm run typecheck`, `nix develop -c ./tests/smoke.sh`. For changes to the
-  web client, also run it in a browser against your own WebDE; for the client library,
-  also `nix develop -c ./tests/shell.sh`.
+- Before calling work done: `nix develop -c ./tests/all.sh` (build without warnings,
+  clippy, unit tests, typecheck, the smoke, session and shell tests). For changes to the
+  default shell, also run it in a browser against your own WebDE.
 - New files need `git add` before a Nix build.

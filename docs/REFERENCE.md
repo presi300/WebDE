@@ -838,9 +838,11 @@ Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of i
 port and folders; a running WebDE isn't touched) and checks logins, locking, a session, an
 app with keyboard input, sound, reconnecting, the security headers, the settings' layers,
 and fuzzes everything
-reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/shell.sh` runs the
-example shell in headless Chromium against a WebDE of its own (see ARCHITECTURE.md's
-Testing). `cargo test` runs the unit tests. The fuzz
+reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/session.sh` checks
+what a session does for apps (windows, X11, layer-shell, clipboard, D-Bus, input) with the
+test apps in tests/apps; `nix develop -c ./tests/shell.sh` runs the example shell in
+headless Chromium (see ARCHITECTURE.md's Testing). `cargo test` runs the unit tests.
+`nix develop -c ./tests/all.sh` runs all of them, the build and clippy. The fuzz
 targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
 `cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
 
