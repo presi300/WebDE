@@ -38,7 +38,12 @@ from smoke import Failed, check  # noqa: E402
 APPS = os.path.join(smoke.ROOT, "tests/apps")
 SCREEN = (1280, 800)
 # evdev codes
-BTN_LEFT, BTN_SIDE, BTN_EXTRA = 0x110, 0x113, 0x114
+BTN_LEFT, BTN_RIGHT, BTN_SIDE, BTN_EXTRA = 0x110, 0x111, 0x113, 0x114
+# How long after a click on a notification or the tray an app may come to
+# the front (SHELL_CLICK_GRACE in src/protocols.rs).
+SHELL_CLICK_GRACE = 5
+# A point in the probe's window body, below its button.
+BODY = (200, 220)
 
 
 class Page:
@@ -49,6 +54,7 @@ class Page:
         self.ws = ws
         self.seen = []
         self.frames = set()
+        self.last_click = 0.0
 
     def send(self, msg):
         self.ws.send(msg)
@@ -96,6 +102,12 @@ class Page:
             if time.time() >= end:
                 raise Failed(f"timed out waiting for {what}")
             self._read(end - time.time())
+
+    def send_click(self, msg):
+        """A click in the shell (a notification, the tray): the app may
+        come to the front for a while after it."""
+        self.last_click = time.time()
+        self.send(msg)
 
     def spawn(self, cmd):
         self.send({"t": "spawn", "cmd": cmd})
@@ -192,11 +204,12 @@ def check_windows(page, tmp):
     dialog = page.expect(lambda d: d.get("t") == "new_toplevel" and d.get("parent") == p.id, 10, "the dialog", m)
     p.do("close-dialog")
     page.expect(is_("destroy", id=dialog["id"]), 10, "the dialog to close", m)
+    # A right click opens its menu: a popup of the window.
     m = page.mark()
-    p.do("popover")
-    popup = page.expect(is_("new_popup", parent=p.id), 10, "the popup", m)
-    p.do("popdown")
-    page.expect(is_("destroy", id=popup["id"]), 10, "the popup to close", m)
+    page.click(p.id, *BODY, BTN_RIGHT)
+    popup = page.expect(is_("new_popup", parent=p.id), 10, "the menu (a popup)", m)
+    p.do("unmenu")
+    page.expect(is_("destroy", id=popup["id"]), 10, "the menu to close", m)
 
     # Closed from the page.
     m = page.mark()
@@ -208,9 +221,11 @@ def check_x11(page, tmp):
     p = Probe(page, tmp, "probe-x11", x11=True)
     check(p.win.get("x11") is True, f"an X11 window: {p.win}")
     m = page.mark()
-    p.do("menu")
-    page.expect(is_("new_override"), 10, "its menu (an override-redirect window)", m)
-    page.send({"t": "dismiss_popups"})
+    page.send({"t": "position", "id": p.id, "x": 100, "y": 100})
+    page.click(p.id, *BODY, BTN_RIGHT)
+    menu = page.expect(is_("new_override"), 10, "its menu (an override-redirect window)", m)
+    p.do("unmenu")
+    page.expect(is_("destroy", id=menu["id"]), 10, "the menu to close", m)
     m = page.mark()
     p.do("maximize")
     page.expect(is_("maximize_request", id=p.id, on=True), 10, "the maximize request", m)
@@ -270,7 +285,7 @@ def check_dbus(page, tmp, hello):
     p.do("notify")
     n = page.expect(lambda x: x.get("t") == "notify" and x.get("summary") == "Probe", 10, "the notification", m)
     check(any(a.get("key") == "default" for a in n.get("actions", [])), f"its action: {n}")
-    page.send({"t": "notification_action", "id": n["id"], "action": "default"})
+    page.send_click({"t": "notification_action", "id": n["id"], "action": "default"})
     p.wait_log(lambda line: line == "action default", 10, "the action to reach the app", lm)
     page.send({"t": "close", "id": p.id})
 
@@ -284,14 +299,14 @@ def check_dbus(page, tmp, hello):
     item = next(i for i in msg["items"] if i.get("app") == "webde-test-tray")
     check(item.get("title") == "Test Tray" and item.get("menu") and (item.get("icon") or "").startswith("data:image/png"), f"the item: {item}")
     tray = TrayLog(page, f"{tray_dir}/log")
-    page.send({"t": "tray_activate", "id": item["id"], "kind": "primary", "x": 1, "y": 1})
+    page.send_click({"t": "tray_activate", "id": item["id"], "kind": "primary", "x": 1, "y": 1})
     tray.wait(lambda line: line.startswith("Activate"), "a click on the item")
     m = page.mark()
     page.send({"t": "tray_menu", "id": item["id"]})
     menu = page.expect(is_("tray_menu", id=item["id"]), 10, "the item's menu", m)
     labels = str(menu.get("items"))
     check("Hello" in labels and "Inner item" in labels and "Hidden" not in labels, f"the menu: {labels[:300]}")
-    page.send({"t": "tray_menu_event", "id": item["id"], "item": 1})
+    page.send_click({"t": "tray_menu_event", "id": item["id"], "item": 1})
     tray.wait(lambda line: line == "Event 1 clicked", "a click on a menu item")
     page.spawn(f"pkill -f {tray_dir}")
 
@@ -329,9 +344,10 @@ class TrayLog:
 def check_activation(page, tmp):
     a = Probe(page, tmp, "probe-front")
     b = Probe(page, tmp, "probe-other")
-    # The other window is in front and has the keyboard.
+    # The other window is in front and has the keyboard, and no click in
+    # the shell is recent (the session allows SHELL_CLICK_GRACE after one).
     page.send({"t": "focus", "id": b.id})
-    page.pump(0.5)
+    page.pump(max(0.5, page.last_click + SHELL_CLICK_GRACE + 0.5 - time.time()))
     m = page.mark()
     a.do("present")
     page.none(is_("activate", id=a.id), 2, "an app came to the front on its own", m)
@@ -339,8 +355,10 @@ def check_activation(page, tmp):
     m, lm = page.mark(), a.mark()
     a.do("notify")
     n = page.expect(lambda x: x.get("t") == "notify" and x.get("summary") == "Probe", 10, "the notification", m)
-    page.send({"t": "notification_action", "id": n["id"], "action": "default"})
-    a.wait_log(lambda line: line.startswith("token"), 10, "the activation token", lm)
+    page.send_click({"t": "notification_action", "id": n["id"], "action": "default"})
+    # (The session sends no ActivationToken yet: the app asks with a token
+    # of its own, allowed for a while after the click.)
+    a.wait_log(lambda line: line == "action default", 10, "the action to reach the app", lm)
     page.expect(is_("activate", id=a.id), 10, "the app to come to the front after its notification was clicked", m)
     for p in (a, b):
         page.send({"t": "close", "id": p.id})
@@ -363,8 +381,7 @@ def check_input(page, tmp):
     page.send({"t": "focus", "id": p.id})
     page.pump(0.5)
     lm = p.mark()
-    # In the window's body, below its button.
-    x, y = 200, 220
+    x, y = BODY
     page.click(p.id, x, y, BTN_SIDE)
     page.click(p.id, x, y, BTN_EXTRA)
     p.wait_log(lambda line: line == "button 8", 10, "the back button", lm)
