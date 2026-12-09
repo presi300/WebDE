@@ -234,6 +234,17 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .window.maximized .titlebar { border-radius: 0; }
 .titlebar .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
 .titlebar.buttons-left .title { text-align: center; }
+/* Traffic lights (buttons on the left): coloured circles, their symbols
+   shown while the pointer is over them; grey on windows in the back. */
+.wbtns.lights { gap: var(--space-2); padding: 0 var(--space-1); }
+.wbtns.lights .wbtn { width: 14px; height: 14px; color: rgba(0, 0, 0, 0.6); background: var(--light); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25); }
+.wbtns.lights .wbtn .k-icon { width: 10px; height: 10px; opacity: 0; transition: opacity var(--ease); }
+.wbtns.lights:hover .wbtn .k-icon, .wbtns.lights .wbtn:focus-visible .k-icon { opacity: 1; }
+.wbtns.lights .wbtn.close { --light: #ff5f57; }
+.wbtns.lights .wbtn.max { --light: #28c840; }
+.wbtns.lights .wbtn.min { --light: #febc2e; }
+.window:not(.focused) .wbtns.lights:not(:hover) .wbtn { --light: var(--border-strong); }
+.wbtns.lights .wbtn:hover, .wbtns.lights .wbtn.close:hover { background: color-mix(in srgb, var(--light), #000 12%) !important; color: rgba(0, 0, 0, 0.7); }
 .wicon { display: inline-flex; }
 .wicon { color: var(--text-weak); }
 .wbtns { display: flex; gap: 4px; }
@@ -285,6 +296,8 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
   .resize.tr { right: -16px; top: -16px; }
   .resize.tl { left: -16px; top: -16px; }
   .wbtn { width: 28px; height: 28px; }
+  .wbtns.lights { gap: var(--space-3); }
+  .wbtns.lights .wbtn { width: 20px; height: 20px; }
 }
 
 /* Popups (menus, tooltips) live inside their parent's content box. */

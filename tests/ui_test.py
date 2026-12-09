@@ -27,7 +27,8 @@ default shell in headless Chromium through the DevTools protocol:
              clicking lists them to choose from; a preview's close button
              closes its window; Escape hides them
   pills      the option "A button per window" shows the old window list
-  frames     window buttons are on the left, close first; pressing one
+  frames     window buttons are on the left (close, maximize, minimize)
+             and the icon on the right; pressing one
              leaves the keyboard with the app; the title bar's menu (kit
              icons) moves by the arrows and closes with Escape
   dialogs    renaming a session asks in a dialog with the name in its
@@ -257,6 +258,7 @@ def main():
                 open_section(name)
                 tab.until(f"document.querySelector('.settings-section.k-on')?.textContent.trim() === {json.dumps(name)}", 5, f"{name} chosen")
                 check(len(shown()) > 0, f"{name} shows no settings")
+                shot("settings-" + name.split()[0].lower())
 
         def search_():
             search("microphone")
@@ -432,7 +434,9 @@ def main():
             tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
 
         def frames():
-            check(tab.js("document.querySelector('.window .titlebar.buttons-left .wbtns > .wbtn')?.classList.contains('close')"), "buttons on the left, close first")
+            order = tab.js("[...document.querySelector('.window .titlebar.buttons-left .wbtns').children].map(b => b.classList[1])")
+            check(order == ["close", "max", "min"], f"buttons on the left: close, maximize, minimize ({order})")
+            check(tab.js("document.querySelector('.window .titlebar').lastElementChild.classList.contains('wicon')"), "the icon on the right")
             tab.js("""document.querySelector('.window .titlebar .title').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 400, clientY: 80}))""")
             tab.until("document.querySelector('.k-context-menu')", 5, "the title bar's menu")
             check(tab.js("document.querySelectorAll('.k-context-menu .k-menu-item svg').length") >= 4, "its items have icons")

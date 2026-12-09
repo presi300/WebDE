@@ -1,7 +1,7 @@
 // Icons and buttons.
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 
 export type { LucideIcon };
 
@@ -50,4 +50,13 @@ export function IconButton({ icon, label, variant = 'plain', size = 'md', classN
 /** Small text on a pill: a count, a state, where a setting comes from. */
 export function Badge({ tone = 'neutral', children, title }: { tone?: 'neutral' | 'accent' | 'ok' | 'warning' | 'critical'; children: ReactNode; title?: string }) {
   return <span className={cls('k-badge', `k-badge-${tone}`)} title={title}>{children}</span>;
+}
+
+/** An option that's on or off, as a chip: framed, with a check when on. */
+export function Chip({ on, onChange, children, disabled, title }: { on: boolean; onChange: (on: boolean) => void; children: ReactNode; disabled?: boolean; title?: string }) {
+  return (
+    <button type="button" className={cls('k-chip', on && 'k-on')} aria-pressed={on} disabled={disabled} title={title} onClick={() => onChange(!on)}>
+      {on && <Icon icon={Check} size="sm" />}{children}
+    </button>
+  );
 }

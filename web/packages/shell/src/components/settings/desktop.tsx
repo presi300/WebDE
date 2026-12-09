@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, RotateCcw, X } from 'lucide-react';
-import { Button, IconButton, List, ListItem, Panel, Select, Slider } from '../../kit';
+import { Button, Chip, IconButton, List, ListItem, Panel, Select, Slider } from '../../kit';
 import { DESKTOP_WIDGET_INFO, shell, uid, useShell, type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig } from '../../shell/config';
 import { addBar, MODULES, option } from '../bar';
 import { addDesktopWidget } from '../Desktop';
@@ -40,8 +40,8 @@ function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: Ba
               trailing={<>
                 {info?.options && Object.entries(info.options).map(([k, o]) => {
                   const on = option(wd.type, wd.props, k);
-                  return <Button key={k} size="sm" variant="plain" active={on}
-                    onClick={() => update((b) => { const x = b.widgets[i]; x.props = { ...(x.props || {}), [k]: !on }; })}>{o.label}</Button>;
+                  return <Chip key={k} on={on}
+                    onChange={(v) => update((b) => { const x = b.widgets[i]; x.props = { ...(x.props || {}), [k]: v }; })}>{o.label}</Chip>;
                 })}
                 <IconButton size="sm" icon={ChevronUp} label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)} />
                 <IconButton size="sm" icon={ChevronDown} label="Move later" disabled={i === bar.widgets.length - 1} onClick={() => move(i, 1)} />

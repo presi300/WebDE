@@ -5,7 +5,7 @@
 import './tokens.css';
 import './kit.css';
 
-export { Badge, Button, cls, Icon, IconButton, type ButtonProps, type ButtonVariant, type IconSize, type LucideIcon } from './Button';
+export { Badge, Button, Chip, cls, Icon, IconButton, type ButtonProps, type ButtonVariant, type IconSize, type LucideIcon } from './Button';
 export { SearchField, Select, Slider, Tabs, TextArea, TextField, Toggle, type SearchFieldProps, type TextFieldProps } from './fields';
 export { anchorOf, arrowNav, ContextMenu, Dialog, Menu, placeNear, Popover, Tooltip, usePopover, type Anchor, type MenuItem } from './overlays';
 export { Highlight, List, ListItem, Panel, Section, SettingRow, Toast } from './layout';

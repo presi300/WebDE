@@ -8,7 +8,7 @@ import {
   type CmdKey, type Prefer, type Resize, type Resolution, type StreamSettings,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Panel, Select, TextField } from '../../kit';
+import { Button, Panel, Select, Tabs, TextField } from '../../kit';
 import { StreamMonitor } from '../Desktop';
 import { kiosk } from '../Kiosk';
 import { serverNumber, serverSelect, serverText, useLabel, type Options } from './controls';
@@ -96,7 +96,7 @@ function Bandwidth() {
       <TextField className="set-number" type="number" min={0} value={String(eff.max_kbps)} aria-label={useLabel()}
         onCommit={(v) => own.update({ max_kbps: Math.max(0, Number(v) || 0) })} />
       <span className="k-weak">kbit/s</span>
-      {KBPS.map(([l, v]) => <Button key={l} size="sm" variant="plain" active={eff.max_kbps === v} onClick={() => own.update({ max_kbps: v })}>{l}</Button>)}
+      <Tabs label="Presets" value={String(eff.max_kbps)} options={KBPS.map(([l, v]) => ({ value: String(v), label: l }))} onChange={(v) => own.update({ max_kbps: Number(v) })} />
     </span>
   );
 }

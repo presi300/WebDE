@@ -709,9 +709,11 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   moves. Each window's place, size before maximizing, stacking, and whether it's
   minimized, maximized or fullscreen are kept by the session: a tab that reconnects (or
   another device) shows the windows as they were, kept within its own screen.
-  The title bar's buttons are on the left by default (close, minimize, maximize; on the
-  right: minimize, maximize, close), set in Appearance → Window buttons; pressing one
-  leaves the keyboard with the app. Right-clicking a title bar gives the window's menu.
+  The title bar's buttons are on the left by default, as traffic lights (close, maximize,
+  minimize; their symbols show on hover, and they're grey on windows in the back), with the
+  app's icon on the right; on the right they're minimize, maximize, close, with the icon on
+  the left. Set in Appearance → Window buttons; pressing one leaves the keyboard with the
+  app. Title bars take a tint of the accent colour, the focused window's more. Right-clicking a title bar gives the window's menu.
 - **Menus, dialogs and messages**: right-click menus work by keyboard (arrows, Enter,
   Escape; Right and Left open and leave submenus, such as tray apps' own). Escape closes
   the innermost thing open: a search's text first, then a dialog, then the menu or panel

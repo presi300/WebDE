@@ -110,8 +110,13 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
       onClick={() => s.maximize(w, !w.maximized)}><Icon icon={w.maximized ? CopyIcon : SquareIcon} size={12} /></button>
   );
   const close = <button key="close" className="wbtn close" title="Close" aria-label="Close" onMouseDown={keep} onClick={() => s.close(w)}><Icon icon={XIcon} size={14} /></button>;
-  // On the left as on macOS (close first); on the right as on Windows.
-  const buttons: ReactNode[] = theme.buttons === 'left' ? [close, min, max] : [min, max, close];
+  // On the left: traffic lights, close, maximize, minimize. On the right
+  // as on Windows: minimize, maximize, close.
+  const left = theme.buttons === 'left';
+  const buttons: ReactNode[] = left ? [close, max, min] : [min, max, close];
+  const icon = (
+    <span className="wicon">{w.kind === 'web' ? <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindowIcon} size={14} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />}</span>
+  );
 
   return (
     <div ref={ref} className={cls} data-id={w.id} style={{ left: w.x, top: w.y, zIndex: w.z, ...(fit < 1 ? { transform: `scale(${fit})`, transformOrigin: '0 0' } : {}) }}
@@ -138,10 +143,10 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
             else if (theme.titleDoubleClick !== 'none') s.maximize(w, !w.maximized);
           }}
           onContextMenu={(e) => openMenu(e, windowMenu(s, w))}>
-          {theme.buttons === 'left' && <div className="wbtns">{buttons}</div>}
-          <span className="wicon">{w.kind === 'web' ? <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindowIcon} size={14} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />}</span>
+          {/* The icon sits on the side away from the buttons. */}
+          {left ? <div className="wbtns lights">{buttons}</div> : icon}
           <span className="title">{w.title}</span>
-          {theme.buttons === 'right' && <div className="wbtns">{buttons}</div>}
+          {left ? icon : <div className="wbtns">{buttons}</div>}
         </div>
       )}
       <div className="content" style={{ width: size.w, height: size.h }}>

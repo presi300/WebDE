@@ -26,9 +26,11 @@
   --line: 1.4;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', monospace;
 
-  /* Corners, from Appearance → Corner radius: panels and windows; small
-     things (inputs, list rows); round things (buttons, toggles). */
+  /* Corners, from Appearance → Corner radius: panels and windows; every
+     control (buttons, fields, menus' choices, tabs, chips) the same;
+     small things (list rows, marks); round things (switches, badges). */
   --radius: 8px;
+  --radius-control: calc(var(--radius) * 0.75);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-round: calc(var(--radius) * 3);
 
@@ -66,8 +68,9 @@
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
   --blur: blur(18px) saturate(1.3);
   --window-bg: #1e1e26;
-  --titlebar: #2a2a35;
-  --titlebar-focused: #34344a;
+  /* Title bars take a tint of the accent; the focused one more. */
+  --titlebar: color-mix(in srgb, var(--accent) 6%, #2a2a35);
+  --titlebar-focused: color-mix(in srgb, var(--accent) 26%, #2a2a35);
   /* Visible keyboard focus: a ring outside the control. */
   --focus-ring: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent-text);
   color-scheme: dark;
@@ -105,8 +108,8 @@
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.12);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.22);
   --window-bg: #f0f0f3;
-  --titlebar: #e4e4ea;
-  --titlebar-focused: #d9dbe8;
+  --titlebar: color-mix(in srgb, var(--accent) 5%, #e4e4ea);
+  --titlebar-focused: color-mix(in srgb, var(--accent) 22%, #e8e8ee);
   color-scheme: light;
 }
 

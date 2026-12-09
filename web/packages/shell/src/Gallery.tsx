@@ -7,7 +7,7 @@ import { AppWindow, Bell, Copy, FolderOpen, Monitor, Moon, Pencil, Plus, Setting
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, ContextMenu, contrast, Dialog, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
+  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
   Popover, SearchField, Section, Select, SettingRow, Slider, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
 } from './kit';
 
@@ -26,6 +26,7 @@ export function Gallery() {
   const [dark, setDark] = useState(true);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [radius, setRadius] = useState(DEFAULT_THEME.radius);
+  const [chips, setChips] = useState({ seconds: true, date: false });
   const [text, setText] = useState('Hello');
   const [search, setSearch] = useState('');
   const [on, setOn] = useState(true);
@@ -73,6 +74,11 @@ export function Gallery() {
             </div>
             <div className="gallery-row">
               <Badge>3</Badge><Badge tone="accent">New</Badge><Badge tone="ok">Running</Badge><Badge tone="warning">Older version</Badge><Badge tone="critical">Not responding</Badge>
+            </div>
+            <div className="gallery-row">
+              <Chip on={chips.seconds} onChange={(v) => setChips({ ...chips, seconds: v })}>Seconds</Chip>
+              <Chip on={chips.date} onChange={(v) => setChips({ ...chips, date: v })}>Date</Chip>
+              <Chip on={false} onChange={() => {}} disabled>Disabled</Chip>
             </div>
           </Section>
         </Panel>

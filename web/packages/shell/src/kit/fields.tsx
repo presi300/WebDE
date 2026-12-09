@@ -177,8 +177,8 @@ export function Tabs<T extends string>({ value, options, onChange, label }: {
   };
   return (
     <div className="k-tabs" role="tablist" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" role="tab" data-value={o.value} aria-selected={o.value === value} tabIndex={o.value === value ? 0 : -1}
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="tab" data-value={o.value} aria-selected={o.value === value} tabIndex={o.value === value || (i === 0 && !options.some((x) => x.value === value)) ? 0 : -1}
           className={cls('k-tab', o.value === value && 'k-on')} onClick={() => onChange(o.value)}
           onKeyDown={(e) => { if (e.key === 'ArrowRight') move(e, 1); else if (e.key === 'ArrowLeft') move(e, -1); }}>
           {o.icon && <Icon icon={o.icon} size="sm" />}{o.label}

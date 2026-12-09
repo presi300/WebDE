@@ -104,6 +104,8 @@ are.
     `--text-*`, `--radius*`, `--surface*`, `--text*`, `--accent*`): no raw pixel sizes or
     colours in new CSS. Text on the accent uses `--on-accent`; the accent as text uses
     `--accent-text` (both worked out for contrast in `kit/theme.ts`).
+  - Every control (buttons, fields, chips, tabs) has the same corners, `--radius-control`;
+    panels and windows `--radius`; only switches, badges and swatches are round.
   - Icons are Lucide (`lucide-react`) through the kit's `Icon`, never emoji.
   - A new kind of control goes into the kit (with its hover, pressed, focus and disabled
     looks) and the gallery, then into the screen that needs it.
