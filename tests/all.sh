@@ -2,8 +2,8 @@
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
 # the release build without warnings, the page's size budget, clippy, the
 # unit tests, the web client's typecheck, then the smoke test, the session
-# test, the recovery test and the shell test (each a WebDE of its own on a
-# spare port). Run inside `nix develop`:
+# test, the recovery test, the shell test and the default shell test (each
+# a WebDE of its own on a spare port). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
 # It runs everything and lists what failed at the end.
 cd "$(dirname "$0")/.."
@@ -50,6 +50,7 @@ run smoke ./tests/smoke.sh
 run session ./tests/session.sh
 run recovery ./tests/recovery.sh
 run shell ./tests/shell.sh
+run ui ./tests/ui.sh
 
 if [ -n "$failed" ]; then
     echo "FAILED:$failed"

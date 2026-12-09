@@ -4,7 +4,7 @@
 //!
 //! A browser logs in with a one-time link: `/login?t=<token>`. Links are
 //! made by `webde --login-link` on the machine, by the kiosk's start script
-//! (`webde --kiosk-token`), or on a logged-in device (Settings → Devices →
+//! (`webde --kiosk-token`), or on a logged-in device (Settings → Devices & sign-in →
 //! Add a device). A link works once, for 10 minutes. The link itself is a
 //! file in the runtime directory (only its hash in the name), so the
 //! command needs no connection to the server, and other users of the

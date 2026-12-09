@@ -37,6 +37,26 @@ export function TextField({ value, onChange, onCommit, icon, invalid, size = 'md
   );
 }
 
+/** Several lines of text (commands, lists). It keeps its own draft and
+ * commits when it's left. */
+export function TextArea({ value, onCommit, rows = 3, placeholder, disabled, label }: {
+  value: string;
+  onCommit: (v: string) => void;
+  rows?: number;
+  placeholder?: string;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <span className={cls('k-field', 'k-textarea')}>
+      <textarea rows={rows} value={draft} placeholder={placeholder} disabled={disabled} aria-label={label} spellCheck={false}
+        onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== value) onCommit(draft); }} />
+    </span>
+  );
+}
+
 export interface SearchFieldProps extends Omit<InputProps, 'onKeyDown'> {
   value: string;
   onChange: (v: string) => void;

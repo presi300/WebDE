@@ -142,7 +142,7 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
         if !post && param("r").is_none() {
             return page(stream, "200 OK", "<p>One moment…</p><script>location.replace(location.href + '&r=1')</script>");
         }
-        return page(stream, "403 Forbidden", "<h2>Not logged in here either</h2><p>This browser isn't logged in at this address. Log in with a link from a device that is (Settings → Devices → Add a device).</p>");
+        return page(stream, "403 Forbidden", "<h2>Not logged in here either</h2><p>This browser isn't logged in at this address. Log in with a link from a device that is (Settings → Devices & sign-in → Add a device).</p>");
     };
     if state != State::Ok {
         return page(stream, "403 Forbidden", "<h2>Unlock first</h2><p>This browser is locked here. <a href=\"/\">Open WebDE</a>, unlock it, then try again.</p>");
@@ -260,7 +260,7 @@ pub(super) fn login_failed(stream: &mut Conn, msg: &str) -> Result<(), Box<dyn s
         "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
          <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Can't log in</h2><p>{msg}</p>\
          <p>On the machine WebDE runs on, run <code>webde --login-link</code>, or on a device that's logged in, \
-         use Settings → Devices → Add a device.</p>"
+         use Settings → Devices & sign-in → Add a device.</p>"
     );
     respond(stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[])
 }

@@ -1,7 +1,7 @@
 # The login screen's "WebDE" session (SDDM, GDM, ly…): WebDE runs as whoever
 # logs in, in that login, and (unless headless) shows full-screen on this
 # machine in a browser kiosk (Chromium, full screen on sway). Other devices
-# can connect meanwhile, as always. WebDE's Settings → Kiosk configures sway
+# can connect meanwhile, as always. WebDE's Settings → Displays & input → This screen configures sway
 # (mouse, keyboard, screens, shortcuts): it writes a snippet this sway
 # includes and reloads it over a socket at a known place.
 {

@@ -1,10 +1,14 @@
-// Settings → This screen: the kiosk (WebDE on this machine's own screen, a
-// browser on sway, from the login screen's WebDE session). Changes apply
-// to sway at once.
+// Settings → Displays & input → This screen: the kiosk (WebDE on this
+// machine's own screen, a browser on sway, from the login screen's WebDE
+// session). Changes apply to sway at once.
 
-import { useEffect, useRef, useState } from 'react';
-import { api, type KioskInfo, type KioskPointer, type KioskSettings, toasts } from '@webde/client';
-import { Field, Row, Select, Toggle } from './WebApps';
+import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import type { KioskPointer, KioskSettings } from '@webde/client';
+import { Button, IconButton, Panel, Select, Slider, TextField, Toggle } from '../kit';
+import { useLabel } from './settings/controls';
+import type { Env, SettingDef } from './settings/model';
+import { useKiosk } from './settings/state';
 
 /** e.code → xkb keysym name (what sway's bindsym takes). */
 function keysym(code: string): string | null {
@@ -30,7 +34,7 @@ function keysym(code: string): string | null {
 function KeyCapture({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [listening, setListening] = useState(false);
   return (
-    <input className={`key-capture${listening ? ' listening' : ''}`} readOnly value={listening ? 'Press the keys…' : value || 'Click to set'}
+    <input className={`key-capture${listening ? ' listening' : ''}`} readOnly aria-label="Keys" value={listening ? 'Press the keys…' : value || 'Click to set'}
       onFocus={() => setListening(true)} onBlur={() => setListening(false)}
       onKeyDown={(e) => {
         e.preventDefault();
@@ -52,138 +56,184 @@ function modeLabel(m: string) {
   return x ? `${x[1]} × ${x[2]}${hz ? ` @ ${hz} Hz` : ''}` : m;
 }
 
-const SCALES: [string, string][] = [['0', 'Automatic'], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['1.75', '175%'], ['2', '200%'], ['2.5', '250%'], ['3', '300%']];
+const SCALES: readonly (readonly [string, string])[] = [['0', 'Automatic'], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['1.75', '175%'], ['2', '200%'], ['2.5', '250%'], ['3', '300%']];
 
-function PointerSettings({ p, touchpad, set }: { p: KioskPointer; touchpad?: boolean; set: (c: Partial<KioskPointer>) => void }) {
+type Pointer = 'mouse' | 'touchpad';
+
+/** A pointer setting of the mouse or the touchpad. */
+function pointer<K extends keyof KioskPointer>(dev: Pointer, key: K, render: (v: KioskPointer[K], set: (v: KioskPointer[K]) => void, label: string) => React.ReactNode) {
+  return function PointerControl() {
+    const k = useKiosk();
+    const label = useLabel();
+    return <>{render(k.settings[dev][key], (v) => k.update((n) => { n[dev][key] = v; }), label)}</>;
+  };
+}
+
+function pointerDefs(dev: Pointer): SettingDef[] {
+  const group = dev === 'mouse' ? 'This screen: mouse' : 'This screen: touchpad';
+  const when = dev === 'mouse' ? (e: Env) => e.kiosk : (e: Env) => e.kiosk && e.touchpad;
+  const base = { section: 'input' as const, group, scope: 'kiosk' as const, when };
+  const defs: SettingDef[] = [
+    {
+      ...base, id: `kiosk.${dev}.accel_profile`, label: 'Acceleration', description: 'Off: the pointer moves exactly as far as the device (games, drawing)',
+      words: `${dev} pointer`, choices: ['On (adaptive)', 'Off (flat)'],
+      Control: pointer(dev, 'accel_profile', (v, set, label) => <Select value={v} label={label} options={[['adaptive', 'On (adaptive)'], ['flat', 'Off (flat)']]} onChange={set} />),
+    },
+    {
+      ...base, id: `kiosk.${dev}.speed`, label: 'Pointer speed', words: `${dev} sensitivity`,
+      Control: pointer(dev, 'speed', (v, set, label) => <Slider value={v} min={-1} max={1} step={0.05} label={label} format={(x) => `${x > 0 ? '+' : ''}${x.toFixed(2)}`} onChange={set} />),
+    },
+    {
+      ...base, id: `kiosk.${dev}.scroll_factor`, label: 'Scroll speed', words: `${dev} wheel`,
+      Control: pointer(dev, 'scroll_factor', (v, set, label) => <Slider value={v} min={0.25} max={3} step={0.25} label={label} format={(x) => `${x.toFixed(2)}×`} onChange={set} />),
+    },
+    {
+      ...base, id: `kiosk.${dev}.natural_scroll`, label: 'Natural scrolling', description: 'Content follows your fingers', words: `${dev} reverse invert`,
+      Control: pointer(dev, 'natural_scroll', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
+    },
+    {
+      ...base, id: `kiosk.${dev}.left_handed`, label: 'Left-handed', description: 'Swaps the buttons', words: `${dev} buttons`,
+      Control: pointer(dev, 'left_handed', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
+    },
+  ];
+  if (dev === 'touchpad') defs.push(
+    {
+      ...base, id: 'kiosk.touchpad.tap', label: 'Tap to click', words: 'touchpad trackpad',
+      Control: pointer(dev, 'tap', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
+    },
+    {
+      ...base, id: 'kiosk.touchpad.disable_while_typing', label: 'Ignore while typing', words: 'touchpad trackpad palm',
+      Control: pointer(dev, 'disable_while_typing', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
+    },
+  );
+  return defs;
+}
+
+type KeyboardKey = keyof KioskSettings['keyboard'];
+
+function keyboardText(key: KeyboardKey, placeholder: string) {
+  return function KeyboardText() {
+    const k = useKiosk();
+    return <TextField value={String(k.settings.keyboard[key])} placeholder={placeholder} aria-label={useLabel()}
+      onCommit={(v) => k.update((n) => { (n.keyboard[key] as string) = v.trim(); })} />;
+  };
+}
+
+function keyboardSlider(key: 'repeat_delay' | 'repeat_rate', min: number, max: number, step: number, format: (v: number) => string) {
+  return function KeyboardSlider() {
+    const k = useKiosk();
+    return <Slider value={k.settings.keyboard[key]} min={min} max={max} step={step} label={useLabel()} format={format}
+      onChange={(v) => k.update((n) => { n.keyboard[key] = v; })} />;
+  };
+}
+
+function Status() {
+  const k = useKiosk();
   return (
-    <>
-      <Row label="Acceleration" hint={p.accel_profile === 'flat' ? 'The pointer moves exactly as far as the device (games, drawing)' : 'Faster movements go further'}>
-        <Select value={p.accel_profile} options={[['adaptive', 'On (adaptive)'], ['flat', 'Off (flat)']]} onChange={(v) => set({ accel_profile: v })} />
-      </Row>
-      <Row label="Speed" hint={`${p.speed > 0 ? '+' : ''}${p.speed.toFixed(2)}`}>
-        <input type="range" min={-1} max={1} step={0.05} value={p.speed} onChange={(e) => set({ speed: Number(e.target.value) })} />
-      </Row>
-      <Row label="Scroll speed" hint={`${p.scroll_factor.toFixed(2)}×`}>
-        <input type="range" min={0.25} max={3} step={0.25} value={p.scroll_factor} onChange={(e) => set({ scroll_factor: Number(e.target.value) })} />
-      </Row>
-      <Row label="Natural scrolling" hint="Content follows your fingers"><Toggle value={p.natural_scroll} onChange={(v) => set({ natural_scroll: v })} /></Row>
-      <Row label="Left-handed" hint="Swaps the buttons"><Toggle value={p.left_handed} onChange={(v) => set({ left_handed: v })} /></Row>
-      {touchpad && <>
-        <Row label="Tap to click"><Toggle value={p.tap} onChange={(v) => set({ tap: v })} /></Row>
-        <Row label="Ignore while typing"><Toggle value={p.disable_while_typing} onChange={(v) => set({ disable_while_typing: v })} /></Row>
-      </>}
-    </>
+    <div className="set-prose">
+      {!k.info.available && <p><b>It isn’t running right now</b>: changes apply when it next starts.</p>}
+      {k.error && <p className="error">{k.error}</p>}
+      {k.info.available && !k.error && <p className="k-weak">Running. Changes apply at once.</p>}
+    </div>
   );
 }
 
-export function KioskSettingsPage() {
-  const [info, setInfo] = useState<KioskInfo | null>(null);
-  const [k, setK] = useState<KioskSettings | null>(null);
-  const [error, setError] = useState('');
-  const timer = useRef(0);
-  const load = () => api.kiosk().then((i) => { setInfo(i); setK(i.settings); }, (e) => setError(String(e?.message || e)));
-  useEffect(() => { load(); }, []);
-
-  // Applied shortly after the last change (sliders send many).
-  const update = (fn: (k: KioskSettings) => void, refresh = false) => {
-    setK((old) => {
-      const next = structuredClone(old!);
-      fn(next);
-      clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => {
-        api.saveKiosk(next).then(() => { setError(''); if (refresh) setTimeout(load, 800); }, (e) => {
-          setError(String(e?.message || e));
-          toasts.show('this screen: settings not applied');
-        });
-      }, 250);
-      return next;
-    });
-  };
-
-  if (error && !k) return <><h2>This screen</h2><p className="error">{error}</p></>;
-  if (!info || !k) return <p className="muted">Loading…</p>;
-  const hasTouchpad = info.inputs?.some((i) => i.type === 'touchpad');
-  const outputs = info.outputs || [];
-  const outCfg = (name: string) => k.outputs.find((o) => o.name === name);
-  const setOutput = (name: string, c: Partial<KioskSettings['outputs'][number]>) => update((n) => {
+function Screens() {
+  const k = useKiosk();
+  const outputs = k.info.outputs || [];
+  if (!outputs.length) return <p className="k-weak">{k.info.available ? 'No screens found.' : 'Shown while this screen is in use.'}</p>;
+  const outCfg = (name: string) => k.settings.outputs.find((o) => o.name === name);
+  const setOutput = (name: string, c: Partial<KioskSettings['outputs'][number]>) => k.update((n) => {
     let o = n.outputs.find((x) => x.name === name);
     if (!o) { o = { name, mode: '', scale: 0, adaptive_sync: false, enabled: true }; n.outputs.push(o); }
     Object.assign(o, c);
   }, true);
   const enabledCount = outputs.filter((o) => outCfg(o.name)?.enabled !== false).length;
-
   return (
-    <>
-      <h2>This screen</h2>
-      <p className="muted">
-        This machine shows WebDE on its own screen (the login screen's WebDE session). These settings are for that screen
-        and the mouse and keyboard plugged into it; they apply at once.
-        {!info.available && <> <b>It isn't running right now</b>: changes apply when it next starts.</>}
-      </p>
-      {error && <p className="error">{error}</p>}
-
-      <h3>Mouse</h3>
-      <PointerSettings p={k.mouse} set={(c) => update((n) => Object.assign(n.mouse, c))} />
-
-      {hasTouchpad && <>
-        <h3>Touchpad</h3>
-        <PointerSettings p={k.touchpad} touchpad set={(c) => update((n) => Object.assign(n.touchpad, c))} />
-      </>}
-
-      <h3>Keyboard</h3>
-      <Row label="Layout" hint="For typing into WebDE itself; apps use the layout under System → Keyboard. Several: us,de">
-        <Field value={k.keyboard.layout} placeholder="system default" width={140} onCommit={(v) => update((n) => { n.keyboard.layout = v.trim(); })} />
-      </Row>
-      <Row label="Variant"><Field value={k.keyboard.variant} placeholder="none" width={140} onCommit={(v) => update((n) => { n.keyboard.variant = v.trim(); })} /></Row>
-      <Row label="Options" hint="e.g. grp:alt_shift_toggle, caps:escape"><Field value={k.keyboard.options} placeholder="none" width={200} onCommit={(v) => update((n) => { n.keyboard.options = v.trim(); })} /></Row>
-      <Row label="Repeat delay" hint={`${k.keyboard.repeat_delay} ms before a held key repeats`}>
-        <input type="range" min={150} max={1000} step={25} value={k.keyboard.repeat_delay} onChange={(e) => update((n) => { n.keyboard.repeat_delay = Number(e.target.value); })} />
-      </Row>
-      <Row label="Repeat rate" hint={`${k.keyboard.repeat_rate} per second`}>
-        <input type="range" min={5} max={60} step={1} value={k.keyboard.repeat_rate} onChange={(e) => update((n) => { n.keyboard.repeat_rate = Number(e.target.value); })} />
-      </Row>
-
-      <h3>Screens</h3>
-      {!outputs.length && <p className="muted">{info.available ? 'No screens found.' : 'Shown while this screen is in use.'}</p>}
+    <div className="set-stack">
       {outputs.map((o) => {
         const c = outCfg(o.name);
         const enabled = c?.enabled !== false;
+        const name = o.description.replace(/\bUnknown\b/g, '').trim() || o.name;
         return (
-          <div key={o.name} className="card kiosk-output">
-            <div className="kiosk-output-head"><b>{o.description.replace(/\bUnknown\b/g, '').trim() || o.name}</b> <span className="muted">{o.name}{o.current ? ` · ${modeLabel(o.current)}` : ''}</span></div>
-            <Row label="On">
-              <Toggle value={enabled} disabled={enabled && enabledCount <= 1} onChange={(v) => setOutput(o.name, { enabled: v })} />
-            </Row>
-            <Row label="Resolution and refresh rate">
-              <Select value={c?.mode || ''} disabled={!enabled}
-                options={[['', 'Preferred'], ...o.modes.map((m): [string, string] => [m, modeLabel(m)])]}
-                onChange={(v) => setOutput(o.name, { mode: v })} />
-            </Row>
-            <Row label="Scale" hint={`Now ${Math.round(o.scale * 100)}%`}>
-              <Select value={String(c?.scale || 0)} disabled={!enabled} options={SCALES} onChange={(v) => setOutput(o.name, { scale: Number(v) })} />
-            </Row>
-            <Row label="Variable refresh rate" hint="FreeSync / Adaptive-Sync, where the screen has it">
-              <Toggle value={!!c?.adaptive_sync} disabled={!enabled} onChange={(v) => setOutput(o.name, { adaptive_sync: v })} />
-            </Row>
-          </div>
+          <Panel key={o.name} className="set-output">
+            <div className="set-output-head"><b>{name}</b> <span className="k-weak">{o.name}{o.current ? ` · ${modeLabel(o.current)}` : ''}</span></div>
+            <div className="set-output-row"><span>On</span>
+              <Toggle value={enabled} label={`${name}: on`} disabled={enabled && enabledCount <= 1} onChange={(v) => setOutput(o.name, { enabled: v })} /></div>
+            <div className="set-output-row"><span>Resolution and refresh rate</span>
+              <Select value={c?.mode || ''} disabled={!enabled} label={`${name}: resolution`}
+                options={[['', 'Preferred'], ...o.modes.map((m) => [m, modeLabel(m)] as const)]} onChange={(v) => setOutput(o.name, { mode: v })} /></div>
+            <div className="set-output-row"><span>Scale <span className="k-weak">(now {Math.round(o.scale * 100)}%)</span></span>
+              <Select value={String(c?.scale || 0)} disabled={!enabled} label={`${name}: scale`} options={SCALES} onChange={(v) => setOutput(o.name, { scale: Number(v) })} /></div>
+            <div className="set-output-row"><span>Variable refresh rate <span className="k-weak">(FreeSync / Adaptive-Sync, where the screen has it)</span></span>
+              <Toggle value={!!c?.adaptive_sync} label={`${name}: variable refresh rate`} disabled={!enabled} onChange={(v) => setOutput(o.name, { adaptive_sync: v })} /></div>
+          </Panel>
         );
       })}
-
-      <h3>Shortcuts</h3>
-      <p className="muted">Keys this screen's keyboard handles itself, before WebDE and its apps see them (even in full screen).</p>
-      {k.shortcuts.map((sc, i) => (
-        <div key={i} className="kiosk-shortcut">
-          <KeyCapture value={sc.keys} onChange={(v) => update((n) => { n.shortcuts[i].keys = v; })} />
-          <Select value={sc.action} options={[['logout', 'Log out'], ['screen_off', 'Screen off / on'], ['command', 'Run a command']]}
-            onChange={(v) => update((n) => { n.shortcuts[i].action = v; })} />
-          {sc.action === 'command' && <Field value={sc.command} placeholder="command" onCommit={(v) => update((n) => { n.shortcuts[i].command = v; })} />}
-          <button className="icon-btn" title="Remove" onClick={() => update((n) => { n.shortcuts.splice(i, 1); })}>✕</button>
-        </div>
-      ))}
-      <div className="row">
-        <button onClick={() => update((n) => { n.shortcuts.push({ keys: '', action: 'screen_off', command: '' }); })}>Add a shortcut</button>
-      </div>
-      <p className="muted small">Ctrl+Alt+F1…F12 switch to the machine's text consoles, as always.</p>
-    </>
+    </div>
   );
 }
+
+function Shortcuts() {
+  const k = useKiosk();
+  return (
+    <div className="set-stack">
+      {k.settings.shortcuts.map((sc, i) => (
+        <div key={i} className="kiosk-shortcut">
+          <KeyCapture value={sc.keys} onChange={(v) => k.update((n) => { n.shortcuts[i].keys = v; })} />
+          <Select value={sc.action} label="Action" options={[['logout', 'Log out'], ['screen_off', 'Screen off / on'], ['command', 'Run a command']]}
+            onChange={(v) => k.update((n) => { n.shortcuts[i].action = v; })} />
+          {sc.action === 'command' && <TextField value={sc.command} placeholder="command" aria-label="Command" onCommit={(v) => k.update((n) => { n.shortcuts[i].command = v; })} />}
+          <IconButton icon={X} size="sm" label="Remove" onClick={() => k.update((n) => { n.shortcuts.splice(i, 1); })} />
+        </div>
+      ))}
+      <div className="set-actions">
+        <Button size="sm" icon={Plus} onClick={() => k.update((n) => { n.shortcuts.push({ keys: '', action: 'screen_off', command: '' }); })}>Add a shortcut</Button>
+      </div>
+      <p className="k-weak">Ctrl+Alt+F1…F12 switch to the machine’s text consoles, as always.</p>
+    </div>
+  );
+}
+
+const onKiosk = (e: Env) => e.kiosk;
+const KEYBOARD = 'This screen: keyboard';
+
+/** Settings for this machine's own screen and what's plugged into it. */
+export const kiosk: SettingDef[] = [
+  {
+    id: 'kiosk.status', section: 'input', group: 'This screen', scope: 'kiosk', when: onKiosk, layout: 'stacked',
+    label: 'This machine’s screen', description: 'The login screen’s WebDE session, and the mouse and keyboard plugged in here',
+    words: 'kiosk local monitor sway', Control: Status,
+  },
+  ...pointerDefs('mouse'),
+  ...pointerDefs('touchpad'),
+  {
+    id: 'kiosk.keyboard.layout', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Layout',
+    description: 'For typing into WebDE itself; apps use the keyboard layout for apps. Several: us,de', words: 'xkb keymap language',
+    Control: keyboardText('layout', 'system default'),
+  },
+  { id: 'kiosk.keyboard.variant', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Variant', words: 'xkb dvorak', Control: keyboardText('variant', 'none') },
+  {
+    id: 'kiosk.keyboard.options', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Options',
+    description: 'e.g. grp:alt_shift_toggle, caps:escape', words: 'xkb caps lock', Control: keyboardText('options', 'none'),
+  },
+  {
+    id: 'kiosk.keyboard.repeat_delay', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Repeat delay',
+    description: 'Before a held key repeats', words: 'key repeat hold',
+    Control: keyboardSlider('repeat_delay', 150, 1000, 25, (v) => `${v} ms`),
+  },
+  {
+    id: 'kiosk.keyboard.repeat_rate', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Repeat rate', words: 'key repeat speed',
+    Control: keyboardSlider('repeat_rate', 5, 60, 1, (v) => `${v} per second`),
+  },
+  {
+    id: 'kiosk.screens', section: 'input', group: 'This screen: displays', scope: 'kiosk', when: onKiosk, layout: 'bare', label: 'Displays',
+    words: 'monitor screen resolution refresh rate hz scale scaling hidpi freesync vrr adaptive sync output turn off',
+    Control: Screens,
+  },
+  {
+    id: 'kiosk.shortcuts', section: 'input', group: 'This screen: shortcuts', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts',
+    description: 'Keys this screen’s keyboard handles itself, before WebDE and its apps see them (even in full screen)',
+    words: 'keybindings hotkeys log out screen off command', Control: Shortcuts,
+  },
+];

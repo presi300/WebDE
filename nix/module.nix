@@ -68,7 +68,7 @@ in
         `login`: "WebDE" on the login screen (any display manager: SDDM, GDM,
         ly…). Logging in runs WebDE as that user, in that login (polkit prompts
         and controllers just work), and shows it full-screen on this machine
-        in a browser kiosk (Chromium on sway; Settings → This screen
+        in a browser kiosk (Chromium on sway; Settings → Displays & input → This screen
         configures it) unless `headless`. Other devices
         connect as usual meanwhile; "Log out" in WebDE ends the login.
 
@@ -89,7 +89,7 @@ in
       example = "debug";
       description = ''
         How much WebDE logs (`WEBDE_LOG`). Null: `settings.log_level`, or
-        the user's choice in Settings → System, `info` by default. Logs are in
+        the user's choice in Settings → System → Log level, `info` by default. Logs are in
         `~/.local/state/webde/logs` (Settings → About → Logs).
       '';
     };
@@ -177,7 +177,7 @@ in
         would be copied into the world-readable store). The password
         unlocks paired devices that locked; it never pairs a new one.
         Null: set it on the kiosk's first start, with
-        `webde --set-password`, or in Settings → Devices.
+        `webde --set-password`, or in Settings → Devices & sign-in.
       '';
     };
 

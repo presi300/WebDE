@@ -96,7 +96,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 return json_response(stream, "403 Forbidden", &json!({"error": "login links for other devices are turned off (device_links)"}));
             }
             if ctx.status.source == Source::None {
-                return json_response(stream, "403 Forbidden", &json!({"error": "Set a WebDE password first (Settings → Devices → Password)."}));
+                return json_response(stream, "403 Forbidden", &json!({"error": "Set a WebDE password first (Settings → Devices & sign-in → WebDE password)."}));
             }
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let name = args["name"].as_str().unwrap_or("");

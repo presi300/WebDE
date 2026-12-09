@@ -1,0 +1,285 @@
+// The Settings window: sections on the left with a search over every
+// setting above them; the section (or the search's results) on the right;
+// a Save bar while system settings have unsaved changes. Loaded on first
+// use (its own chunk).
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Info, KeyRound, Layers, LayoutGrid, MonitorCog, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
+import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
+import { Badge, Button, cls, Icon, SearchField, Section, SettingRow } from '../../kit';
+import { appearance } from './appearance';
+import { apps } from './apps';
+import { LabelContext } from './controls';
+import { desktop } from './desktop';
+import { input } from './input';
+import { bySection, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SectionId, type SettingDef } from './model';
+import { sound } from './sound';
+import { SettingsState, useLoaded, type Server } from './state';
+import { system } from './system';
+import './settings.css';
+
+export const SECTIONS: SectionDef[] = [
+  { id: 'appearance', label: 'Appearance', icon: Palette, words: 'look theme style' },
+  { id: 'desktop', label: 'Desktop & bars', icon: PanelBottom, words: 'panel taskbar' },
+  { id: 'sound', label: 'Sound', icon: Volume2, words: 'audio volume' },
+  {
+    id: 'input', label: 'Displays & input', icon: MonitorCog, words: 'streaming screen keyboard mouse',
+    groups: {
+      'Streaming to this browser': 'How windows are sent to this browser. Applies at once to every session in this tab.',
+      'Tests': 'When keys or the mouse don’t reach apps as they should',
+      'Streaming defaults for other browsers': 'What each browser starts with, until it chooses for itself above',
+    },
+  },
+  { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
+  { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
+  { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account' },
+  { id: 'system', label: 'System', icon: ServerIcon, words: 'server' },
+  { id: 'about', label: 'About', icon: Info, words: 'help version' },
+];
+
+export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...apps, ...system];
+
+const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
+  browser: ['this browser', 'Kept by this browser only'],
+  server: ['system', 'A system setting (config.toml): saved with Save'],
+  kiosk: ['this screen', 'This machine’s own screen'],
+  session: ['this session', 'The session in front'],
+};
+
+/** Where a system setting's value comes from, when that's not your own
+ * choice or the built-in default. */
+const SOURCE_BADGE: Record<string, [string, string]> = {
+  defaults: ['system default', 'Set in the system defaults file: Reset goes back to it'],
+  env: ['system default', 'Set by an environment variable when WebDE was started: Reset goes back to it'],
+  flag: ['set on the command line', 'A launch option sets this for as long as WebDE runs, whatever is saved here'],
+};
+
+export default function Settings({ s, w }: { s: Session; w: Win }) {
+  return <SettingsState session={s}><SettingsWindow w={w} /></SettingsState>;
+}
+
+function useEnv(): Env {
+  useEmitter(keyPrefs);
+  const { server, kiosk } = useLoaded();
+  return {
+    kiosk: !!server?.info.kiosk,
+    touchpad: !!kiosk?.info.inputs?.some((i) => i.type === 'touchpad'),
+    pickOutput: canPickOutput(),
+    mac: isMac,
+    macShortcuts: isMac && keyPrefs.value.cmd === 'ctrl',
+  };
+}
+
+function SettingsWindow({ w }: { w: Win }) {
+  const props = w.web?.props as { section?: string; setting?: string; at?: number } | undefined;
+  const asked = props?.section ? (OLD_SECTIONS[props.section] || props.section) as SectionId : undefined;
+  const linked = props?.setting ? SETTINGS.find((d) => d.id === props.setting) : undefined;
+  const want: SectionId = linked?.section || asked || 'appearance';
+
+  const [section, setSection] = useState<SectionId>(want);
+  const [query, setQuery] = useState('');
+  const [target, setTarget] = useState<string | null>(linked?.id ?? null);
+  const [advanced, setAdvanced] = useState<Set<SectionId>>(() => new Set(linked?.advanced ? [linked.section] : []));
+  const searchRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const { server } = useLoaded();
+  const env = useEnv();
+
+  const shown = useMemo(() => SETTINGS.filter((d) => !d.when || d.when(env)), [env.kiosk, env.touchpad, env.pickOutput, env.macShortcuts]);
+  const sections = SECTIONS.filter((x) => shown.some((d) => d.section === x.id));
+  const results = useMemo(() => search(query, shown, SECTIONS), [query, shown]);
+
+  /** Show one setting in its section (unfolding Advanced for it). */
+  const show = (def: SettingDef) => {
+    setQuery('');
+    setSection(def.section);
+    if (def.advanced) setAdvanced((a) => new Set(a).add(def.section));
+    setTarget(def.id);
+  };
+  const open = (id: SectionId) => { setQuery(''); setSection(id); setTarget(null); bodyRef.current?.scrollTo(0, 0); };
+
+  // Opened again (at a section or a setting).
+  useEffect(() => {
+    if (!props?.at) return;
+    if (linked) show(linked);
+    else open(want);
+  }, [props?.at]);
+
+  // A link's setting: scrolled to and marked for a moment.
+  useEffect(() => {
+    if (!target) return;
+    const el = bodyRef.current?.querySelector(`[data-setting="${CSS.escape(target)}"]`);
+    el?.scrollIntoView({ block: 'center' });
+    const t = setTimeout(() => setTarget(null), 2500);
+    return () => clearTimeout(t);
+  }, [target, section]);
+
+  useEffect(() => { if (query) bodyRef.current?.scrollTo(0, 0); }, [query]);
+
+  return (
+    <div className="settings" onKeyDown={(e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
+    }}>
+      <nav className="settings-nav" aria-label="Settings sections">
+        <SearchField ref={searchRef} value={query} onChange={setQuery} placeholder="Search settings" aria-label="Search settings"
+          onEnter={() => { if (results[0]) show(results[0].def); }} />
+        <div className="settings-sections">
+          {sections.map((x) => (
+            <button key={x.id} type="button" className={cls('settings-section', !query && section === x.id && 'k-on')}
+              aria-current={!query && section === x.id ? 'page' : undefined} onClick={() => open(x.id)}>
+              <Icon icon={x.icon} />{x.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <div className="settings-main">
+        <div className="settings-body" ref={bodyRef}>
+          {query.trim()
+            ? <Results query={query} results={results} show={show} />
+            : <SectionView id={section} defs={shown} target={target}
+                advanced={advanced.has(section)} toggleAdvanced={() => setAdvanced((a) => { const n = new Set(a); if (!n.delete(section)) n.add(section); return n; })} />}
+        </div>
+        {server?.changes && <SaveBar server={server} />}
+      </div>
+    </div>
+  );
+}
+
+function SaveBar({ server }: { server: Server }) {
+  const n = Object.keys(flatten(server.changes)).length;
+  return (
+    <div className="settings-save" role="region" aria-label="Unsaved changes">
+      <span className="settings-save-text"><b>{n === 1 ? '1 system setting changed' : `${n} system settings changed`}</b> <span className="k-weak">They apply to new sessions once saved.</span></span>
+      <Button onClick={server.discard}>Discard</Button>
+      <Button variant="primary" disabled={server.saving} onClick={server.save}>{server.saving ? 'Saving…' : 'Save'}</Button>
+    </div>
+  );
+}
+
+/** Dotted names of what an object of changes holds. */
+function flatten(o: unknown, prefix = ''): Record<string, unknown> {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { [prefix]: o };
+  return Object.entries(o).reduce((acc, [k, v]) => ({ ...acc, ...flatten(v, prefix ? `${prefix}.${k}` : k) }), {});
+}
+
+function Results({ query, results, show }: { query: string; results: ReturnType<typeof search>; show: (d: SettingDef) => void }) {
+  if (!results.length) {
+    return (
+      <div className="settings-empty">
+        <Icon icon={SearchX} size={40} />
+        <p><b>No settings match “{query.trim()}”</b></p>
+        <p className="k-weak">Try other words, such as “wallpaper”, “microphone” or “keyboard”.</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <h2 className="settings-title">{results.length === 1 ? '1 setting found' : `${results.length} settings found`}</h2>
+      {bySection(results).map(([id, matches]) => {
+        const sec = SECTIONS.find((x) => x.id === id)!;
+        return (
+          <Section key={id} title={sec.label}>
+            {matches.map((m) => <SettingView key={m.def.id} def={m.def} highlight={query} choices={m.choices} inResults onShow={() => show(m.def)} />)}
+          </Section>
+        );
+      })}
+    </>
+  );
+}
+
+function SectionView({ id, defs, target, advanced, toggleAdvanced }: {
+  id: SectionId; defs: SettingDef[]; target: string | null; advanced: boolean; toggleAdvanced: () => void;
+}) {
+  const sec = SECTIONS.find((x) => x.id === id)!;
+  const mine = defs.filter((d) => d.section === id);
+  const basic = mine.filter((d) => !d.advanced);
+  const more = mine.filter((d) => d.advanced);
+  return (
+    <>
+      {id !== 'about' && <h2 className="settings-title">{sec.label}</h2>}
+      <Groups sec={sec} defs={basic} target={target} />
+      {more.length > 0 && (
+        <div className="settings-advanced">
+          <Button variant="plain" icon={advanced ? ChevronDown : ChevronRight} aria-expanded={advanced} onClick={toggleAdvanced}>
+            Advanced ({more.length})
+          </Button>
+          {advanced && <Groups sec={sec} defs={more} target={target} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Settings under their headings, in the order they're listed. */
+function Groups({ sec, defs, target }: { sec: SectionDef; defs: SettingDef[]; target: string | null }) {
+  const groups = new Map<string, SettingDef[]>();
+  for (const d of defs) {
+    const g = groups.get(d.group || '');
+    if (g) g.push(d);
+    else groups.set(d.group || '', [d]);
+  }
+  return <>
+    {[...groups].map(([name, list]) => {
+      const rows = list.map((d) => <SettingView key={d.id} def={d} target={target === d.id} />);
+      return name
+        ? <Section key={name} title={name} description={sec.groups?.[name]}>{rows}</Section>
+        : <div key="" className="k-section">{rows}</div>;
+    })}
+  </>;
+}
+
+/** One setting: its row (label, description, control), with where its
+ * value comes from and Reset for system settings. In search results,
+ * whole panels are links to where they are. */
+function SettingView({ def, highlight, choices = [], target, inResults, onShow }: {
+  def: SettingDef; highlight?: string; choices?: string[]; target?: boolean; inResults?: boolean; onShow?: () => void;
+}) {
+  const { server, serverError, kiosk, kioskError } = useLoaded();
+  const needsServer = !!def.keys;
+  const needsKiosk = def.scope === 'kiosk';
+  const asLink = inResults && (def.layout === 'bare' || (def.layout === 'stacked' && !def.keys));
+
+  let control: ReactNode;
+  const badges: ReactNode[] = [];
+  if (asLink) {
+    control = <Button size="sm" variant="plain" icon={ChevronRight} onClick={onShow}>Show</Button>;
+  } else if (needsServer && !server) {
+    control = serverError ? <span className="error">{serverError}</span> : <span className="k-weak">Loading…</span>;
+  } else if (needsKiosk && !kiosk) {
+    control = kioskError ? <span className="error">{kioskError}</span> : <span className="k-weak">Loading…</span>;
+  } else {
+    control = <LabelContext.Provider value={def.label}><def.Control /></LabelContext.Provider>;
+    if (needsServer && server) {
+      const keys = def.keys!;
+      const { info, draft } = server;
+      const locked = keys.some((k) => info.locked.includes(k));
+      const fixed = locked || keys.some((k) => info.sources[k] === 'flag');
+      const changed = keys.some((k) => !equal(getPath(draft, k), getPath(info.defaults, k)));
+      // A system default is marked while the value still is one.
+      const source = keys.map((k) => info.sources[k]).find((s) => s === 'flag' || ((s === 'defaults' || s === 'env') && !changed));
+      const [text, title] = locked ? ['set by the system', 'The system sets this when WebDE is started: change it there'] : (source && SOURCE_BADGE[source]) || [];
+      if (text) badges.push(<Badge key="source" title={title}>{text}</Badge>);
+      if (fixed) control = <fieldset disabled className="set-fixed">{control}</fieldset>;
+      else if (changed) control = <>{control}<Button size="sm" variant="plain" title="Back to the system’s default" onClick={() => server.reset(keys)}>Reset</Button></>;
+    }
+  }
+  if (inResults) {
+    const scope = SCOPE_BADGE[def.scope];
+    if (scope && !badges.length) badges.push(<Badge key="scope" title={scope[1]}>{scope[0]}</Badge>);
+    if (def.advanced) badges.push(<Badge key="adv" title="Under Advanced in its section">advanced</Badge>);
+  }
+
+  if (def.layout === 'bare' && !inResults) {
+    return <div className={cls('settings-bare', target && 'k-target')} data-setting={def.id}>{control}</div>;
+  }
+  // In results, its group says which of the same names this is.
+  const description = [inResults && def.group, def.description, choices.length ? `Options: ${choices.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined;
+  return (
+    <SettingRow id={def.id} label={def.label} description={description} highlight={highlight} target={target}
+      stacked={!inResults ? def.layout === 'stacked' : def.layout === 'stacked' && !asLink}
+      badge={badges.length ? <span className="settings-badges">{badges}</span> : undefined}>
+      {control}
+    </SettingRow>
+  );
+}

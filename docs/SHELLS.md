@@ -157,7 +157,7 @@ WebDE page to see them all.
 | Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/Bar.tsx` (App menu) |
 | Phones and tablets | `session.mobile`, `setOverlay`, `appWindows` | `components/Mobile.tsx` |
-| Settings | `api.config`, `api.patchConfig` | `components/WebApps.tsx` |
+| Settings | `api.config`, `api.patchConfig` | `components/settings/` |
 
 ## Serving a shell
 

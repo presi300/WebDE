@@ -43,7 +43,7 @@ export abstract class Pointer extends Moving {
   /** The app has the pointer locked, the browser didn't capture it: its
    * movement still goes to the app as relative motion. */
   private softLock = false;
-  /** Why the browser last refused pointer lock (Settings → Keyboard & mouse). */
+  /** Why the browser last refused pointer lock (Settings → Displays & input → Mouse capture test). */
   lockError = '';
   private unlockTimer = 0;
   /** A touchpad scroll under way: the axes it moved (1 horizontal, 2

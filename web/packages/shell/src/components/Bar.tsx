@@ -22,7 +22,7 @@ export function Bar({ bar }: { bar: BarT }) {
       onContextMenu={(e) => {
         if ((e.target as Element).closest('button, input')) return;
         openMenu(e, [
-          { label: 'Edit bars and widgets…', icon: '✎', action: () => openSettings('bars') },
+          { label: 'Edit bars and widgets…', icon: '✎', action: () => openSettings(undefined, 'bars') },
           { label: 'Add a bar', icon: '+', action: () => addBar() },
         ]);
       }}>

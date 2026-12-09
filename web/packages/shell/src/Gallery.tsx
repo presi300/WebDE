@@ -8,7 +8,7 @@ import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
   accentColors, applyTheme, Badge, Button, ContextMenu, contrast, Dialog, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, Slider, Tabs, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
+  Popover, SearchField, Section, Select, SettingRow, Slider, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -84,6 +84,7 @@ export function Gallery() {
               <TextField value="Wrong" invalid onChange={() => {}} />
               <TextField value="" placeholder="With an icon" icon={FolderOpen} onChange={() => {}} />
               <SearchField value={search} onChange={setSearch} placeholder="Search settings" />
+              <TextArea label="Commands" value={'foot\nfirefox'} rows={2} onCommit={() => {}} />
               <div className="gallery-row">
                 <Select label="Quality" value={choice} onChange={setChoice} options={[['auto', 'Automatic'], ['lossless', 'Lossless'], ['low', 'Low bandwidth']]} />
                 <Select label="Disabled" value="auto" onChange={() => {}} disabled options={[['auto', 'Disabled']]} />

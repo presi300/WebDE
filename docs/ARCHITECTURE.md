@@ -257,9 +257,10 @@ The components (`web/packages/shell/src/components/`):
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups
 - `Mobile.tsx`: the mobile shell
-- `WebApps.tsx`: Settings
+- `WebApps.tsx`: opens Settings (loaded on first use) and the system monitor
+- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
 - `Devices.tsx`: devices, and the login and lock screens
-- `Kiosk.tsx`: the kiosk's settings
+- `Kiosk.tsx`: the kiosk's settings (in Displays & input)
 - `Sound.tsx`, `Media.tsx`: sound and media
 - `Monitor.tsx`: the system monitor
 - `FileDialog.tsx`: apps' file dialogs
@@ -340,5 +341,12 @@ folders; none touches a running WebDE or anything user-wide.
   (placed by the shell's window policy, started with the shell's own settings) that draws,
   moves, takes keys and closes, saving the shell's settings, and no page errors. It tests
   the client library as a shell uses it.
-- **The default shell** has no automated tests. Changes to it are checked with `tsc` and by
-  running it in a browser against a WebDE on a spare port.
+- **`nix develop -c ./tests/ui.sh`** builds WebDE and drives the default shell in headless
+  Chromium (`tests/ui_test.py`): Settings opens with every section; its search finds
+  settings across sections (choices and advanced ones too), marks the words, shows an empty
+  state, clears with Escape and shows the first result with Enter; Advanced unfolds; a
+  system setting changed in the results is saved to config.toml with the Save bar and
+  reset; a shell setting applies at once; the desktop's "Change wallpaper…" opens at that
+  setting; the kiosk's settings (with its answers faked in the page) show and send changes;
+  no page errors. Other changes to the default shell are also checked by running it in a
+  browser against a WebDE on a spare port.

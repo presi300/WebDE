@@ -86,7 +86,7 @@ for sound.
    The first time, WebDE asks you to set a password: it unlocks paired devices that locked
    (unused for a while, the kiosk at start or left idle); it never pairs a new one.
    For another device, start WebDE with `--listen 0.0.0.0:8080` (or set `listen` in the
-   NixOS module), then use Settings → Devices → Add a device: open the link (or scan the
+   NixOS module), then use Settings → Devices & sign-in → Add a device: open the link (or scan the
    code) on that device. It opens **https://*that-machine*:8080**.
 2. From another device the browser warns about the certificate the first time: WebDE
    makes its own. Accept it. HTTPS is required for sound, video and the clipboard.
@@ -110,23 +110,23 @@ A few things worth knowing:
 
 ## Settings worth a look
 
-Everything lives in **Settings** (the ⚙ in the taskbar):
+Everything lives in **Settings** (the ⚙ in the taskbar; its search finds any setting):
 
 | If… | Try |
 |---|---|
-| it's choppy or blurry over Wi-Fi | **Streaming → When windows move: Prefer smoothness**, or a lower **Quality** |
-| your screen is high-DPI and the link is slow | **Streaming → Resolution: Standard (1×)** (a quarter of the data) |
-| you're on a Mac | **Keyboard & mouse → Command key** (Ctrl, Mac-style, is the default) |
-| keys or the mouse misbehave | the **key tester** and **mouse capture test** in Keyboard & mouse |
+| it's choppy or blurry over Wi-Fi | **Displays & input → When windows move: Prefer smoothness**, or a lower **Quality** |
+| your screen is high-DPI and the link is slow | **Displays & input → Resolution: Standard (1×)** (a quarter of the data) |
+| you're on a Mac | **Displays & input → Command key** (Ctrl, Mac-style, is the default) |
+| keys or the mouse misbehave | the **key tester** and **mouse capture test** in Displays & input (under Advanced) |
 | you want to see what's using the CPU or network | the **System monitor** (Apps menu, or click the connection status) |
 | an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers and microphone |
-| you use the machine's own screen (the login session) | **This screen**: mouse acceleration, keyboard, resolution and scale, shortcuts |
+| you use the machine's own screen (the login session) | **Displays & input → This screen**: mouse acceleration, keyboard, resolution and scale, shortcuts |
 | WebDE was updated | **System → Restart WebDE** (your apps keep running) |
 
 ## Security
 
 Every browser has to log in once, with a one-time link: `webde --login-link` on this
-machine, or Settings → Devices → Add a device for another device (see
+machine, or Settings → Devices & sign-in → Add a device for another device (see
 [Logging in](docs/REFERENCE.md#logging-in)). A password is required, but only unlocks
 devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on this machine (`127.0.0.1`). If
 you open it to your network:
@@ -146,8 +146,8 @@ you open it to your network:
 | Password prompts appear on the host's own screen | Use the login screen's WebDE session (NixOS) or run WebDE in its own login; see [polkit](docs/REFERENCE.md#authentication-prompts-polkit) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
 | Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/REFERENCE.md#controllers) |
-| Keyboard doesn't work on a Mac | Check the key tester in Settings → Keyboard & mouse and report what it shows |
-| Wrong keyboard layout | Set the layout of the device you browse from in Settings → System → Keyboard |
+| Keyboard doesn't work on a Mac | Check the key tester in Settings → Displays & input (under Advanced) and report what it shows |
+| Wrong keyboard layout | Set the layout of the device you browse from in Settings → Displays & input → Keyboard layout for apps |
 | Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/REFERENCE.md#logs) |
 
 ## Learn more

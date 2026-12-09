@@ -1,8 +1,7 @@
-// Sound: one bar widget (and Settings section) for the session's sound
+// Sound: one bar widget (and the mixer in Settings) for the session's sound
 // output and microphone, with a volume for every app playing or recording.
 
-import { useEffect, useState } from 'react';
-import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from '@webde/client';
+import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioPref } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { AppIcon, Popover, usePopover } from './ui';
 import { openSettings } from './WebApps';
@@ -131,66 +130,6 @@ export function SoundWidget({ s }: { s: Session | null }) {
         {s.mic.on && <span className="mic-dot" />}
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="sound-popover"><Mixer s={s} onClose={close} /></Popover>}
-    </>
-  );
-}
-
-/** Settings → Sound: the mixer, and this device's speakers and microphone. */
-export function SoundSettings({ s }: { s: Session }) {
-  const [prefs, setPrefs] = useState<DevicePrefs>(devicePrefs());
-  const [devices, setDevices] = useState<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }>({ inputs: [], outputs: [] });
-  useEmitter(s);
-  useEffect(() => {
-    const load = () => audioDevices().then(setDevices);
-    load();
-    navigator.mediaDevices?.addEventListener?.('devicechange', load);
-    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', load);
-  }, [s.mic.on]);
-  const update = (p: Partial<DevicePrefs>, restartMic = false) => {
-    saveDevicePrefs(p);
-    setPrefs(devicePrefs());
-    if (restartMic) s.restartMic();
-  };
-  const name = (d: MediaDeviceInfo, i: number, kind: string) => d.label || `${kind} ${i + 1}`;
-  return (
-    <>
-      <h2>Sound</h2>
-      <p className="muted">Volumes are the session's: every device connected to it hears the same mix. The devices and microphone processing below are for <b>this browser</b>.</p>
-      <Mixer s={s} full />
-      <h3>This device</h3>
-      {canPickOutput() && (
-        <label className="set-row">
-          <span className="set-label">Speakers</span>
-          <span className="set-control">
-            <select value={prefs.output} onChange={(e) => update({ output: e.target.value })}>
-              <option value="">System default</option>
-              {devices.outputs.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{name(d, i, 'Speakers')}</option>)}
-            </select>
-          </span>
-        </label>
-      )}
-      <label className="set-row">
-        <span className="set-label">Microphone{!devices.inputs.some((d) => d.label) && <small>Names appear once the microphone has been shared</small>}</span>
-        <span className="set-control">
-          <select value={prefs.input} onChange={(e) => update({ input: e.target.value }, true)}>
-            <option value="">System default</option>
-            {devices.inputs.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{name(d, i, 'Microphone')}</option>)}
-          </select>
-        </span>
-      </label>
-      {([
-        ['echoCancellation', 'Echo cancellation', 'Keeps the speakers out of the microphone (headphones don\'t need it)'],
-        ['noiseSuppression', 'Noise suppression', 'Filters out background noise'],
-        ['autoGainControl', 'Automatic level', 'Evens out how loud you are; off for music'],
-      ] as const).map(([k, label, hint]) => (
-        <label key={k} className="set-row">
-          <span className="set-label">{label}<small>{hint}</small></span>
-          <span className="set-control">
-            <button type="button" role="switch" aria-checked={prefs[k]} className={`toggle${prefs[k] ? ' on' : ''}`}
-              onClick={(e) => { e.preventDefault(); update({ [k]: !prefs[k] }, true); }}><span /></button>
-          </span>
-        </label>
-      ))}
     </>
   );
 }

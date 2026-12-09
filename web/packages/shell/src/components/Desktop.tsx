@@ -47,7 +47,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
     })),
     { separator: true },
     { label: cfg.desktop.showIcons ? 'Hide icons' : 'Show icons', icon: '◫', action: () => shell.update((c) => { c.desktop.showIcons = !c.desktop.showIcons; return c; }) },
-    { label: 'Change wallpaper…', icon: '🖼', action: () => openSettings('appearance') },
+    { label: 'Change wallpaper…', icon: '🖼', action: () => openSettings(undefined, 'theme.wallpaper') },
     { label: 'Settings…', icon: '⚙', action: () => openSettings() },
   ];
 

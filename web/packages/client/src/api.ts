@@ -84,12 +84,22 @@ export interface ServerConfig {
     check_damage: boolean;
     /** Bringing back a session that crashed or was stopped by a shutdown. */
     restore: 'ask' | 'always' | 'never';
+    /** Apps the page offers to close on this computer's desktop first. */
+    single_instance_apps: string[];
   };
   keyboard: { layout: string; variant: string; options: string; model: string };
   stream: StreamSettings;
   /** Defaults for each browser's own settings. */
   browser: BrowserDefaults;
   log_level: LogLevel;
+  /** Other devices may log in with one-time links. */
+  device_links: boolean;
+  /** How long a login through a login service lasts (hours). */
+  ticket_hours: number;
+  /** A paired device unused this long locks (days). */
+  lock_after_days: number;
+  /** The kiosk locks after this long without input (minutes). */
+  kiosk_lock_minutes: number;
 }
 
 export interface BrowserDefaults {
@@ -155,7 +165,7 @@ export interface KioskInfo {
   inputs?: { name: string; type: string }[];
 }
 
-/** A logged-in browser (see Settings → Devices). */
+/** A logged-in browser (see Settings → Devices & sign-in). */
 export interface DeviceInfo {
   id: string;
   name: string;

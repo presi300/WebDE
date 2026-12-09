@@ -115,7 +115,7 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
   streams on the session's sink and source (`{t:"mixer"}`); the page's changes
   (`{t:"volume", target, id?, volume?, mute?}`) are applied with `pactl`.
 - **Keyboard layout**: keys are sent as physical key codes and translated by the host's
-  keymap, so set the layout of the browser's machine (Settings → System → Keyboard, or
+  keymap, so set the layout of the browser's machine (Settings → Displays & input → Keyboard layout for apps, or
   `--xkb-layout de`, `--xkb-variant`, `--xkb-options`). Xwayland uses the same keymap.
 - **IME** (text-input-v3): when the focused app takes text input, the browser's input
   method (CJK, emoji pickers, phone keyboards) composes in the hidden textarea, which is
@@ -210,7 +210,7 @@ In the local kiosk, the page goes full screen at the first click or key, so it c
 the keyboard (browser shortcuts like Ctrl+W go to apps), and controllers aren't forwarded
 (games see the machine's own).
 
-**Settings → This screen** (shown when the kiosk runs) configures it, live: the mouse and
+**Settings → Displays & input → This screen** (shown when the kiosk runs) configures it, live: the mouse and
 touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard (layout for
 the shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh
 rate, on/off) and shortcuts the machine's keyboard handles before WebDE (log out, screen
@@ -273,8 +273,8 @@ Settings come in layers; each one wins over those before it:
 2. **System defaults**: a defaults file (`--defaults FILE` or `WEBDE_DEFAULTS`; on NixOS,
    `services.webde.settings`), then environment variables.
 3. **Your choices**: `$XDG_CONFIG_HOME/webde/config.toml` (`--config FILE`), which holds only
-   what you changed. Settings → System writes it (and Reset takes a setting out of it); it
-   can also be edited by hand.
+   what you changed. Settings writes it: the settings marked *system* there, saved together
+   with the Save bar (Reset takes a setting out of it). It can also be edited by hand.
 4. **The command line**, for that run only.
 
 The defaults file and config.toml use the same names (the "Setting" column, `.` being a
@@ -286,8 +286,8 @@ names are warned about and ignored (`--set` refuses them).
 
 **Deployment settings** (`listen`, `tls`, `tls_cert`, `tls_key`, `password_file`,
 `password_hash`, `shell_dir`) set by the system (defaults file or environment) can't be changed in
-config.toml or Settings: the login session and services rely on them. Settings → System
-marks them, and settings the command line sets, and disables them.
+config.toml or Settings: the login session and services rely on them. Settings marks
+them, and settings the command line sets, and disables them.
 
 The shell's settings (theme, bars, desktop: what `shell.json` holds, see Shell) take
 system defaults the same way, under `[shell]` in the defaults file or as
@@ -348,8 +348,9 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
 
 Settings apply to sessions started afterwards (`listen` after a restart). The streaming
-and `[browser]` settings are defaults: each browser can choose its own (Settings →
-Streaming, Sound, Keyboard & mouse), which apply at once and win over them.
+and `[browser]` settings are defaults: each browser can choose its own (Settings → Sound
+and Displays & input), which apply at once and win over them. The defaults themselves are
+under Advanced in those sections.
 
 ## Other devices (HTTPS)
 
@@ -381,7 +382,7 @@ does (the sessions, the API) needs one.
 
 - **On this machine:** `webde --login-link` prints a link; open it in a browser here. When
   WebDE is started from a terminal, it prints one too.
-- **Other devices:** on a device that's logged in, Settings → Devices → Add a device gives a
+- **Other devices:** on a device that's logged in, Settings → Devices & sign-in → Add a device gives a
   link and a QR code; open it on the new device. Or on this machine: `webde --login-link
   --device "Phone"`. The link lists this machine's addresses, Tailscale's first.
 - **The kiosk** (the login screen's WebDE session) logs itself in.
@@ -396,7 +397,7 @@ does (the sessions, the API) needs one.
   machine: from loopback, to a loopback name, with no proxy headers (`Forwarded`,
   `X-Forwarded-*`, `X-Real-IP`, `CF-Connecting-IP`…). Anything arriving through a proxy or
   tunnel counts as another device.
-- Settings → Devices lists the logged-in browsers. Logging one out closes the sessions it
+- Settings → Devices & sign-in lists the logged-in browsers. Logging one out closes the sessions it
   has open at once (they keep running) and it needs a new link to come back.
 - Logins are kept in `devices.json` next to `config.toml` (mode 0600; only hashes of the
   cookies). Deleting the file logs every browser out.
@@ -413,7 +414,7 @@ that locked:
   its sessions keep running underneath;
 - after the password changed.
 
-Each device's lock time can be changed in Settings → Devices (5 minutes to 90 days); that
+Each device's lock time can be changed in Settings → Devices & sign-in (5 minutes to 90 days); that
 needs the password, so a stolen, unlocked device can't keep itself unlocked. A locked
 device's connections close; it stays paired. After 5 wrong passwords a device is logged
 out (it needs a new link); the kiosk is never logged out, it waits longer after each
@@ -429,7 +430,7 @@ Setting it, first match wins:
    every device.
 2. set in WebDE: on the kiosk's first start (it asks before showing the desktop), on any
    paired device the first time (it asks too), with `webde --set-password`, or in
-   Settings → Devices → Password (needs the current one). Kept as an Argon2id hash in
+   Settings → Devices & sign-in → WebDE password (needs the current one). Kept as an Argon2id hash in
    `password.json` next to `config.toml` (mode 0600). Changing it locks every other
    device, the kiosk included; they stay paired.
 
@@ -442,7 +443,7 @@ A **login service** (WebDE-auth, coming next; see `future_work.md`, point 5) log
 with passkeys, or a password and a one-time code, and sends them to WebDE logged in. WebDE
 and the service are **paired** once:
 
-1. Get a code: Settings → Devices → Pair a login service, or `webde --pair` on this machine.
+1. Get a code: Settings → Devices & sign-in → Pair a login service, or `webde --pair` on this machine.
    It works once, for 10 minutes (case, dashes and spaces don't matter; I and L read as 1,
    O as 0).
 2. Enter it in the login service. The service sends WebDE its public key, signed with the
@@ -452,9 +453,9 @@ and the service are **paired** once:
 From then on, a browser that isn't logged in shows "Log in with …" for each paired service.
 The service logs the person in and sends the browser back with a **ticket**: signed by the
 service, for this WebDE only, valid for a few minutes, usable once. The browser gets a login
-cookie for `ticket_hours` (12 by default), then logs in again. Settings → Devices shows who
+cookie for `ticket_hours` (12 by default), then logs in again. Settings → Devices & sign-in shows who
 each such browser logged in as, and how. The service can also log a device out at once.
-**Unpair** a service in Settings → Devices: it can't log anyone in any more, and the browsers
+**Unpair** a service in Settings → Devices & sign-in: it can't log anyone in any more, and the browsers
 it logged in are logged out.
 
 The services are kept in `auth.json` next to `config.toml` (mode 0600; only their public
@@ -620,7 +621,7 @@ Polkit sends prompts to the agent of the asking app's **login session**, one age
 session. Started from a terminal on your desktop, or as a systemd user service, WebDE and its
 apps are in no login session of their own, so polkit counts them as part of your graphical
 session, whose desktop (GNOME, KDE, a niri/Hyprland shell…) usually has an agent already:
-the prompts then appear on that desktop, not in WebDE (Settings → System says so). To get
+the prompts then appear on that desktop, not in WebDE (Settings → Devices & sign-in says so). To get
 them in WebDE, run it in a login session of its own: [`contrib/webde@.service`](../contrib/webde@.service)
 is a system service that does that (`PAMName=login`):
 
@@ -641,6 +642,15 @@ suits a desktop used from other devices.
 
 The shell is a React app. Everything is customizable, from Settings (a window like any
 other) or by right-clicking bars, the desktop, icons and title bars:
+
+- **Settings**: sections for Appearance, Desktop & bars, Sound, Displays & input, Apps,
+  Sessions, Devices & sign-in, System and About, each with its rarely needed settings
+  folded under Advanced. The search above the sections (Ctrl+F) looks through every
+  setting by its name, description, other words for it and its choices, and shows the
+  matches from all sections with their controls, the words marked; Enter shows the first
+  one in its section, Escape clears the search. Badges say where a setting is kept: *this
+  browser*, *system* (config.toml, for new sessions, saved with the Save bar that appears
+  when one changed), *this screen* (the kiosk); the rest are the shell's (shell.json).
 
 - **Bars** on any screen edge (several are fine), with a chosen size and widgets in any
   order: app menu (installed apps from `.desktop` files, search, run a command), pinned
@@ -677,10 +687,10 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   (apps with text-input). Apps without text-input (X11 apps, most terminals) get the typed
   text as key presses, in the session's keyboard layout; words the phone keyboard is still
   composing are typed as they change.
-- **Keyboard & mouse** (Settings → Keyboard & mouse, per browser): on a Mac, Command acts as Ctrl
+- **Keyboard & mouse** (Settings → Displays & input, per browser): on a Mac, Command acts as Ctrl
   (copy, paste, save…; in terminals Ctrl+Shift), Cmd+←/→ go to the start/end of the line,
   Cmd+↑/↓ of the document, Option+←/→ and Option+⌫ work by word, Cmd+⌫ deletes to the
-  line start; Control stays Ctrl and Option is Alt. Or make Command Super. A key tester
+  line start; Control stays Ctrl and Option is Alt. Or make Command Super. Under Advanced, a key tester
   shows what the browser reports, for keyboards and input methods that misbehave, and a
   mouse capture test shows whether the browser grants pointer lock (games) and what
   movement it reports. When a game locks the pointer and the browser won't capture the
@@ -777,13 +787,13 @@ the link:
   their changes add up and go out when they show again. Their apps are told to draw at most
   once a second and, with xdg-shell 6, that they're suspended, so a music player in the
   background doesn't keep redrawing at 60 fps.
-- **When windows move** (Settings → Streaming; server default in System): *Prefer
+- **When windows move** (Settings → Displays & input; the default for every browser under Advanced): *Prefer
   smoothness* switches to video after two quick big changes, sends big windows (over about
   1.6 MP) at half resolution while they move, and waits a little longer before
   sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
   motion, at a higher bitrate, and sharpens sooner. Fullscreen windows (games) aren't
   affected.
-- **Resizing windows** (Settings → Streaming; server default in System): each new size
+- **Resizing windows** (Settings → Displays & input; the default for every browser under Advanced): each new size
   means a redraw and a full frame at that size, so resizing live trails the pointer on a
   slow link. *Live* tells the app every size as you drag. *When the pointer pauses* tells it
   once the pointer has stood still for 250 ms, and on release. *On release* tells it only
@@ -794,7 +804,7 @@ the link:
 - **Frames apply whole**: a frame's regions are drawn together once all are decoded, and a
   window's new size and position take effect with the frame drawn at that size (no tearing
   while scrolling, no stretched flashes while resizing).
-- **Resolution** (Settings → Streaming, per browser): on a high-DPI screen, apps can render
+- **Resolution** (Settings → Displays & input, per browser): on a high-DPI screen, apps can render
   at 1× instead of the screen's pixels: a quarter of the data on a 2× screen, a little
   softer.
 - **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
@@ -828,7 +838,7 @@ About → Logs opens them in the browser.
   crashed, with a link to the report.
 
 Each line carries a time (UTC), a level and the part of WebDE it comes from. The level
-(`log_level`, `WEBDE_LOG`, `--log-level`, or Settings → System) is `info` by default; use
+(`log_level`, `WEBDE_LOG`, `--log-level`, or Settings → System → Log level) is `info` by default; use
 `debug` while chasing a problem (applies to new sessions; the server's after a restart).
 `RUST_LOG` takes a full filter instead (e.g. `webde::stream=trace,info`). A log is cut at
 10 MB (5 MB for apps' output), keeping the previous part as `<name>.1`. Logs of the 10 most

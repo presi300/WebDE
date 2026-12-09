@@ -36,7 +36,9 @@ are.
   constant: a field in `src/config.rs`'s `Config` with its built-in default. That alone
   makes it settable in every layer (`src/settings.rs`): the defaults file (and so
   `services.webde.settings`), `WEBDE__…` variables, config.toml and `--set`. Give it a row in
-  Settings when people will change it there, and a row in REFERENCE.md's options table.
+  Settings when people will change it there (an entry in a list under
+  `web/packages/shell/src/components/settings/`, with words people would search for it by;
+  rarely needed ones `advanced`), and a row in REFERENCE.md's options table.
   A named flag and variable (`--max-fps`, `WEBDE_MAX_FPS`) are for settings commonly given
   at launch; add them to `Cli::named` too. A setting the service or login session relies
   on (an address, a secret) goes in `settings::DEPLOYMENT`. Settings a browser keeps for
@@ -128,14 +130,14 @@ are.
      clean;
    - `cargo test --workspace`;
    - `cd web && npm run typecheck`;
-   - the smoke test, the session test, the recovery test and the shell test
-     (`tests/smoke.sh`, `tests/session.sh`, `tests/recovery.sh`, `tests/shell.sh`; each
-     runs alone too, `--keep` keeps its logs).
+   - the smoke test, the session test, the recovery test, the shell test and the default
+     shell test (`tests/smoke.sh`, `tests/session.sh`, `tests/recovery.sh`,
+     `tests/shell.sh`, `tests/ui.sh`; each runs alone too, `--keep` keeps its logs).
 2. A new thing a session does for apps gets a check in the session test (with a test app
    in `tests/apps/` if needed); a fixed bug gets one where it can.
-3. Anything the default shell does: run it in a browser against a WebDE on a spare port.
-   No automated test runs its UI yet. Changes to the client library: SHELLS.md updated
-   for anything a shell uses.
+3. Anything the default shell does: run it in a browser against a WebDE on a spare port,
+   and give what can be checked a step in the default shell test (`tests/ui_test.py`).
+   Changes to the client library: SHELLS.md updated for anything a shell uses.
 4. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
    the change moves where something lives.
 5. New files are added to git (`git add`) before a Nix build: Nix only sees tracked files.
