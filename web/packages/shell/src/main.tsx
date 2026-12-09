@@ -8,6 +8,7 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts } from '@webde/client';
 import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
+import { installLauncherKeys } from './components/bar/launcher';
 import '@webde/client/base.css';
 import './kit';
 import './styles.css';
@@ -28,6 +29,8 @@ const followTheme = () => {
 followTheme();
 shell.subscribe(followTheme);
 installGlobalInput();
+// Super or Alt+F1: the launcher.
+installLauncherKeys();
 // For debugging from the browser console.
 (window as unknown as { webde: unknown }).webde = { manager, shell, launch };
 

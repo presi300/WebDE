@@ -660,7 +660,18 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   clipboard sync, settings, spacers and separators. The default bar has the app menu, task
   manager, now playing, tray, keyboard, sound, status, sessions and clock. Windows
   are maximized into the space between the bars, which is also the output size apps see.
-- **Task manager**: an icon per app, pinned and running together, with a mark for each
+- **App menu** (the launcher; **Super** on its own or **Alt+F1** opens and closes it, where
+  the browser and the system let those keys through): installed apps by category (Internet,
+  Games, Sound & video, Graphics, Office, Development, Education & science, Accessories,
+  System, Settings, Other; an app is listed under the first that fits from its `.desktop`
+  categories), with a **Frequent** row above all apps: those started from it most, and
+  lately (kept in this browser). The search looks through names, `GenericName`,
+  `Keywords`, descriptions and commands, marks the words, finds WebDE's own Settings and
+  System monitor too, and always offers to run what was typed as a command. Keys: typing
+  searches; the arrows move through the Frequent row and the list (PageUp/PageDown,
+  Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (pin, add to
+  the desktop); Tab goes to the categories (the arrows pick one, typing searches again);
+  Escape clears the search, then closes.- **Task manager**: an icon per app, pinned and running together, with a mark for each
   open window (a count past three). Hovering over an icon shows the app's windows, each
   with a still of it, its title and a close button; clicking starts the app, brings its
   window forward (or minimizes it, if it's in front), or with several lists them to choose
@@ -709,7 +720,7 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   movement it reports. When a game locks the pointer and the browser won't capture the
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
-- **System monitor** (app menu, or click the connection status): the machine's CPU (per
+- **System monitor** (app menu, or the status menu): the machine's CPU (per
   core), memory, GPU (busy, VRAM), network, disks, temperatures and busiest processes;
   WebDE's server; and per session the bandwidth to and from its tabs, and the CPU and
   memory of its compositor and apps (and the heaviest of them), with graphs.
@@ -968,7 +979,8 @@ loopback host names are accepted (against DNS rebinding).
   `PUT /api/shell`: save shell.json (only what differs from the defaults). Other shells
   use `/api/shell/<id>` the same way (`[shells.<id>]`, `shell-<id>.json`); an id is small
   letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise).
-- `GET /api/apps`: installed apps; `GET /api/icon/<name or app id>`: an icon.
+- `GET /api/apps`: installed apps (`id`, `name`, `exec`, `icon`, `comment`,
+  `generic_name`, `keywords`, `categories`, `terminal`); `GET /api/icon/<name or app id>`: an icon.
 - `GET /api/monitor`: system, WebDE and per-session load (rates since the last call).
 - `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.
 - `POST /api/upload` (headers `X-Dir`, `X-Name`, body: the file): save a file from the

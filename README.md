@@ -12,7 +12,8 @@ the apps themselves run on the host, with its GPU.
 
 ## What you get
 
-- **A full desktop in a tab**: movable, resizable windows, a taskbar with an app menu,
+- **A full desktop in a tab**: movable, resizable windows, a taskbar with an app launcher
+  (categories, your frequent apps, search; Super or Alt+F1),
   an icon per app (hover to see its windows), a tray, notifications, desktop icons and widgets. All of it can be customized:
   themes, wallpapers, fonts, cursors, bars on any edge.
 - **Smooth enough for games and video**: busy windows are streamed as hardware-encoded

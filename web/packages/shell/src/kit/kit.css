@@ -7,6 +7,8 @@
    (faded, no hover). */
 
 .k-icon { flex: none; display: block; }
+/* Thin scrollbars in the theme's colours, everywhere in the shell. */
+:root { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .k-weak { color: var(--text-weak); }
 
 /* ---------------------------------------------------------------- buttons */

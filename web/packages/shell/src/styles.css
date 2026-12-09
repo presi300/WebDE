@@ -134,17 +134,11 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 /* ---------------------------------------------------------------- popovers, menus */
 
 .popover { position: fixed; z-index: 150000; border-radius: 12px; box-shadow: var(--shadow); padding: 6px; max-height: calc(100vh - 12px); overflow: auto; }
-.app-menu { width: 420px; padding: 0; }
-.app-menu-inner { display: flex; flex-direction: column; height: min(560px, calc(100vh - 80px)); }
-.app-menu .search { margin: 10px; height: 34px; }
-.app-list { flex: 1; overflow: auto; padding: 0 6px; }
 .app-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; background: transparent; text-align: left; }
 .app-item.selected { background: var(--hover-strong); }
 .app-text { display: flex; flex-direction: column; min-width: 0; }
 .app-text b { font-weight: 500; }
 .app-text small { color: var(--fg-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-menu-footer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--panel-border); }
-.app-menu-footer button { padding: 4px 10px; }
 .app-icon { object-fit: contain; flex: none; }
 .icon-fallback {
   display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 25%;
@@ -156,15 +150,11 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .menu-icon { width: 16px; text-align: center; opacity: 0.8; }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--panel-border); }
 
-.calendar { padding: 6px; width: 240px; }
-.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.cal-head button { background: transparent; padding: 2px 10px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-variant-numeric: tabular-nums; }
 .cal-grid span { padding: 4px 0; border-radius: 6px; }
 .cal-dow { color: var(--fg-muted); font-size: 0.85em; }
 .cal-grid .today { background: var(--accent); color: var(--on-accent); }
 
-.sessions-menu { width: 340px; }
 .session-list { display: flex; flex-direction: column; gap: 2px; }
 .session-row { display: flex; align-items: stretch; border-radius: 8px; }
 .session-row.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -181,7 +171,6 @@ code, kbd { font-family: ui-monospace, monospace; font-size: 0.92em; background:
 .dot.nowhere { background: #7a8aa6; }
 .dot.stopped { background: transparent; border: 1.5px solid #7a8aa6; }
 .session-row.stopped .session-text b { opacity: .75; }
-.session-actions { display: flex; justify-content: flex-end; padding: 6px 4px 2px; }
 
 .dialog-backdrop { position: fixed; inset: 0; z-index: 170000; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; }
 .dialog { width: 380px; padding: 18px; border-radius: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
@@ -331,7 +320,6 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .tray-item img { display: block; object-fit: contain; }
 .tray-item.attention { box-shadow: inset 0 -2px 0 var(--accent); }
 .menu-arrow { margin-left: auto; padding-left: 16px; opacity: 0.7; }
-.apps-panel { width: 360px; max-height: 70vh; overflow: auto; }
 .running-apps h4 { margin: 8px 10px 4px; font-size: 0.85em; font-weight: 600; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.04em; }
 .running-apps .small { font-size: 0.85em; }
 .app-row { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 10px; border-radius: 8px; }
@@ -426,7 +414,6 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .m-sheet-foot { text-align: center; padding: 8px 0 4px; font-size: 0.85em; }
 .m-sheet-grip { height: 18px; position: relative; }
 .m-sheet-grip::after { content: ''; position: absolute; left: 50%; top: 7px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--fg-muted); }
-.phone-badge { margin-right: 5px; font-size: 0.9em; }
 
 /* Notifications and toasts fit a phone. */
 :root.mobile .notifications { top: calc(30px + 6px); left: 8px; right: 8px; width: auto; }

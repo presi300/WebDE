@@ -171,6 +171,10 @@ pub struct App {
     pub exec: String,
     pub icon: String,
     pub comment: String,
+    /// What kind of app it is (`GenericName=`, e.g. "Web Browser").
+    pub generic_name: String,
+    /// More words it's found by (`Keywords=`).
+    pub keywords: Vec<String>,
     pub categories: Vec<String>,
     pub terminal: bool,
 }
@@ -205,7 +209,17 @@ pub fn apps() -> Vec<App> {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            let mut app = App { id: id.clone(), name: String::new(), exec: String::new(), icon: String::new(), comment: String::new(), categories: Vec::new(), terminal: false };
+            let mut app = App {
+                id: id.clone(),
+                name: String::new(),
+                exec: String::new(),
+                icon: String::new(),
+                comment: String::new(),
+                generic_name: String::new(),
+                keywords: Vec::new(),
+                categories: Vec::new(),
+                terminal: false,
+            };
             let (mut in_entry, mut hidden, mut is_app) = (false, false, false);
             for line in text.lines() {
                 let line = line.trim();
@@ -223,6 +237,8 @@ pub fn apps() -> Vec<App> {
                     "Exec" => app.exec = strip_field_codes(v),
                     "Icon" => app.icon = v.into(),
                     "Comment" => app.comment = v.into(),
+                    "GenericName" => app.generic_name = v.into(),
+                    "Keywords" => app.keywords = v.split(';').filter(|k| !k.is_empty()).map(String::from).collect(),
                     "Categories" => app.categories = v.split(';').filter(|c| !c.is_empty()).map(String::from).collect(),
                     "Terminal" => app.terminal = v == "true",
                     "Type" => is_app = v == "Application",

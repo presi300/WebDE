@@ -40,6 +40,11 @@ export interface App {
   exec: string;
   icon: string;
   comment: string;
+  /** What kind of app it is ("Web Browser"), or empty. */
+  generic_name: string;
+  /** More words it's found by. */
+  keywords: string[];
+  /** freedesktop.org categories ("AudioVideo", "Game"…). */
   categories: string[];
   terminal: boolean;
 }

@@ -27,6 +27,11 @@ default shell in headless Chromium through the DevTools protocol:
              clicking lists them to choose from; a preview's close button
              closes its window; Escape hides them
   pills      the option "A button per window" shows the old window list
+  launcher   Alt+F1 opens the launcher; Tab and the arrows pick a category,
+             typing searches again; Enter starts the app found, which then
+             shows in the Frequent row; the arrows move from it to the list;
+             WebDE's own Settings is found; a search for nothing offers to
+             run it; Super on its own opens and closes it
   errors     the page reported no errors
 
 Standard library only (the browser client is the shell test's).
@@ -318,6 +323,64 @@ def main():
             tab.js("[...document.querySelectorAll('.set-bar button')].find(b => b.textContent === 'A button per window').click()")
             tab.until("document.querySelectorAll('.bar .task-icons').length === 1", 5, "the icons back")
 
+        def press(key, code, vk, modifiers=0, up=True):
+            tab.call("Input.dispatchKeyEvent", type="rawKeyDown", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=modifiers)
+            if up:
+                tab.call("Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=0)
+            time.sleep(0.15)
+
+        def launcher_open():
+            return tab.js("!!document.querySelector('.app-menu')")
+
+        def launcher():
+            close_settings()
+            press("F1", "F1", 112, modifiers=1)
+            tab.until("document.querySelector('.app-menu .app-item')", 10, "Alt+F1 to open the launcher")
+            check(tab.js("document.activeElement === document.querySelector('.app-menu input[type=search]')"), "its search has the keyboard")
+            check(tab.js("document.querySelector('.launcher-cat.k-on')?.textContent") == "All apps", "All apps shown first")
+            check(not tab.js("document.querySelector('.launcher-tiles')"), "no Frequent row before anything was started from it")
+            press("Tab", "Tab", 9)
+            check(tab.js("document.activeElement?.classList.contains('launcher-cat')"), "Tab goes to the categories")
+            press("ArrowDown", "ArrowDown", 40)
+            second = tab.js("document.querySelectorAll('.launcher-cat')[1].textContent")
+            check(tab.js("document.querySelector('.launcher-cat.k-on')?.textContent") == second, f"the arrows pick a category ({second})")
+            check(tab.js("document.querySelector('.launcher-heading')?.textContent") == second, "and its apps show")
+            shot("launcher-category")
+            tab.type("foot")
+            check(tab.js("document.activeElement === document.querySelector('.app-menu input[type=search]')"), "typing goes back to the search")
+            tab.until("document.querySelector('.app-menu input[type=search]').value === 'foot'", 5, "the search to get the letters")
+            first = tab.js("document.querySelector('.launcher-apps [data-selected] b')?.textContent")
+            check(first and first.lower().startswith("foot"), f"foot found first ({first})")
+            before = windows()
+            press("Enter", "Enter", 13)
+            tab.until(f"document.querySelectorAll('.window').length === {before + 1}", 20, "Enter to start it")
+            check(not launcher_open(), "the launcher closes")
+            press("F1", "F1", 112, modifiers=1)
+            tab.until("document.querySelector('.launcher-tiles .launcher-tile')", 10, "foot in the Frequent row")
+            check(tab.js("document.querySelector('.launcher-tile')?.dataset.selected") == "true", "the Frequent row selected first")
+            shot("launcher")
+            press("ArrowDown", "ArrowDown", 40)
+            check(tab.js("!!document.querySelector('.launcher-apps .app-item[data-selected]')"), "Down moves into the list")
+            press("ArrowUp", "ArrowUp", 38)
+            check(tab.js("!!document.querySelector('.launcher-tile[data-selected]')"), "Up goes back to the row")
+            tab.type("settings")
+            tab.until("document.querySelector('.launcher-apps [data-selected] b')?.textContent === 'Settings'", 5, "WebDE's Settings found first")
+            press("Enter", "Enter", 13)
+            tab.until("document.querySelector('.settings')", 15, "Enter to open Settings")
+            close_settings()
+            press("F1", "F1", 112, modifiers=1)
+            tab.until("document.querySelector('.app-menu')", 10, "the launcher")
+            tab.type("zzqqzz")
+            tab.until("document.querySelector('.launcher-none')", 5, "the empty state")
+            check(tab.js("document.querySelector('.launcher-apps [data-selected]')?.textContent.includes('Run')"), "offering to run it")
+            shot("launcher-none")
+            press("F1", "F1", 112, modifiers=1)
+            tab.until("!document.querySelector('.app-menu')", 5, "Alt+F1 to close it")
+            press("Meta", "MetaLeft", 91, modifiers=4)
+            tab.until("document.querySelector('.app-menu')", 5, "Super to open it")
+            press("Meta", "MetaLeft", 91, modifiers=4)
+            tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
+
         def errors():
             bad = []
             for m in tab.events:
@@ -333,7 +396,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         for name, fn in (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("errors", errors)):
+                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("launcher", launcher), ("errors", errors)):
             step(name, fn)
     except (Failed, OSError, EOFError):
         pass

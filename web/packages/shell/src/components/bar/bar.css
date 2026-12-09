@@ -85,23 +85,63 @@
 
 /* ---------------------------------------------------------------- popovers */
 
-.app-menu { width: 440px; padding: 0; }
+.app-menu { width: 660px; max-width: calc(100vw - 12px); padding: 0; }
+.app-menu-inner { display: flex; flex-direction: column; height: min(580px, calc(100vh - 80px)); }
+.launcher-body { flex: 1; display: flex; min-height: 0; }
+.launcher-cats {
+  flex: none; width: 190px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2) var(--space-3);
+}
+.launcher-cat {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 6px var(--space-2); border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: var(--text-weak); text-align: left; white-space: nowrap;
+}
+.launcher-cat span { overflow: hidden; text-overflow: ellipsis; }
+.launcher-cat:hover { background: var(--hover); color: var(--text); }
+.launcher-cat.k-on { background: var(--accent-weak); color: var(--text); font-weight: var(--weight-strong); }
+.launcher-cat.k-on .k-icon { color: var(--accent-text); }
+.launcher-cat:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.launcher-apps { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--space-2) var(--space-2) var(--space-1); }
+.launcher-apps .app-item { border-radius: var(--radius-sm); }
+/* The selection follows the mouse, so no hover look of its own (two rows
+   lit at once, after the keys moved the selection, would be confusing). */
+.launcher-apps .app-item:hover:not(.selected), .launcher-apps .launcher-tile:hover:not(.selected) { background: transparent; }
+.launcher-heading {
+  display: flex; align-items: center; gap: 6px; margin: var(--space-1) var(--space-2) var(--space-1);
+  font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--text-weak);
+}
+.launcher-heading:not(:first-child) { margin-top: var(--space-3); }
+.launcher-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 2px; }
+.launcher-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: var(--space-2) 4px; border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: inherit; font-size: var(--text-sm);
+}
+.launcher-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launcher-tile.selected { background: var(--hover-strong); }
+.launcher-none { padding: var(--space-2) var(--space-2) var(--space-1); }
+.launcher-apps mark { background: none; color: var(--accent-text); font-weight: var(--weight-strong); }
+/* Narrow screens: the categories in a row above the apps. */
+@media (max-width: 640px) {
+  .launcher-body { flex-direction: column; }
+  .launcher-cats { width: auto; flex-direction: row; overflow-x: auto; padding: 0 var(--space-3) var(--space-2); }
+  .launcher-cat { width: auto; flex: none; }
+}
 .app-menu-search { margin: var(--space-3) var(--space-3) var(--space-2); }
 .app-run-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--surface-sunken); }
-.app-menu-footer { align-items: center; gap: var(--space-1); }
+.app-menu-footer { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
 .app-menu-footer .k-btn { padding-inline: var(--space-2); }
 
 .calendar-popover { padding: var(--space-3); }
 .calendar { padding: 0; width: 252px; }
 .cal-today { display: flex; flex-direction: column; padding: 0 var(--space-1) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .cal-today b { font-size: var(--text-lg); }
-.cal-head { margin-bottom: var(--space-2); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
 .cal-month { border: 0; background: transparent; color: inherit; font-weight: var(--weight-strong); padding: 4px 8px; border-radius: var(--radius-sm); }
 .cal-month:not(:disabled):hover { background: var(--hover); }
 .cal-month:disabled { opacity: 1; cursor: default; }
 
 .sessions-menu { width: 360px; }
-.session-actions { gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-1); margin-top: var(--space-1); border-top: 1px solid var(--border); }
+.session-actions { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-1); margin-top: var(--space-1); border-top: 1px solid var(--border); }
 .phone-badge { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--text-weak); }
 .session-row > .k-btn { align-self: center; margin-right: var(--space-1); }
 

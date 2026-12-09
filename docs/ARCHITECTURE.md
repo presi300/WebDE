@@ -253,7 +253,8 @@ In `packages/shell/src/`:
 
 The components (`web/packages/shell/src/components/`):
 - `bar/`: the bars (`Bar.tsx`) and their modules (`modules.tsx`: the list, with names,
-  icons, options and views): the app menu (`AppMenu.tsx`), the task manager
+  icons, options and views): the launcher (`AppMenu.tsx`; its categories, search,
+  Frequent row and keys in `launcher.ts`), the task manager
   (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the status menu
   (`Status.tsx`), sessions, tray and running apps, clock and calendar
 - `thumb.ts`: a still of a window (task manager previews, the mobile app switcher)
@@ -346,7 +347,9 @@ folders; none touches a running WebDE or anything user-wide.
   moves, takes keys and closes, saving the shell's settings, and no page errors. It tests
   the client library as a shell uses it.
 - **`nix develop -c ./tests/ui.sh`** builds WebDE and drives the default shell in headless
-  Chromium (`tests/ui_test.py`): the app menu opens with its search focused and filters;
+  Chromium (`tests/ui_test.py`): the app menu opens with its search focused and filters,
+  and works by keyboard (Alt+F1 and Super, categories, Enter, the Frequent row, WebDE's
+  own entries, the empty state);
   the status menu shows the connection and opens Settings, which has every section; its
   search finds
   settings across sections (choices and advanced ones too), marks the words, shows an empty
