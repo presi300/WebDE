@@ -5,12 +5,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderOpen, FolderPlus,
-  HardDrive, House, SearchX, Image as ImageIcon, Monitor, Music, Pencil, TriangleAlert, Upload, Video, X, type LucideIcon,
+  ArrowUp, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderOpen, FolderPlus,
+  HardDrive, House, SearchX, Image as ImageIcon, Monitor, Music, TriangleAlert, Upload, Video, X, type LucideIcon,
 } from 'lucide-react';
 import { type FileDialogReq, type Session, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '../kit';
+import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, PathField, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '../kit';
 import { ask, confirmDialog } from './ui';
 
 /** A file or folder: in the folder shown (`path` is its name), or found
@@ -99,13 +99,14 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
   const [name, setName] = useState(d.name || '');
   const [filter, setFilter] = useState<number>(d.filter ?? 0);
   const [hidden, setHidden] = useState(false);
-  const [typedPath, setTypedPath] = useState<string | null>(null);
+  const [path, setPath] = useState('');
   const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(d.choices.map((c) => [c.id, c.default])));
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<{ query: string; entries: Entry[]; complete: boolean } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const pathRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
 
@@ -119,6 +120,14 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     }, (e) => setError(String(e.message || e)));
   };
   useEffect(() => { load(dir); setSel([]); }, [dir, hidden]);
+  /** The folder shown as it's typed: from `~` when it's in the home folder. */
+  const typed = (p: string) => {
+    const t = d.home && (p === d.home || p.startsWith(d.home + '/')) ? '~' + p.slice(d.home.length) : p;
+    return t.endsWith('/') ? t : t + '/';
+  };
+  useEffect(() => setPath(typed(dir)), [dir]);
+  /** A path typed from the folder shown. */
+  const abs = (p: string) => (p.startsWith('/') ? p : join(dir, p));
   useEffect(() => { s.rpc<{ places: Place[] }>({ t: 'fs_places' }).then((r) => setPlaces(r.places), () => {}); }, []);
   // The search: in the folder shown and below it (the session looks).
   useEffect(() => {
@@ -226,6 +235,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     else if (e.key === 'PageUp') move(i - 10);
     else if (e.key === 'Enter' && i >= 0 && sel.length === 1) { e.preventDefault(); open(shown[i]); }
     else if (e.key === 'Backspace') { e.preventDefault(); go(parentOf(dir)); }
+    else if (e.key === '/' || e.key === '~') { e.preventDefault(); pathRef.current?.focus(); setPath(e.key === '~' ? '~/' : '/'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ') searchRef.current?.focus();
   };
 
@@ -259,8 +269,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     }
   };
 
-  const crumbs = dir === '/' ? [''] : dir.split('/');
-  const here = dir === '/' ? '/' : crumbs[crumbs.length - 1];
+  const here = dir === '/' ? '/' : dir.slice(dir.lastIndexOf('/') + 1);
   const title = d.title || (pickDir ? 'Choose a folder' : save ? 'Save' : d.multiple ? 'Open files' : 'Open');
   const acceptLabel = (d.accept || (pickDir ? 'Select' : save ? 'Save' : 'Open')).replace(/_/g, '');
   const canAccept = pickDir || (save ? !!name.trim() : sel.length > 0);
@@ -272,7 +281,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     <div className="file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(null); }}>
       <div className="k-dialog file-dialog" data-overlay role="dialog" aria-modal aria-label={title} onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); finish(null); }
-        else if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName === 'INPUT' && typedPath === null && e.target !== searchRef.current) { e.preventDefault(); accept(); }
+        else if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName === 'INPUT' && e.target !== searchRef.current && e.target !== pathRef.current) { e.preventDefault(); accept(); }
       }}>
         <header className="fd-head">
           <h2>{title}</h2>
@@ -283,26 +292,11 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
         <Toolbar className="fd-bar" label="Folder"
           start={<>
           <IconButton icon={ArrowUp} size="sm" label="Up a folder (Backspace)" onClick={() => go(parentOf(dir))} disabled={dir === '/'} />
-          {typedPath === null ? (
-            <div className="fd-crumbs" onDoubleClick={() => setTypedPath(dir)} title="Double-click to type a path">
-              {crumbs.map((c, i) => {
-                const path = i === 0 ? '/' : crumbs.slice(0, i + 1).join('/');
-                return (
-                  <span key={i} className="fd-crumb-wrap">
-                    {i > 0 && <Icon icon={ChevronRight} size="sm" className="fd-crumb-sep" />}
-                    <button type="button" className={cls('fd-crumb', i === crumbs.length - 1 && 'k-on')} onClick={() => go(path)}>{i === 0 ? <Icon icon={HardDrive} size="sm" /> : c}</button>
-                  </span>
-                );
-              })}
-            </div>
-          ) : (
-            <TextField className="fd-path" value={typedPath} onChange={setTypedPath} onBlur={() => setTypedPath(null)} aria-label="Path" data-autofocus autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); const p = typedPath.trim().replace(/^~(?=\/|$)/, d.home); setTypedPath(null); if (p) go(p.length > 1 ? p.replace(/\/$/, '') : p); }
-                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTypedPath(null); }
-              }} />
-          )}
-          <IconButton icon={Pencil} size="sm" label="Type a path" onClick={() => setTypedPath(dir)} />
+          <PathField ref={pathRef} className="fd-path" value={path} onChange={setPath} home={d.home} label="Folder path"
+            list={(f) => s.rpc<{ entries: { name: string; dir: boolean }[]; error?: string }>({ t: 'fs_list', path: abs(f), hidden: true })
+              .then((r) => (r.entries || []).filter((e) => e.dir))}
+            onOpen={(p) => { setPath(typed(abs(p))); go(abs(p)); listRef.current?.focus({ preventScroll: true }); }}
+            onEscape={path !== typed(dir) ? () => setPath(typed(dir)) : undefined} />
           {(save || pickDir) && <IconButton icon={FolderPlus} size="sm" label="New folder" onClick={newFolder} />}
           <IconButton icon={hidden ? Eye : EyeOff} size="sm" label={hidden ? 'Hide hidden files' : 'Show hidden files'} active={hidden} onClick={() => setHidden(!hidden)} />
           </>}

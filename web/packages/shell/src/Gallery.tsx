@@ -3,11 +3,11 @@
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
 import { useLayoutEffect, useState } from 'react';
-import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi } from 'lucide-react';
+import { AppWindow, Bell, Check, Clock, Copy, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Calendar, Chip, cls, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Meter, Miniature, NavList, OptionCards, Panel, parseHex,
+  accentColors, applyTheme, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Meter, Miniature, NavList, OptionCards, Panel, parseHex, PathField, ReorderList,
   Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
@@ -29,6 +29,18 @@ const MENU: MenuItem[] = [
 ];
 
 const TODAY = new Date();
+
+/** Folders for the gallery's path field. */
+const TREE: Record<string, string[]> = {
+  '/home/you/': ['Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Projects', '.config'],
+  '/home/you/Downloads/': ['Screenshots', 'webde-builds', 'webde-old', 'weekly-reports'],
+  '/home/you/Projects/': ['WebDE', 'website', 'notes'],
+  '/': ['bin', 'etc', 'home', 'nix', 'tmp', 'usr', 'var'],
+  '/home/': ['you'],
+};
+const listTree = async (f: string) => (TREE[f.endsWith('/') ? f : f + '/'] || []).map((name) => ({ name, detail: TREE[`${f}${name}/`] ? `${TREE[`${f}${name}/`].length} folders` : undefined }));
+const COMMANDS = ['firefox', 'foot', 'gnome-calculator', 'gnome-text-editor', 'nautilus', 'pavucontrol'];
+const WIDGET_ICONS = { menu: LayoutGrid, tasks: AppWindow, spacer: MoveHorizontal, clock: Clock, tray: Bell };
 
 export function Gallery() {
   const [dark, setDark] = useState(true);
@@ -57,6 +69,11 @@ export function Gallery() {
   const [calMonth, setCalMonth] = useState(() => new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
   const [calDay, setCalDay] = useState<Date | undefined>(undefined);
   const [levels, setLevels] = useState({ firefox: 80, music: 130, muted: true });
+  const [cmd, setCmd] = useState('gno');
+  const [path, setPath] = useState('~/Downloads/we');
+  const [opened, setOpened] = useState('');
+  const [pinnedG, setPinnedG] = useState(['Terminal', 'Files', 'Web browser', 'Text editor']);
+  const [bars, setBars] = useState<Record<string, (keyof typeof WIDGET_ICONS)[]>>({ top: ['menu', 'tasks', 'spacer', 'clock', 'tray'], bottom: [] });
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
   return (
     <div className="gallery">
@@ -303,6 +320,34 @@ export function Gallery() {
               <Toast tone="critical" onClose={() => {}}>Xwayland stopped; starting it again.</Toast>
               <Toast tone="ok">Password changed.</Toast>
               <Toast tone="warning" icon={Wifi} action={{ label: 'Settings', onClick: () => {} }} onClose={() => {}}>The connection is slow: frames are sent at a lower quality.</Toast>
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel className="gallery-wide">
+          <Section title="Input" description="A field with suggestions (Combobox), a path that lists the folders as you type (PathField: Tab completes, / goes into one), and items to put in order (ReorderList: drag, or Alt with an arrow; widgets drag between the two bars).">
+            <div className="gallery-grid">
+              <div className="gallery-col">
+                <Combobox label="Command" icon={Terminal} value={cmd} onChange={setCmd} highlightFirst={!!cmd}
+                  suggestions={COMMANDS.filter((c) => cmd && c.startsWith(cmd)).map((c) => ({ value: c, label: <><b>{cmd}</b>{c.slice(cmd.length)}</>, icon: Terminal }))}
+                  heading="Commands" onPick={(x) => setCmd(x.value)} />
+                <PathField value={path} onChange={setPath} home="/home/you" list={listTree} onOpen={setOpened} />
+                <p className="k-weak">{opened ? `Opened ${opened}` : 'Enter opens a folder.'}</p>
+                <ReorderList label="Pinned apps" items={pinnedG.map((p) => ({ id: p, label: p, icon: p === 'Terminal' ? Terminal : p === 'Files' ? FolderOpen : AppWindow,
+                  end: <IconButton size="sm" icon={X} label={`Unpin ${p}`} onClick={() => setPinnedG(pinnedG.filter((x) => x !== p))} /> }))}
+                  onReorder={setPinnedG} onRemove={(id) => setPinnedG(pinnedG.filter((x) => x !== id))} />
+              </div>
+              <div className="gallery-col gallery-span">
+                {(['top', 'bottom'] as const).map((b) => (
+                  <ReorderList key={b} className="gallery-bar" direction="row" label={`The ${b} bar`} group="gallery-bars" name={b}
+                    items={bars[b].map((w) => ({ id: w, label: ({ menu: 'Apps', tasks: 'Window list', spacer: 'Spacer', clock: 'Clock', tray: 'Tray' } as const)[w], icon: WIDGET_ICONS[w], grow: w === 'spacer' }))}
+                    onReorder={(ids) => setBars({ ...bars, [b]: ids as typeof bars[typeof b] })}
+                    onMoveOut={(id, to, at) => {
+                      const w = id as keyof typeof WIDGET_ICONS, next = { ...bars, [b]: bars[b].filter((x) => x !== w) };
+                      next[to] = [...next[to]]; next[to].splice(at, 0, w); setBars(next);
+                    }} />
+                ))}
+              </div>
             </div>
           </Section>
         </Panel>

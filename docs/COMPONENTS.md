@@ -30,7 +30,7 @@ code shows a better one, but keep each component's job and its rules.
   states in the same change.
 - **Small.** No new dependency without asking. Big, seldom-used parts load on demand. The
   main script stays under 500 KB: a component only a lazily loaded screen uses gets a file
-  of its own (`table.tsx`, `meter.tsx`, `choosers.tsx`), so the main script doesn't carry it.
+  of its own (`table.tsx`, `meter.tsx`, `choosers.tsx`, `combobox.tsx`, `reorder.tsx`), so the main script doesn't carry it.
 
 ## At a glance
 
@@ -51,9 +51,9 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Tabs | extend | monitor, edge choice, small choices |
 | OptionCards | built | theme, wallpaper, window buttons, quality; motion, icon size |
 | Swatches | built | accent colour |
-| Combobox | new | file dialog path, anything with suggestions |
-| PathField | new | file dialog |
-| ReorderList | new | bar widgets, pinned apps, desktop icons |
+| Combobox | built | file dialog path, anything with suggestions |
+| PathField | built | file dialog |
+| ReorderList | built | bar widgets, pinned apps |
 | Panel, Section | keep | everywhere |
 | SettingRow | extend | settings |
 | NavList | built | settings, monitor, file dialog places |
@@ -132,41 +132,55 @@ Round swatches with a ring when chosen. `custom` adds an "Other…" button that 
 browser's colour picker; a colour that isn't one of them shows on it. A radiogroup: arrows
 move, and the name is each swatch's label.
 
-**Combobox** (new). A text field with suggestions under it.
+**Combobox** (built, in `kit/combobox.tsx`). A text field with suggestions under it.
 
 ```ts
 { value: string; onChange: (v: string) => void;
   suggestions: readonly { value: string; label: ReactNode; detail?: string; icon?: LucideIcon }[];
   onPick: (s) => void; onEnter?: () => void; loading?: boolean;
   /** A line above the suggestions ("Folders in ~/Downloads starting with “we”"). */
-  heading?: string; footer?: ReactNode; label: string; icon?: LucideIcon }
+  heading?: string; footer?: ReactNode; label: string; icon?: LucideIcon;
+  /** Highlight the first one, so Enter takes it. */ highlightFirst?: boolean;
+  /** Keys first, with the one highlighted ("/" in PathField). */
+  onKeyDown?: (e, active) => void; onEscape?: () => void }
 ```
 
-The list opens as you type and closes on Escape or a click outside. ↑ and ↓ move
+The list opens as the value changes while the field has the keyboard (typed, or set by
+the caller, as the file dialog does for `/` and `~` typed in its list), and closes on
+Escape, Enter or leaving the field. It hangs under the field, inside what holds it. ↑ and ↓ move
 (`aria-activedescendant`, so focus stays in the field), Enter takes the highlighted one,
 and Tab completes the common part. The list is a passive overlay that doesn't take the
 keyboard. The caller works out the suggestions, so the kit never reads files.
 
-**PathField** (new, built on Combobox). Typing or pasting a path. As you type, it lists the
+**PathField** (built, on Combobox). Typing or pasting a path. As you type, it lists the
 folders inside the folder typed so far that start with the rest, with what matched in bold.
 
 ```ts
 { value: string; onChange: (v: string) => void; onOpen: (path: string) => void;
-  list: (folder: string) => Promise<{ name: string; detail?: string }[]>; home?: string }
+  list: (folder: string) => Promise<{ name: string; detail?: string }[]>; home?: string;
+  label?: string; onEscape?: () => void }
 ```
+
+It asks `list` for each folder once. Hidden folders show once what's typed starts with a
+dot. Enter opens the one highlighted (the first, while there's a name being typed), or
+else the path typed; the caller resolves relative paths. In the file dialog it replaced the
+breadcrumbs: it always shows the folder shown (from `~` in the home folder), Escape puts
+that back, and after a folder opens the list of files has the keyboard.
 
 `/` after a suggestion goes into it, and `~` stands for `home`. Monospace text, because
 it's something you type. It sits in the file dialog's toolbar next to an "up a folder"
 button.
 
-**ReorderList** (new). Items you put in order: drag them, or use the keyboard.
+**ReorderList** (built, in `kit/reorder.tsx`). Items you put in order: drag them, or use the keyboard.
 
 ```ts
-{ items: readonly { id: string; label: string; icon?: LucideIcon; grow?: boolean }[];
+{ items: readonly { id: string; label: string; icon?: LucideIcon; media?: ReactNode;
+    detail?: ReactNode; end?: ReactNode; grow?: boolean }[];
   onReorder: (ids: string[]) => void; selected?: string; onSelect?: (id: string) => void;
   direction?: 'row' | 'column'; label: string;
   /** Lists items can move between (a bar's widgets to another bar). */
-  group?: string; onMoveOut?: (id: string, toList: string, index: number) => void }
+  group?: string; name?: string; onMoveOut?: (id: string, toList: string, index: number) => void;
+  onRemove?: (id: string) => void }
 ```
 
 Keys: arrows select, Alt with an arrow moves the selected item, and Delete calls
@@ -174,6 +188,11 @@ Keys: arrows select, Alt with an arrow moves the selected item, and Delete calls
 where it will land. Use pointer events, not the HTML drag API: it has to work with touch
 and inside WebDE's key capture. Its position after a move is announced
 (`aria-live`: "Clock moved to 5 of 7").
+
+An item drags by its grip, or anywhere but its controls (`end`: options, a remove button).
+The items between step aside while it moves. Dropped on another list of the same `group`,
+that list lights up and the item's list gets `onMoveOut` with the other's `name`. Desktop
+icons aren't on it: they have places on the desktop, not an order.
 
 ## Rows, lists and layout
 
@@ -377,7 +396,7 @@ screen with its bars (Desktop & bars) is next.
 
 ## Building them
 
-Order, so each step builds on what's there (steps 1 to 4 are done):
+Order, so each step builds on what's there (steps 1 to 5 are done):
 
 1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
    SettingRow, Stats, EmptyState.

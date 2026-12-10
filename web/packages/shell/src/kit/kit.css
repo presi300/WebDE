@@ -602,3 +602,53 @@ button.k-meter:hover { background: var(--hover); }
   color: var(--accent-text); font: inherit; font-size: var(--text-sm); cursor: var(--cur-pointer, pointer);
 }
 .k-calendar-back:hover { background: var(--hover); }
+
+/* ---------------------------------------------------------------- combobox and path */
+
+.k-combobox { position: relative; }
+.k-combobox-list {
+  position: absolute; left: -1px; right: -1px; top: calc(100% + 4px); z-index: 20;
+  max-height: 300px; overflow: auto; padding: var(--space-1);
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); font-size: var(--text-md);
+}
+.k-combobox-head { padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-sm); color: var(--text-weak); }
+.k-combobox-option {
+  display: flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-2);
+  border-radius: var(--radius-sm); cursor: var(--cur-pointer, pointer);
+}
+.k-combobox-option.k-on { background: var(--accent-weak); }
+.k-combobox-icon { color: var(--text-weak); flex: none; }
+.k-combobox-option.k-on .k-combobox-icon { color: var(--accent-text); }
+.k-combobox-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-combobox-label b { font-weight: var(--weight-strong); }
+.k-combobox-detail { font-size: var(--text-sm); color: var(--text-weak); white-space: nowrap; }
+.k-combobox-foot { margin-top: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-1); border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--text-weak); }
+.k-path input, .k-path .k-combobox-label { font-family: var(--font-mono); }
+
+/* ---------------------------------------------------------------- reorder list */
+
+.k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.k-reorder { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 2px; border-radius: var(--radius); outline: none; }
+.k-reorder.k-row { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
+.k-reorder:focus-visible { box-shadow: var(--focus-ring); }
+.k-reorder.k-drop-target { background: var(--accent-weak); box-shadow: inset 0 0 0 1px var(--accent-text); }
+.k-reorder-item {
+  position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2) 0 0;
+  border-radius: var(--radius-sm); background: transparent; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  cursor: var(--cur-grab, grab); transition: transform var(--ease), background var(--ease), box-shadow var(--ease);
+}
+.k-reorder.k-row .k-reorder-item { touch-action: pan-x; flex: none; padding-right: var(--space-3); }
+.k-reorder-item.k-grow { flex: 1; }
+.k-reorder-item:hover { background: var(--hover); }
+.k-reorder-item.k-on { background: var(--accent-weak); }
+.k-reorder:focus-visible .k-reorder-item.k-on { box-shadow: inset 0 0 0 1px var(--accent-text); }
+.k-reorder-item.k-lifted { z-index: 2; background: var(--surface-raised); box-shadow: var(--shadow-sm); transition: background var(--ease), box-shadow var(--ease); cursor: var(--cur-grabbing, grabbing); }
+.k-dragging .k-reorder-item:not(.k-lifted) { pointer-events: none; }
+.k-reorder-grip { display: flex; align-items: center; align-self: stretch; padding: 0 2px 0 var(--space-1); color: var(--text-disabled); touch-action: none; }
+.k-reorder-item:hover .k-reorder-grip, .k-reorder-item.k-on .k-reorder-grip { color: var(--text-weak); }
+.k-reorder-media { display: flex; flex: none; color: var(--text-weak); }
+.k-reorder-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.k-reorder-label, .k-reorder-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-reorder-detail { font-size: var(--text-sm); color: var(--text-weak); }
+.k-reorder-end { display: flex; align-items: center; gap: var(--space-1); flex: none; }

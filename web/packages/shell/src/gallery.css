@@ -32,3 +32,6 @@
 .gallery-levels { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .gallery-meters { display: flex; flex-direction: column; gap: 2px; }
 .gallery-table-box { max-height: 240px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.gallery-bar { border: 1px dashed var(--border-strong); min-height: 44px; }
+.gallery-col > .k-reorder { align-self: stretch; }
+.gallery-span { grid-column: 1 / -1; }

@@ -2,8 +2,8 @@
 // widgets.
 
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Plus, RotateCcw, X } from 'lucide-react';
-import { Button, Chip, IconButton, List, ListItem, Panel, Select, Slider } from '../../kit';
+import { Plus, RotateCcw, X } from 'lucide-react';
+import { Button, Chip, IconButton, List, ListItem, Panel, ReorderList, Select, Slider } from '../../kit';
 import { DESKTOP_WIDGET_INFO, shell, uid, useShell, type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig } from '../../shell/config';
 import { addBar, MODULES, option } from '../bar';
 import { addDesktopWidget } from '../Desktop';
@@ -19,7 +19,6 @@ type BarConfig = ShellConfig['bars'][number];
 function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: BarConfig[] }) {
   const [adding, setAdding] = useState<BarWidgetType>('clock');
   const update = (fn: (b: BarConfig) => void) => setShell((c) => { const b = c.bars.find((x) => x.id === bar.id); if (b) fn(b); });
-  const move = (i: number, by: number) => update((b) => { [b.widgets[i + by], b.widgets[i]] = [b.widgets[i], b.widgets[i + by]]; });
   const others = bars.filter((b) => b.id !== bar.id);
   return (
     <Panel className="set-bar">
@@ -32,31 +31,35 @@ function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: Ba
           if (await confirmDialog('Remove this bar?', 'Its widgets are removed with it.', 'Remove', true)) setShell((c) => { c.bars = c.bars.filter((b) => b.id !== bar.id); });
         }}>Remove bar</Button>
       </div>
-      <List label={`Widgets of bar ${index + 1}`}>
-        {bar.widgets.map((wd, i) => {
-          const info = MODULES[wd.type];
-          return (
-            <ListItem key={wd.id} title={info?.name || wd.type} tooltip={info?.description}
-              trailing={<>
-                {info?.options && Object.entries(info.options).map(([k, o]) => {
-                  const on = option(wd.type, wd.props, k);
-                  return <Chip key={k} on={on}
-                    onChange={(v) => update((b) => { const x = b.widgets[i]; x.props = { ...(x.props || {}), [k]: v }; })}>{o.label}</Chip>;
-                })}
-                <IconButton size="sm" icon={ChevronUp} label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)} />
-                <IconButton size="sm" icon={ChevronDown} label="Move later" disabled={i === bar.widgets.length - 1} onClick={() => move(i, 1)} />
-                {others.length > 0 && (
-                  <Select size="sm" value="" label="Move to another bar" options={[['', 'Move to…'], ...others.map((b) => [b.id, `Bar ${bars.indexOf(b) + 1} (${b.edge})`] as const)]}
-                    onChange={(to) => setShell((c) => {
-                      const from = c.bars.find((b) => b.id === bar.id)!, dest = c.bars.find((b) => b.id === to)!;
-                      dest.widgets.push(...from.widgets.splice(i, 1));
-                    })} />
-                )}
-                <IconButton size="sm" icon={X} label="Remove" onClick={() => update((b) => { b.widgets.splice(i, 1); })} />
-              </>} />
-          );
+      <ReorderList label={`Widgets of bar ${index + 1}`} group="bar-widgets" name={bar.id}
+        onReorder={(ids) => update((b) => { b.widgets = ids.map((x) => b.widgets.find((w) => w.id === x)!); })}
+        onRemove={(id) => update((b) => { b.widgets = b.widgets.filter((w) => w.id !== id); })}
+        onMoveOut={(id, to, at) => setShell((c) => {
+          const from = c.bars.find((b) => b.id === bar.id), dest = c.bars.find((b) => b.id === to);
+          const i = from?.widgets.findIndex((w) => w.id === id) ?? -1;
+          if (from && dest && i >= 0) dest.widgets.splice(at, 0, ...from.widgets.splice(i, 1));
         })}
-      </List>
+        items={bar.widgets.map((wd, i) => {
+          const info = MODULES[wd.type];
+          return {
+            id: wd.id, label: info?.name || wd.type, detail: info?.description,
+            end: <>
+              {info?.options && Object.entries(info.options).map(([k, o]) => {
+                const on = option(wd.type, wd.props, k);
+                return <Chip key={k} on={on}
+                  onChange={(v) => update((b) => { const x = b.widgets[i]; x.props = { ...(x.props || {}), [k]: v }; })}>{o.label}</Chip>;
+              })}
+              {others.length > 0 && (
+                <Select size="sm" value="" label="Move to another bar" options={[['', 'Move to…'], ...others.map((b) => [b.id, `Bar ${bars.indexOf(b) + 1} (${b.edge})`] as const)]}
+                  onChange={(to) => setShell((c) => {
+                    const from = c.bars.find((b) => b.id === bar.id)!, dest = c.bars.find((b) => b.id === to)!;
+                    dest.widgets.push(...from.widgets.splice(i, 1));
+                  })} />
+              )}
+              <IconButton size="sm" icon={X} label={`Remove ${info?.name || wd.type}`} onClick={() => update((b) => { b.widgets.splice(i, 1); })} />
+            </>,
+          };
+        })} />
       <div className="set-add">
         <Select size="sm" value={adding} label="Widget to add" options={WIDGET_TYPES.map((k) => [k, MODULES[k].name] as const)} onChange={setAdding} />
         <Button size="sm" icon={Plus} onClick={() => update((b) => { b.widgets.push({ id: uid(), type: adding }); })}>Add widget</Button>

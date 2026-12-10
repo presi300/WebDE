@@ -2,8 +2,8 @@
 // apps run.
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, MonitorUp, Pin, X } from 'lucide-react';
-import { Button, EmptyState, IconButton, List, ListItem, SearchField } from '../../kit';
+import { MonitorUp, Pin, X } from 'lucide-react';
+import { Button, EmptyState, IconButton, List, ListItem, ReorderList, SearchField } from '../../kit';
 import { useShell } from '../../shell/config';
 import { addToDesktop, launcherOf, loadApps, pin } from '../bar';
 import { AppIcon } from '../ui';
@@ -16,21 +16,19 @@ function Pinned() {
   const [q, setQ] = useState('');
   useEffect(() => { loadApps().then(setApps); }, []);
   const found = q.trim() ? apps.filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 30) : [];
-  const move = (i: number, by: number) => setShell((c) => { [c.pinned[i + by], c.pinned[i]] = [c.pinned[i], c.pinned[i + by]]; });
   return (
     <div className="set-stack">
       {pinned.length ? (
-        <List label="Pinned apps">
-          {pinned.map((p, i) => (
-            <ListItem key={p.id} media={<AppIcon name={p.icon} label={p.name} size={20} />} title={p.name} subtitle={p.cmd}
-              trailing={<>
-                <IconButton size="sm" icon={ChevronUp} label="Move earlier" disabled={i === 0} onClick={() => move(i, -1)} />
-                <IconButton size="sm" icon={ChevronDown} label="Move later" disabled={i === pinned.length - 1} onClick={() => move(i, 1)} />
-                <IconButton size="sm" icon={MonitorUp} label="Add to the desktop" onClick={() => addToDesktop(p)} />
-                <IconButton size="sm" icon={X} label={`Unpin ${p.name}`} onClick={() => setShell((c) => { c.pinned = c.pinned.filter((x) => x.id !== p.id); })} />
-              </>} />
-          ))}
-        </List>
+        <ReorderList label="Pinned apps"
+          onReorder={(ids) => setShell((c) => { c.pinned = ids.map((x) => c.pinned.find((p) => p.id === x)!); })}
+          onRemove={(id) => setShell((c) => { c.pinned = c.pinned.filter((x) => x.id !== id); })}
+          items={pinned.map((p) => ({
+            id: p.id, label: p.name, detail: p.cmd, media: <AppIcon name={p.icon} label={p.name} size={20} />,
+            end: <>
+              <IconButton size="sm" icon={MonitorUp} label="Add to the desktop" onClick={() => addToDesktop(p)} />
+              <IconButton size="sm" icon={X} label={`Unpin ${p.name}`} onClick={() => setShell((c) => { c.pinned = c.pinned.filter((x) => x.id !== p.id); })} />
+            </>,
+          }))} />
       ) : <EmptyState icon={Pin} title="Nothing pinned yet">Find an app below to pin it to the bar.</EmptyState>}
       <SearchField value={q} onChange={setQ} placeholder="Find an app to pin" aria-label="Find an app to pin" />
       {found.length > 0 && (

@@ -14,4 +14,6 @@ export { TitleBar, WindowCard, type WindowButtons } from './shell';
 export { Calendar, Graph, SortHeader, type Series } from './data';
 export { DataTable, type Column, type MenuPoint, type RowGroup } from './table';
 export { Meter } from './meter';
+export { Combobox, PathField, type Suggestion } from './combobox';
+export { ReorderList, type ReorderItem } from './reorder';
 export { accentColors, applyTheme, contrast, parseHex } from './theme';

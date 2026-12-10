@@ -603,12 +603,13 @@ choice, every GTK Flatpak waited 25 s at start). WebDE's backend, served by the 
 - **Settings**: apps follow the shell's dark/light theme, accent colour, animations setting
   and cursor (libadwaita, GTK 4, Qt 6, Flatpaks), live.
 - **File chooser**: a file dialog in the page, with your places (home, XDG folders, GTK
-  bookmarks), filters, new folders, hidden files and a typed path (double-click the path,
-  or the pencil). Its search finds files and folders by name in the folder shown and below
+  bookmarks), filters, new folders, hidden files and a path field: type or paste a path
+  (`~` is home) and it lists the folders that match (Tab completes, `/` goes into the one
+  chosen, Enter opens). Its search finds files and folders by name in the folder shown and below
   it (nearest first, each with the folder it's in; up to 6 levels, without hidden folders
   unless they're shown, or `node_modules`); a folder found opens with a double click.
   Keys: the arrows (Shift for a range when several can be picked), Enter, Backspace for
-  the folder above, typing to search, Escape. **From this device** copies files from the
+  the folder above, `/` or `~` to type a path, typing to search, Escape. **From this device** copies files from the
   machine the browser runs on into the folder shown and opens them.
 - **Inhibit**: an app keeping the screen on keeps the browser's screen on (Wake Lock).
 - **Notification**: portal notifications (Flatpaks, GApplication) appear with WebDE's own.

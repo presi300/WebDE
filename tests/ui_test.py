@@ -473,6 +473,23 @@ def main():
             shot("pills")
             tab.js("[...document.querySelectorAll('.set-bar button')].find(b => b.textContent === 'A button per window').click()")
             tab.until("document.querySelectorAll('.bar .task-icons').length === 1", 5, "the icons back")
+            # The widgets' order: Alt with an arrow moves one, and dragging.
+            labels = "[...document.querySelector('.set-bar .k-reorder').querySelectorAll('.k-reorder-label')].map(e => e.textContent)"
+            before = tab.js(labels)
+            tab.js("document.querySelector('.set-bar .k-reorder').focus()")
+            press("ArrowDown", "ArrowDown", 40)
+            press("ArrowDown", "ArrowDown", 40, modifiers=1)
+            moved = tab.js(labels)
+            check(moved == [before[1], before[0]] + before[2:], f"Alt+↓ moves the first one down: {moved}")
+            check(tab.js("document.querySelector('.set-bar .k-sr').textContent") == f"{before[0]} moved to 2 of {len(before)}", "and says so")
+            r = tab.js("(() => { const i = document.querySelectorAll('.set-bar .k-reorder-item'); const a = i[1].querySelector('.k-reorder-grip').getBoundingClientRect(), b = i[0].getBoundingClientRect(); return [a.x + a.width / 2, a.y + a.height / 2, b.y + 4]; })()")
+            tab.call("Input.dispatchMouseEvent", type="mousePressed", x=r[0], y=r[1], button="left", clickCount=1)
+            for k in range(1, 6):
+                tab.call("Input.dispatchMouseEvent", type="mouseMoved", x=r[0], y=r[1] + (r[2] - r[1]) * k / 5, button="left", buttons=1)
+                time.sleep(0.03)
+            check(tab.js("!!document.querySelector('.set-bar .k-reorder-item.k-lifted')"), "a dragged widget lifts")
+            tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=r[0], y=r[2], button="left", clickCount=1)
+            tab.until(f"JSON.stringify({labels}) === {json.dumps(json.dumps(before, separators=(',', ':')))}", 5, "dragging it back up")
 
         def press(key, code, vk, modifiers=0, up=True):
             tab.call("Input.dispatchKeyEvent", type="rawKeyDown", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=modifiers)
@@ -1055,13 +1072,37 @@ def main():
             check(found == ["Photos 2024 | in Projects/beta"], f"found: {found}")
             shot("file-search")
             tab.js("document.querySelector('.fd-entry').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
-            tab.until("document.querySelector('.fd-crumb.k-on')?.textContent === 'Photos 2024'", 5, "the folder found opened")
+            path = "document.querySelector('.fd-path input').value"
+            tab.until(f"{path}.endsWith('/Photos 2024/')", 5, "the folder found opened")
             check(tab.js("document.querySelector('.fd-search input').value") == "", "and the search cleared")
             tab.js("document.querySelector('.fd-list').focus()")
             press("Backspace", "Backspace", 8)
-            tab.until("document.querySelector('.fd-crumb.k-on')?.textContent === 'beta'", 5, "Backspace to go up")
-            tab.js("[...document.querySelectorAll('.fd-crumb')].find(b => b.textContent === 'files').click()")
+            tab.until(f"{path}.endsWith('/beta/')", 5, "Backspace to go up")
+
+            # The path: typed, it lists the folders that match.
+            def type_path(text):
+                tab.js(f"""(() => {{ const i = document.querySelector('.fd-path input'); i.focus();
+                  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, {json.dumps(text)});
+                  i.dispatchEvent(new Event('input', {{bubbles: true}})); }})()""")
+                time.sleep(0.2)
+            options = "[...document.querySelectorAll('.fd-path .k-combobox-option')].map(o => o.textContent)"
+            type_path(f"{root}/Pro")
+            tab.until(f"JSON.stringify({options}) === '[\"Projects/\"]'", 5, "the folder that matches")
+            press("Tab", "Tab", 9)
+            check(tab.js(path) == f"{root}/Projects/", f"Tab completes: {tab.js(path)!r}")
+            tab.until(f"JSON.stringify({options}) === '[\"alpha/\",\"beta/\"]'", 5, "the folders inside")
+            type_path(f"{root}/Projects/b")
+            tab.until(f"{options}.length === 1", 5, "one left")
+            press("/", "Slash", 191)
+            check(tab.js(path) == f"{root}/Projects/beta/", f"/ goes into it: {tab.js(path)!r}")
+            tab.until(f"{options}[0] === 'Photos 2024/'", 5, "its folders")
+            shot("file-path")
+            press("Escape", "Escape", 27)
+            check(tab.js("!!document.querySelector('.file-dialog') && !document.querySelector('.fd-path .k-combobox-list')"), "Escape closes the list, not the dialog")
+            type_path(root)
+            press("Enter", "Enter", 13)
             tab.until("document.querySelectorAll('.file-dialog .fd-entry').length === 3", 5, "back in the first folder")
+            check(tab.js("document.activeElement === document.querySelector('.fd-list')"), "and the list has the keyboard")
             tab.js("[...document.querySelectorAll('.fd-entry')].find(e => e.innerText.startsWith('photo.png')).click()")
             shot("file-dialog")
             tab.js("[...document.querySelectorAll('.fd-actions button')].find(b => b.textContent === 'Open').click()")
