@@ -321,6 +321,20 @@ def main():
             tab.js("[...document.querySelectorAll('button, [role=menuitem]')].find(b => b.textContent.includes('Change wallpaper')).click()")
             tab.until("document.querySelector('.k-target')?.dataset.setting === 'theme.wallpaper'", 15, "the wallpaper setting, marked")
             check(tab.js("document.querySelector('.settings-section.k-on')?.textContent.trim()") == "Appearance", "in Appearance")
+            # The status menu's link scrolls Settings to the setting, and
+            # nothing around it: the desktop must not move.
+            # (With Settings partly below the screen's edge, centring the
+            # setting used to scroll the whole desktop.)
+            tab.js("(() => { const s = webde.manager.active; const w = [...s.wins.values()].find(x => x.kind === 'web'); window.__y = w.y; w.y = 420; s.changed(); })()")
+            time.sleep(0.5)
+            tab.js("document.querySelector('.status-btn').click()")
+            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
+            tab.js("[...document.querySelectorAll('.status-action')].find(b => b.textContent.includes('Streaming settings')).click()")
+            tab.until("document.querySelector('.k-target')?.dataset.setting === 'stream.own.quality'", 15, "the quality setting, marked")
+            time.sleep(0.5)
+            moved = tab.js("[document.scrollingElement, ...document.querySelectorAll('*')].filter(e => e && (e.scrollTop || e.scrollLeft) && !e.closest('.settings-body')).map(e => (e.className || e.tagName) + ' ' + e.scrollTop).slice(0, 5)")
+            tab.js("(() => { const s = webde.manager.active; const w = [...s.wins.values()].find(x => x.kind === 'web'); w.y = window.__y; s.changed(); })()")
+            check(not moved, f"nothing outside Settings scrolled: {moved}")
 
         def streaming():
             open_section("Streaming")

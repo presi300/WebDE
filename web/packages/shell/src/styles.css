@@ -4,7 +4,9 @@
 /* Colours, sizes and the theme's values: kit/tokens.css. */
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+/* clip, not hidden: nothing may scroll these (a scrollIntoView or focus()
+   inside a window would move the whole desktop). */
+html, body, #root { margin: 0; height: 100%; overflow: clip; }
 /* Fingers drag windows, icons and panels rather than pan or zoom the page.
    Scrolling lists still scroll (each scroll container decides for itself). */
 html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
@@ -55,7 +57,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .edge { display: flex; flex: none; }
 .edge.top, .edge.bottom { flex-direction: column; }
 .edge.left, .edge.right { flex-direction: row; }
-.desktop-area { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.desktop-area { position: relative; flex: 1; min-width: 0; overflow: clip; }
 .desktop-bg { position: absolute; inset: 0; }
 
 /* Each session's windows; the layer itself lets clicks through to the
@@ -320,7 +322,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 /* ---------------------------------------------------------------- shell windows */
 
 .window.web .clip { display: none; }
-.web-content { position: absolute; inset: 0; overflow: hidden; background: var(--panel-solid); border-radius: 0 0 var(--radius) var(--radius); user-select: text; -webkit-user-select: text; }
+.web-content { position: absolute; inset: 0; overflow: clip; background: var(--panel-solid); border-radius: 0 0 var(--radius) var(--radius); user-select: text; -webkit-user-select: text; }
 .window.maximized .web-content { border-radius: 0; }
 
 .web-content { container-type: size; }

@@ -79,6 +79,18 @@ export function SettingRow({ id, label, description, children, badge, aside, dis
   );
 }
 
+/** Scrolls `box` so `el` (inside it) shows: `nearest` scrolls only as far
+ * as needed, `center` puts it in the middle. Only `box` moves, unlike
+ * `scrollIntoView`, which also scrolls everything around it (the desktop
+ * under a window). */
+export function scrollToShow(box: HTMLElement | null | undefined, el: Element | null | undefined, block: 'nearest' | 'center' = 'nearest') {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (block === 'center') box.scrollTop += r.top - b.top - (box.clientHeight - r.height) / 2;
+  else if (r.top < b.top) box.scrollTop += r.top - b.top;
+  else if (r.bottom > b.bottom) box.scrollTop += Math.min(r.bottom - b.bottom, r.top - b.top);
+}
+
 /** Rows to pick from; arrow keys move between them. */
 export function List({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Info, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, cls, Icon, SearchField, Section, SettingRow } from '../../kit';
+import { Badge, Button, cls, Icon, scrollToShow, SearchField, Section, SettingRow } from '../../kit';
 import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';
@@ -111,8 +111,7 @@ function SettingsWindow({ w }: { w: Win }) {
   // A link's setting: scrolled to and marked for a moment.
   useEffect(() => {
     if (!target) return;
-    const el = bodyRef.current?.querySelector(`[data-setting="${CSS.escape(target)}"]`);
-    el?.scrollIntoView({ block: 'center' });
+    scrollToShow(bodyRef.current, bodyRef.current?.querySelector(`[data-setting="${CSS.escape(target)}"]`), 'center');
     const t = setTimeout(() => setTarget(null), 2500);
     return () => clearTimeout(t);
   }, [target, section]);

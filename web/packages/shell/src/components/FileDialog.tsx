@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { type FileDialogReq, type Session, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, EmptyState, Highlight, Icon, IconButton, SearchField, Select, TextField, Toggle } from '../kit';
+import { Button, cls, EmptyState, Highlight, Icon, IconButton, scrollToShow, SearchField, Select, TextField, Toggle } from '../kit';
 import { ask, confirmDialog } from './ui';
 
 /** A file or folder: in the folder shown (`path` is its name), or found
@@ -152,7 +152,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
       const depth = (e: Entry) => e.path.split('/').length;
       return depth(a) - depth(b) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     }), [entries, found, searching, test, pickDir]);
-  useEffect(() => { listRef.current?.querySelector('.fd-entry.selected')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+  useEffect(() => { scrollToShow(listRef.current, listRef.current?.querySelector('.fd-entry.selected')); }, [sel]);
 
   const finish = (paths: string[] | null) => s.fileDialogDone(d.id, paths, choices, d.filters.length ? filter : null);
   const full = (e: Entry) => join(dir, e.path);

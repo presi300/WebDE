@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight, CircleStop, Layers, SearchX, TriangleAlert } from 'lucide-react';
 import { api, toasts, type App, type MonitorApp, type MonitorStats, type ProcessStat } from '@webde/client';
-import { Button, Chip, EmptyState, Icon, SearchField, SortHeader, type MenuItem } from '../../kit';
+import { Button, Chip, EmptyState, Icon, scrollToShow, SearchField, SortHeader, type MenuItem } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, kib, pct, rate } from './data';
 
@@ -138,7 +138,7 @@ export function Processes({ stats, installed, onSession }: { stats: MonitorStats
   const current = lines.find((l) => l.key === selected) || null;
 
   useEffect(() => {
-    tableRef.current?.querySelector('tr.k-on')?.scrollIntoView({ block: 'nearest' });
+    scrollToShow(tableRef.current, tableRef.current?.querySelector('tr.k-on'));
   }, [selected]);
 
   const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });

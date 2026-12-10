@@ -7,7 +7,7 @@ import {
   Terminal, type LucideIcon,
 } from 'lucide-react';
 import { type App, manager, type Session, launch as launchApp } from '@webde/client';
-import { anchorOf, Button, cls, Highlight, Icon, Popover, SearchField, type Anchor } from '../../kit';
+import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, type Anchor } from '../../kit';
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { openMonitor, openSettings } from '../WebApps';
@@ -86,7 +86,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   const entries: Entry[] = [...frequent.map((app) => ({ app })), ...list];
   const tiles = frequent.length;
   useEffect(() => setSel(0), [q, cat]);
-  useEffect(() => { listRef.current?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+  useEffect(() => { scrollToShow(listRef.current, listRef.current?.querySelector('[data-selected]')); }, [sel]);
 
   const start = (a: App) => {
     const l = launcherOf(a);
