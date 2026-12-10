@@ -79,7 +79,8 @@ fn add_damage(states: &SurfaceData, r: R) {
 /// Only the damaged part of the buffer is copied (and, for dmabufs, read
 /// back from the GPU): for a big window where a button changes, that's the
 /// difference between a few KB and many MB per frame.
-pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>) {
+/// True if the app drew: the commit came with a buffer.
+pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>) -> bool {
     let (assignment, damage, scale, transformed) = {
         let mut guard = states.cached_state.get::<SurfaceAttributes>();
         let attrs = guard.current();
@@ -90,9 +91,9 @@ pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>)
         Some(BufferAssignment::NewBuffer(buffer)) => buffer,
         Some(BufferAssignment::Removed) => {
             *surface_buf(states).lock().unwrap() = None;
-            return;
+            return true;
         }
-        None => return,
+        None => return false,
     };
     let vp = *states.cached_state.get::<ViewportCachedState>().current();
     let size = buffer_dimensions(&buffer);
@@ -160,6 +161,7 @@ pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>)
     if let Some(r) = logical {
         add_damage(states, r);
     }
+    true
 }
 
 /// Debug: check partial updates against full copies (set at startup).
@@ -351,6 +353,18 @@ struct Entry {
     loc: Point<i32, Logical>,
     logical: Option<Size<i32, Logical>>,
     damage: Option<R>,
+}
+
+fn layout(root: &WlSurface) -> Vec<Placement> {
+    surface_tree(root).into_iter().map(|(s, loc)| (s.id(), loc, with_states(&s, logical_size))).collect()
+}
+
+/// Whether the canvas already shows the window as it is.
+pub fn up_to_date(root: &WlSurface, scale: f64, canvas: &Canvas) -> bool {
+    canvas.img.is_some()
+        && canvas.scale == scale
+        && canvas.layout == layout(root)
+        && surface_tree(root).iter().all(|(s, _)| with_states(s, |st| pending_damage(st).lock().unwrap().is_none()))
 }
 
 /// Bring a window's canvas up to date. Returns the root surface's logical

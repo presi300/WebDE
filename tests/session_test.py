@@ -24,6 +24,11 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
   input       mouse side buttons, a touchpad scroll and its end (bug 7), touch
   send_keys   keys sent to an app behind another reach only it, pressed then
               let go backwards; the one in front keeps the keyboard
+  timing      frames an app queues (fifo) are each shown in turn, and each
+              one's time reported (presentation-time); without fifo only the
+              newest is; one with a time waits for it (commit-timing); a
+              hidden window's queue moves on; a game's window goes to video
+              at its first new frame (content-type)
   sessions    a second session is independent, and ends
 
 Standard library only, apart from what the apps need (the dev shell has it).
@@ -58,6 +63,7 @@ class Page:
         self.ws = ws
         self.seen = []
         self.frames = set()
+        self.codecs = {}  # window: the codecs of its frames, in order
         self.last_click = 0.0
 
     def send(self, msg):
@@ -74,7 +80,9 @@ class Page:
         if kind == "text":
             self.seen.append(msg)
         elif msg[:1] == b"\x07" and len(msg) >= 5:
-            self.frames.add(int.from_bytes(msg[1:5], "little"))
+            wid = int.from_bytes(msg[1:5], "little")
+            self.frames.add(wid)
+            self.codecs.setdefault(wid, []).append(msg[17])
 
     def pump(self, seconds):
         end = time.time() + seconds
@@ -450,6 +458,62 @@ def check_send_keys(page, tmp):
         page.send({"t": "close", "id": p.id})
 
 
+class Protocols(App):
+    """tests/apps/protocols.py and its window."""
+
+    def __init__(self, page, tmp, what):
+        since = page.mark()
+        super().__init__(page, tmp, f"protocols-{what}", "protocols.py", what)
+        self.win = page.expect(is_("new_toplevel", title=f"protocols {what}"), 10, f"the {what} window", since)
+        self.id = self.win["id"]
+
+    def ask(self, cmd, timeout=20):
+        since = self.mark()
+        self.do(cmd)
+        line = self.wait_log(lambda x: x.startswith((cmd, "error")), timeout, f"the app's answer to {cmd}", since)
+        return dict(f.split("=") for f in line.split()[1:]) if "=" in line else line
+
+
+H264 = 4
+
+
+def check_timing(page, tmp):
+    p = Protocols(page, tmp, "timing")
+    # 20 frames at 60 a second take about a third of a second.
+    got = p.ask("fifo")
+    check(got["shown"] == "20" and got["steps"] == "ok" and got["clock"] == "1", f"every queued frame shown, each a refresh later: {got}")
+    check(250 <= int(got["span"]) <= 1500, f"at the display's pace: {got}")
+    got = p.ask("mailbox")
+    check(int(got["shown"]) <= 5 and int(got["discarded"]) >= 15, f"without fifo, only the newest: {got}")
+    got = p.ask("timer")
+    check(-1 <= int(got["late"]) <= 100, f"a timed frame waits for its time: {got}")
+    # Nobody sees it: its frames move on (slowly), none is called shown.
+    page.send({"t": "hidden", "id": p.id, "on": True})
+    page.pump(0.3)
+    p.do("fifo")
+    page.pump(2.5)
+    page.send({"t": "hidden", "id": p.id, "on": False})
+    line = p.wait_log(lambda x: x.startswith("fifo") and "discarded=0" not in x, 20, "the hidden window's queue to move on")
+    got = dict(f.split("=") for f in line.split()[1:])
+    check(int(got["shown"]) + int(got["discarded"]) == 20 and 1 <= int(got["discarded"]) <= 5, f"a few taken unseen, the rest shown after: {got}")
+    page.send({"t": "close", "id": p.id})
+    p.stop()
+
+    # One new frame a second: only a window that says it's a game is video.
+    page.send({"t": "caps", "h264": True, "webp": False})
+    for what, video in (("content-game", True), ("content-none", False)):
+        q = Protocols(page, tmp, what)
+        page.frame(q.id, 10, f"a frame of {what}")
+        page.pump(1)
+        page.codecs[q.id] = []
+        q.do("frame")
+        page.pump(1)
+        codecs = page.codecs[q.id]
+        check(codecs and (codecs[0] == H264) == video, f"{what}: its next frame {'is' if video else 'is not'} video: {codecs}")
+        q.stop()
+    page.send({"t": "caps", "h264": False, "webp": False})
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -502,6 +566,7 @@ def main():
             ("mic", lambda: check_mic(page, hello, tmp)),
             ("input", lambda: check_input(page, tmp)),
             ("send_keys", lambda: check_send_keys(page, tmp)),
+            ("timing", lambda: check_timing(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

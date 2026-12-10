@@ -76,6 +76,8 @@ pub struct Win {
     pub mapped: bool,
     /// Something in the surface tree was committed since the last frame.
     pub dirty: bool,
+    /// Its app drew since it was last composed (and didn't only commit).
+    pub drew: bool,
     /// Encoding, flow control and codec state of what's sent.
     pub stream: crate::stream::WinStream,
     /// What the browser shows, for redrawing only damaged parts.
@@ -182,6 +184,7 @@ pub struct State {
     /// A mobile session (see `sessions::Meta::mobile`).
     pub mobile: bool,
     pub extras: crate::extras::Extras,
+    pub timing: crate::timing::Timing,
     pub pointer: crate::pointer::PointerExtra,
     pub start: Instant,
     pub socket_name: String,
@@ -317,6 +320,7 @@ impl State {
             kind,
             mapped: false,
             dirty: false,
+            drew: false,
             stream: Default::default(),
             canvas: Default::default(),
             sent_geo: None,
@@ -422,9 +426,9 @@ impl State {
 
     /// Send a window's frame callbacks, noting when.
     pub fn release_callbacks(&mut self, id: u32, now: std::time::Instant) {
+        let max_fps = self.net.prefs.max_fps;
         if let Some(w) = self.win_mut(id) {
-            w.stream.last_callback = Some(now);
-            w.stream.callbacks_pending = false;
+            w.stream.called_back(now, max_fps);
         }
         self.send_frame_callbacks(id);
     }
@@ -572,6 +576,7 @@ impl CompositorHandler for State {
 
     fn new_surface(&mut self, surface: &WlSurface) {
         self.update_surface_scale(surface);
+        State::watch_commit_times(surface);
         // A GPU buffer may still be being rendered when it's committed.
         // Hold the commit until it's ready, so reading it back (in
         // `commit`) never waits for the client's GPU work: that stalled the
@@ -635,15 +640,18 @@ impl CompositorHandler for State {
         // away so the client can reuse it.
         let gpu = self.gpu.as_mut();
         let t0 = std::time::Instant::now();
-        with_states(surface, |states| frame::apply_commit(states, gpu));
-        tracing::trace!("commit applied in {:?}", t0.elapsed());
+        let drew = with_states(surface, |states| frame::apply_commit(states, gpu));
+        let took = t0.elapsed();
+        tracing::trace!("commit applied in {took:?}");
 
         // The pointer cursor is a surface too.
         if matches!(&self.cursor, CursorImageStatus::Surface(s) if s == surface) {
             self.send_cursor();
+            self.shown_at_once(surface);
             return;
         }
         if self.dnd_icon_commit(surface) {
+            self.shown_at_once(surface);
             return;
         }
 
@@ -654,10 +662,18 @@ impl CompositorHandler for State {
                 crate::xwayland::adopt_for_surface(self, surface);
                 match self.win_for_surface(surface) {
                     Some(id) => id,
-                    None => return,
+                    None => {
+                        self.shown_at_once(surface);
+                        return;
+                    }
                 }
             }
         };
+        if drew {
+            let w = self.win_mut(id).unwrap();
+            w.drew = true;
+            w.stream.log.commit(took);
+        }
         let w = self.win(id).unwrap();
         let is_root = w.surface() == surface;
 
@@ -682,6 +698,15 @@ impl CompositorHandler for State {
 }
 
 impl State {
+    /// A surface that isn't part of a window (a cursor, a drag's icon) has
+    /// no frames to wait for: whatever its app queued can follow.
+    fn shown_at_once(&mut self, surface: &WlSurface) {
+        let now = std::time::Instant::now();
+        let shown = crate::stream::Shown { at: now, seq: self.timing.refreshes(now, self.net.prefs.max_fps) };
+        self.content_taken(surface, Some(shown));
+        self.queue_pump();
+    }
+
     /// Mark a window dirty and announce/withdraw it to the browser when it
     /// gains or loses its buffer.
     /// Send frames as soon as the current batch of client requests is

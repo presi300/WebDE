@@ -29,6 +29,7 @@ mod settings;
 mod dnd;
 mod ime;
 mod extras;
+mod timing;
 mod icons;
 mod pointer;
 mod browser;
@@ -471,6 +472,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         pads: Default::default(),
         mobile,
         extras: extras::Extras::new(&dh, event_loop.handle()),
+        timing: timing::Timing::new(&dh),
         pointer: Default::default(),
         net: stream::Net::new(config.stream.clone()),
         enc_done,

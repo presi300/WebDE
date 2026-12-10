@@ -12,6 +12,8 @@
 //! Confinement is accepted but not enforced: the browser can't confine the
 //! real cursor to a region.
 
+use std::time::{Duration, Instant};
+
 use serde_json::json;
 use smithay::input::pointer::{PointerHandle, RelativeMotionEvent};
 use smithay::reexports::wayland_server::Resource;
@@ -43,6 +45,44 @@ pub struct PointerExtra {
     pub x_top: Option<u32>,
     /// The window the pointer was last over.
     pub win: Option<u32>,
+    pub log: MotionLog,
+}
+
+/// How pointer movement arrives, logged once a second while it's busy (at
+/// `debug`): gaps between messages are what a game shows as skipping.
+#[derive(Default)]
+pub struct MotionLog {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    n: u32,
+    longest_gap: Duration,
+}
+
+/// Fewer movements a second than this aren't worth a line.
+const LOG_MIN_MOTIONS: u32 = 30;
+
+impl MotionLog {
+    pub fn motion(&mut self, locked: bool) {
+        let now = Instant::now();
+        if let Some(t) = self.last.replace(now) {
+            self.longest_gap = self.longest_gap.max(now - t);
+        }
+        self.n += 1;
+        let since = *self.since.get_or_insert(now);
+        if now - since < Duration::from_secs(1) {
+            return;
+        }
+        if self.n >= LOG_MIN_MOTIONS {
+            tracing::debug!(
+                "pointer{}: {} movements in {:.1} s, at most {:.0} ms apart",
+                if locked { " (locked)" } else { "" },
+                self.n,
+                (now - since).as_secs_f64(),
+                self.longest_gap.as_secs_f64() * 1000.0,
+            );
+        }
+        *self = MotionLog { since: Some(now), last: Some(now), ..Default::default() };
+    }
 }
 
 impl State {
@@ -76,6 +116,7 @@ impl State {
         }
         if lock != self.pointer.locked {
             let id = lock.as_ref().and_then(|s| self.win_for_surface(s));
+            tracing::debug!("pointer lock: {}", id.map_or("let go".into(), |id| format!("window {id}")));
             self.pointer.locked = lock;
             self.send_json(json!({"t": "pointer_lock", "id": id, "on": id.is_some()}));
         }
@@ -85,6 +126,7 @@ impl State {
     pub fn pointer_lock_lost(&mut self) {
         let ptr = self.seat.get_pointer().unwrap();
         if let Some(s) = self.pointer.locked.take() {
+            tracing::debug!("pointer lock: lost in the browser");
             with_pointer_constraint(&s, &ptr, |c| {
                 if let Some(c) = c {
                     c.deactivate();

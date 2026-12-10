@@ -361,12 +361,14 @@ fn handle_msg(state: &mut State, msg: In) {
             let p = Point::from((x, y));
             let focus = surface_at(w.surface(), x, y);
             let ptr = state.seat.get_pointer().unwrap();
+            let locked = state.pointer.locked.as_ref().is_some_and(|s| s.is_alive());
+            state.pointer.log.motion(locked);
             // A locked pointer stays put: only the movement counts. (Until
             // the browser's own lock takes over, or while it's let go, the
             // page still reports where its cursor is. Moving the pointer
             // there undoes the warps of games that lock it, Xwayland's
             // emulation of X11 pointer warps included, and the view jumps.)
-            if state.pointer.locked.as_ref().is_some_and(|s| s.is_alive()) {
+            if locked {
                 if dx != 0.0 || dy != 0.0 {
                     state.relative_motion(dx, dy);
                     ptr.frame(state);
@@ -617,6 +619,9 @@ fn handle_msg(state: &mut State, msg: In) {
             t.frame(state);
         }
         In::Configure { id, w, h, maximized, fullscreen, tiled } => {
+            if fullscreen {
+                tracing::debug!("window {id}: asked to be full screen at {w}x{h} (scale {})", state.scale);
+            }
             if let Some(win) = state.win(id)
                 && let WinKind::X11(x) = &win.kind {
                 let _ = x.set_maximized(maximized && !fullscreen);
@@ -987,6 +992,14 @@ pub fn sound_format(state: &mut State) {
 /// Called every tick: encode and send dirty windows, and keep clients
 /// ticking when there's nothing (or nobody) to send to.
 pub fn pump_frames(state: &mut State) {
+    pump_once(state);
+    // Frames apps had queued behind the ones just taken (timing.rs).
+    while state.resume_queued() {
+        pump_once(state);
+    }
+}
+
+fn pump_once(state: &mut State) {
     use crate::stream::{Job, Work, WinStream};
     // Notice a pointer lock the client gave up.
     if state.pointer.locked.is_some() {
@@ -1008,8 +1021,16 @@ pub fn pump_frames(state: &mut State) {
         let Some(w) = state.win(id) else { continue };
         let Some(out) = out.clone().filter(|_| w.mapped) else {
             if w.dirty {
+                // At the frame rate cap, though nobody looks: apps that draw
+                // whenever they may would otherwise never rest.
+                if let Some(t) = w.stream.callback_slot(max_fps, now).filter(|_| w.mapped) {
+                    wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+                    continue;
+                }
+                let root = w.wl.clone();
                 state.win_mut(id).unwrap().dirty = false;
-                state.send_frame_callbacks(id);
+                state.release_callbacks(id, now);
+                state.content_taken(&root, None);
             }
             continue;
         };
@@ -1019,17 +1040,31 @@ pub fn pump_frames(state: &mut State) {
         // player in the background redrew at 60 fps).
         if w.hidden {
             if w.dirty && w.stream.last_callback.is_none_or(|t| now - t >= HIDDEN_FRAME_EVERY) {
+                let root = w.wl.clone();
                 state.release_callbacks(id, now);
+                state.content_taken(&root, None);
             }
             continue;
         }
         let idle_lossy = !w.dirty
             && w.stream.lossy.is_some()
             && w.stream.last_change.is_none_or(|t| now - t >= refine_after);
+        // Callbacks owed at the next refresh (below).
+        if w.stream.callback_due {
+            match w.stream.callback_slot(max_fps, now) {
+                Some(t) => wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t))),
+                None => state.release_callbacks(id, now),
+            }
+        }
+        let Some(w) = state.win(id) else { continue };
         if !(w.dirty || idle_lossy) {
             continue;
         }
-        if !w.stream.can_send(max_fps, max_in_flight, now) {
+        // A commit that changes nothing on screen: it isn't a frame and
+        // takes no slot (Mesa's Vulkan sends one after each frame, to wait
+        // for it with fifo; waiting a refresh for each halved the rate).
+        let empty = w.dirty && !w.drew && frame::up_to_date(&w.wl, scale, &w.canvas);
+        if !empty && !w.stream.can_send(max_fps, max_in_flight, now) {
             tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
             if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
@@ -1044,14 +1079,22 @@ pub fn pump_frames(state: &mut State) {
             _ => false,
         };
         let mut pre: Vec<Message> = Vec::new();
+        let mut taken = None;
+        let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
         let (img_w, img_h, work) = if w.dirty {
             w.dirty = false;
+            w.drew = false;
             let root = w.wl.clone();
             let t0 = std::time::Instant::now();
             let composed = frame::compose_window(&root, scale, &mut w.canvas, !w.stream.video);
             tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
+            w.stream.log.composed(t0.elapsed());
+            if let Some(line) = w.stream.log.line(now, w.stream.video) {
+                tracing::debug!("window {id}: {line}");
+            }
             let Some((logical, changed)) = composed else {
                 state.send_frame_callbacks(id);
+                state.content_taken(&root, None);
                 continue;
             };
             let geo = window_geometry(w.surface(), logical);
@@ -1077,11 +1120,15 @@ pub fn pump_frames(state: &mut State) {
                 for m in pre {
                     let _ = out.send(m);
                 }
-                state.send_frame_callbacks(id);
+                // The app may draw on at the next refresh.
+                w.stream.callback_due = true;
+                let t = w.stream.callback_slot(max_fps, now).unwrap_or(now);
+                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+                state.content_taken(&root, Some(shown));
                 continue;
             };
             let rects: Vec<frame::R> = changed.iter().map(|&(x, y, cw, ch)| frame::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
-            let work = match w.stream.plan(net, img, &rects, now) {
+            let work = match w.stream.plan(net, img, &rects, crate::timing::content_of(&root), now) {
                 None => {
                     let key = std::mem::take(&mut w.stream.need_key);
                     w.stream.note_lossy(frame::R::new(0, 0, img.w as i32, img.h as i32));
@@ -1115,6 +1162,7 @@ pub fn pump_frames(state: &mut State) {
                         .collect(),
                 ),
             };
+            taken = Some(root);
             (img.w, img.h, work)
         } else {
             // Re-send what was sent lossily, now that it's settled.
@@ -1133,13 +1181,16 @@ pub fn pump_frames(state: &mut State) {
         };
         let seq = w.stream.sent_seq.wrapping_add(1);
         let job = Job { out, pre, id, seq, buf_w: img_w, buf_h: img_h, work };
-        w.stream.submit(job, &enc_done, now);
+        w.stream.submit(job, &enc_done);
         // Let the client draw the next frame now if another may be in
         // flight; otherwise when the browser catches up.
         let release = w.stream.unacked() < max_in_flight;
         w.stream.callbacks_pending = !release;
         if release {
             state.release_callbacks(id, now);
+        }
+        if let Some(root) = taken {
+            state.content_taken(&root, Some(shown));
         }
     }
     if let Some(t) = wake {

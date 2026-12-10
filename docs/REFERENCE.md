@@ -27,8 +27,19 @@ with feedback), `viewporter`, `fractional-scale`, `cursor-shape`, `xdg-activatio
 `xwayland-shell` (X11 apps through Xwayland), `text-input-v3` (browser IME),
 `pointer-constraints` + `relative-pointer` (browser Pointer Lock), `idle-inhibit` (Screen
 Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
-`xdg-system-bell`, `wlr-layer-shell` (see below); `wl_touch` and drag and drop on
+`xdg-system-bell`, `wlr-layer-shell` (see below); `presentation-time`, `fifo`,
+`commit-timing` and `content-type` (see Frame timing); `wl_touch` and drag and drop on
 `wl_data_device`.
+
+**Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
+handed to the encoder, at most `stream.max_fps` times a second on a steady grid; that rate
+is the refresh apps are told. Apps get that time for each frame (`wp_presentation`, on the
+monotonic clock), and frames they queue go out one per refresh (`fifo`, which Mesa's Vulkan
+uses) or at the time they ask for (`commit-timing`). In a window nobody sees, frames are
+discarded and queued ones move on about once a second; with no page connected, at
+`max_fps`. Redrawing the same picture counts as a frame; a commit that changes nothing
+doesn't. A window that says it shows a game or a video (`content-type`) goes to video at its
+first big change, and one that says it shows a photo stays with stills unless it keeps moving.
 
 **Activation** (`xdg-activation`): an app may bring its window to the front only when the
 user asked for it: its token comes from a click or key press in the window that has the

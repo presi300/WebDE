@@ -121,10 +121,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Notifications: send `ActivationToken` (an xdg-activation token) before `ActionInvoked`, as the spec says (found by 9's session test, 2026-12-09). Apps come to the front after a click on their notification anyway (the 5 s grace after a click in the shell), but with the token they don't depend on it.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 15. Wayland protocols (additions and order approved 2026-12-10; "ours": Smithay 0.7 has no usable code for it), one commit per step:
-    1. Frame timing, with log points to compare before and after (bugs 12–14):
-        - content-type-v1: apps say "game", "video" or "photo"; choose video vs lossless from the first frame instead of guessing from update rate.
-        - presentation-time: tell apps when each frame was shown (WebDE knows when it went out), for smooth pacing in mpv, Chromium/Electron and games.
-        - fifo-v1 and commit-timing-v1: frame pacing for Vulkan (Mesa) without relying on frame callbacks alone; SDL3 picks Wayland by default only with fifo. May move SDL3 games from X11 to Wayland: try real games.
+    1. Frame timing: presentation-time, fifo-v1, commit-timing-v1, content-type-v1. *Done 2026-12-10 (src/timing.rs; docs/REFERENCE.md, Frame timing). The frame rate cap is exact now (60 was about 66), and redrawing an unchanged picture counts against it. Log points at `debug`, once a second: each busy window's frames drawn and sent and what reading, composing and encoding cost; the pointer's movements, their longest gap and its locks; the size full screen is asked at. Tested with a small Wayland client in plain Python (tests/apps/wl.py, protocols.py) and Vulkan's vkcube in every present mode. Still to try: real SDL3 games, which may move from X11 to Wayland.*
     2. Drawing:
         - single-pixel-buffer: solid fills (GTK4, mpv's black bars); needs frame.rs to handle that buffer type.
         - alpha-modifier-v1: apps fade a surface (Wine's Wayland driver uses it); needs blending in frame.rs.

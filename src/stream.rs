@@ -35,6 +35,7 @@ use tungstenite::Message;
 
 use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoEncoder};
 use crate::frame::{Image, R};
+use crate::timing::Content;
 use crate::video;
 
 // Tuning of the link estimate and the encoder choice. Each value is a
@@ -117,6 +118,8 @@ pub struct Done {
     pub sent: Instant,
     /// Video couldn't be encoded: don't try again for this window.
     pub video_failed: bool,
+    /// How long encoding took.
+    pub took: Duration,
 }
 
 /// What the browser can decode (sent in its `caps` message).
@@ -289,7 +292,7 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
             }
             let _ = job.out.send(Message::Binary(m.into()));
         }
-        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, sent: Instant::now() }).is_err() {
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, took: t0.elapsed(), sent: Instant::now() }).is_err() {
             return;
         }
     }
@@ -427,6 +430,21 @@ impl Net {
     }
 }
 
+/// How early a frame may be, as a share of the frame interval.
+const EARLIEST: f64 = 0.9;
+
+/// The time between frames at the frame rate cap: the refresh apps are told.
+pub fn refresh(max_fps: u32) -> Duration {
+    Duration::from_secs_f64(1.0 / max_fps.max(1) as f64)
+}
+
+/// When a window's frame was shown.
+#[derive(Clone, Copy)]
+pub struct Shown {
+    pub at: Instant,
+    pub seq: u64,
+}
+
 /// Jobs a window may have with its encoder thread.
 const MAX_ENCODING: u32 = 2;
 
@@ -443,9 +461,14 @@ pub struct WinStream {
     sent: VecDeque<(u32, Instant, usize)>,
     /// Frame callbacks are owed once the window may send again.
     pub callbacks_pending: bool,
+    /// Frame callbacks are owed at the next refresh (`callback_slot`).
+    pub callback_due: bool,
     /// When the window's app was last told to draw (frame callbacks).
     pub last_callback: Option<Instant>,
-    pub last_frame: Option<Instant>,
+    /// The display slot of the last frame (see `take_slot`), and how many
+    /// refreshes that was.
+    last_frame: Option<Instant>,
+    refreshes: u64,
     /// (time, fraction of the window changed) for recent frames.
     history: VecDeque<(Instant, f32)>,
     pub video: bool,
@@ -459,6 +482,7 @@ pub struct WinStream {
     /// stops changing.
     pub lossy: Option<R>,
     pub last_change: Option<Instant>,
+    pub log: FrameLog,
 }
 
 impl Default for WinStream {
@@ -470,8 +494,10 @@ impl Default for WinStream {
             acked_seq: 0,
             sent: VecDeque::new(),
             callbacks_pending: false,
+            callback_due: false,
             last_callback: None,
             last_frame: None,
+            refreshes: 0,
             history: VecDeque::new(),
             video: false,
             video_failed: false,
@@ -479,7 +505,69 @@ impl Default for WinStream {
             need_key: true,
             lossy: None,
             last_change: None,
+            log: FrameLog::default(),
         }
+    }
+}
+
+/// What a busy window's frames cost, logged once a second (at `debug`):
+/// how many its app drew and how many went out, and the time each step took.
+#[derive(Default)]
+pub struct FrameLog {
+    since: Option<Instant>,
+    commits: u32,
+    encoded: u32,
+    bytes: usize,
+    readback: Duration,
+    composed: u32,
+    compose: Duration,
+    encode: Duration,
+}
+
+/// Fewer frames a second than this aren't worth a line.
+const LOG_MIN_FRAMES: u32 = 10;
+
+impl FrameLog {
+    /// The app drew; its pixels were copied in `took`.
+    pub fn commit(&mut self, took: Duration) {
+        self.commits += 1;
+        self.readback += took;
+    }
+
+    pub fn composed(&mut self, took: Duration) {
+        self.composed += 1;
+        self.compose += took;
+    }
+
+    fn encoded(&mut self, d: &Done) {
+        self.encoded += 1;
+        self.encode += d.took;
+        self.bytes += d.bytes;
+    }
+
+    /// Once a second: the line for the second past, if the window was busy.
+    pub fn line(&mut self, now: Instant, video: bool) -> Option<String> {
+        let since = *self.since.get_or_insert(now);
+        let secs = now.saturating_duration_since(since).as_secs_f64();
+        if secs < 1.0 {
+            return None;
+        }
+        let l = std::mem::take(self);
+        self.since = Some(now);
+        if l.commits.max(l.encoded) < LOG_MIN_FRAMES {
+            return None;
+        }
+        let ms = |d: Duration, n: u32| d.as_secs_f64() * 1000.0 / n.max(1) as f64;
+        Some(format!(
+            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to read, {:.1} to compose, {:.1} to encode",
+            l.commits,
+            l.encoded,
+            if video { "video" } else { "stills" },
+            l.bytes as f64 * 8.0 / secs / 1e6,
+            ms(l.readback, l.commits),
+            ms(l.compose, l.composed),
+            ms(l.encode, l.encoded),
+        ))
     }
 }
 
@@ -503,20 +591,67 @@ impl WinStream {
 
     /// Shortest time between frames. A little under the nominal interval,
     /// so a client running at exactly the cap isn't pushed to every
-    /// other slot by jitter.
+    /// other slot by jitter (`slot` keeps the average at the cap).
     fn interval(max_fps: u32) -> Duration {
-        Duration::from_secs_f64(0.9 / max_fps.max(1) as f64)
+        Duration::from_secs_f64(EARLIEST / max_fps.max(1) as f64)
+    }
+
+    /// The moment something at `now` counts as, after one that counted as
+    /// `last`: a frame let through early counts as on time, so the next
+    /// can't be early by as much again. (Counted from when they came,
+    /// frames ran at 66 a second under a cap of 60.)
+    fn slot(last: Option<Instant>, now: Instant, max_fps: u32) -> Instant {
+        let full = refresh(max_fps);
+        let on_time = match last {
+            // Again for the same frame (told to draw on when it came, and
+            // once more when it was sent).
+            Some(t) if now < t + full / 2 => return t,
+            Some(t) => t + full,
+            None => now,
+        };
+        on_time.clamp(now, now + full - Self::interval(max_fps))
+    }
+
+    /// A frame is shown now: its slot, and how many refreshes there have
+    /// been, for the app (presentation-time).
+    pub fn take_slot(&mut self, now: Instant, max_fps: u32) -> Shown {
+        let at = Self::slot(self.last_frame, now, max_fps);
+        let passed = self.last_frame.map_or(1.0, |t| at.saturating_duration_since(t).as_secs_f64() / refresh(max_fps).as_secs_f64());
+        self.refreshes += (passed.round() as u64).max(1);
+        self.last_frame = Some(at);
+        Shown { at, seq: self.refreshes }
+    }
+
+    /// The frame that's showing.
+    pub fn last_shown(&self, now: Instant) -> Shown {
+        Shown { at: self.last_frame.unwrap_or(now), seq: self.refreshes }
+    }
+
+    /// The app was told to draw.
+    pub fn called_back(&mut self, now: Instant, max_fps: u32) {
+        self.last_callback = Some(Self::slot(self.last_callback, now, max_fps));
+        self.callbacks_pending = false;
+        self.callback_due = false;
     }
 
     /// Tell the app to draw on as soon as its frame arrives (before it's
     /// read back and composed, which takes a while for big windows), like
     /// a display's vsync, if another frame may follow it in flight and a
-    /// frame interval has passed. Otherwise drawing and our processing take
-    /// turns, and a big window ran at half the frame rate.
+    /// frame interval has passed, and if this one goes out right away (one
+    /// still waiting for its slot would be replaced, unseen). Otherwise
+    /// drawing and our processing take turns, and a big window ran at half
+    /// the frame rate.
     pub fn early_callback(&self, max_fps: u32, max_in_flight: u32, now: Instant) -> bool {
         self.encoding < MAX_ENCODING
             && self.unacked() + 1 < max_in_flight
+            && self.next_slot(max_fps).is_none_or(|t| now >= t)
             && self.last_callback.is_none_or(|t| now >= t + Self::interval(max_fps))
+    }
+
+    /// When the app may next be told to draw, going by the frame rate cap
+    /// alone (None: now).
+    pub fn callback_slot(&self, max_fps: u32, now: Instant) -> Option<Instant> {
+        self.last_callback.map(|t| t + Self::interval(max_fps)).filter(|t| *t > now)
     }
 
     /// May a new frame be started now?
@@ -537,9 +672,7 @@ impl WinStream {
         self.next_slot(max_fps).filter(|t| *t > now)
     }
 
-    /// `slot`: when the frame was started (before composing), which the
-    /// frame rate cap counts from.
-    pub fn submit(&mut self, job: Job, done: &LoopSender<Done>, slot: Instant) {
+    pub fn submit(&mut self, job: Job, done: &LoopSender<Done>) {
         let tx = self.tx.get_or_insert_with(|| {
             let (tx, rx) = mpsc::sync_channel::<Job>(1);
             let done = done.clone();
@@ -549,7 +682,6 @@ impl WinStream {
         self.sent_seq = job.seq;
         self.sent.push_back((job.seq, Instant::now(), 0));
         self.encoding += 1;
-        self.last_frame = Some(slot);
         if tx.send(job).is_err() {
             // The thread died (it shouldn't): start over next time.
             self.tx = None;
@@ -559,6 +691,7 @@ impl WinStream {
 
     pub fn encoded(&mut self, d: &Done) {
         self.encoding = self.encoding.saturating_sub(1);
+        self.log.encoded(d);
         if let Some(e) = self.sent.iter_mut().find(|e| e.0 == d.seq) {
             e.1 = d.sent;
             e.2 = d.bytes;
@@ -602,7 +735,13 @@ impl WinStream {
     }
 
     /// Has the window been changing a lot, lately?
-    fn busy(&self, now: Instant, prefer: Prefer) -> bool {
+    /// `content`: what its app says it shows. A game or a video moves on
+    /// from its first big change; a photo only counts by lasting motion.
+    fn busy(&self, now: Instant, prefer: Prefer, content: Content) -> bool {
+        if content == Content::Motion && self.history.back().is_some_and(|(_, f)| *f >= 0.25) {
+            return true;
+        }
+        let prefer = if content == Content::Photo { Prefer::Sharpness } else { prefer };
         // Scrolling, video, animation: several big changes in quick
         // succession. Each would be a big still image; video is a fraction
         // of that (and it's sharpened losslessly when it calms down).
@@ -642,7 +781,7 @@ impl WinStream {
 
     /// Decide how to send changed `rects` of a window whose current pixels
     /// are `img`: a plan per rectangle, or None to send the frame as video.
-    pub fn plan(&mut self, net: &Net, img: &Image, rects: &[R], now: Instant) -> Option<Vec<Plan>> {
+    pub fn plan(&mut self, net: &Net, img: &Image, rects: &[R], content: Content, now: Instant) -> Option<Vec<Plan>> {
         let area: f32 = rects.iter().map(|r| (r.w * r.h) as f32).sum();
         let win_area = (img.w * img.h).max(1) as f32;
         self.note_change(now, area / win_area);
@@ -656,7 +795,7 @@ impl WinStream {
             && img.w >= 128
             && img.h >= 128;
         let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
-        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer)) && is_opaque(&img.px) {
+        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content)) && is_opaque(&img.px) {
             if !self.video {
                 // The browser's decoder keeps its state between bursts, so
                 // no keyframe is needed (a new size gets one anyway).
