@@ -4,7 +4,7 @@ Work for whenever I have more Claude tokens. Finished points are moved to [done_
 
 ## Rules
 
-- Follow the order below. New UI waits for 11 and 12, to avoid writing UI elements and then having to rewrite them in a new style.
+- Follow the order below. New UI is built from the kit 11 and 12 made (docs/COMPONENTS.md), in its style.
 - After completing a point, write a summary containing the exact things done.
 - Before implementing large things, show me a plan and wait for approval.
 
@@ -41,8 +41,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
    - Follow-ups from the security review (2026-12-09). Verdict: fine on a LAN or VPN, not for the open internet yet. Kiosk-side fixes left out on purpose.
      - Cookie rotation: renew the device cookie regularly so a stolen copy goes stale, instead of one bearer cookie for a year. Backend only.
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
-4. **The shell:** the 11/12 pass continues as the components rework (docs/COMPONENTS.md's six steps, each moving its screens onto the new components; all six steps done 2026-12-10). With it, 30 (the window switcher, shortcuts and apps' global shortcuts: done 2026-12-10, see done_work.md). Then 14 (with 4: done 2026-12-10, see done_work.md), 26 (PWA), 3's UI, 16's settings.
-5. **Streaming:** 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI). (6, Opus sound: done 2026-12-10, see done_work.md.)
+4. **The shell, still open:** 26 (PWA), 3's UI, 16's settings.
+5. **Streaming:** 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI).
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 6. **The rest:** 15 and 10 as filler between larger items; 1 and 3's app pinning (large, touch the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
@@ -58,13 +58,11 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 ### Items
 
 1. Mirrored sessions (the ability to view the same session from 2 places).
-2. The resolution setting needs improvements. It's a great idea, but it should be a slider with sections from 0.25x to full res, and it should be available on all hosts. It's very useful for games, where it is great for improving performance. *The slider is done (2026-12-10, see done_work.md), and with it the stream scale below, apart from FSR. Still open, for games:*
-    - Upscale on the client with FSR 1 (MIT-licensed, single-image: EASU upscale + RCAS sharpen). FSR 2+/DLSS can't work here: they need the game's motion vectors and depth. Only for video/busy windows; text and still windows stay at full resolution on the lossless path.
-    - Stream scale (helps every remote viewer): the app still renders at full size on the host; the encoder sends the video at the chosen scale (it can already scale, see the half-res "Prefer smoothness" mode) and the page upscales with FSR 1 instead of plain bilinear. *Done 2026-12-10 apart from FSR: the resolution slider has the server average each window's frames down to the chosen share (on the CPU, in `frame::blit`) before encoding, apps still drawing at 1× or more; the browser upscales with plain bilinear. What's left is FSR 1 in the page:* Needs WebGL2 drawing of video frames in net-worker.js; browsers cap WebGL contexts (~16 per page in Chromium), so use one shared context or only the few video windows.
+2. Upscaling and render scale, for games (the rest of the resolution setting's item; the slider and the stream scale are done, see done_work.md):
+    - Upscale on the client with FSR 1 (MIT-licensed, single-image: EASU upscale + RCAS sharpen). FSR 2+/DLSS can't work here: they need the game's motion vectors and depth. Only for video/busy windows; text and still windows stay at full resolution on the lossless path. The page now upscales the stream scale's frames with plain bilinear; FSR 1 replaces that. Needs WebGL2 drawing of video frames in net-worker.js; browsers cap WebGL contexts (~16 per page in Chromium), so use one shared context or only the few video windows.
     - Render scale, gamescope-style (also saves the host's GPU): a full-screen game is told the screen is smaller (e.g. 67%), renders at that size, and the page upscales it. Per window only: the slider's first version told every app the screen was smaller, and VSCode (Electron) then drew its windows wrong (2026-12-10). Easy for Wayland games (WebDE already sends their full-screen size); X11/Wine games pick their resolution from the X server's modes, so Xwayland's screen size would have to change per game.
     - Sharpening strength adjustable and lower than in games: FSR 1 also sharpens compression artifacts. A per-device off switch for weak clients.
 3. Session improvements: add quick session stats, a preview, and who is connected to a session from where. Add the capability to "pin apps" across sessions. An app can be pinned in the foreground (its window appears in all sessions) or in the background (it appears to be running in all sessions). (I'm unsure of the feasibility of any of these.)
-4. Shell improvements: add window snapping.
 5. A login for WebDE itself: anyone who can reach the port can run commands as the user. 2 types of login offered:
     - *Done apart from WebDE-auth and the web greeter, which are pinned (see done_work.md for what's there). The requirements and design here are for them.*
     - PAM (regular Linux user auth).
@@ -118,15 +116,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Pointer lock: get the game the pointer back after Esc without an extra click, where browsers allow it.
     - IME: give the browser's input method the app's surrounding text.
     - Notifications: send `ActivationToken` (an xdg-activation token) before `ActionInvoked`, as the spec says (found by 9's session test, 2026-12-09). Apps come to the front after a click on their notification anyway (the 5 s grace after a click in the shell), but with the token they don't depend on it.
-11. A full shell UI rewrite. The shell UI and all of its components should be turned into and built from reusable widgets (React components). I want future app and shell dev for WebDE to be very easy. The overall quality of the UI needs to be improved significantly. Things like the app launcher having more features, actually grouping apps. Also make the file picker show a folder list on search.
-12. Shell look: Grommet (https://v2.grommet.io) style. Either use Grommet itself or our own components that match its look and feel, whichever fits each part best. Fits with 11 (reusable components).
-    - Grommet brings styled-components with it (CSS-in-JS at runtime, a sizeable bundle). Weigh that against keeping the shell light: maybe use Grommet for heavy parts (Settings, dialogs, forms) and our own lightweight components styled to match for the always-on parts (bars, window frames, popovers).
-    - Keep the existing theme settings working (accent, dark/light, corner radius, font size): map them onto Grommet's theme, or onto our own CSS variables that match it.
-    - Check Grommet's keyboard focus handling against WebDE's key capture (focus must go back to apps after menus and dialogs close).
-    - The shell needs to be very customizable, comparable to something like KDE.
-    - The UI components need to be written in a way that allows easier creation of future modules (no hardcoded backend functions unless strictly necessary, etc...), well defined and simple to use functions, intuitive controls, etc...
-    - The default style presented by WebDE needs to be approachable to users, yet elegant and fast. Bar on the bottom, simple widgets, window decorations on the left side.
-    - The pass so far (decisions, steps 1–8 and the fixes after) is in done_work.md. It continues as the components rework: docs/DESIGN.md (the direction), docs/COMPONENTS.md (the build order: small pieces, layout, choosers, data, input, shell pieces), the design canvas as a reference. Step 1 (small pieces) done 2026-12-10.
 15. Wayland protocols (all supported by smithay 0.7; mostly wiring):
     - Worth doing:
         - content-type-v1: apps say "game", "video" or "photo"; choose video vs lossless from the first frame instead of guessing from update rate.
