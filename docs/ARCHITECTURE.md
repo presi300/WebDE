@@ -126,11 +126,13 @@ other binary kinds; REFERENCE.md lists them.
 
 1. The page keeps keyboard focus on a hidden textarea, the keysink
    (`web/packages/client/src/session/page.ts`).
-2. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
+2. Shortcuts first (`web/packages/client/src/session/shortcuts.ts`): keys bound to a shell
+   action run it and stop there; the app is sent key-ups for keys it already had (Alt).
+3. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
    (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
    `ime_preedit`/`ime_commit`/`text` instead (`src/ime.rs`).
-3. In the session, `src/web.rs` passes the message to the event loop. `src/browser.rs`
+4. In the session, `src/web.rs` passes the message to the event loop. `src/browser.rs`
    (`In::Key`) feeds it to the Smithay seat's keyboard, with the keymap from the
    `[keyboard]` settings. Smithay sends it to the focused window. For X11 windows,
    `src/focus.rs` and Xwayland do the rest.
@@ -232,7 +234,7 @@ In `packages/client/src/`:
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |
 | `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
-| `session/globalInput.ts`, `keys.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, key codes, streaming settings |
+| `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, key codes, streaming settings |
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
 | `base.css` | the styles the library's elements need (canvas, input area, keysink) |
 | `net-worker.js` | the network worker: socket, decoding, drawing |
@@ -247,7 +249,7 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`) |
+| `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`) |
 | `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, lists, menus, popovers, dialogs, setting rows (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 
@@ -348,7 +350,7 @@ folders; none touches a running WebDE or anything user-wide.
   the client library as a shell uses it.
 - **`nix develop -c ./tests/ui.sh`** builds WebDE and drives the default shell in headless
   Chromium (`tests/ui_test.py`): the app menu opens with its search focused and filters,
-  and works by keyboard (Alt+F1 and Super, categories, Enter, the Frequent row, WebDE's
+  and works by keyboard (Alt+F1 and Super, through the shortcut registry, categories, Enter, the Frequent row, WebDE's
   own entries, the empty state);
   the status menu shows the connection and opens Settings, which has every section; its
   search finds

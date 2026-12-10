@@ -8,6 +8,7 @@ import { installGamepads } from './gamepads';
 import { installKiosk } from '../kiosk';
 import { look } from '../look';
 import { cursors } from '../cursors';
+import { installShortcuts } from './shortcuts';
 
 export function installGlobalInput() {
   const s = activeSession;
@@ -24,6 +25,8 @@ export function installGlobalInput() {
     for (const x of manager.sessions.values()) x.sendAppearance();
   });
 
+  // Shortcuts first: their keys never reach the app.
+  installShortcuts();
   window.addEventListener('keydown', (e) => s()?.onKeyDown(e));
   window.addEventListener('keyup', (e) => s()?.onKeyUp(e));
   window.addEventListener('focus', () => s()?.onWindowFocus());

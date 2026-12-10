@@ -8,7 +8,8 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts } from '@webde/client';
 import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
-import { installLauncherKeys } from './components/bar/launcher';
+import { installShortcuts } from './shell/shortcuts';
+import { openSettings } from './components/WebApps';
 import '@webde/client/base.css';
 import './kit';
 import './styles.css';
@@ -29,10 +30,10 @@ const followTheme = () => {
 followTheme();
 shell.subscribe(followTheme);
 installGlobalInput();
-// Super or Alt+F1: the launcher.
-installLauncherKeys();
+// The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
+installShortcuts();
 // For debugging from the browser console.
-(window as unknown as { webde: unknown }).webde = { manager, shell, launch };
+(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings };
 
 // Over plain HTTP from another device, browsers withhold video decoding
 // (WebCodecs), AudioWorklet, the microphone and the clipboard.

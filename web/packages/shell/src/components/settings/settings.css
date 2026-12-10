@@ -136,3 +136,8 @@
 .set-bandwidth .k-slider { flex: 1; }
 .set-bandwidth .set-number { width: 110px; }
 .set-bandwidth .k-slider-value { min-width: 6em; }
+
+/* Shell shortcuts: keys, action, (command), remove; a note under a row. */
+.set-shortcut-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.set-shortcut-row .k-keyfield { width: 170px; }
+.set-shortcut-note { margin: var(--space-1) 0 0; font-size: var(--text-sm); }

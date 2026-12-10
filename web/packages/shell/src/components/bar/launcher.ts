@@ -137,28 +137,7 @@ export function onLauncherKey(fn: () => void) {
   return () => { openers.delete(fn); };
 }
 
-/** Super on its own (pressed and let go with nothing else), or Alt+F1,
- * opens the launcher, as on other desktops. Super still reaches the app;
- * Alt+F1 doesn't. (Where the browser or the system keeps these keys,
- * they never get here: then it's the bar's button.) */
-export function installLauncherKeys() {
-  let superAlone = false;
-  window.addEventListener('keydown', (e) => {
-    const first = openers.values().next().value;
-    if (e.key === 'Meta' || e.key === 'OS') { superAlone = !e.repeat && !e.ctrlKey && !e.altKey && !e.shiftKey; return; }
-    superAlone = false;
-    if (e.code === 'F1' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && first) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat) first();
-    }
-  }, true);
-  window.addEventListener('keyup', (e) => {
-    if ((e.key === 'Meta' || e.key === 'OS') && superAlone) {
-      superAlone = false;
-      openers.values().next().value?.();
-    }
-  }, true);
-  window.addEventListener('pointerdown', () => { superAlone = false; }, true);
-  window.addEventListener('blur', () => { superAlone = false; });
+/** Opens (or closes) the bar's app menu: the "Open Apps" shortcut. */
+export function toggleLauncher() {
+  openers.values().next().value?.();
 }

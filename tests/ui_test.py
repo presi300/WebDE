@@ -47,6 +47,9 @@ default shell in headless Chromium through the DevTools protocol:
              shows in the Frequent row; the arrows move from it to the list;
              WebDE's own Settings is found; a search for nothing offers to
              run it; Super on its own opens and closes it
+  shortcuts  Settings lists the default shortcuts; a new one is recorded
+             by pressing its keys and minimizes the window in front; back
+             to the defaults, the keys reach the app again
   widgets    the desktop's menu adds a clock and a note; each widget's
              menu removes it
   monitor    the launcher finds the system monitor, which shows the
@@ -488,6 +491,43 @@ def main():
             press("Meta", "MetaLeft", 91, modifiers=4)
             tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
 
+        def shortcuts_():
+            # Settings → Displays & input lists the defaults; a new one is
+            # recorded by pressing its keys, and works on the window in front.
+            tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
+            tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
+            tab.js("webde.openSettings('input', 'keys.shortcuts')")
+            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 2", 15, "the two default shortcuts")
+            names = tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')].map(f => f.innerText.replace(/\\s+/g, ' ').trim())")
+            check(names == ["Super", "Alt F1"], f"Super and Alt+F1 ({names})")
+            tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Add a shortcut').click()")
+            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 3", 5, "a new row")
+            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[2].focus()")
+            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[2].click()")
+            press("m", "KeyM", 77, modifiers=1)
+            tab.until("JSON.parse(localStorage.getItem('webde.shortcuts') || '[]')[2]?.keys === 'Alt+KeyM'", 5, "Alt+M recorded")
+            check(not launcher_open(), "recording keys runs no shortcut")
+            tab.js("""(() => { const sel = document.querySelectorAll('[data-setting="keys.shortcuts"] select')[2];
+              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'minimize');
+              sel.dispatchEvent(new Event('change', {bubbles: true})); })()""")
+            time.sleep(0.3)
+            check(json.loads(tab.js("localStorage.getItem('webde.shortcuts')"))[2]["action"] == "minimize", "set to minimize")
+            shot("shortcuts")
+            close_settings()
+            wid = tab.js("[...webde.manager.active.wins.values()].find(w => w.kind === 'toplevel').id")
+            tab.js(f"webde.manager.active.focus({wid})")
+            press("m", "KeyM", 77, modifiers=1)
+            tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Alt+M to minimize the window in front")
+            tab.js("webde.openSettings('input', 'keys.shortcuts')")
+            tab.until("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].some(b => b.textContent === 'Back to the defaults')", 15, "Back to the defaults")
+            tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Back to the defaults').click()")
+            tab.until("localStorage.getItem('webde.shortcuts') === null", 5, "the defaults back")
+            close_settings()
+            tab.js(f"webde.manager.active.focus({wid})")
+            press("m", "KeyM", 77, modifiers=1)
+            time.sleep(0.3)
+            check(not tab.js(f"webde.manager.active.wins.get({wid}).minimized"), "Alt+M reaches the app again")
+
         def frames():
             order = tab.js("[...document.querySelector('.window .titlebar.buttons-left .wbtns').children].map(b => b.classList[1])")
             check(order == ["close", "max", "min"], f"buttons on the left: close, maximize, minimize ({order})")
@@ -757,7 +797,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

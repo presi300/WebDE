@@ -665,7 +665,7 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   manager, now playing, tray, keyboard, sound, status, sessions and clock. Windows
   are maximized into the space between the bars, which is also the output size apps see.
 - **App menu** (the launcher; **Super** on its own or **Alt+F1** opens and closes it, where
-  the browser and the system let those keys through): installed apps by category (Internet,
+  the browser and the system let those keys through; see **Shell shortcuts**): installed apps by category (Internet,
   Games, Sound & video, Graphics, Office, Development, Education & science, Accessories,
   System, Settings, Other; an app is listed under the first that fits from its `.desktop`
   categories), with a **Frequent** row above all apps: those started from it most, and
@@ -738,6 +738,15 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   movement it reports. When a game locks the pointer and the browser won't capture the
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
+- **Shell shortcuts** (Settings → Displays & input → Keyboard, per browser): keys the shell
+  handles itself, each with what it does: open Apps, close, maximize or restore, minimize the
+  window in front or make it full screen, run a command, log out. The defaults are **Super**
+  on its own and **Alt+F1** for Apps. A key is recorded by pressing it (a modifier on its own
+  counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
+  they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
+  gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
+  Ctrl+W…) are marked: they reach WebDE only in full screen in Chromium (keyboard lock) or
+  on the machine's own screen. **Back to the defaults** undoes this browser's changes.
 - **System monitor** (app menu, or the status menu), laid out like Windows' Task Manager:
   - *Processes*: every app and process in one table, in groups (apps with windows,
     background processes, WebDE's own, and other users' with *Other users*), with CPU,

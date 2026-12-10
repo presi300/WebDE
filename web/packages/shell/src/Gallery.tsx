@@ -7,7 +7,7 @@ import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, List, ListItem, Menu, Panel, parseHex,
+  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListItem, Menu, Panel, parseHex,
   Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
 } from './kit';
 
@@ -44,6 +44,7 @@ export function Gallery() {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [anchor, toggle, close] = usePopover();
   const [picked, setPicked] = useState(1);
+  const [keys, setKeys] = useState('Alt+Backquote');
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
   return (
     <div className="gallery">
@@ -117,6 +118,7 @@ export function Gallery() {
                 <Toggle label="Off" value={!on} onChange={(v) => setOn(!v)} />
                 <Toggle label="Disabled" value disabled onChange={() => {}} />
               </div>
+              <div className="gallery-row"><KeyField label="Keys" value={keys} onChange={setKeys} /><KeyField label="Empty" value="" onChange={() => {}} /></div>
               <Slider label="Volume" value={vol} onChange={setVol} format={(v) => `${v}%`} />
               <Tabs label="Example" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Windows' }, { value: 'two', label: 'Apps' }, { value: 'three', label: 'Files' }]} />
               <Tabs label="Small" size="sm" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Day' }, { value: 'two', label: 'Week' }, { value: 'three', label: 'Month' }]} />
