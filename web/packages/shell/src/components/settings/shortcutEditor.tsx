@@ -1,5 +1,6 @@
 // Settings → Keyboard shortcuts: the dialog that adds or changes one
-// shortcut (a shell action, keys sent to an app, a command, a sequence),
+// shortcut (a shell action, keys sent to an app, a command, a sequence, a
+// multibind),
 // and the one for an app's own (from the GlobalShortcuts portal).
 
 import { useState, type ReactNode } from 'react';
@@ -12,8 +13,32 @@ import { kindOf, KEPT_BY_BROWSER, MAX_WAIT_MS, STEP_ACTIONS, type Kind } from '.
 
 /** What each kind is called, in the editor's title and the add menu. */
 export const KIND_NAMES: Record<Kind, string> = {
-  shell: 'Shell action', send: 'Send keys to an app', command: 'Command', sequence: 'Sequence',
+  shell: 'Shell action', send: 'Send keys to an app', command: 'Command', sequence: 'Sequence', multi: 'Multibind',
 };
+
+/** An app's own shortcut, as the list and the editors see it. */
+export interface Own { app: string; id: string; keys: string; what: string }
+
+/** Apps' own shortcuts in a session. */
+export const ownOf = (s: Session | null): Own[] =>
+  s?.appShortcuts.flatMap((a) => a.shortcuts.map((x) => ({ app: a.app, id: x.id, keys: x.keys, what: x.description || x.id }))) ?? [];
+
+/** A multibind on these keys (the first), if any. */
+export const multiOn = (keys: string, list: Binding[]) =>
+  keys ? list.find((b) => b.action === 'multi' && b.keys === keys) : undefined;
+
+/** What a multibind's keys run, besides itself: WebDE's shortcuts and
+ * apps' own on them. `self`: its place in the list. */
+export function membersOf(keys: string, self: number | null, list: Binding[], own: Own[], apps: App[]): string[] {
+  if (!keys) return [];
+  return [
+    ...list.filter((b, i) => i !== self && b.keys === keys && b.action !== 'multi').map((b) => titleOf(b, apps)),
+    ...own.filter((x) => x.keys === keys).map((x) => `${x.what} (${appLabel(x.app, apps)})`),
+  ];
+}
+
+/** A new multibind's id (for sequences to name it by). */
+const newId = () => Math.random().toString(36).slice(2, 10);
 
 /** The shell's own actions (not send, command, sequence), as choices. */
 export const shellActions = () =>
@@ -23,14 +48,19 @@ export const shellActions = () =>
 export function blank(kind: Kind): Binding {
   if (kind === 'shell') return { keys: '', action: 'apps' };
   if (kind === 'sequence') return { keys: '', action: 'sequence', steps: [] };
+  if (kind === 'multi') return { keys: '', action: 'multi', id: newId() };
   return { keys: '', action: kind };
 }
 
 /** What's wrong with a shortcut's keys among the shell's, if anything.
  * `index`: its place in the list (null for a new one, which goes last). */
-export function bindingNote(keys: string, index: number | null, list: Binding[]): { tone: 'error' | 'weak'; text: string } | null {
+export function bindingNote(keys: string, index: number | null, list: Binding[], action: string): { tone: 'error' | 'weak'; text: string } | null {
   if (!keys) return { tone: 'weak', text: 'No keys yet: it does nothing until it has some.' };
-  const before = list.findIndex((b, i) => b.keys === keys && i !== index && (index === null || i < index));
+  const multi = multiOn(keys, list);
+  if (multi && action !== 'multi') {
+    return { tone: 'weak', text: `Runs with the multibind “${titleOf(multi, [])}”, along with everything else on these keys.` };
+  }
+  const before = action === 'multi' ? -1 : list.findIndex((b, i) => b.keys === keys && i !== index && (index === null || i < index));
   if (before >= 0) return { tone: 'error', text: `${titleOf(list[before], [])} uses these keys too: only the first one in this list works.` };
   if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or in the kiosk.' };
   return null;
@@ -41,6 +71,7 @@ export function titleOf(b: Binding, apps: App[]): string {
   if (b.name?.trim()) return b.name.trim();
   if (b.action === 'send') return b.app ? `Keys to ${appLabel(b.app, apps)}` : 'Send keys to an app';
   if (b.action === 'command') return b.command?.trim() ? `Run ${b.command.trim()}` : 'Run a command';
+  if (b.action === 'multi') return 'Multibind';
   return shortcuts.actions.get(b.action)?.label ?? `Unknown action (${b.action})`;
 }
 
@@ -51,13 +82,22 @@ export function stepText(s: Step, apps: App[]): string {
   if (s.action === 'wait') return `wait ${(s.ms ?? 0) / 1000} s`;
   if (s.action === 'send') return `send ${keysText(s.send)} to ${s.app ? appLabel(s.app, apps) : 'an app'}`;
   if (s.action === 'command') return `run ${s.command?.trim() || 'a command'}`;
+  if (s.action === 'multi') {
+    const m = shortcuts.bindings.find((b) => b.action === 'multi' && b.id === s.ref);
+    return m ? `run the multibind “${titleOf(m, apps)}”` : 'run a multibind';
+  }
   const label = shortcuts.actions.get(s.action)?.label ?? s.action;
   return label.charAt(0).toLowerCase() + label.slice(1);
 }
 
-/** What a shortcut does, in a line under its title. */
-export function detailOf(b: Binding, apps: App[]): string {
+/** What a shortcut does, in a line under its title. `own`: apps' own
+ * shortcuts (a multibind runs those on its keys). */
+export function detailOf(b: Binding, apps: App[], own: Own[] = [], index: number | null = null): string {
   const k = kindOf(b.action);
+  if (k === 'multi') {
+    const m = membersOf(b.keys, index, shortcuts.bindings, own, apps);
+    return m.length ? `Runs ${m.join(', ')}` : 'Nothing else uses these keys yet';
+  }
   if (k === 'send') return `Presses ${keysText(b.send)} in ${b.app ? appLabel(b.app, apps) : 'an app'}, wherever you are`;
   if (k === 'command') return b.name?.trim() ? `Runs ${b.command?.trim() || 'nothing yet'}` : 'Runs a command in the session in front';
   if (k === 'sequence') {
@@ -114,6 +154,7 @@ function missing(b: Binding): string | null {
     if (!b.steps?.length) return 'Add a step.';
     if (b.steps.some((s) => s.action === 'send' && (!s.app || !s.send))) return 'Each “send keys” step needs keys and an app.';
     if (b.steps.some((s) => s.action === 'command' && !s.command?.trim())) return 'Each “run” step needs a command.';
+    if (b.steps.some((s) => s.action === 'multi' && !shortcuts.bindings.some((m) => m.action === 'multi' && m.id === s.ref))) return 'Choose the multibind for each multibind step.';
   }
   return null;
 }
@@ -128,11 +169,17 @@ export function ShortcutEditor({ initial, index, s, apps, onClose }: {
   const list = shortcuts.bindings;
   const todo = missing(b);
   const save = () => {
-    const clean: Binding = { ...b, name: b.name?.trim() || undefined, command: b.command?.trim() || undefined };
+    const clean: Binding = { ...b, name: b.name?.trim() || undefined, command: b.command?.trim() || undefined, notify: b.notify?.trim() || undefined };
     shortcuts.set(index === null ? [...list, clean] : list.map((x, i) => (i === index ? clean : x)));
     onClose();
   };
   const remove = () => { if (index !== null) shortcuts.set(list.filter((_, i) => i !== index)); onClose(); };
+  const notify = (
+    <Field label="Notification" optional hint={kind === 'multi' ? 'Shown each time these keys are pressed.' : 'Shown each time it runs.'}>
+      <TextField value={b.notify ?? ''} onChange={(notify) => set({ notify })} aria-label="Notification" placeholder="Meeting mode on" />
+    </Field>
+  );
+  const members = kind === 'multi' ? membersOf(b.keys, index, list, ownOf(s), apps) : [];
   const name = <Field label="Name" optional><TextField value={b.name ?? ''} onChange={(name) => set({ name })} aria-label="Name" placeholder={titleOf({ ...b, name: '' }, apps)} /></Field>;
   return (
     <Dialog title={KIND_NAMES[kind]} size={kind === 'sequence' ? 'lg' : 'md'} className="sc-editor" onClose={onClose}
@@ -144,7 +191,7 @@ export function ShortcutEditor({ initial, index, s, apps, onClose }: {
       <div className={kind === 'sequence' ? 'sc-pair' : undefined}>
         <Field label="When I press">
           <KeyField value={b.keys} label="When I press" onChange={(keys) => set({ keys })} />
-          <Note note={b.keys ? bindingNote(b.keys, index, list) : null} />
+          <Note note={b.keys ? bindingNote(b.keys, index, list, b.action) : null} />
         </Field>
         {kind === 'sequence' && name}
       </div>
@@ -172,7 +219,22 @@ export function ShortcutEditor({ initial, index, s, apps, onClose }: {
         </Field>
         {name}
       </>}
+      {kind === 'multi' && <>
+        {name}
+        {notify}
+        <Field label="When pressed, these run">
+          {members.length ? (
+            <ul className="sc-members">{members.map((m, i) => <li key={i}>{m}</li>)}</ul>
+          ) : (
+            <p className="sc-hint">{b.keys ? 'Nothing else uses these keys yet: give other shortcuts, or apps’ own, the same keys.' : 'Set the keys first, then give other shortcuts, or apps’ own, the same keys.'}</p>
+          )}
+        </Field>
+        <p className="sc-explain">
+          Every shortcut on these keys runs, not only the first: WebDE’s, and apps’ own (held down, they stay held). A sequence can run it too.
+        </p>
+      </>}
       {kind === 'sequence' && <Steps steps={b.steps ?? []} s={s} apps={apps} onChange={(steps) => set({ steps })} />}
+      {kind === 'sequence' && notify}
       {todo && <p className="sc-todo k-weak">{todo}</p>}
     </Dialog>
   );
@@ -187,10 +249,12 @@ function Steps({ steps, s, apps, onChange }: { steps: Step[]; s: Session | null;
     onChange(next);
   };
   const actions = shellActions().filter(([id]) => STEP_ACTIONS(id));
+  const multis = shortcuts.bindings.filter((b) => b.action === 'multi' && b.id).map((b) => [b.id!, titleOf(b, apps) + (b.keys ? ` (${keysText(b.keys)})` : '')] as [string, string]);
   const add: [string, Step][] = [
     ['Shell action', { action: actions[0]?.[0] ?? 'apps' }],
     ['Send keys to an app', { action: 'send' }],
     ['Command', { action: 'command' }],
+    ...(multis.length ? [['Multibind', { action: 'multi', ref: multis[0][0] }] as [string, Step]] : []),
     ['Wait', { action: 'wait', ms: 300 }],
   ];
   return (
@@ -211,6 +275,10 @@ function Steps({ steps, s, apps, onChange }: { steps: Step[]; s: Session | null;
                   <KeyField value={st.send ?? ''} label={`Step ${i + 1}: keys to press`} onChange={(send) => set(i, { send })} />
                   <span className="sc-step-word">to</span>
                   <Select value={st.app ?? ''} label={`Step ${i + 1}: app`} options={appChoices(s, apps, st.app)} onChange={(app) => set(i, { app: app || undefined })} />
+                </> : st.action === 'multi' ? <>
+                  <span className="sc-step-word">Run the multibind</span>
+                  <Select value={st.ref ?? ''} label={`Step ${i + 1}: multibind`} options={[...(multis.some(([id]) => id === st.ref) ? [] : [['', 'Choose a multibind'] as [string, string]]), ...multis]}
+                    onChange={(ref) => set(i, { ref: ref || undefined })} />
                 </> : st.action === 'command' ? <>
                   <span className="sc-step-word">Run</span>
                   <TextField className="sc-mono set-grow" value={st.command ?? ''} aria-label={`Step ${i + 1}: command`} spellCheck={false}

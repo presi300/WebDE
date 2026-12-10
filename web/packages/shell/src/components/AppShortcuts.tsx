@@ -27,6 +27,8 @@ export const keysLabel = (keys: string) => (keys ? keyNames(keys).join('+') : ''
 export function keysNote(keys: string, others: { app: string; id: string; keys: string }[], apps: App[]): { tone: 'error' | 'weak'; text: string } | null {
   if (!keys) return null;
   if (!canBeAppShortcut(keys)) return { tone: 'error', text: 'A modifier on its own can’t start an app’s shortcut: add a key.' };
+  const multi = shortcuts.bindings.find((b) => b.keys === keys && shortcuts.actions.get(b.action)?.sharesKeys);
+  if (multi) return { tone: 'weak', text: `Runs with the multibind “${multi.name?.trim() || 'Multibind'}”, along with everything else on these keys.` };
   if (shortcuts.bindings.some((b) => b.keys === keys && shortcuts.actions.has(b.action))) {
     return { tone: 'error', text: 'The shell uses these keys (Settings → Keyboard shortcuts), so this one won’t work.' };
   }

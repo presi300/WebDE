@@ -31,10 +31,36 @@ async function sendToApp(app: string | undefined, keys: string | undefined) {
 /** The longest wait a sequence's step may have. */
 export const MAX_WAIT_MS = 10_000;
 
+/** A shortcut's own notification, if it has one. */
+function notify(b: Binding) {
+  if (b.notify?.trim()) toasts.show(b.notify.trim(), 3000);
+}
+
+/** Sequences running now (by what they are): one running a multibind that
+ * runs it again doesn't loop. */
+const running = new Set<string>();
+
 /** A sequence's steps, in turn (no sequences within sequences, no window
  * switcher: it waits for keys to be let go). */
+async function runSequence(b: Binding) {
+  const me = JSON.stringify([b.keys, b.steps]);
+  if (running.has(me)) return;
+  running.add(me);
+  try {
+    notify(b);
+    await runSteps(b.steps);
+  } finally {
+    running.delete(me);
+  }
+}
+
 async function runSteps(steps: Step[] | undefined) {
   for (const step of steps ?? []) {
+    if (step.action === 'multi') {
+      const m = shortcuts.bindings.find((b) => b.action === 'multi' && b.id && b.id === step.ref);
+      if (m?.keys) shortcuts.trigger(m.keys);
+      continue;
+    }
     if (step.action === 'wait') {
       await new Promise((r) => setTimeout(r, Math.min(MAX_WAIT_MS, Math.max(0, step.ms ?? 0))));
       continue;
@@ -56,18 +82,20 @@ const ACTIONS: ShellAction[] = [
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
   { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
   { id: 'send', label: 'Send keys to an app', run: ({ binding }) => sendToApp(binding.app, binding.send) },
-  { id: 'sequence', label: 'Sequence', run: ({ binding }) => runSteps(binding.steps) },
+  { id: 'sequence', label: 'Sequence', run: ({ binding }) => runSequence(binding) },
+  { id: 'multi', label: 'Multibind', sharesKeys: true, run: ({ binding }) => notify(binding) },
 ];
 
 /** The kinds of shortcut, as Settings shows them: the shell's own actions,
- * keys sent to an app, a command, a sequence (and apps' own, from the
+ * keys sent to an app, a command, a sequence, a multibind (every shortcut
+ * on its keys at once) (and apps' own, from the
  * GlobalShortcuts portal, which aren't bindings here). */
-export type Kind = 'shell' | 'send' | 'command' | 'sequence';
+export type Kind = 'shell' | 'send' | 'command' | 'sequence' | 'multi';
 export const kindOf = (action: string): Kind =>
-  action === 'send' || action === 'command' || action === 'sequence' ? action : 'shell';
+  action === 'send' || action === 'command' || action === 'sequence' || action === 'multi' ? action : 'shell';
 
 /** Actions a sequence's step can be. */
-export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence';
+export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence' && id !== 'multi';
 
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, as on
  * other desktops; and Alt+` too, as browsers keep Alt+Tab (where the

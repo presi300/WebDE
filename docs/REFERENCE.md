@@ -769,7 +769,13 @@ other) or by right-clicking bars, the desktop, icons and title bars:
     running, a message says so.
   - **Command**: runs a command in the session in front, as a launcher entry does.
   - **Sequence**: several steps in turn from one shortcut: shell actions (not the switcher),
-    keys sent to an app, commands, and waits (up to 10 s each).
+    keys sent to an app, commands, multibinds, and waits (up to 10 s each). It can show a
+    notification when it runs.
+  - **Multibind**: its keys run every shortcut on them at once, not only the first:
+    WebDE's own and apps' own (across apps; held down, they stay held). Without one, only
+    the first shortcut on some keys works. It can show a notification each time; a
+    sequence's step runs it (apps' own get a press and an immediate release), and a
+    sequence it runs again doesn't loop.
   - **App's own**: see Portals, Global shortcuts; apps ask for these themselves.
 
   The   defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**

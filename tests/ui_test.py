@@ -49,7 +49,9 @@ default shell in headless Chromium through the DevTools protocol:
              run it; Super on its own opens and closes it
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
-             a sequence (wait, minimize) runs its steps in turn; chips
+             a sequence (wait, minimize) runs its steps in turn; a
+             multibind runs both shortcuts on its keys and notifies, and
+             a sequence's step runs it; chips
              filter; Delete; back to the defaults, the keys reach the app
   switcher   Alt+Tab: a quick press switches to the window before; held,
              the cards (minimized ones marked), Tab and Shift+Tab move,
@@ -58,6 +60,7 @@ default shell in headless Chromium through the DevTools protocol:
              xdg-desktop-portal): the page asks, the keys reach the app as
              press and release, Settings changes them and the app hears,
              keys sent to the app are listed under its heading with its own,
+             a multibind runs a shell action and the app's shortcut together,
              a known app isn't asked again, Forget (skipped without the
              portal frontend)
   widgets    the desktop's menu adds a clock and a note; each widget's
@@ -653,6 +656,52 @@ def main():
             check(not tab.js(f"webde.manager.active.wins.get({wid}).minimized"), "the sequence waits first")
             tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "then minimizes")
             tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false)")
+            # A multibind: both shortcuts on its keys run, and its notification shows.
+            before = tab.js("localStorage.getItem('webde.shortcuts')")
+            ran = f"{tmp}/multi-ran"
+            tab.js(f"""localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts')),
+              {{keys: 'Alt+KeyJ', action: 'minimize'}}, {{keys: 'Alt+KeyJ', action: 'command', command: {json.dumps('touch ' + ran)}}}]))""")
+            tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 8", 15, "the two shortcuts on Alt+J")
+            check("only the first" in sc_rows()[7][3], f"without a multibind, only the first works ({sc_rows()[7][3]})")
+            add_shortcut("Multibind")
+            record(0, "j", "KeyJ", 74, 1)
+            tab.until("document.querySelectorAll('.sc-editor .sc-members li').length === 2", 5, "what it runs, listed")
+            members = tab.js("[...document.querySelectorAll('.sc-editor .sc-members li')].map(l => l.textContent)")
+            check(members == ["Minimize the window", f"Run touch {ran}"], f"both shortcuts on its keys ({members})")
+            type_in(".sc-editor input[aria-label=Name]", "Both")
+            type_in(".sc-editor input[aria-label=Notification]", "Both ran")
+            shot("shortcut-multibind")
+            click_text(".sc-editor button", "Add")
+            tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
+            rows = sc_rows()
+            check(all("Runs with the multibind “Both”" in r[3] for r in rows[6:8]), f"each marked as running with it ({rows[6:8]})")
+            check(rows[8][1:3] == ["Both", "Multibind"] and rows[8][3] == "", f"the multibind, with no warning ({rows[8]})")
+            close_settings()
+            tab.js(f"webde.manager.active.focus({wid})")
+            press("j", "KeyJ", 74, modifiers=1)
+            tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Alt+J to minimize")
+            deadline = time.time() + 10
+            while time.time() < deadline and not os.path.exists(ran):
+                time.sleep(0.2)
+            check(os.path.exists(ran), "and to run the command too")
+            tab.until("[...document.querySelectorAll('.k-toast')].some(t => t.textContent.includes('Both ran'))", 5, "its notification")
+            # A sequence runs it, with a notification of its own.
+            os.remove(ran)
+            tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false); webde.manager.active.focus({wid})")
+            tab.until(f"!webde.manager.active.wins.get({wid}).minimized", 5, "the window back")
+            mid = [b for b in stored() if b["action"] == "multi"][0]["id"]
+            tab.js(f"""localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts')),
+              {{keys: 'Alt+KeyU', action: 'sequence', notify: 'Sequence ran', steps: [{{action: 'multi', ref: {json.dumps(mid)}}}]}}]))""")
+            press("u", "KeyU", 85, modifiers=1)
+            tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "a sequence's multibind step to minimize")
+            tab.until("[...document.querySelectorAll('.k-toast')].some(t => t.textContent.includes('Sequence ran'))", 5, "the sequence's notification")
+            deadline = time.time() + 10
+            while time.time() < deadline and not os.path.exists(ran):
+                time.sleep(0.2)
+            check(os.path.exists(ran), "and the command")
+            tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false)")
+            tab.js(f"localStorage.setItem('webde.shortcuts', {json.dumps(before)})")
             # Changed, then deleted, in its editor.
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
             tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 6", 15, "the list")
@@ -847,6 +896,30 @@ def main():
             check(line == "changed talk=Ctrl+Alt+Y mute=", f"talk now on Ctrl+Alt+Y ({line})")
             shot("app-shortcuts-settings")
             close_settings()
+            # A multibind on the app's keys: the shell's action runs too, and
+            # the app still gets press and release.
+            def wait_count(line, n, what):
+                deadline = time.time() + 10
+                while time.time() < deadline and read(log).count(line) < n:
+                    time.sleep(0.1)
+                check(read(log).count(line) >= n, f"{what} ({read(log)[-4:]})")
+            before = tab.js("localStorage.getItem('webde.shortcuts')")
+            tab.js("""localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts') || 'null') ?? [
+              {keys: 'Super', action: 'apps'}, {keys: 'Alt+F1', action: 'apps'}, {keys: 'Alt+Backquote', action: 'switch'}, {keys: 'Alt+Tab', action: 'switch'}],
+              {keys: 'Ctrl+Alt+KeyY', action: 'minimize'}, {keys: 'Ctrl+Alt+KeyY', action: 'multi', id: 'm1'}]))""")
+            wid = tab.js(f"[...{S}.wins.values()].find(w => w.kind === 'toplevel').id")
+            tab.js(f"{S}.focus({wid})")
+            n_on, n_off = read(log).count("activated talk"), read(log).count("deactivated talk")
+            ctrl_alt(True)
+            key("rawKeyDown", "y", "KeyY", 89, 3)
+            wait_count("activated talk", n_on + 1, "a multibind to press the app's shortcut")
+            tab.until(f"{S}.wins.get({wid}).minimized", 5, "and to run the shell's action on the same keys")
+            check(read(log).count("deactivated talk") == n_off, "the app's shortcut held while the keys are")
+            key("keyUp", "y", "KeyY", 89, 3)
+            wait_count("deactivated talk", n_off + 1, "let go with them")
+            ctrl_alt(False)
+            tab.js(f"{S}.minimize({S}.wins.get({wid}), false)")
+            tab.js(f"(v => v === null ? localStorage.removeItem('webde.shortcuts') : localStorage.setItem('webde.shortcuts', v))({json.dumps(before)})")
             stop(log)
             # Known: bound at once, nobody asked.
             tab.js("window.__asked = false; new MutationObserver(() => { if (document.querySelector('.app-shortcuts-dialog')) window.__asked = true; }).observe(document.body, {childList: true, subtree: true})")

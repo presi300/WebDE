@@ -197,3 +197,4 @@
 .sc-group + .sc-group { margin-top: var(--space-2); }
 .sc-group-head { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-base, inherit); font-weight: var(--weight-strong); }
 .sc-group-head > svg { color: var(--text-weak); }
+.sc-members { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; }

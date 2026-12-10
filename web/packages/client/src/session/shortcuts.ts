@@ -46,6 +46,9 @@ export interface ShellAction {
   reversible?: boolean;
   /** Its binding carries a command line (start this). */
   takesCommand?: boolean;
+  /** A multibind: its keys run every binding on them, and every app's own
+   * shortcut on them (held while they're held), not only the first. */
+  sharesKeys?: boolean;
   run(ctx: ShortcutContext): void | Promise<void>;
 }
 
@@ -58,6 +61,8 @@ export interface Step {
   send?: string;
   /** For "wait": how long, in ms. */
   ms?: number;
+  /** For a multibind's step: its `id`. */
+  ref?: string;
 }
 
 /** Keys bound to an action, with what that action needs: a command line,
@@ -72,6 +77,10 @@ export interface Binding {
   app?: string;
   send?: string;
   steps?: Step[];
+  /** Shown when it runs (a multibind's, a sequence's). */
+  notify?: string;
+  /** A multibind's, for sequences to name it by. */
+  id?: string;
 }
 
 const STORE = 'webde.shortcuts';
@@ -113,6 +122,13 @@ export const shortcuts = new (class extends Emitter {
   /** Whether this browser has changed the keys. */
   get changedHere() {
     return own() !== null;
+  }
+
+  /** What a multibind's keys do, without the keys: every binding on them
+   * runs, and apps' own shortcuts on them are pressed and let go. */
+  trigger(keys: string) {
+    for (const x of appsOn(keys)) { x.s.appShortcutPressed(x.app, x.id, true); x.s.appShortcutPressed(x.app, x.id, false); }
+    runAll(keys, []);
   }
 
   /** The action these keys run, if any (and whether backwards). */
@@ -221,6 +237,26 @@ export const canBeAppShortcut = (keys: string) => !!keys && !isModsOnly(keys);
 const modsOf = (keys: string) => keys.split('+').filter((k) => MODS.includes(k as Mod)) as Mod[];
 const isModsOnly = (keys: string) => !!keys && keys.split('+').every((k) => MODS.includes(k as Mod));
 
+/** Whether a multibind has these keys. */
+function shared(combo: string): boolean {
+  return shortcuts.bindings.some((b) => b.keys === combo && shortcuts.actions.get(b.action)?.sharesKeys);
+}
+
+/** Every app's own shortcut on these keys, in the session in front. */
+function appsOn(combo: string): { s: Session; app: string; id: string }[] {
+  const s = activeSession();
+  if (!s || !canBeAppShortcut(combo)) return [];
+  return s.appShortcuts.flatMap((a) => a.shortcuts.filter((x) => x.active && x.keys === combo).map((x) => ({ s, app: a.app, id: x.id })));
+}
+
+/** Runs every binding on these keys (a multibind's), in their order. */
+function runAll(combo: string, held: Mod[]) {
+  for (const b of shortcuts.bindings) {
+    const a = shortcuts.actions.get(b.action);
+    if (a && b.keys === combo) void a.run({ reverse: false, held, command: b.command, binding: b });
+  }
+}
+
 /** The binding for these keys: exactly, or (Shift held) a reversible
  * action's without Shift. */
 function find(combo: string, shift: boolean): [Binding, ShellAction, boolean] | null {
@@ -248,14 +284,22 @@ function findApp(combo: string): { s: Session; app: string; id: string } | null 
   return null;
 }
 
-/** An app's shortcut held down: it's let go with its key. */
-let appHeld: { s: Session; app: string; id: string; code: string } | null = null;
+/** Apps' shortcuts held down (one, or a multibind's): let go with their
+ * key. */
+let appHeld: { code: string; list: { s: Session; app: string; id: string }[] } | null = null;
 
 function letGoApp() {
   if (!appHeld) return;
   const h = appHeld;
   appHeld = null;
-  h.s.appShortcutPressed(h.app, h.id, false);
+  for (const x of h.list) x.s.appShortcutPressed(x.app, x.id, false);
+}
+
+function holdApps(code: string, list: { s: Session; app: string; id: string }[]) {
+  letGoApp();
+  if (!list.length) return;
+  appHeld = { code, list };
+  for (const x of list) x.s.appShortcutPressed(x.app, x.id, true);
 }
 
 const swallow = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -277,15 +321,20 @@ export function installShortcuts() {
     lone = null;
     // An app's shortcut held: its key repeating.
     if (appHeld && e.code === appHeld.code) { swallow(e); return; }
+    if (shared(combo)) {
+      swallow(e);
+      activeSession()?.releaseKeys();
+      holdApps(e.code, appsOn(combo));
+      runAll(combo, modsOf(combo));
+      return;
+    }
     const hit = find(combo, e.shiftKey);
     if (!hit) {
       const app = findApp(combo);
       if (!app) return;
       swallow(e);
       app.s.releaseKeys();
-      letGoApp();
-      appHeld = { ...app, code: e.code };
-      app.s.appShortcutPressed(app.app, app.id, true);
+      holdApps(e.code, [app]);
       return;
     }
     const [b, a, reverse] = hit;
@@ -301,6 +350,7 @@ export function installShortcuts() {
     const keys = lone;
     lone = null;
     if (capturing(e) || !isModsOnly(keys)) return;
+    if (shared(keys)) { runAll(keys, []); return; }
     const hit = find(keys, false);
     if (hit) hit[1].run({ reverse: false, held: [], command: hit[0].command, binding: hit[0] });
   }, true);

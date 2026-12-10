@@ -6,28 +6,29 @@
 import { useState } from 'react';
 import { shortcuts, type App, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AppWindow, ArrowRightToLine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowRightToLine, Combine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button, Chip, Icon, Menu, Popover, SearchField, usePopover } from '../../kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../AppShortcuts';
 import { appLabel } from '../bar/apps';
 import { AppIcon } from '../ui';
 import { kioskShortcuts } from '../Kiosk';
-import { AppShortcutEditor, bindingNote, blank, detailOf, KeysOrNone, KIND_NAMES, ShortcutEditor, titleOf } from './shortcutEditor';
+import { AppShortcutEditor, bindingNote, blank, detailOf, KeysOrNone, KIND_NAMES, ownOf, ShortcutEditor, titleOf } from './shortcutEditor';
 import { useLoaded } from './state';
 import type { SettingDef } from './model';
 
 type RowKind = Kind | 'app';
 
-const ICONS: Record<RowKind, LucideIcon> = { shell: LayoutGrid, app: AppWindow, send: ArrowRightToLine, command: SquareTerminal, sequence: ListOrdered };
+const ICONS: Record<RowKind, LucideIcon> = { shell: LayoutGrid, app: AppWindow, send: ArrowRightToLine, command: SquareTerminal, sequence: ListOrdered, multi: Combine };
 /** On each row's chip. */
-const ROW_NAMES: Record<RowKind, string> = { shell: 'Shell', app: 'App’s own', send: 'Send to app', command: 'Command', sequence: 'Sequence' };
-const FILTERS: [RowKind | 'all', string][] = [['all', 'All'], ['shell', 'Shell'], ['app', 'Apps’ own'], ['send', 'Send to app'], ['command', 'Commands'], ['sequence', 'Sequences']];
+const ROW_NAMES: Record<RowKind, string> = { shell: 'Shell', app: 'App’s own', send: 'Send to app', command: 'Command', sequence: 'Sequence', multi: 'Multibind' };
+const FILTERS: [RowKind | 'all', string][] = [['all', 'All'], ['shell', 'Shell'], ['app', 'Apps’ own'], ['send', 'Send to app'], ['command', 'Commands'], ['sequence', 'Sequences'], ['multi', 'Multibinds']];
 const ADD_WHAT: Record<RowKind, string> = {
   shell: 'Something WebDE does: open Apps, switch windows, close, maximize or minimize the window in front, log out.',
   send: 'Presses keys in a running app, wherever you are, for apps that can’t ask for shortcuts. Press and let go only.',
   command: 'Runs a command in this session, like a launcher entry.',
-  sequence: 'Several of these, one after another, from one shortcut.',
+  sequence: 'Several of these, one after another, from one shortcut. It can show a notification.',
+  multi: 'Runs every shortcut on its keys at once, WebDE’s and apps’ own, not only the first. It can show a notification.',
   app: 'Apps that support it ask for their shortcuts themselves (push to talk…), and you choose the keys then.',
 };
 
@@ -87,11 +88,11 @@ function AllShortcuts() {
   const [addAt, toggleAdd, closeAdd] = usePopover();
 
   const list = shortcuts.bindings;
-  const own = s?.appShortcuts.flatMap((a) => a.shortcuts.map((x) => ({ app: a.app, id: x.id, keys: x.keys, what: x.description || x.id }))) ?? [];
+  const own = ownOf(s);
   const rows: Row[] = [
     ...list.map((b, i): Row => ({
-      id: `b${i}`, kind: kindOf(b.action), keys: b.keys, title: titleOf(b, apps), detail: detailOf(b, apps),
-      note: b.keys ? bindingNote(b.keys, i, list) : bindingNote('', i, list),
+      id: `b${i}`, kind: kindOf(b.action), keys: b.keys, title: titleOf(b, apps), detail: detailOf(b, apps, own, i),
+      note: bindingNote(b.keys, i, list, b.action),
       app: b.action === 'send' ? b.app : undefined,
       open: () => setEditing({ binding: b, index: i }),
     })),
@@ -107,7 +108,7 @@ function AllShortcuts() {
   const shown = found.filter((r) => show === 'all' || r.kind === show);
   const count = (k: RowKind | 'all') => found.filter((r) => k === 'all' || r.kind === k).length;
 
-  const addKinds: RowKind[] = ['shell', 'send', 'command', 'sequence', 'app'];
+  const addKinds: RowKind[] = ['shell', 'send', 'command', 'sequence', 'multi', 'app'];
   return (
     <div className="sc-page">
       <p className="sc-intro k-weak">
