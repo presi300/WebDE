@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { manager, Emitter, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Dialog, Icon, Select, TextField } from '../kit';
+import { Button, Dialog, MessageIcon, Select, TextField } from '../kit';
 
 export interface AuthRequest {
   id: number;
@@ -100,7 +100,7 @@ function AuthDialog({ r }: { r: AuthRequest }) {
         auth.answer(r.id, { response: text });
       }}>
         <div className="auth-head">
-          <span className="notice-icon accent"><Icon icon={ShieldCheck} size={22} /></span>
+          <MessageIcon icon={ShieldCheck} tone="accent" />
           <p className="auth-message">{r.message}</p>
         </div>
         {session && <p className="k-weak">Asked by an app in “{session}”.</p>}

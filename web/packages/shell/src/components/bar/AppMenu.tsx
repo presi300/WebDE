@@ -7,7 +7,7 @@ import {
   Terminal, type LucideIcon,
 } from 'lucide-react';
 import { type App, manager, type Session, launch as launchApp } from '@webde/client';
-import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, type Anchor } from '../../kit';
+import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, Tile, type Anchor } from '../../kit';
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { openMonitor, openSettings } from '../WebApps';
@@ -212,12 +212,10 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
               <h4 className="launcher-heading"><Icon icon={Clock} size="sm" />Frequent</h4>
               <div className="launcher-tiles">
                 {frequent.map((a, i) => (
-                  <button key={a.id} className={cls('launcher-tile', i === sel && 'selected')} data-selected={i === sel || undefined} tabIndex={-1}
-                    title={a.comment || a.name} onClick={() => start(a)} onContextMenu={(ev) => openMenu(ev, itemMenu(a))}
-                    onPointerMove={(ev) => { if (ev.pointerType === 'mouse' && i !== sel) setSel(i); }}>
-                    <AppIcon name={a.icon || a.id} label={a.name} size={36} />
-                    <span>{a.name}</span>
-                  </button>
+                  <Tile key={a.id} size="sm" className={cls('launcher-tile', i === sel && 'selected')} data-selected={i === sel || undefined} tabIndex={-1}
+                    title={a.comment || a.name} label={a.name} media={<AppIcon name={a.icon || a.id} label={a.name} size={36} />}
+                    onOpen={() => start(a)} onContextMenu={(ev) => openMenu(ev, itemMenu(a))}
+                    onPointerMove={(ev) => { if (ev.pointerType === 'mouse' && i !== sel) setSel(i); }} />
                 ))}
               </div>
             </>

@@ -71,13 +71,13 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Menu | extend | right-click menus, bar menus |
 | Dialog | keep | questions, renaming, passwords |
 | Toast | extend | confirmations, connection notices |
-| NotificationCard | new | app notifications |
-| ActionBar | new | the Save bar, selection actions |
-| MessageCard | promote (`NoticeCard`) | log in, unlock, session states |
+| NotificationCard | built | app notifications |
+| ActionBar | built | the Save bar, selection actions |
+| MessageCard | built (was `NoticeCard`) | log in, unlock, session states |
 | TitleBar | built | windows, previews |
-| Tile | new | launcher, mobile home screen, desktop icons |
+| Tile | built | launcher, mobile home screen, desktop icons |
 | WindowCard | built | window previews, the window switcher, mobile app switcher |
-| ToggleTile | new | mobile quick settings |
+| ToggleTile | built | mobile quick settings |
 | Miniature | built | previews in settings |
 
 ## Small pieces
@@ -330,23 +330,30 @@ close by themselves. Ones with an action or a problem stay until they're dealt w
 connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
 the bottom centre.
 
-**NotificationCard** (new). An app's notification.
+**NotificationCard** (built, in `kit/shell.tsx`). An app's notification.
 
 ```ts
 { app: string; icon?: ReactNode; title: string; body?: string; time: string;
-  actions?: readonly { id: string; label: string }[]; onAction: (id: string) => void; onClose: () => void }
+  actions?: readonly { id: string; label: string }[]; onAction: (id: string) => void; onClose: () => void;
+  /** A click on the card: the app's default action. */ onOpen?: () => void; urgent?: boolean }
 ```
 
-The first action is the secondary button, the rest are plain. It stacks in the corner.
+The first action is the secondary button, the rest are plain. It stacks in the corner
+(`.notifications`). `urgent` marks it with the critical colour along its edge; the close
+button shows on hover or focus (always on touch screens).
 
-**ActionBar** (new). A bar along the bottom of a view while something is pending: `{
-message: ReactNode; actions: ReactNode; tone?: 'accent' | 'warning' }`. It's the Save bar
+**ActionBar** (built, in `kit/shell.tsx`). A bar along the bottom of a view while
+something is pending: `{ message: ReactNode; actions: ReactNode; tone?: 'accent' |
+'warning'; label?: string }`, with a line of its tone along its top. It's the Save bar
 for system settings ("1 system setting changed. It applies after Save." with Undo and
 Save), and actions on a selection. It's a `status` region, and it never covers the last row
 (the view adds room under its content).
 
-**MessageCard** (promote `NoticeCard` from `components/Notice.tsx`). A card in the middle
-of the screen: an icon, a title, words, then actions. It's used for log in, unlock, no
+**MessageCard** (built, in `kit/shell.tsx`; it was `NoticeCard`). A card in the middle
+of the screen, over a dimmed backdrop: `{ icon: LucideIcon; tone?: 'neutral' | 'accent' |
+'critical'; title: string; children?; actions?; soft?: boolean }`: an icon, a title, words,
+then actions. `soft` dims less (nothing went wrong). `MessageIcon` is its round icon alone,
+for cards laid out otherwise (the authentication dialog). It's used for log in, unlock, no
 session shown, a session in another tab, and a session that stopped.
 
 ## Shell pieces
@@ -359,12 +366,17 @@ real windows use it, and so do the pictures of window buttons and themes in Sett
 through Miniature. The two button settings apply independently, and the app's icon takes
 the other end. Pressing a button doesn't take the keyboard from the app.
 
-**Tile** (new). An app or a place as an icon over its name.
+**Tile** (built, in `kit/shell.tsx`). An app or a place as an icon over its name.
 
 ```ts
 { media: ReactNode; label: string; size?: 'sm' | 'md' | 'lg'; running?: number;
-  selected?: boolean; onOpen: () => void; onContextMenu?: (e) => void }
+  selected?: boolean; onOpen: () => void; onContextMenu?: (e) => void;
+  /** 'double' for desktop icons (Enter opens it too). */ openOn?: 'click' | 'double';
+  /** Over the icon's corner: open in another session. */ badge?: ReactNode }
 ```
+
+Its width is by size (72, 84 and 92 px); `--k-tile-w: auto` lets a grid's cells set it (the
+launcher, the phone's home screen).
 
 `running` draws the marks the bar uses (a dot per window). It's used for launcher
 Frequent, the mobile home screen and desktop icons. The name wraps to two lines, then
@@ -374,12 +386,15 @@ ends in "…".
 close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
 minimized?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
 windows are dimmed and marked "Minimized"; `option` makes it a listbox's option (the window
-switcher). `--wcard-w` sets its width. It's used for task previews (hover) and the window
-switcher; the mobile app switcher is next (it needs swiping to close).
+switcher). `--wcard-w` sets its width. It's used for task previews (hover), the window
+switcher and the mobile app switcher, which wraps each card in what swipes it away (the
+pointer is captured only once it's a swipe, so taps on the card and its close button stay
+clicks).
 
-**ToggleTile** (new). A big on/off button with a state line: `{ icon; label; state:
-string; on: boolean; onChange; onMore?: () => void }`. It's used in the mobile quick
-settings. `aria-pressed`, and the state line always in words ("On", "Off").
+**ToggleTile** (built, in `kit/shell.tsx`). A big on/off button with a state line: `{
+icon; label; state?: string; on?: boolean; onChange; disabled? }`. It's used in the mobile
+quick settings. `aria-pressed`, and the state line always in words ("On", "Off", "Not
+available"). Without `on` it's an action (Settings, Log out): no `aria-pressed`, no state.
 
 **Miniature** (built, in `kit/layout.tsx`). Draws real components small, for previews.
 
@@ -396,7 +411,7 @@ screen with its bars (Desktop & bars) is next.
 
 ## Building them
 
-Order, so each step builds on what's there (steps 1 to 5 are done):
+Order, so each step builds on what's there (all six steps are done):
 
 1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
    SettingRow, Stats, EmptyState.

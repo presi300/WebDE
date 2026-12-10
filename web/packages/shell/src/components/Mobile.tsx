@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, IconButton, SearchField, SliderRow } from '../kit';
+import { Button, cls, Icon, SearchField, SliderRow, Tile, ToggleTile, WindowCard } from '../kit';
 import { WEB_ICONS } from './Windows';
 import { logOut } from '../shell/logout';
 import { Mixer } from './Sound';
@@ -134,9 +134,8 @@ export function HomeScreen({ s }: { s: Session }) {
           <div className="m-section">Favourites</div>
           <div className="m-grid">
             {pinned.map((p) => (
-              <button key={p.id} className="m-app" onClick={() => launch(p.name, p.cmd, p.icon)}>
-                <AppIcon name={p.icon} label={p.name} size={48} /><span>{p.name}</span><Elsewhere cmd={p.cmd} icon={p.icon} dot />
-              </button>
+              <Tile key={p.id} size="lg" className="m-app" label={p.name} onOpen={() => launch(p.name, p.cmd, p.icon)}
+                media={<AppIcon name={p.icon} label={p.name} size={48} />} badge={<Elsewhere cmd={p.cmd} icon={p.icon} dot />} />
             ))}
           </div>
           <div className="m-section">All apps</div>
@@ -144,15 +143,13 @@ export function HomeScreen({ s }: { s: Session }) {
         <div className="m-grid">
           {!apps && <div className="k-weak pad">Loading apps…</div>}
           {apps && !list.length && q.trim() && (
-            <button className="m-app" onClick={() => launch(q.trim(), q.trim())}>
-              <span className="m-run-icon"><Icon icon={SquareTerminal} size={26} /></span><span>Run “{q.trim()}”</span>
-            </button>
+            <Tile size="lg" className="m-app" label={`Run “${q.trim()}”`} onOpen={() => launch(q.trim(), q.trim())}
+              media={<span className="m-run-icon"><Icon icon={SquareTerminal} size={26} /></span>} />
           )}
           {list.map((a) => (
-            <button key={a.id} className="m-app" title={a.comment} onClick={() => launch(a.name, launcherOf(a).cmd, a.icon || a.id)}
-              onContextMenu={(e) => openMenu(e, appMenu(a))}>
-              <AppIcon name={a.icon || a.id} label={a.name} size={48} /><span>{a.name}</span><Elsewhere cmd={launcherOf(a).cmd} icon={a.icon || a.id} dot />
-            </button>
+            <Tile key={a.id} size="lg" className="m-app" title={a.comment} label={a.name} onOpen={() => launch(a.name, launcherOf(a).cmd, a.icon || a.id)}
+              onContextMenu={(e) => openMenu(e, appMenu(a))}
+              media={<AppIcon name={a.icon || a.id} label={a.name} size={48} />} badge={<Elsewhere cmd={launcherOf(a).cmd} icon={a.icon || a.id} dot />} />
           ))}
         </div>
       </div>
@@ -177,33 +174,35 @@ export function Switcher({ s }: { s: Session }) {
 
 const webIcon = (w: Win): LucideIcon => WEB_ICONS[w.web?.app ?? ''] ?? AppWindow;
 
-/** A window's card: a still of it. Swipe it sideways to close it. */
+/** A window's card (WindowCard): tap it to show the window, swipe it
+ * sideways to close it. The pointer is only captured once it's a swipe, so
+ * taps stay clicks. */
 function Card({ s, w }: { s: Session; w: Win }) {
   const thumb = useRef<HTMLCanvasElement>(null);
   const [dx, setDx] = useState(0);
-  const drag = useRef<{ x: number; id: number } | null>(null);
+  const drag = useRef<{ x: number; id: number; swiped: boolean } | null>(null);
+  const swiped = useRef(false);
   useLayoutEffect(() => { if (thumb.current) drawThumbnail(w, thumb.current, 480); }, [w]);
   const gone = Math.abs(dx) > 110;
+  const end = () => { drag.current = null; setDx(0); setTimeout(() => { swiped.current = false; }, 0); };
   return (
     <div className={`m-card${gone ? ' gone' : ''}`} style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(0.7, Math.abs(dx) / 250) }}
-      onPointerDown={(e) => { drag.current = { x: e.clientX, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); }}
-      onPointerMove={(e) => { if (drag.current?.id === e.pointerId) setDx(e.clientX - drag.current.x); }}
-      onPointerUp={() => {
-        if (!drag.current) return;
-        drag.current = null;
-        if (gone) s.close(w);
-        else if (Math.abs(dx) < 8) s.show(w);
-        setDx(0);
+      onPointerDown={(e) => { drag.current = { x: e.clientX, id: e.pointerId, swiped: false }; }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d?.id !== e.pointerId) return;
+        const by = e.clientX - d.x;
+        if (!d.swiped && Math.abs(by) < 8) return;
+        if (!d.swiped) { d.swiped = swiped.current = true; e.currentTarget.setPointerCapture(e.pointerId); }
+        setDx(by);
       }}
-      onPointerCancel={() => { drag.current = null; setDx(0); }}>
-      <div className="m-card-head">
-        {w.kind === 'web' ? <Icon icon={webIcon(w)} size={16} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={18} />}
-        <span className="m-card-title">{w.title}</span>
-        <IconButton className="m-card-close" icon={X} size="sm" label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={() => s.close(w)} />
-      </div>
-      <div className="m-card-body" style={{ aspectRatio: `${s.width} / ${s.height}` }}>
-        {w.kind === 'web' ? <Icon icon={webIcon(w)} size={40} className="m-card-glyph" /> : <canvas ref={thumb} />}
-      </div>
+      onPointerUp={() => { if (drag.current?.swiped && gone) s.close(w); end(); }}
+      onPointerCancel={end}>
+      <WindowCard title={w.title} onOpen={() => { if (!swiped.current) s.show(w); }} onClose={() => s.close(w)}
+        icon={w.kind === 'web' ? <Icon icon={webIcon(w)} size={16} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={18} />}
+        still={<span className="m-card-body" style={{ aspectRatio: `${s.width} / ${s.height}` }}>
+          {w.kind === 'web' ? <Icon icon={webIcon(w)} size={40} className="m-card-glyph" /> : <canvas ref={thumb} />}
+        </span>} />
     </div>
   );
 }
@@ -216,10 +215,10 @@ export function QuickSettings({ s }: { s: Session }) {
   if (!sheet.open) return null;
   const close = () => sheet.set(false);
   const fs = !!document.fullscreenElement;
-  const tile = (on: boolean, icon: LucideIcon, label: string, act: () => void, disabled = false) => (
-    <button className={cls('m-tile', on && 'on')} aria-pressed={on} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onClick={act}>
-      <Icon icon={icon} size={20} /><span>{label}</span>
-    </button>
+  /** A setting that's on or off (`on`), or an action (`on` null). */
+  const tile = (on: boolean | null, icon: LucideIcon, label: string, act: () => void, disabled = false) => (
+    <ToggleTile className="m-tile" on={on ?? undefined} icon={icon} label={label} disabled={disabled} onChange={act}
+      state={on === null ? undefined : disabled ? 'Not available' : on ? 'On' : 'Off'} />
   );
   return (
     <div className="m-sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -228,16 +227,16 @@ export function QuickSettings({ s }: { s: Session }) {
         <div className="m-tiles">
           {tile(audioPref.on, audioPref.on ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
           {tile(s.mic.on, s.mic.on ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
-          {tile(false, ClipboardPaste, 'Paste to apps', () => { s.syncClipboardFromBrowser(true); close(); })}
+          {tile(null, ClipboardPaste, 'Paste to apps', () => { s.syncClipboardFromBrowser(true); close(); })}
           {tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
           {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
             if (fs) document.exitFullscreen().catch(() => {});
             else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn\'t available here.', 5000, 'critical'));
             close();
           })}
-          {tile(false, SettingsIcon, 'Settings', () => { openSettings(); close(); })}
-          {tile(false, Activity, 'Monitor', () => { openMonitor(); close(); })}
-          {manager.canLogout && tile(false, Power, 'Log out', () => { close(); logOut(); })}
+          {tile(null, SettingsIcon, 'Settings', () => { openSettings(); close(); })}
+          {tile(null, Activity, 'Monitor', () => { openMonitor(); close(); })}
+          {manager.canLogout && tile(null, Power, 'Log out', () => { close(); logOut(); })}
         </div>
         {s.audioAvailable && s.mixer?.output && (
           <SliderRow className="m-volume" label="Volume" value={Math.min(100, s.mixer.output.volume)} format={(v) => `${Math.round(v)}%`}

@@ -10,7 +10,7 @@ export { KeyField, SearchField, Select, Slider, SliderRow, Tabs, TextArea, TextF
 export { Miniature, OptionCards, Swatches, type CardOption } from './choosers';
 export { anchorOf, arrowNav, ContextMenu, Dialog, Menu, placeNear, Popover, Tooltip, usePopover, type Anchor, type MenuItem } from './overlays';
 export { EmptyState, Highlight, List, ListGroup, ListItem, NavList, Panel, scrollToShow, Section, SettingRow, SidebarLayout, Stats, Toast, Toolbar, type NavItem } from './layout';
-export { TitleBar, WindowCard, type WindowButtons } from './shell';
+export { ActionBar, MessageCard, MessageIcon, NotificationCard, Tile, TitleBar, ToggleTile, WindowCard, type WindowButtons } from './shell';
 export { Calendar, Graph, SortHeader, type Series } from './data';
 export { DataTable, type Column, type MenuPoint, type RowGroup } from './table';
 export { Meter } from './meter';

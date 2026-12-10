@@ -5,9 +5,8 @@ import { useEffect, useState } from 'react';
 import { Copy, KeyRound, Link, LockKeyhole, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, Panel, Select, TextField } from '../kit';
+import { Badge, Button, MessageCard, Panel, Select, TextField } from '../kit';
 import { ask, confirmDialog } from './ui';
-import { NoticeCard } from './Notice';
 
 const KIND: Record<DeviceInfo['kind'], string> = {
   local: 'on the server',
@@ -297,7 +296,7 @@ export function LockScreen({ me }: { me: Me }) {
   };
   if (me.state === 'setup') {
     return (
-      <NoticeCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
+      <MessageCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
         <p>
           It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and the other paired devices when they lock
           (after going unused, or the kiosk left idle). New devices still need a one-time link.
@@ -310,12 +309,12 @@ export function LockScreen({ me }: { me: Me }) {
             location.reload();
           }}
         />
-      </NoticeCard>
+      </MessageCard>
     );
   }
   const kiosk = me.device.kind === 'kiosk';
   return (
-    <NoticeCard icon={LockKeyhole} tone="accent" title={kiosk ? 'WebDE is locked' : 'Unlock this device'} className="login-card">
+    <MessageCard icon={LockKeyhole} tone="accent" title={kiosk ? 'WebDE is locked' : 'Unlock this device'} className="login-card">
       <p>{kiosk ? 'Enter the WebDE password to unlock.' : `“${me.device.name}” is paired, but locked. Enter the WebDE password to unlock it.`}</p>
       <form className="password-row" onSubmit={(e) => { e.preventDefault(); unlock(); }}>
         <TextField type="password" className="set-grow" autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password"
@@ -323,7 +322,7 @@ export function LockScreen({ me }: { me: Me }) {
         <Button type="submit" variant="primary" disabled={busy || !pw || wait > 0}>Unlock</Button>
       </form>
       {wait > 0 ? <p className="k-error">Too many wrong passwords. Try again in {wait} s.</p> : error && <p className="k-error">{error}</p>}
-    </NoticeCard>
+    </MessageCard>
   );
 }
 
@@ -450,7 +449,7 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
   const href = (s: LoginOption) =>
     `${s.url}/login?webde=${encodeURIComponent(s.instance)}&return=${encodeURIComponent(location.origin)}`;
   return (
-    <NoticeCard icon={LogIn} tone="accent" title="Log in to WebDE" className="login-card"
+    <MessageCard icon={LogIn} tone="accent" title="Log in to WebDE" className="login-card"
       actions={<Button icon={RotateCw} onClick={() => location.reload()}>Try again</Button>}>
       {services.length > 0 && (
         <>
@@ -484,6 +483,6 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
           </div>
         </>
       )}
-    </NoticeCard>
+    </MessageCard>
   );
 }

@@ -8,6 +8,7 @@ import {
 import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
+import { Tile } from '../kit';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere, useNow } from './bar';
 import { openSettings } from './WebApps';
@@ -93,7 +94,9 @@ function Icon({ icon, size, selected, select }: { icon: DesktopIcon; size: numbe
   const launch = () => launchApp(manager.active, icon.cmd, icon.name, icon.icon);
   const x = pos?.x ?? icon.x, y = pos?.y ?? icon.y;
   return (
-    <div className={`desk-icon${selected ? ' selected' : ''}`} style={{ left: x, top: y, width: size + 40 }}
+    <Tile className={`desk-icon${selected ? ' selected' : ''}`} style={{ left: x, top: y, width: size + 40 }} selected={selected}
+      label={icon.name} media={<AppIcon name={icon.icon} label={icon.name} size={size} />} badge={<Elsewhere cmd={icon.cmd} icon={icon.icon} dot />}
+      openOn="double" onOpen={launch}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         select();
@@ -110,9 +113,6 @@ function Icon({ icon, size, selected, select }: { icon: DesktopIcon; size: numbe
           });
         });
       }}
-      onDoubleClick={launch}
-      onKeyDown={(e) => { if (e.key === 'Enter') launch(); }}
-      tabIndex={0}
       onContextMenu={(e) => { select(); openMenu(e, [
         { label: 'Open', icon: PlayIcon, action: launch },
         { label: 'Rename…', icon: PencilIcon, action: async () => {
@@ -125,11 +125,7 @@ function Icon({ icon, size, selected, select }: { icon: DesktopIcon; size: numbe
         } },
         { separator: true },
         { label: 'Remove from desktop', icon: XIcon, danger: true, action: () => shell.update((c) => { c.desktop.icons = c.desktop.icons.filter((i) => i.id !== icon.id); return c; }) },
-      ]); }}>
-      <AppIcon name={icon.icon} label={icon.name} size={size} />
-      <Elsewhere cmd={icon.cmd} icon={icon.icon} dot />
-      <span className="desk-label">{icon.name}</span>
-    </div>
+      ]); }} />
   );
 }
 

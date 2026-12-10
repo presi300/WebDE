@@ -1033,18 +1033,18 @@ def main():
                    "--method org.freedesktop.Notifications.Notify Test 0 '' Hello 'A test notification' "
                    "'[\"default\", \"Open\", \"reply\", \"Reply\"]' '{}' 0")
             tab.js(f"webde.manager.active.spawn({json.dumps(cmd)})")
-            tab.until("document.querySelector('.notification .notification-summary')?.textContent === 'Hello'", 15, "the notification")
-            check(tab.js("[...document.querySelectorAll('.notification-actions button')].map(b => b.textContent)") == ["Reply"], "with its action")
+            tab.until("document.querySelector('.k-notification .k-notification-title')?.textContent === 'Hello'", 15, "the notification")
+            check(tab.js("[...document.querySelectorAll('.k-notification-actions button')].map(b => b.textContent)") == ["Reply"], "with its action")
             shot("notification")
-            tab.js("document.querySelector('.notification-close').click()")
-            tab.until("!document.querySelector('.notification')", 5, "Dismiss to take it away")
+            tab.js("document.querySelector('.k-notification-close').click()")
+            tab.until("!document.querySelector('.k-notification')", 5, "Dismiss to take it away")
             if args.shots:
                 # The crash screen, faked (for the screenshot only).
                 tab.js("(() => { const s = webde.manager.active; window.__was = [s.crash, s.status]; s.crash = {name: 'x', reason: 'The compositor stopped (signal 11).'}; s.status = 'ended'; s.changed(); })()")
                 time.sleep(0.3)
                 shot("crash")
                 tab.js("(() => { const s = webde.manager.active; [s.crash, s.status] = window.__was; s.changed(); })()")
-                tab.until("!document.querySelector('.notice-card')", 5, "the faked crash screen gone")
+                tab.until("!document.querySelector('.k-message')", 5, "the faked crash screen gone")
 
         def files():
             root = f"{tmp}/files"
@@ -1222,7 +1222,7 @@ def main():
 
         def picker():
             tab.js("webde.manager.list.forEach(i => webde.manager.detach(i.id))")
-            tab.until("document.querySelector('.notice-card.picker .session-row')", 10, "the session picker")
+            tab.until("document.querySelector('.k-message.picker .session-row')", 10, "the session picker")
             shot("picker")
             tab.js("document.querySelector('.picker .session-main').click()")
             tab.until("!document.querySelector('.picker') && document.querySelector('.bar .status-btn .k-dot-ok')", 20, "the session opened")
@@ -1239,8 +1239,20 @@ def main():
             tab.until("document.querySelectorAll('.m-sheet .m-tile').length >= 6", 5, "the quick settings")
             time.sleep(0.4)  # its opening animation
             shot("mobile-sheet")
-            tab.js("document.querySelector('.m-sheet-grip').click()")
+            tiles = tab.js("[...document.querySelectorAll('.m-sheet .m-tile')].map(t => [t.querySelector('.k-toggle-tile-label').textContent, t.getAttribute('aria-pressed'), t.querySelector('.k-toggle-tile-state')?.textContent ?? null])")
+            kb = next(t for t in tiles if t[0] == "Keyboard")
+            check(kb[1] in ("true", "false") and kb[2] in ("On", "Off"), f"a setting's tile says its state in words: {kb}")
+            st = next(t for t in tiles if t[0] == "Settings")
+            check(st[1] is None and st[2] is None, f"an action's tile has none: {st}")
+            # The app switcher: a card per window (WindowCard), its close button.
+            tab.js("[...document.querySelectorAll('.m-sheet .m-tile')].find(t => t.textContent.startsWith('Settings')).click()")
             tab.until("!document.querySelector('.m-sheet')", 5, "the quick settings to close")
+            tab.until("document.querySelector('.settings')", 15, "Settings open on the phone")
+            tab.js("document.querySelector('.m-nav-btn[title=\"Open apps\"]').click()")
+            tab.until("document.querySelector('.m-switcher .m-card .k-wcard-title')?.textContent === 'Settings'", 5, "its card in the switcher")
+            shot("mobile-switcher")
+            tab.js("document.querySelector('.m-card .k-wcard-close').click()")
+            tab.until("!document.querySelector('.m-card') && !document.querySelector('.settings')", 5, "its close button to close it")
             mid = tab.js("webde.manager.activeId")
             check(mid != was, "a new session")
             tab.js(f"webde.manager.end({json.dumps(mid)})")

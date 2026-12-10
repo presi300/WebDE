@@ -3,12 +3,12 @@
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
 import { useLayoutEffect, useState } from 'react';
-import { AppWindow, Bell, Check, Clock, Copy, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
+import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Mic, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Meter, Miniature, NavList, OptionCards, Panel, parseHex, PathField, ReorderList,
-  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
+  accentColors, ActionBar, applyTheme, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, OptionCards, Panel, parseHex, PathField, ReorderList,
+  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -72,6 +72,8 @@ export function Gallery() {
   const [cmd, setCmd] = useState('gno');
   const [path, setPath] = useState('~/Downloads/we');
   const [opened, setOpened] = useState('');
+  const [toggles, setToggles] = useState({ sound: true, mic: false });
+  const [tileSel, setTileSel] = useState('Terminal');
   const [pinnedG, setPinnedG] = useState(['Terminal', 'Files', 'Web browser', 'Text editor']);
   const [bars, setBars] = useState<Record<string, (keyof typeof WIDGET_ICONS)[]>>({ top: ['menu', 'tasks', 'spacer', 'clock', 'tray'], bottom: [] });
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
@@ -358,6 +360,37 @@ export function Gallery() {
               <WindowCard title="~/Projects/WebDE — nix develop" icon={<Icon icon={Terminal} />} active still={<span className="gallery-still dark" />} onOpen={() => {}} onClose={() => {}} />
               <WindowCard title="WebDE design guide — Mozilla Firefox" icon={<Icon icon={AppWindow} />} still={<span className="gallery-still light" />} onOpen={() => {}} onClose={() => {}} />
               <WindowCard title="Downloads" icon={<Icon icon={FolderOpen} />} minimized still={<Icon icon={FolderOpen} size={40} />} onOpen={() => {}} onClose={() => {}} />
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel className="gallery-wide">
+          <Section title="Shell pieces" description="Apps as tiles (Tile: small in the launcher, large on the phone, with a mark per window); quick settings with their state in words (ToggleTile); an app's notifications (NotificationCard); a bar of pending changes (ActionBar); a card in the middle of the screen (MessageCard).">
+            <div className="gallery-row">
+              <Tile size="sm" label="Terminal" media={<span className="gallery-app a" style={{ width: 36, height: 36 }}><Icon icon={Terminal} size={19} /></span>} running={1} selected={tileSel === 'sm'} onOpen={() => setTileSel('sm')} />
+              <Tile label="Files" media={<span className="gallery-app b" style={{ width: 48, height: 48 }}><Icon icon={FolderOpen} size={26} /></span>} running={2} selected={tileSel === 'md'} onOpen={() => setTileSel('md')} />
+              <Tile size="lg" label="Web browser" media={<span className="gallery-app c" style={{ width: 56, height: 56 }}><Icon icon={AppWindow} size={30} /></span>} selected={tileSel === 'lg'} onOpen={() => setTileSel('lg')} />
+              <Tile label="A long app name that wraps onto a second line" media={<span className="gallery-app b" style={{ width: 48, height: 48 }}><Icon icon={FolderOpen} size={26} /></span>} onOpen={() => {}} />
+            </div>
+            <div className="gallery-row">
+              <ToggleTile icon={Volume2} label="Sound" on={toggles.sound} state={toggles.sound ? 'On' : 'Off'} onChange={(v) => setToggles({ ...toggles, sound: v })} />
+              <ToggleTile icon={Mic} label="Microphone" on={toggles.mic} state={toggles.mic ? 'On' : 'Off'} onChange={(v) => setToggles({ ...toggles, mic: v })} />
+              <ToggleTile icon={Settings} label="Settings" onChange={() => {}} />
+              <ToggleTile icon={Wifi} label="Disabled" on={false} state="Not available" disabled onChange={() => {}} />
+            </div>
+            <div className="gallery-grid">
+              <NotificationCard app="Mail" time="2 min ago" icon={<span className="gallery-app a" style={{ width: 32, height: 32 }}><Icon icon={Bell} size={17} /></span>} title="Dana: Lunch tomorrow?" body={"I found a new place near the office.\nShall we try it?"}
+                actions={[{ id: 'reply', label: 'Reply' }, { id: 'later', label: 'Later' }]} onAction={() => {}} onClose={() => {}} onOpen={() => {}} />
+              <NotificationCard app="Backups" icon={<span className="gallery-app b" style={{ width: 32, height: 32 }}><Icon icon={Layers} size={17} /></span>} title="The backup failed" body="The disk is full." urgent onClose={() => {}} />
+            </div>
+            <ActionBar message={<><b>1 system setting changed</b> <span className="k-weak">It applies to new sessions once saved.</span></>}
+              actions={<><Button>Discard</Button><Button variant="primary">Save</Button></>} />
+            <ActionBar tone="warning" message="3 processes selected" actions={<Button variant="danger">End them</Button>} />
+            <div className="gallery-message">
+              <MessageCard icon={CircleStop} title="“Session 1” stopped" soft
+                actions={<><Button variant="primary">Start it again</Button><Button>Close</Button></>}>
+                <p>Its apps were closed. Start it again to open them.</p>
+              </MessageCard>
             </div>
           </Section>
         </Panel>

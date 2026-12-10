@@ -6,11 +6,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge } from './shell/config';
-import { applyTheme } from './kit';
+import { applyTheme, MessageCard } from './kit';
 import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
-import { NoticeCard } from './components/Notice';
 import { WindowSwitcher } from './components/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';
@@ -94,9 +93,9 @@ function AutoHide({ edge, children }: { edge: Edge; children: React.ReactNode })
 
 function SessionPicker() {
   return (
-    <NoticeCard icon={Layers} title="Choose a session" soft className="picker">
+    <MessageCard icon={Layers} title="Choose a session" soft className="picker">
       <p>Sessions keep running on the server while no tab shows them. Open one here, or start a new one.</p>
       <SessionList big />
-    </NoticeCard>
+    </MessageCard>
   );
 }

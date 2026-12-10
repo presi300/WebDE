@@ -3,10 +3,9 @@
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 import { iconUrl, manager, Emitter, returnFocusToApp, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, ContextMenu, Dialog, IconButton, TextField, Toast, type MenuItem } from '../kit';
+import { Button, ContextMenu, Dialog, NotificationCard, TextField, Toast, type MenuItem } from '../kit';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
 export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {
@@ -161,24 +160,12 @@ export function Notifications() {
     <div className="notifications" aria-live="polite">
       {s.notifications.map((n) => {
         const def = n.actions.find((a) => a.key === 'default');
-        const buttons = n.actions.filter((a) => a.key !== 'default' && a.label);
         return (
-          <div key={n.id} role="status" className={`notification${n.urgency >= 2 ? ' critical' : ''}${def ? ' clickable' : ''}`}
-            onClick={(e) => {
-              if ((e.target as Element).closest('button')) return;
-              if (def) { s.notificationAction(n, def.key); returnFocusToApp(); }
-            }}>
-            {n.image ? <img className="notification-icon" src={n.image} alt="" /> : <AppIcon name={n.app.toLowerCase()} label={n.app} size={32} />}
-            <div className="notification-text">
-              <div className="notification-head"><small>{n.app}</small></div>
-              <b className="notification-summary">{n.summary}</b>
-              {n.body && <div className="notification-body">{n.body}</div>}
-              {buttons.length > 0 && <div className="notification-actions">
-                {buttons.map((a) => <Button key={a.key} size="sm" onClick={() => s.notificationAction(n, a.key)}>{a.label}</Button>)}
-              </div>}
-            </div>
-            <IconButton className="notification-close" icon={X} size="sm" label="Dismiss" onClick={() => s.closeNotification(n.id, 2)} />
-          </div>
+          <NotificationCard key={n.id} app={n.app} title={n.summary} body={n.body || undefined} urgent={n.urgency >= 2}
+            icon={n.image ? <img src={n.image} alt="" /> : <AppIcon name={n.app.toLowerCase()} label={n.app} size={32} />}
+            actions={n.actions.filter((a) => a.key !== 'default' && a.label).map((a) => ({ id: a.key, label: a.label }))}
+            onAction={(id) => s.notificationAction(n, id)} onClose={() => s.closeNotification(n.id, 2)}
+            onOpen={def ? () => { s.notificationAction(n, def.key); returnFocusToApp(); } : undefined} />
         );
       })}
     </div>,

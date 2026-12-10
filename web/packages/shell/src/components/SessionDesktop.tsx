@@ -4,8 +4,7 @@ import { useCallback } from 'react';
 import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Icon } from '../kit';
-import { NoticeCard } from './Notice';
+import { Button, Icon, MessageCard } from '../kit';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { AppShortcutsRequests } from './AppShortcuts';
 import { FileDialogs } from './FileDialog';
@@ -34,13 +33,13 @@ function SessionNotice({ s }: { s: Session }) {
   switch (s.status) {
     case 'replaced':
       return (
-        <NoticeCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open in another tab`}
+        <MessageCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open in another tab`}
           actions={<>
             <Button onClick={() => manager.detach(s.id)}>Close in this tab</Button>
             <Button variant="primary" onClick={() => manager.attach(s.id)}>Bring it here</Button>
           </>}>
           <p>It keeps running there. Bring it here to use it in this tab instead.</p>
-        </NoticeCard>
+        </MessageCard>
       );
     case 'ended': {
       // Its windows can come back: it was saved (or it's been started
@@ -48,7 +47,7 @@ function SessionNotice({ s }: { s: Session }) {
       const back = !!s.crash && (manager.restorable.some((r) => r.id === s.id) || !!manager.info(s.id));
       const running = !!manager.info(s.id);
       return (
-        <NoticeCard icon={s.crash ? TriangleAlert : CircleStop} tone={s.crash ? 'critical' : 'neutral'}
+        <MessageCard icon={s.crash ? TriangleAlert : CircleStop} tone={s.crash ? 'critical' : 'neutral'}
           title={s.crash ? `“${s.name}” stopped unexpectedly` : `“${s.name}” has ended`}
           actions={<>
             {s.crash && <Button variant="plain" icon={FileText} onClick={() => window.open(`/api/logs/crashes/${encodeURIComponent(s.crash!.name)}`, '_blank')}>Crash report</Button>}
@@ -56,9 +55,9 @@ function SessionNotice({ s }: { s: Session }) {
             <Button variant={back ? 'secondary' : 'primary'} onClick={() => manager.detach(s.id)}>Close</Button>
             {back && <Button variant="primary" icon={RotateCcw} onClick={() => manager.restore(s.id)}>{running ? 'Reconnect' : 'Restore'}</Button>}
           </>}>
-          {s.crash?.reason && <p className="notice-reason">{s.crash.reason}</p>}
+          {s.crash?.reason && <p className="k-message-reason">{s.crash.reason}</p>}
           {s.crash && <p>{running ? 'It has been started again.' : back ? 'Its apps were closed. Restore starts it again, with the apps and windows it had.' : 'Its apps were closed.'}</p>}
-        </NoticeCard>
+        </MessageCard>
       );
     }
     case 'offline':

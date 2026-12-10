@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
+import { ActionBar, Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
 import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';
@@ -141,11 +141,12 @@ function SettingsWindow({ w }: { w: Win }) {
 function SaveBar({ server }: { server: Server }) {
   const n = Object.keys(flatten(server.changes)).length;
   return (
-    <div className="settings-save" role="region" aria-label="Unsaved changes">
-      <span className="settings-save-text"><b>{n === 1 ? '1 system setting changed' : `${n} system settings changed`}</b> <span className="k-weak">They apply to new sessions once saved.</span></span>
-      <Button onClick={server.discard}>Discard</Button>
-      <Button variant="primary" disabled={server.saving} onClick={server.save}>{server.saving ? 'Saving…' : 'Save'}</Button>
-    </div>
+    <ActionBar className="settings-save" label="Unsaved changes"
+      message={<><b>{n === 1 ? '1 system setting changed' : `${n} system settings changed`}</b> <span className="k-weak">They apply to new sessions once saved.</span></>}
+      actions={<>
+        <Button onClick={server.discard}>Discard</Button>
+        <Button variant="primary" disabled={server.saving} onClick={server.save}>{server.saving ? 'Saving…' : 'Save'}</Button>
+      </>} />
   );
 }
 
