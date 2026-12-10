@@ -178,6 +178,18 @@ fn straight_alpha(img: &Image) -> Vec<u8> {
     out
 }
 
+pub fn png(img: &Image) -> Result<Vec<u8>, String> {
+    let px = straight_alpha(img);
+    let mut out = Vec::with_capacity(px.len() / 4);
+    let mut e = png::Encoder::new(&mut out, img.w, img.h);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.set_compression(png::Compression::Fast);
+    e.set_filter(png::Filter::Up);
+    e.write_header().and_then(|mut wr| wr.write_image_data(&px)).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, String> {
     let (w, h) = (img.w, img.h);
     match codec {
@@ -195,17 +207,7 @@ fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, Strin
             cfg.quality = 0.0;
             webp::Encoder::from_rgba(&px, w, h).encode_advanced(&cfg).map(|m| m.to_vec()).map_err(|e| format!("webp: {e:?}"))
         }
-        Codec::Png => {
-            let px = straight_alpha(img);
-            let mut out = Vec::with_capacity(px.len() / 4);
-            let mut e = png::Encoder::new(&mut out, w, h);
-            e.set_color(png::ColorType::Rgba);
-            e.set_depth(png::BitDepth::Eight);
-            e.set_compression(png::Compression::Fast);
-            e.set_filter(png::Filter::Up);
-            e.write_header().and_then(|mut wr| wr.write_image_data(&px)).map_err(|e| e.to_string())?;
-            Ok(out)
-        }
+        Codec::Png => png(img),
         Codec::H264 => unreachable!(),
     }
 }

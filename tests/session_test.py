@@ -66,6 +66,7 @@ class Page:
         self.frames = set()
         self.codecs = {}  # window: the codecs of its frames, in order
         self.corners = {}  # window: its first pixel, from its last still frame
+        self.icons = {}  # window: its icon's type and data
         self.last_click = 0.0
 
     def send(self, msg):
@@ -81,6 +82,9 @@ class Page:
         kind, msg = m
         if kind == "text":
             self.seen.append(msg)
+        elif msg[:1] == b"\x05":
+            at = 6 + msg[5]
+            self.icons[int.from_bytes(msg[1:5], "little")] = (msg[6:at].decode(), msg[at:])
         elif msg[:1] == b"\x07" and len(msg) >= 5:
             wid = int.from_bytes(msg[1:5], "little")
             self.frames.add(wid)
@@ -465,10 +469,10 @@ def check_send_keys(page, tmp):
 class Protocols(App):
     """tests/apps/protocols.py and its window."""
 
-    def __init__(self, page, tmp, what):
+    def __init__(self, page, tmp, what, title=None):
         since = page.mark()
         super().__init__(page, tmp, f"protocols-{what}", "protocols.py", what)
-        self.win = page.expect(is_("new_toplevel", title=f"protocols {what}"), 10, f"the {what} window", since)
+        self.win = page.expect(is_("new_toplevel", title=f"protocols {title or what}"), 10, f"the {what} window", since)
         self.id = self.win["id"]
 
     def ask(self, cmd, timeout=20):
@@ -553,6 +557,70 @@ def check_drawing(page, tmp):
     p.stop()
 
 
+def check_toplevels(page, tmp):
+    since = page.mark()
+    p = Protocols(page, tmp, "windows")
+    dialog = page.expect(is_("new_toplevel", title="protocols dialog"), 10, "the second window", since)
+    check(not dialog.get("parent"), f"on its own at first: {dialog}")
+    m = page.mark()
+    p.do("join")
+    page.expect(is_("parent", id=dialog["id"], parent=p.id), 5, "the window to become the other's dialog", m)
+    m = page.mark()
+    p.do("leave")
+    page.expect(is_("parent", id=dialog["id"], parent=None), 5, "and its own again", m)
+
+    def icon(want, what):
+        end = time.time() + 5
+        while (got := page.icons.get(p.id, (None, b"")))[0] != want and time.time() < end:
+            page.pump(0.1)
+        check(got[0] == want, f"{what}: {got[0]}, {len(got[1])} bytes")
+        return got[1]
+
+    p.do("icon")
+    data = icon("image/png", "the window's own icon")
+    check(data[16:24] == (128).to_bytes(4, "big") * 2 and first_pixel(data) == (255, 0, 0, 255), f"the bigger of the two given: {data[:24]}")
+    p.do("noicon")
+    icon("", "no icon any more")
+    page.frame(p.id, 5, "the app to have survived it")
+    page.send({"t": "close", "id": p.id})
+    p.stop()
+
+
+def check_pulled(page, tmp):
+    """A window that goes with a drag and drop (a browser tab)."""
+    p = Protocols(page, tmp, "tab", "main")
+    page.frame(p.id, 5, "its window")
+
+    def press(on):
+        if on:
+            page.send({"t": "motion", "id": p.id, "x": 50, "y": 50, "dx": 1, "dy": 1})
+        page.send({"t": "button", "button": BTN_LEFT, "pressed": on})
+
+    m, log = page.mark(), p.mark()
+    press(True)
+    p.do("pull")
+    page.expect(is_("dnd", on=True), 5, "the drag", m)
+    tab = page.expect(is_("new_toplevel", title="protocols tab"), 5, "the tab as a window", m)
+    check(tab.get("drag") == {"x": 20, "y": 10}, f"that goes with the pointer: {tab}")
+    page.send({"t": "motion", "id": p.id, "x": 80, "y": 60, "dx": 1, "dy": 1})
+    press(False)
+    page.expect(is_("dnd", on=False), 5, "the drag to end", m)
+    p.wait_log(lambda x: x == "cancelled", 5, "the source to be told", log)
+    # Dropped (first): not back to where it came from.
+    check([x for x in p.lines()[log:] if x != "started"] == ["dropped", "cancelled"], f"dropped where it was: {p.lines()[log:]}")
+
+    # The same window again, shown already.
+    m = page.mark()
+    press(True)
+    p.do("carry")
+    page.expect(is_("drag_window", id=tab["id"], drag={"x": 20, "y": 10}), 5, "the window to go with the next drag", m)
+    press(False)
+    page.expect(is_("dnd", on=False), 5, "that drag to end", m)
+    page.none(lambda x: x.get("t") == "destroy", 0.3, "its windows stay", m)
+    page.send({"t": "close", "id": p.id})
+    p.stop()
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -607,6 +675,8 @@ def main():
             ("send_keys", lambda: check_send_keys(page, tmp)),
             ("timing", lambda: check_timing(page, tmp)),
             ("drawing", lambda: check_drawing(page, tmp)),
+            ("toplevels", lambda: check_toplevels(page, tmp)),
+            ("pulled", lambda: check_pulled(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

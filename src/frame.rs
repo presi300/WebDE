@@ -22,7 +22,7 @@ use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
 use smithay::wayland::viewporter::ViewportCachedState;
 
 /// RGBA pixels, premultiplied alpha.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Image {
     pub w: u32,
     pub h: u32,
@@ -174,7 +174,7 @@ fn check_damage() -> bool {
 }
 
 /// Copy a whole client buffer (wl_shm, dmabuf or a single pixel) into a new RGBA image.
-fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Image> {
+pub fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Image> {
     let size = buffer_dimensions(buffer)?;
     if size.w <= 0 || size.h <= 0 {
         return None;
@@ -195,6 +195,11 @@ fn read_into(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>, img: &mut Ima
         return Some(copy_rows(img, r, std::iter::once((0, &pixel.rgba8888()[..])), Convert::None));
     }
     shm_into(buffer, img, r)
+}
+
+/// A shared memory buffer's size (None if it isn't one).
+pub fn shm_size(buffer: &WlBuffer) -> Option<(u32, u32)> {
+    shm::with_buffer_contents(buffer, |_, _, d| (d.width.max(0) as u32, d.height.max(0) as u32)).ok()
 }
 
 fn shm_into(buffer: &WlBuffer, img: &mut Image, r: R) -> Option<Option<R>> {

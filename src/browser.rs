@@ -9,6 +9,7 @@ use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
 use smithay::backend::input::TouchSlot;
 use smithay::input::touch;
 use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_data_device_manager::DndAction;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::output::{Mode, Scale};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
@@ -375,6 +376,9 @@ fn handle_msg(state: &mut State, msg: In) {
                 }
                 return;
             }
+            if focus.as_ref().map(|f| &f.0) != state.pointer.focus.as_ref().map(|f| &f.0) {
+                state.toplevel_drag_action(DndAction::empty());
+            }
             state.pointer.focus = focus.clone();
             state.pointer.loc = p;
             state.pointer.win = Some(id);
@@ -522,6 +526,7 @@ fn handle_msg(state: &mut State, msg: In) {
         In::ReleaseButtons => {
             let held: Vec<u32> = state.pointer.buttons.drain().collect();
             if !held.is_empty() {
+                state.toplevel_drag_drop();
                 let ptr = state.seat.get_pointer().unwrap();
                 for button in held {
                     ptr.button(state, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state: ButtonState::Released });
@@ -530,6 +535,7 @@ fn handle_msg(state: &mut State, msg: In) {
             }
         }
         In::Leave => {
+            state.toplevel_drag_action(DndAction::empty());
             state.pointer.focus = None;
             let ptr = state.seat.get_pointer().unwrap();
             ptr.motion(state, None, &MotionEvent { location: (0.0, 0.0).into(), serial, time });
@@ -546,6 +552,8 @@ fn handle_msg(state: &mut State, msg: In) {
             if pressed {
                 state.pointer_clicked();
                 state.layer_click(state.pointer.win);
+            } else if state.pointer.buttons.is_empty() {
+                state.toplevel_drag_drop();
             }
             let ptr = state.seat.get_pointer().unwrap();
             let st = if pressed { ButtonState::Pressed } else { ButtonState::Released };
@@ -613,7 +621,10 @@ fn handle_msg(state: &mut State, msg: In) {
                 }
                 // The point stays with the surface it went down on.
                 TouchKind::Motion => t.motion(state, None, &touch::MotionEvent { slot, location, time }),
-                TouchKind::Up => t.up(state, &touch::UpEvent { slot, serial, time }),
+                TouchKind::Up => {
+                    state.toplevel_drag_drop();
+                    t.up(state, &touch::UpEvent { slot, serial, time });
+                }
                 TouchKind::Cancel => return t.cancel(state),
             }
             t.frame(state);

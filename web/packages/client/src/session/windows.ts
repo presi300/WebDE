@@ -453,6 +453,27 @@ export abstract class Windows extends Connection {
     return surf;
   }
 
+  /** To the front, with its dialogs above it as they were. */
+  private raise(w: Win) {
+    w.z = ++this.zTop;
+    const dialogs = [...this.wins.values()].filter((d) => d.kind === 'toplevel' && d.parent === w.id && d.z < w.z);
+    for (const d of dialogs.sort((a, b) => a.z - b.z)) { this.raise(d); this.noteWm(d); }
+  }
+
+  /** The app made a window another's dialog (or no longer one) after it
+   * was shown. */
+  protected setParent(w: Win, parent: number | undefined) {
+    const p = parent === undefined ? undefined : this.wins.get(parent);
+    for (let x = p; x; x = x.parent === undefined ? undefined : this.wins.get(x.parent)) if (x === w) return;
+    w.parent = p?.id;
+    if (p) {
+      w.desk = p.desk;
+      if (w.z < p.z) this.raise(w);
+    }
+    this.noteWm(w);
+    this.changed();
+  }
+
   focus(id: number | null, notify = true) {
     const w = id === null ? undefined : this.wins.get(id);
     if (w && w.kind !== 'toplevel' && w.kind !== 'web') return;
@@ -467,7 +488,7 @@ export abstract class Windows extends Connection {
       if (notify) this.send({ t: 'focus', id: w && w.kind !== 'web' ? newId : null });
     }
     if (w) {
-      w.z = ++this.zTop;
+      this.raise(w);
       if (w.minimized) w.minimized = false;
       // A window on another desktop takes the screen there.
       if (!this.onDesk(w)) this.showDesk(w.desk);
@@ -864,7 +885,7 @@ export abstract class Windows extends Connection {
 
   // ------------------------------------------------------------ window extras
 
-  /** u8 kind=5 | u32 id | u8 mime length | mime | image */
+  /** u8 kind=5 | u32 id | u8 mime length | mime | image (no mime: none) */
   protected onIcon(buf: ArrayBuffer) {
     const dv = new DataView(buf);
     const id = dv.getUint32(1, true);
@@ -873,6 +894,7 @@ export abstract class Windows extends Connection {
     const w = this.wins.get(id);
     if (!w) return;
     if (w.icon) URL.revokeObjectURL(w.icon);
+    if (!n) { w.icon = undefined; this.changed(); return; }
     w.icon = URL.createObjectURL(new Blob([new Uint8Array(buf, 6 + n)], { type: mime }));
     this.changed();
   }

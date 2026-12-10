@@ -81,16 +81,18 @@ impl State {
 }
 
 impl ClientDndGrabHandler for State {
-    fn started(&mut self, _source: Option<WlDataSource>, icon: Option<WlSurface>, _seat: Seat<Self>) {
+    fn started(&mut self, source: Option<WlDataSource>, icon: Option<WlSurface>, _seat: Seat<Self>) {
         tracing::debug!("drag started");
         self.dnd_icon = icon.map(|s| (s, Point::default()));
         self.send_json(json!({"t": "dnd", "on": true}));
         self.send_dnd_icon();
+        self.toplevel_drag_started(source.as_ref());
     }
 
     fn dropped(&mut self, _target: Option<WlSurface>, validated: bool, _seat: Seat<Self>) {
         tracing::debug!("drag ended (accepted: {validated})");
         self.dnd_icon = None;
+        self.toplevel_drag_ended();
         self.send_json(json!({"t": "dnd", "on": false}));
         self.send_dnd_icon();
     }

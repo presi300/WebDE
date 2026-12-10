@@ -324,6 +324,7 @@ export abstract class Pointer extends Moving {
       this.moveDragIcon();
     } else {
       this.dnd.icon.classList.add('hidden');
+      this.dropCarried();
     }
   }
 

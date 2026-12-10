@@ -107,7 +107,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
   const titlebar = s.hasTitlebar(w);
   const fit = s.fitScale(w);
   const cls = ['window', w.kind === 'web' ? 'web' : '', focused ? 'focused' : '', w.ssd ? '' : 'csd',
-    w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', s.onDesk(w) ? '' : 'off-desk', blocked ? 'blocked' : '', w.preview ? 'resize-preview' : ''].join(' ');
+    w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', s.onDesk(w) ? '' : 'off-desk', blocked ? 'blocked' : '', w.preview ? 'resize-preview' : '', w.carried ? 'carried' : ''].join(' ');
 
   const icon = w.kind === 'web' ? <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindowIcon} size={14} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />;
 

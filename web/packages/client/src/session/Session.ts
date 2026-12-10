@@ -174,7 +174,11 @@ export class Session extends Keyboard {
       case 'replaced': this.status = 'replaced'; break;
       case 'clipboard': this.onClipboardText(m.text); break;
       case 'clipboard_cleared': this.lastClip = null; break;
-      case 'new_toplevel': this.newToplevel(m); break;
+      case 'new_toplevel':
+        this.newToplevel(m);
+        if (m.drag) this.dragWindow(this.wins.get(m.id)!, m.drag);
+        break;
+      case 'drag_window': if (w && m.drag) this.dragWindow(w, m.drag); break;
       case 'decorations': if (w) { w.ssd = m.ssd; this.layout(w); } break;
       case 'activate': if (w) this.focus(w.id); break;
       case 'new_popup': this.newPopup(m); break;
@@ -221,6 +225,7 @@ export class Session extends Keyboard {
       case 'maximize_request': if (w) this.maximize(w, m.on); break;
       case 'fullscreen_request': if (w) this.setFullscreen(w, m.on); break;
       case 'minimize_request': if (w) this.minimize(w, true); break;
+      case 'parent': if (w) this.setParent(w, m.parent ?? undefined); break;
       case 'modal': if (w) { w.modal = m.on; this.changed(); } break;
       case 'bell': this.ringBell(w); break;
       case 'wake_lock': this.wakeLock(m.on); break;

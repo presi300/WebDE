@@ -52,6 +52,8 @@ In order, as the example's `start()` does them:
      bar when `session.hasTitlebar(w)` (`TITLEBAR_H` tall), and inside it a box of
      `session.contentSize(w)` holding `w.surface.clip`, the library's element (canvas and
      input area). Hide it when `w.minimized`.
+     While `w.carried` (a browser tab being dragged out), give its frame and everything in it
+     `pointer-events: none`: the pointer must reach what's below.
    - `popup` (menus, tooltips): `session.popupsOf(w.id)` gives a window's popups; place each
      at `p.px, p.py` inside its parent's box, above everything.
    - `override` (X11 menus) and `layer` (apps' bars and overlays, wlr-layer-shell): at

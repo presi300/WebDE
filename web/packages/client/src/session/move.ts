@@ -166,14 +166,7 @@ export abstract class Moving extends Windows {
     let unsnap = (w.maximized || !!w.tiled) && !!w.restore;
     const px = this.pointer.x, py = this.pointer.y;
     const touch = this.lastTouch;
-    const snapping = w.kind === 'toplevel' || w.kind === 'web' ? windowPolicy().snapping?.() ?? true : false;
-    let zone: Tile | 'max' | null = null;
-    const setZone = (z: Tile | 'max' | null) => {
-      if (z === zone) return;
-      zone = z;
-      this.snapPreview = !z ? null : z === 'max' ? (windowPolicy().maximizedArea?.(w, this.desktopInfo) ?? this.workArea) : this.tileRect(w, z);
-      this.changed();
-    };
+    const snap = this.snapper(w);
     this.dragSession((dx, dy) => {
       if (unsnap && w.restore) {
         unsnap = false;
@@ -188,14 +181,82 @@ export abstract class Moving extends Windows {
       w.x = Math.round(ox + dx);
       w.y = Math.round(Math.max(0, oy + dy));
       this.layout(w);
-      if (snapping) setZone(this.snapZone(px + dx, py + dy));
+      snap.at(px + dx, py + dy);
     }, () => {
       if (fromClient && !touch) this.send({ t: 'button', button: BTN[0], pressed: false });
-      const z = zone;
-      setZone(null);
-      if (z === 'max') this.maximize(w, true);
-      else if (z) this.tile(w, z);
+      snap.drop();
     }, true);
+  }
+
+  /** Snapping for a window being dragged: `at` (page pixels) outlines where
+   * it would go, `drop` puts it there (`cancel` doesn't). */
+  private snapper(w: Win) {
+    const snapping = w.kind === 'toplevel' || w.kind === 'web' ? windowPolicy().snapping?.() ?? true : false;
+    let zone: Tile | 'max' | null = null;
+    const setZone = (z: Tile | 'max' | null) => {
+      if (z === zone) return;
+      zone = z;
+      this.snapPreview = !z ? null : z === 'max' ? (windowPolicy().maximizedArea?.(w, this.desktopInfo) ?? this.workArea) : this.tileRect(w, z);
+      this.changed();
+    };
+    return {
+      at: (x: number, y: number) => { if (snapping) setZone(this.snapZone(x, y)); },
+      drop: () => {
+        const z = zone;
+        setZone(null);
+        if (z === 'max') this.maximize(w, true);
+        else if (z) this.tile(w, z);
+      },
+      cancel: () => setZone(null),
+    };
+  }
+
+  /** The window that goes with an app's drag and drop (a browser tab pulled
+   * out of its window), and how it ends. */
+  private carried: { w: Win; end: () => void } | null = null;
+
+  /** An app's drag takes this window along, held at `at` (from the corner
+   * of its content), until the drag ends (`dropCarried`). The pointer's
+   * events go to what's below it (see `Win.carried`). */
+  protected dragWindow(w: Win, at: { x: number; y: number }) {
+    this.dropCarried();
+    if (this.mobile || w.fullscreen) return;
+    if (w.maximized) this.maximize(w, false);
+    else if (w.tiled) this.tile(w, null);
+    if (this.focusedId !== w.id) this.focus(w.id);
+    w.carried = true;
+    w.centerOn = undefined;
+    const snap = this.snapper(w);
+    const place = (x: number, y: number) => {
+      const d = this.desktop?.getBoundingClientRect();
+      w.x = Math.round(x - (d?.left || 0) - at.x);
+      w.y = Math.round(Math.max(0, y - (d?.top || 0) - at.y - (this.hasTitlebar(w) ? TITLEBAR_H : 0)));
+      this.layout(w);
+    };
+    const move = (e: PointerEvent) => {
+      if (this.wins.get(w.id) !== w) { this.dropCarried(); return; }
+      place(e.clientX, e.clientY);
+      snap.at(e.clientX, e.clientY);
+    };
+    window.addEventListener('pointermove', move, true);
+    this.carried = {
+      w,
+      end: () => {
+        window.removeEventListener('pointermove', move, true);
+        w.carried = false;
+        // Put back into a tab bar meanwhile: it's gone.
+        if (this.wins.get(w.id) !== w) { snap.cancel(); return; }
+        snap.drop();
+        this.layout(w);
+      },
+    };
+    place(this.pointer.x, this.pointer.y);
+  }
+
+  protected dropCarried() {
+    const c = this.carried;
+    this.carried = null;
+    c?.end();
   }
 
   /** Where a window dragged with the pointer here (page pixels) snaps:

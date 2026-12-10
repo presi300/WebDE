@@ -126,7 +126,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     2. Drawing. *Done 2026-12-10 (src/frame.rs), with a fix: an app that only moved its viewport's source (a crop, a zoom) didn't get its window redrawn.*
         - single-pixel-buffer: solid fills (GTK4, mpv's black bars); needs frame.rs to handle that buffer type.
         - alpha-modifier-v1: apps fade a surface (Wine's Wayland driver uses it); needs blending in frame.rs.
-    3. Windows:
+    3. Windows. *The first three done 2026-12-10 (src/toplevel_icon.rs, src/toplevel_drag.rs, protocols.rs; docs/REFERENCE.md, Window extras). Dialogs now also stay above their window. WebDE's own file dialog still covers the whole desktop, whichever window asked.*
         - xdg-foreign (v2): portal dialogs (Flatpak file pickers, prompts) belong to the app's window: centred on it, kept with it.
         - xdg-toplevel-icon (ours: Smithay 0.7's kills Electron apps): icons for windows without a desktop file, in the task bar, switcher and overview.
         - xdg-toplevel-drag (ours): a browser tab or dock dragged out becomes a window under the pointer, which can then snap.

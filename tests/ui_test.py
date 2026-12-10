@@ -65,6 +65,9 @@ default shell in headless Chromium through the DevTools protocol:
              shows in the Frequent row; the arrows move from it to the list;
              WebDE's own Settings is found; a search for nothing offers to
              run it; Super on its own opens and closes it
+  attached   a window made another's dialog stays above it; a window's own
+             icon shows in the task bar; a tab pulled out of a window goes
+             with the pointer, which reaches what's below, and snaps
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
              a sequence (wait, minimize) runs its steps in turn; a
@@ -824,6 +827,53 @@ def main():
             tab.until(f"{S}.desks.count === 1 && {S}.wins.get({a}).desk === 0 && {S}.wins.get({b}).desk === 0", 5, "its windows back on Desktop 1")
             tab.until("!document.querySelector('.bar .desks')", 5, "the pager gone again")
             check(tab.js(f"!document.querySelector('.window[data-id=\"{a}\"]').classList.contains('off-desk')"), "the windows shown")
+
+        def attached():
+            S = "webde.manager.active"
+            apps = os.path.join(smoke.ROOT, "tests/apps/protocols.py")
+            def find(title):
+                return f"[...{S}.wins.values()].find(w => w.title === '{title}')"
+            def ctl(what, cmd):
+                with open(f"{tmp}/{what}/ctl", "w") as f:
+                    f.write(cmd + "\n")
+            def mouse(kind, x, y, held):
+                tab.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", buttons=1 if held else 0, clickCount=0 if kind == "mouseMoved" else 1)
+            # Dialogs of other apps' windows (xdg-foreign) stay above them.
+            tab.js(f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/windows windows')})")
+            tab.until(f"{find('protocols windows')}?.geo && {find('protocols dialog')}?.geo", 15, "two windows")
+            ctl("windows", "join")
+            tab.until(f"{find('protocols dialog')}.parent === {find('protocols windows')}.id", 5, "one to become the other's dialog")
+            tab.js(f"{S}.focus({find('protocols windows')}.id)")
+            check(tab.js(f"{find('protocols dialog')}.z > {find('protocols windows')}.z"), "a dialog stays above its window when that comes forward")
+            check(tab.js(f"!{S}.deskWindows.some(w => w.title === 'protocols dialog')"), "and has no place of its own in the task bar")
+            # A window's own icon, and the app's again.
+            img = f"[...document.querySelectorAll('.bar img')].find(i => i.src === {find('protocols windows')}.icon)"
+            ctl("windows", "icon")
+            tab.until(f"{img}?.naturalWidth === 128", 5, "its own icon in the task bar")
+            shot("attached")
+            ctl("windows", "noicon")
+            tab.until(f"!{find('protocols windows')}.icon", 5, "no icon of its own any more")
+            tab.js(f"{S}.spawn('pkill -f {tmp}/windows')")
+            tab.until(f"!{find('protocols windows')}", 5, "them to close")
+            # A browser's tab pulled out of its window (xdg-toplevel-drag).
+            tab.js(f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/tab tab')})")
+            tab.until(f"{find('protocols main')}?.geo", 15, "a window to pull a tab from")
+            x, y = center(f".window[data-id=\"{tab.js(find('protocols main') + '.id')}\"] .hit")
+            mouse("mouseMoved", x, y, False)
+            mouse("mousePressed", x, y, True)
+            ctl("tab", "pull")
+            tab.until(f"{find('protocols tab')}?.carried", 5, "the tab as a window, going with the pointer")
+            mouse("mouseMoved", x + 40, y + 30, True)
+            at = tab.js(f"(() => {{ const w = {find('protocols tab')}, r = document.querySelector(`.window[data-id=\"${{w.id}}\"] .content`).getBoundingClientRect(); return [r.x, r.y]; }})()")
+            check(abs(at[0] - (x + 20)) <= 1 and abs(at[1] - (y + 20)) <= 1, f"held where the app said: {at}, pointer {x + 40}, {y + 30}")
+            check(tab.js(f"document.elementFromPoint({x + 40}, {y + 30}).closest('.window')?.dataset.id === String({find('protocols main')}.id)"), "the pointer reaches what's below it")
+            mouse("mouseMoved", 2, 400, True)
+            tab.until("document.querySelector('.snap-preview')", 5, "where it would snap")
+            shot("pulled")
+            mouse("mouseReleased", 2, 400, False)
+            tab.until(f"{find('protocols tab')}.tiled === 'left' && !{find('protocols tab')}.carried && !document.querySelector('.snap-preview')", 5, "it to snap to the left half")
+            tab.js(f"{S}.spawn('pkill -f {tmp}/tab')")
+            tab.until(f"!{find('protocols main')}", 5, "it to close")
 
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
@@ -1600,7 +1650,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("attached", attached), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

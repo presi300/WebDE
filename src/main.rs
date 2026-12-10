@@ -9,6 +9,8 @@ mod opus;
 mod dbus;
 mod procs;
 mod tls;
+mod toplevel_drag;
+mod toplevel_icon;
 mod tray;
 mod media;
 mod mixer;
@@ -280,6 +282,9 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     let output_manager_state = OutputManagerState::new_with_xdg_output::<State>(&dh);
     let data_device_state = DataDeviceState::new::<State>(&dh);
     ime::init(&dh);
+    toplevel_icon::init(&dh);
+    toplevel_drag::init(&dh);
+    let xdg_foreign_state = smithay::wayland::xdg_foreign::XdgForeignState::new::<State>(&dh);
     let decoration_state = XdgDecorationState::new::<State>(&dh);
     let cursor_shape_state = CursorShapeManagerState::new::<State>(&dh);
     let kde_decoration_state = KdeDecorationState::new::<State>(&dh, KdeDefaultMode::Server);
@@ -426,6 +431,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         syncobj_state,
         kde_decoration_state,
         activation_state,
+        xdg_foreign_state,
+        toplevel_drags: Vec::new(),
         shell_click: None,
         globals: (
             output_manager_state,

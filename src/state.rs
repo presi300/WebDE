@@ -16,7 +16,7 @@ use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_seat::WlSeat, wl_surface::WlSurface};
+use smithay::reexports::wayland_server::protocol::{wl_buffer::WlBuffer, wl_data_device_manager::DndAction, wl_seat::WlSeat, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
 use smithay::utils::{Logical, Point, Rectangle, Serial, Size, Transform};
 use smithay::wayland::buffer::BufferHandler;
@@ -94,6 +94,8 @@ pub struct Win {
     pub pos: Point<i32, Logical>,
     /// What the browser's icon for this window came from (to avoid resends).
     pub icon_key: Option<String>,
+    /// The icon its app gave this window (else it's the app's own).
+    pub icon: Option<std::sync::Arc<crate::toplevel_icon::WindowIcon>>,
     /// Fullscreen / maximized asked for before the window was shown (e.g.
     /// `foot --fullscreen`); passed on when it's announced.
     pub want_fullscreen: bool,
@@ -208,6 +210,7 @@ pub struct State {
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     pub kde_decoration_state: KdeDecorationState,
     pub activation_state: XdgActivationState,
+    pub xdg_foreign_state: smithay::wayland::xdg_foreign::XdgForeignState,
     /// When the user last clicked a notification or tray item in the
     /// page: the app may then raise its window (see protocols.rs).
     pub shell_click: Option<std::time::Instant>,
@@ -234,6 +237,8 @@ pub struct State {
     pub cursor: CursorImageStatus,
     /// The icon of the drag in progress.
     pub dnd_icon: crate::dnd::DndIcon,
+    /// Drags that can take a window along (see toplevel_drag.rs).
+    pub toplevel_drags: Vec<crate::toplevel_drag::ToplevelDrag>,
     pub ime: crate::ime::Ime,
     /// A drop from the browser in progress.
     pub browser_drop: Option<crate::dnd::BrowserDrop>,
@@ -331,6 +336,7 @@ impl State {
             ssd: false,
             pos: Point::from((0, 0)),
             icon_key: None,
+            icon: None,
             want_fullscreen: false,
             want_maximized: false,
             wm: None,
@@ -349,7 +355,8 @@ impl State {
                 // Dialogs open centred on their parent.
                 let parent = t.parent().and_then(|p| self.win_for_surface(&p));
                 json!({"t": "new_toplevel", "id": w.id, "title": title, "app_id": app_id, "ssd": w.ssd, "parent": parent,
-                       "fullscreen": w.want_fullscreen, "maximized": w.want_maximized, "wm": w.wm})
+                       "fullscreen": w.want_fullscreen, "maximized": w.want_maximized, "wm": w.wm,
+                       "drag": self.dragged_at(&w.wl)})
             }
             WinKind::Popup { parent, geo, .. } => {
                 json!({"t": "new_popup", "id": w.id, "parent": parent, "x": geo.loc.x, "y": geo.loc.y})
@@ -393,6 +400,7 @@ impl State {
     pub fn remove_window_by_id(&mut self, id: u32) {
         if let Some(pos) = self.windows.iter().position(|w| w.id == id) {
             let w = self.windows.remove(pos);
+            self.toplevel_drag_detach(&w.wl);
             if w.mapped {
                 self.send_json(json!({"t": "destroy", "id": w.id}));
             }
@@ -405,6 +413,7 @@ impl State {
     pub fn remove_window(&mut self, surface: &WlSurface) {
         if let Some(pos) = self.windows.iter().position(|w| w.surface() == surface) {
             let w = self.windows.remove(pos);
+            self.toplevel_drag_detach(&w.wl);
             if w.mapped {
                 self.send_json(json!({"t": "destroy", "id": w.id}));
             }
@@ -694,6 +703,9 @@ impl CompositorHandler for State {
             }
         }
 
+        if is_root {
+            self.icon_commit(id, surface);
+        }
         self.refresh_mapped(id);
         if is_root {
             self.layer_commit(id);
@@ -767,6 +779,8 @@ impl State {
             self.refresh_icon(id);
         } else if !has_buffer && was_mapped {
             w.mapped = false;
+            let wl = w.wl.clone();
+            self.toplevel_drag_detach(&wl);
             self.send_json(json!({"t": "destroy", "id": id}));
         }
     }
@@ -848,6 +862,14 @@ impl XdgShellHandler for State {
         if let Some(p) = parent.and_then(|p| self.win(p)).map(|w| w.focus_target())
             && let Some(kb) = self.seat.get_keyboard() {
             kb.set_focus(self, Some(p), smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        // (Before it's shown, the page hears it with the window.)
+        if let Some(id) = self.win_for_surface(surface.wl_surface()).filter(|id| self.win(*id).is_some_and(|w| w.mapped)) {
+            let parent = surface.parent().and_then(|p| self.win_for_surface(&p));
+            self.send_json(json!({"t": "parent", "id": id, "parent": parent}));
         }
     }
 
@@ -960,8 +982,13 @@ impl DataDeviceHandler for State {
     fn data_device_state(&self) -> &DataDeviceState {
         &self.data_device_state
     }
-}
 
+    fn action_choice(&mut self, available: DndAction, preferred: DndAction) -> DndAction {
+        let action = smithay::wayland::selection::data_device::default_action_chooser(available, preferred);
+        self.toplevel_drag_action(action);
+        action
+    }
+}
 
 impl OutputHandler for State {}
 
@@ -974,14 +1001,18 @@ delegate_output!(State);
 delegate_cursor_shape!(State);
 
 impl State {
-    /// Send the window's icon (from its app's `.desktop` file) to the
-    /// browser if it changed.
+    /// Send the window's icon (its own, or its app's `.desktop` file's) to
+    /// the browser if it changed.
     pub fn refresh_icon(&mut self, id: u32) {
         let Some(w) = self.win(id) else { return };
         if !w.mapped {
             return;
         }
         let (key, icon) = match &w.kind {
+            _ if w.icon.is_some() => {
+                let icon = w.icon.as_ref().unwrap();
+                (icon.key(), icon.image())
+            }
             WinKind::Toplevel(t) => {
                 let app = toplevel_title(t).1;
                 (format!("app:{app}"), crate::icons::for_app(&app))
@@ -995,8 +1026,13 @@ impl State {
         if w.icon_key.as_deref() == Some(key.as_str()) {
             return;
         }
-        self.win_mut(id).unwrap().icon_key = Some(key);
-        let Some(icon) = icon else { return };
+        let had = self.win_mut(id).unwrap().icon_key.replace(key).is_some();
+        let icon = match icon {
+            Some(i) => i,
+            // None after one: the page forgets it.
+            None if had => crate::icons::Icon { mime: "", data: Vec::new() },
+            None => return,
+        };
         // u8 kind=5 | u32 window id | u8 mime length | mime | image bytes
         let mut msg = vec![5u8];
         msg.extend_from_slice(&id.to_le_bytes());

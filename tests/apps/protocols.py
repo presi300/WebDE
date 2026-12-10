@@ -13,6 +13,14 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            on "over": opaque again, with a green square at half opacity over
            its corner; on "left": without the square, the red half of a
            red and green picture; on "right": its green half
+  windows  two windows ("protocols windows", "protocols dialog"); on "join" /
+           "leave": the second becomes the first's dialog, or not, the way
+           other apps' windows do (xdg-foreign); on "icon" / "noicon": the
+           first gets a red icon of its own, or the app's again
+  tab      a window that, while a button is held on it, on "pull": starts a
+           drag that takes a new window along ("protocols tab", held at
+           20, 10; xdg-toplevel-drag); on "carry": one that takes that same
+           window along. Each event of the drag's source is logged
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -157,6 +165,83 @@ def drawing(c):
         w.commit()
 
 
+def windows(c):
+    w, d = Window(c, "protocols windows"), Window(c, "protocols dialog", 200, 100)
+    handle = []
+    exporter, importer = c.bind("zxdg_exporter_v2"), c.bind("zxdg_importer_v2")
+    icons = c.bind("xdg_toplevel_icon_manager_v1", 1, lambda op, a: op == 0 and sizes.append(a.i()))
+    sizes = []
+    make(c, exporter, 1, w.surface, handler=lambda op, a: handle.append(a.s()))
+    for x in (w, d):
+        x.attach(x.buffer(colour(0)))
+        x.commit()
+    c.wait(lambda: handle and sizes, "the window's handle and the icon sizes")
+    log("ready")
+    for cmd in commands(c):
+        if cmd == "join":
+            imported = make(c, importer, 1, handle[0])
+            c.send(imported, 1, d.surface)
+        elif cmd == "leave":
+            c.send(imported, 0)
+        elif cmd == "icon":
+            icon = make(c, icons, 1)
+            small, big = w.buffer((0, 0, 255, 255), 16, 16), w.buffer((255, 0, 0, 255), sizes[0], sizes[0])
+            c.send(icon, 2, big, 1)
+            c.send(icon, 2, small, 1)
+            c.send(icons, 2, w.top, icon)
+            # Electron's order.
+            c.send(icon, 0)
+            c.send(big, 0)
+            c.send(small, 0)
+            w.commit()
+        elif cmd == "noicon":
+            c.send(icons, 2, w.top, None)
+            w.commit()
+
+
+class Tab(Window):
+    """A window that goes with a drag from before it's shown."""
+
+    def __init__(self, c, drag):
+        self.drag = drag
+        super().__init__(c, "protocols tab", 300, 200)
+
+    def setup(self):
+        self.c.send(self.drag, 1, self.top, 20, 10)
+
+
+def tab(c):
+    w = Window(c, "protocols main")
+    press = []
+    seat = c.bind("wl_seat", 1)
+    pointer = make(c, seat, 0, handler=lambda op, a: op == 3 and press.append((a.u(), a.u(), a.u(), a.u())))
+    assert pointer
+    data = c.bind("wl_data_device_manager", 3)
+    device, drags = make(c, data, 1, seat), c.bind("xdg_toplevel_drag_manager_v1")
+    w.attach(w.buffer(colour(0)))
+    w.commit()
+    log("ready")
+    names = {2: "cancelled", 3: "dropped", 4: "finished"}
+    pulled = drag = None
+    for cmd in commands(c):
+        if drag is not None:
+            c.send(drag, 0)
+        source = make(c, data, 0, handler=lambda op, a: op in names and log(names[op]))
+        c.send(source, 0, "application/x-webde-tab")
+        c.send(source, 2, 2)
+        drag = make(c, drags, 1, source)
+        if cmd == "carry":
+            c.send(drag, 1, pulled.top, 20, 10)
+        c.wait(lambda: press and press[-1][3] == 1, "a press on the window")
+        # (The drag takes the release: the next press has to be a new one.)
+        c.send(device, 0, source, w.surface, None, press.pop()[0])
+        if cmd == "pull":
+            pulled = Tab(c, drag)
+            pulled.attach(pulled.buffer(colour(9)))
+            pulled.commit()
+        log("started")
+
+
 def content(c, kind):
     w = Window(c, f"protocols {WHAT}")
     if kind:
@@ -180,6 +265,10 @@ try:
         timing(client)
     elif WHAT == "drawing":
         drawing(client)
+    elif WHAT == "windows":
+        windows(client)
+    elif WHAT == "tab":
+        tab(client)
     elif WHAT.startswith("content-"):
         content(client, {"game": 3, "none": 0}[WHAT.removeprefix("content-")])
 except Exception as e:  # noqa: BLE001 (the test reads it in the log)

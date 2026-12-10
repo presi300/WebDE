@@ -3,11 +3,6 @@
 //! dialogs (modality), keyboard shortcut inhibitors (Keyboard Lock in
 //! fullscreen) and the system bell, plus the globals for pointer
 //! constraints (see pointer.rs).
-//!
-//! Not offered: xdg-toplevel-icon. smithay 0.7 wrongly raises a protocol
-//! error when a client destroys an icon and then its buffer (which is the
-//! required order), killing Chromium and Electron apps. Icons come from the
-//! apps' .desktop files instead (icons.rs).
 
 use std::collections::HashSet;
 

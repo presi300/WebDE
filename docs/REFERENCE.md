@@ -28,7 +28,8 @@ with feedback), `single-pixel-buffer`, `viewporter`, `alpha-modifier`, `fraction
 `pointer-constraints` + `relative-pointer` (browser Pointer Lock), `idle-inhibit` (Screen
 Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
 `xdg-system-bell`, `wlr-layer-shell` (see below); `presentation-time`, `fifo`,
-`commit-timing` and `content-type` (see Frame timing); `wl_touch` and drag and drop on
+`commit-timing` and `content-type` (see Frame timing); `xdg-foreign` (v2), `xdg-toplevel-icon`
+and `xdg-toplevel-drag` (see Window extras); `wl_touch` and drag and drop on
 `wl_data_device`.
 
 **Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
@@ -67,9 +68,7 @@ as a client), desktop portals (WebDE's backend, see Portals) and, from the serve
 (an authentication agent).
 
 Not offered on purpose: screen capture, output management, session lock and other
-protocols for desktop shells (the browser is the shell), tablets,
-`xdg-toplevel-icon` (smithay 0.7 raises a bogus protocol error when a client frees the
-icon buffer, which kills Chromium/Electron; icons come from `.desktop` files instead).
+protocols for desktop shells (the browser is the shell), tablets.
 
 - **Decorations**: clients that accept server-side decorations get the web title bar;
   clients that draw their own (GTK headerbars, weston-terminal) get no web frame at all,
@@ -157,9 +156,13 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
   release it on Esc, and may show a banner. When refused or released, the lock is paused
   until the next click in the window. Confinement isn't enforced (the browser can't
   confine the real cursor).
-- **Window extras**: taskbar/title-bar icons from the apps' `.desktop` files; dialogs are
-  centred on their parent and hidden from the taskbar, and a modal dialog blocks its
-  parent; the system bell shakes the window; apps inhibiting idle (video players) keep the
+- **Window extras**: taskbar/title-bar icons from the apps' `.desktop` files, or the one an
+  app gives a window (`xdg-toplevel-icon`, by name or 128 px pixels); dialogs are
+  centred on their parent, stay above it and are hidden from the taskbar, and a modal
+  dialog blocks its parent; an app's window can be another app's dialog (`xdg-foreign`: a
+  portal's prompt, for the window that asked); a browser tab or dock pulled out of its
+  window becomes a window under the pointer, which snaps where it's let go
+  (`xdg-toplevel-drag`); the system bell shakes the window; apps inhibiting idle (video players) keep the
   browser's screen awake (Screen Wake Lock); keyboard shortcut inhibitors are honoured
   (the browser only hands over its own shortcuts in fullscreen).
 - **Popups** are slid/flipped by the client's positioner rules to stay in the viewport
@@ -1187,7 +1190,8 @@ and tooltips, desktop coordinates), `set_position` (an X11 app moved its window)
 `geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
 `destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,
 `resize_request`, `maximize_request`, `minimize_request`, `focused`, `replaced` (another tab
-took the session), `pointer_lock`, `wake_lock`, `modal`, `bell`, `ime` (caret rectangle),
+took the session), `pointer_lock`, `wake_lock`, `parent` (a window became another's dialog, or none's), `drag_window` (a window goes with
+the app's drag: `drag`, the point in it the pointer holds; also on `new_toplevel`), `modal`, `bell`, `ime` (caret rectangle),
 `dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion;
 every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
@@ -1219,7 +1223,7 @@ Session → browser (binary):
   Opus and its settings ask for it, `u8 8 | u8 flags | Opus packet` (one per 10 ms; flags:
   1 = the first packet of a new stream, for a new decoder). After sound stops, 100 ms of
   silence is still encoded, then nothing until sound comes back.
-- window icon: `u8 5 | u32 id | u8 mimeLen | mime | data` (SVG or PNG)
+- window icon: `u8 5 | u32 id | u8 mimeLen | mime | data` (SVG or PNG; no mime: no icon any more)
 - drag icon: `u8 6 | u32 w | u32 h | i32 -offsetX | i32 -offsetY | RGBA` (0×0: none)
 
 ## Known limitations

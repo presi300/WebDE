@@ -47,6 +47,8 @@ export interface Win {
   /** Snapped to half or a quarter of the screen (see Session.tile). */
   tiled?: Tile | null;
   minimized: boolean;
+  /** It goes with an app's drag and drop: the pointer reaches what's below. */
+  carried?: boolean;
   /** Size shown while resizing or maximized (before the client follows). */
   sizeOverride: Size | null;
   /** Resizing, not live: the app hasn't drawn the size shown, so its last
