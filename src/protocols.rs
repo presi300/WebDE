@@ -147,7 +147,7 @@ impl XdgActivationHandler for State {
 
 impl FractionalScaleHandler for State {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let scale = self.scale;
+        let scale = self.output_scale();
         with_states(&surface, |states| with_fractional_scale(states, |fs| fs.set_preferred_scale(scale)));
     }
 }

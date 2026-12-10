@@ -279,9 +279,12 @@ fn handle_msg(state: &mut State, msg: In) {
             // Down to a quarter of a 1× screen's pixels (Settings → Streaming →
             // Resolution).
             let scale = if scale.is_finite() { scale.clamp(0.25, 4.0) } else { 1.0 };
-            let size = ((w.max(1) as f64 * scale).round() as i32, (h.max(1) as f64 * scale).round() as i32);
+            // Below 1, apps still see a 1× screen (State::output_scale);
+            // their frames are scaled down when composed.
+            let out = scale.max(1.0);
+            let size = ((w.max(1) as f64 * out).round() as i32, (h.max(1) as f64 * out).round() as i32);
             let mode = Mode { size: size.into(), refresh: 60_000 };
-            state.output.change_current_state(Some(mode), None, Some(Scale::Fractional(scale)), None);
+            state.output.change_current_state(Some(mode), None, Some(Scale::Fractional(out)), None);
             state.output.set_preferred(mode);
             state.arrange_layers();
             let scale_changed = (scale - state.scale).abs() > 1e-6;

@@ -195,7 +195,7 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
-    description: 'The share of this screen’s pixels apps draw at. Lower is lighter to send and softer; good for games.',
+    description: 'The share of this screen’s pixels windows are sent at. Lower is lighter to send and softer; good for games.',
     words: 'hidpi retina scale pixels dpi render resolution performance games', Control: Resolution,
   },
   {

@@ -213,7 +213,9 @@ pub struct State {
     pub gpu: Option<Gpu>,
     pub seat: Seat<State>,
     pub output: Output,
-    /// Device pixels per logical pixel (the browser's devicePixelRatio).
+    /// Device pixels per logical pixel the page draws at: its
+    /// devicePixelRatio times its resolution (Settings → Streaming), 0.25
+    /// to 4. Apps are told `output_scale()`.
     pub scale: f64,
     pub cursor: CursorImageStatus,
     /// The icon of the drag in progress.
@@ -440,16 +442,26 @@ impl State {
     pub fn place_popup(&self, parent: u32, positioner: PositionerState) -> Rectangle<i32, Logical> {
         let origin = self.abs_origin(parent);
         let size = self.output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
-        let size = (size.to_f64().to_logical(self.scale)).to_i32_round();
+        let size = (size.to_f64().to_logical(self.output_scale())).to_i32_round();
         // Target area expressed relative to the parent's geometry.
         let target = Rectangle::new((-origin.x, -origin.y).into(), size);
         positioner.get_unconstrained_geometry(target)
     }
 
+    /// The scale apps are told (the output's, and the preferred
+    /// fractional scale): the session's, but never below 1. Below 1 (Settings
+    /// → Streaming → Resolution) apps draw at 1× and their frames are scaled
+    /// down when composed (frame.rs, averaging): apps get scales below 1
+    /// wrong (VSCode's Electron drew at 0.75 without saying so through its
+    /// viewport, so its window came out small and its clicks were off).
+    pub fn output_scale(&self) -> f64 {
+        self.scale.max(1.0)
+    }
+
     /// Tell a surface about our output and its preferred scale.
     pub fn update_surface_scale(&self, surface: &WlSurface) {
         self.output.enter(surface);
-        let scale = self.scale;
+        let scale = self.output_scale();
         with_states(surface, |states| {
             send_surface_state(surface, states, scale.ceil() as i32, Transform::Normal);
             with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
@@ -851,7 +863,7 @@ impl State {
     /// desktop minus the web title bar.
     pub fn desktop_bounds(&self) -> Size<i32, Logical> {
         let size = self.output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
-        let size = size.to_f64().to_logical(self.scale).to_i32_round::<i32>();
+        let size = size.to_f64().to_logical(self.output_scale()).to_i32_round::<i32>();
         (size.w, (size.h - crate::browser::TITLEBAR_H).max(1)).into()
     }
 

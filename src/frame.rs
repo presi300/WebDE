@@ -453,9 +453,37 @@ fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, cli
     }
 }
 
+/// The source pixels a destination pixel covers along one axis, with their
+/// shares in 256ths: `d` of `dn` destination pixels over `sn` source pixels
+/// from `s0`. Scaling down, each destination pixel averages the source
+/// pixels under it (a box filter: picking one of them made small text
+/// unreadable); scaling up, it's the nearest one.
+fn taps(d: i32, s0: f64, sn: f64, dn: u32, max: u32) -> Vec<(u32, u32)> {
+    let k = sn / dn as f64;
+    let a = s0 + d as f64 * k;
+    if k <= 1.0 {
+        return vec![(((a + 0.5 * k) as u32).min(max - 1), 256)];
+    }
+    let b = a + k;
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for i in a.floor() as i64..b.ceil() as i64 {
+        let cover = (b.min(i as f64 + 1.0) - a.max(i as f64)).max(0.0);
+        let w = (cover / k * 256.0).round() as u32;
+        if w > 0 {
+            out.push(((i.max(0) as u32).min(max - 1), w));
+        }
+    }
+    // The shares add up to exactly 256.
+    let sum: u32 = out.iter().map(|t| t.1).sum();
+    if let Some(big) = out.iter_mut().max_by_key(|t| t.1) {
+        big.1 = (big.1 + 256).saturating_sub(sum);
+    }
+    out
+}
+
 /// Copy (or alpha-blend) `src_rect` of `src` into `dst_rect` of `dst`,
-/// limited to `clip`, scaling with nearest-neighbour sampling when sizes
-/// differ.
+/// limited to `clip`: as is at the same size, averaging when smaller
+/// (`taps`), nearest-neighbour when bigger.
 fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: (i32, i32, u32, u32), blend: bool, clip: R) {
     let (sx0, sy0, sw, sh) = src_rect;
     let (dx0, dy0, dw, dh) = dst_rect;
@@ -469,6 +497,37 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
         return;
     }
     let identity = sx0 == 0.0 && sy0 == 0.0 && sw as u32 == dw && sh as u32 == dh && dw == src.w && dh == src.h;
+    if !identity && (sw > dw as f64 + 0.5 || sh > dh as f64 + 0.5) {
+        let cols: Vec<Vec<(u32, u32)>> = (a.x..a.x + a.w).map(|tx| taps(tx - dx0, sx0, sw, dw, src.w)).collect();
+        for ty in a.y..a.y + a.h {
+            let rows = taps(ty - dy0, sy0, sh, dh, src.h);
+            let drow = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
+            for (i, col) in cols.iter().enumerate() {
+                let mut acc = [0u32; 4];
+                for &(sy, wy) in &rows {
+                    let srow = (sy * src.w) as usize * 4;
+                    for &(sx, wx) in col {
+                        let si = srow + sx as usize * 4;
+                        let w = wy * wx;
+                        for (a, &v) in acc.iter_mut().zip(&src.px[si..si + 4]) {
+                            *a += v as u32 * w;
+                        }
+                    }
+                }
+                let p = acc.map(|v| ((v + 32768) >> 16).min(255) as u8);
+                let di = drow + i * 4;
+                let alpha = p[3] as u32;
+                if !blend || alpha == 255 {
+                    dst.px[di..di + 4].copy_from_slice(&p);
+                } else if alpha > 0 {
+                    for (d, &v) in dst.px[di..di + 4].iter_mut().zip(&p) {
+                        *d = (v as u32 + *d as u32 * (255 - alpha) / 255).min(255) as u8;
+                    }
+                }
+            }
+        }
+        return;
+    }
     let sample = |d: i32, s0: f64, sn: f64, dn: u32, max: u32| {
         if identity { d as u32 } else { ((s0 + (d as f64 + 0.5) * sn / dn as f64) as u32).min(max - 1) }
     };
@@ -654,3 +713,47 @@ pub fn encode_cursor(img: &Image, hotspot: Point<i32, Logical>) -> Vec<u8> {
     out
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checker(w: u32, h: u32) -> Image {
+        let mut px = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let v = if (x + y) % 2 == 0 { 255 } else { 0 };
+                px.extend_from_slice(&[v, v, v, 255]);
+            }
+        }
+        Image { w, h, px }
+    }
+
+    #[test]
+    fn scaling_down_averages() {
+        // One-pixel black and white squares, at half size: grey, not one
+        // of the two (which made text unreadable at a lower resolution).
+        let src = checker(8, 8);
+        let mut dst = Image { w: 4, h: 4, px: vec![0; 64] };
+        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 4, 4), false, R::new(0, 0, 4, 4));
+        for p in dst.px.chunks(4) {
+            assert!((120..=135).contains(&p[0]), "grey, got {p:?}");
+            assert_eq!(p[3], 255);
+        }
+        // At 75 %, still no pure black or white.
+        let mut dst = Image { w: 6, h: 6, px: vec![0; 144] };
+        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 6, 6), false, R::new(0, 0, 6, 6));
+        assert!(dst.px.chunks(4).all(|p| (64..=192).contains(&p[0])), "{:?}", dst.px);
+    }
+
+    #[test]
+    fn same_size_and_scaling_up_copy() {
+        let src = checker(4, 4);
+        let mut dst = Image { w: 4, h: 4, px: vec![0; 64] };
+        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 4, 4), false, R::new(0, 0, 4, 4));
+        assert_eq!(dst.px, src.px);
+        let mut dst = Image { w: 8, h: 8, px: vec![0; 256] };
+        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 8, 8), false, R::new(0, 0, 8, 8));
+        assert_eq!(&dst.px[0..8], &[255, 255, 255, 255, 255, 255, 255, 255]);
+    }
+}

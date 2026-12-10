@@ -337,8 +337,14 @@ def main():
                   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '{pct}');
                   i.dispatchEvent(new Event('input', {{bubbles: true}}));
                   i.dispatchEvent(new PointerEvent('pointerup', {{bubbles: true}})); }})()""")
+            size = "(() => { const r = document.querySelector('.window:not(.web) canvas').getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })()"
+            before = tab.js(size)
             resolution(25)
             tab.until(f"Math.abs({ratio} - 0.25) < 0.03", 15, "the app drawn at a quarter of the pixels")
+            # Apps still draw at 1× (they get scales below 1 wrong: VSCode came
+            # out small): the window keeps its size, only fewer pixels are sent.
+            time.sleep(1)
+            check(tab.js(size) == before, f"the window keeps its size ({before}, now {tab.js(size)})")
             check(tab.js("document.querySelector('.set-resolution .k-weak').textContent").startswith("320 × "), "the size shown")
             resolution(100)
             tab.until(f"Math.abs({ratio} - 1) < 0.05", 15, "back at full resolution")

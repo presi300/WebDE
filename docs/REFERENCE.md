@@ -327,7 +327,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
-| | | `stream.resolution` | `1.0` (the share of the screen's pixels apps draw at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
+| | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
 | | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
 | | | `browser.sound` | `true` (play the session's sound) |
 | | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
@@ -856,9 +856,11 @@ the link:
 - **Frames apply whole**: a frame's regions are drawn together once all are decoded, and a
   window's new size and position take effect with the frame drawn at that size (no tearing
   while scrolling, no stretched flashes while resizing).
-- **Resolution** (Settings → Displays & input, per browser): on a high-DPI screen, apps can render
-  at 1× instead of the screen's pixels: a quarter of the data on a 2× screen, a little
-  softer.
+- **Resolution** (Settings → Streaming, per browser): the share of the screen's pixels
+  windows are sent at, 25 % to 100 %; 50 % is a quarter of the data, a little softer. Down
+  to 1× (50 % on a 2× screen) apps draw at that scale. Below 1× they still draw at 1× and
+  their frames are scaled down (averaged) before they're sent: apps get scales below 1
+  wrong (VSCode drew itself small, and its clicks were off).
 - **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
 - If the browser decodes video too slowly (over 25 ms a frame, seen in Firefox on some
   systems), a notice says so; Chromium-based browsers decode with the GPU.
