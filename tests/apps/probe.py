@@ -13,6 +13,10 @@ Commands:
                      xdg_popup, on X11 an override-redirect window)
   dialog             a dialog window whose parent is the main window
   close-dialog       closes it
+  launcher           a small window that places itself and takes every key
+                     (on X11: override-redirect, with a keyboard grab); logs
+                     "launcher grabbed", then its keys as "launcher <name>"
+  close-launcher     closes it
   maximize, unmaximize, fullscreen, unfullscreen, minimize
   present            asks to come to the front, with no user input behind it
   notify             a notification with a "default" action; when it's
@@ -172,7 +176,30 @@ def close_dialog():
         dialog.destroy()
 
 
+launcher = None
+
+
+def open_launcher():
+    global launcher
+    launcher = Gtk.Window(type=Gtk.WindowType.POPUP)
+    launcher.set_default_size(200, 60)
+    launcher.move(300, 200)
+    launcher.add(Gtk.Label(label="a launcher"))
+    launcher.connect("key-press-event", lambda _w, e: log("launcher", Gdk.keyval_name(e.keyval)))
+    launcher.show_all()
+    seat = Gdk.Display.get_default().get_default_seat()
+    st = seat.grab(launcher.get_window(), Gdk.SeatCapabilities.KEYBOARD, True, None, None, None)
+    log("launcher", "grabbed" if st == Gdk.GrabStatus.SUCCESS else st)
+
+
+def close_launcher():
+    Gdk.Display.get_default().get_default_seat().ungrab()
+    launcher.destroy()
+
+
 COMMANDS = {
+    "launcher": open_launcher,
+    "close-launcher": close_launcher,
     "unmenu": menu.popdown,
     "dialog": open_dialog,
     "close-dialog": close_dialog,

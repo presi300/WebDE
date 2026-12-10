@@ -45,6 +45,8 @@ pub struct PointerExtra {
     pub x_top: Option<u32>,
     /// The window the pointer was last over.
     pub win: Option<u32>,
+    /// A touchpad pinch is under way.
+    pub pinching: bool,
     pub log: MotionLog,
 }
 

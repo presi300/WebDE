@@ -2,7 +2,8 @@
 //! inhibit (Screen Wake Lock) and idle notify (browser input activity),
 //! dialogs (modality), keyboard shortcut inhibitors (Keyboard Lock in
 //! fullscreen) and the system bell, plus the globals for pointer
-//! constraints (see pointer.rs).
+//! constraints (see pointer.rs), touchpad gestures (browser.rs), pens
+//! (pen.rs) and X11 keyboard grabs (xwayland.rs).
 
 use std::collections::HashSet;
 
@@ -16,13 +17,16 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
     KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
 };
 use smithay::wayland::pointer_constraints::PointerConstraintsState;
+use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use smithay::wayland::shell::xdg::dialog::{XdgDialogHandler, XdgDialogState};
+use smithay::wayland::tablet_manager::TabletManagerState;
 use smithay::wayland::xdg_system_bell::{XdgSystemBellHandler, XdgSystemBellState};
+use smithay::wayland::xwayland_keyboard_grab::XWaylandKeyboardGrabState;
 use smithay::{
-    delegate_idle_inhibit, delegate_idle_notify, delegate_keyboard_shortcuts_inhibit, delegate_xdg_dialog,
-    delegate_xdg_system_bell,
+    delegate_idle_inhibit, delegate_idle_notify, delegate_keyboard_shortcuts_inhibit,
+    delegate_pointer_gestures, delegate_xdg_dialog, delegate_xdg_system_bell,
 };
 
 use crate::state::State;
@@ -42,6 +46,9 @@ pub struct Extras {
         XdgSystemBellState,
         PointerConstraintsState,
         RelativePointerManagerState,
+        PointerGesturesState,
+        TabletManagerState,
+        XWaylandKeyboardGrabState,
     ),
 }
 
@@ -58,6 +65,9 @@ impl Extras {
                 XdgSystemBellState::new::<State>(dh),
                 PointerConstraintsState::new::<State>(dh),
                 RelativePointerManagerState::new::<State>(dh),
+                PointerGesturesState::new::<State>(dh),
+                TabletManagerState::new::<State>(dh),
+                XWaylandKeyboardGrabState::new::<State>(dh),
             ),
         }
     }
@@ -108,9 +118,10 @@ impl KeyboardShortcutsInhibitHandler for State {
     }
 
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
-        // WebDE has no shortcuts of its own, so there's nothing to give up.
         // The browser's own shortcuts can only be captured while the page
-        // is fullscreen (Keyboard Lock), which the page does.
+        // is fullscreen (Keyboard Lock), which the page does. The shell's
+        // keep working all the same: they're the way out of a full-screen
+        // app.
         inhibitor.activate();
     }
 }
@@ -133,5 +144,6 @@ impl XdgSystemBellHandler for State {
 delegate_idle_inhibit!(State);
 delegate_idle_notify!(State);
 delegate_keyboard_shortcuts_inhibit!(State);
+delegate_pointer_gestures!(State);
 delegate_xdg_dialog!(State);
 delegate_xdg_system_bell!(State);

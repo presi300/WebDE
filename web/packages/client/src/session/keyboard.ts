@@ -24,6 +24,7 @@ const KBD_GONE = 50;
 
 export abstract class Keyboard extends Pointer {
   protected pressedKeys = new Set<number>();
+  protected ctrlHeld() { return this.pressedKeys.has(EVDEV.ControlLeft) || this.pressedKeys.has(EVDEV.ControlRight); }
   /** The on-screen keyboard is asked for (touch devices). It was shown
    * because an app took text input, rather than by the user. */
   vkbd = false;

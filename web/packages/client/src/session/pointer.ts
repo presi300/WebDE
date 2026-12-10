@@ -25,6 +25,9 @@ const WHEEL_CLICK = 15;
  * long ends it (apps are told, see endScroll). Longer than the gaps
  * between a touchpad's events, shorter than a pause anyone notices. */
 const SCROLL_END = 150;
+/** Browsers give a touchpad pinch as Ctrl+wheel, with this much scrolling
+ * for each e times bigger or smaller. */
+const PINCH_SCROLL = 100;
 /** Dropped files are sent in pieces of this many bytes, each once the
  * last has left (so a big file isn't held in memory); a progress note
  * shows from UPLOAD_NOTE bytes. */
@@ -50,8 +53,14 @@ export abstract class Pointer extends Moving {
    * vertical), and when it ends. */
   private scrollAxes = 0;
   private scrollTimer = 0;
+  /** A touchpad pinch under way: how far apart the fingers are (1 at the
+   * start) and how far they've turned; `own`: from Safari's own events. */
+  private pinch: { scale: number; turn: number; own: boolean } | null = null;
   /** When the browser's pointer lock last took hold. */
   private lockedAt = 0;
+
+  /** Ctrl is held on the keyboard (a pinch also says it is). */
+  protected abstract ctrlHeld(): boolean;
 
   // ------------------------------------------------------------ input
 
@@ -91,7 +100,28 @@ export abstract class Pointer extends Moving {
       this.send({ t: 'touch', kind, id: w.id, slot, ...local(e) });
       return true;
     };
+    // A pen says everything about itself each time; the host gives it to
+    // apps as a pen, or as a mouse if they don't know pens.
+    const onPen = (e: PointerEvent) => {
+      if (e.pointerType !== 'pen' || document.pointerLockElement === c) return false;
+      this.pointer.x = e.clientX; this.pointer.y = e.clientY;
+      this.pointer.overId = w.id;
+      // While the shell moves the window (the app asked), the pen moves
+      // the window, not things in it.
+      if (e.type === 'pointermove' && this.dragging) return true;
+      // Browsers hand over a frame's worth of movements at once; a line
+      // drawn needs them all.
+      const all = e.type === 'pointermove' ? e.getCoalescedEvents?.() ?? [] : [];
+      for (const p of all.length ? all : [e]) {
+        this.send({
+          t: 'pen', id: w.id, ...local(p), dx: p.movementX || 0, dy: p.movementY || 0, buttons: p.buttons,
+          pressure: p.pressure, tilt: [p.tiltX || 0, p.tiltY || 0], twist: p.twist || 0, ago: Math.max(0, e.timeStamp - p.timeStamp),
+        });
+      }
+      return true;
+    };
     c.addEventListener('pointercancel', (e) => {
+      if (e.pointerType === 'pen') this.send({ t: 'pen_away' });
       if (e.pointerType === 'touch' && this.touchSlots.delete(e.pointerId) && this.touchSlots.size === 0) {
         this.send({ t: 'touch', kind: 'cancel' });
       }
@@ -99,6 +129,7 @@ export abstract class Pointer extends Moving {
     c.addEventListener('pointermove', (e) => {
       if (onTouch(e, 'motion')) return;
       if (this.bdrag.uploading) return; // the drop's target must stay put
+      if (onPen(e)) return;
       // A button pressed or released while another is held (right-click
       // aiming while firing) comes as a move, not a down or up.
       if (e.button >= 0 && e.button < BTN.length && !this.altDrag) {
@@ -121,7 +152,8 @@ export abstract class Pointer extends Moving {
     c.addEventListener('pointerdown', (e) => {
       if (onTouch(e, 'down')) return;
       this.lastTouch = false;
-      if (e.button >= BTN.length) return;
+      const pen = e.pointerType === 'pen';
+      if (e.button >= BTN.length && !pen) return;
       this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.id = e.pointerId;
       // Alt+drag moves the window (the only way to move undecorated
       // clients); Alt+right-drag resizes it.
@@ -145,23 +177,27 @@ export abstract class Pointer extends Moving {
       // Implicit grab, like Wayland: the window keeps getting motion while
       // a button is held, even outside its bounds.
       c.setPointerCapture(e.pointerId);
-      this.send({ t: 'motion', id: w.id, ...local(e) });
-      this.send({ t: 'button', button: BTN[e.button], pressed: true });
+      if (!onPen(e)) {
+        this.send({ t: 'motion', id: w.id, ...local(e) });
+        this.send({ t: 'button', button: BTN[e.button], pressed: true });
+      }
       e.preventDefault();
     });
     c.addEventListener('pointerup', (e) => {
       if (onTouch(e, 'up')) return;
-      if (e.button >= BTN.length) return;
+      if (e.button >= BTN.length && e.pointerType !== 'pen') return;
       if (this.altDrag) { this.altDrag = false; return; }
+      if (onPen(e)) return;
       this.send({ t: 'button', button: BTN[e.button], pressed: false });
     });
     c.addEventListener('pointerleave', (e) => {
       if (e.pointerType === 'touch') return;
       // The end of a scroll goes to the window it was on.
       this.endScroll();
+      this.endPinch();
       if ((e.buttons === 0 || this.dnd.on) && this.pointer.overId === w.id) {
         this.pointer.overId = null;
-        this.send({ t: 'leave' });
+        this.send({ t: e.pointerType === 'pen' && !this.dnd.on ? 'pen_away' : 'leave' });
       }
     });
     c.addEventListener('wheel', (e) => {
@@ -169,6 +205,15 @@ export abstract class Pointer extends Moving {
       // Mouse wheels report whole lines or big integer pixel steps;
       // touchpads report small fractional pixel deltas.
       const discrete = e.deltaMode !== 0 || (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= WHEEL_STEP);
+      if (e.ctrlKey && !this.ctrlHeld() && !discrete) {
+        if (this.pinch?.own) return;
+        this.endScroll();
+        this.movePinch((this.pinch?.scale ?? 1) * Math.exp(-e.deltaY / PINCH_SCROLL), 0);
+        clearTimeout(this.scrollTimer);
+        this.scrollTimer = window.setTimeout(() => this.endPinch(), SCROLL_END);
+        return;
+      }
+      this.endPinch();
       const norm = (v: number) => (discrete ? Math.sign(v) * WHEEL_CLICK : v);
       if (discrete) this.endScroll();
       this.send({ t: 'axis', dx: norm(e.deltaX), dy: norm(e.deltaY), discrete });
@@ -178,6 +223,18 @@ export abstract class Pointer extends Moving {
         this.scrollTimer = window.setTimeout(() => this.endScroll(), SCROLL_END);
       }
     }, { passive: false });
+    // Safari has events of its own for a pinch (on a phone also for two
+    // fingers on the screen, which the app already gets as touches).
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+      c.addEventListener(type, (ev) => {
+        ev.preventDefault();
+        if (this.touchSlots.size) return;
+        const e = ev as Event & { scale: number; rotation: number };
+        if (type === 'gestureend') return this.endPinch();
+        if (type === 'gesturestart') { this.endScroll(); this.endPinch(); }
+        this.movePinch(e.scale, e.rotation, true);
+      });
+    }
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     // No autoscroll or middle-click paste from the browser.
     c.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -235,6 +292,20 @@ export abstract class Pointer extends Moving {
     if (!this.scrollAxes) return;
     this.send({ t: 'axis_stop', h: (this.scrollAxes & 1) !== 0, v: (this.scrollAxes & 2) !== 0 });
     this.scrollAxes = 0;
+  }
+
+  /** A touchpad pinch, beginning or going on: `scale` and `turn` (degrees
+   * clockwise) since it began. */
+  private movePinch(scale: number, turn: number, own = false) {
+    this.send({ t: 'pinch', scale, rotation: turn - (this.pinch?.turn ?? 0) });
+    this.pinch = { scale, turn, own };
+  }
+
+  private endPinch() {
+    if (!this.pinch) return;
+    this.pinch = null;
+    clearTimeout(this.scrollTimer);
+    this.send({ t: 'pinch', end: true });
   }
 
   /** The host turns the lock off and straight back on whenever Xwayland

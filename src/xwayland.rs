@@ -15,16 +15,30 @@
 use std::process::Stdio;
 
 use serde_json::json;
+use smithay::input::Seat;
+use smithay::reexports::wayland_protocols::xwayland::keyboard_grab::zv1::server::{
+    zwp_xwayland_keyboard_grab_manager_v1::ZwpXwaylandKeyboardGrabManagerV1,
+    zwp_xwayland_keyboard_grab_v1::{self, ZwpXwaylandKeyboardGrabV1},
+};
+use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch,
+};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::utils::{Logical, Rectangle};
+use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::compositor::get_parent;
+use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::selection::SelectionTarget;
+use smithay::wayland::xwayland_keyboard_grab::{
+    XWaylandKeyboardGrab, XWaylandKeyboardGrabHandler, XWaylandKeyboardGrabState,
+};
 use smithay::wayland::xwayland_shell::{XWaylandShellHandler, XWaylandShellState};
 use smithay::xwayland::xwm::{Reorder, ResizeEdge, WmWindowProperty, X11Window, XwmId};
 use smithay::xwayland::{X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler};
 use smithay::delegate_xwayland_shell;
 
+use crate::focus::KbFocus;
 use crate::state::{State, WinKind};
 
 /// An X11 app still running this long after its last window was closed,
@@ -116,6 +130,7 @@ pub fn adopt(state: &mut State, x: &X11Surface) {
     w.pos = x.geometry().loc;
     state.update_surface_scale(&wl);
     state.refresh_mapped(id);
+    state.give_x11_grab();
 }
 
 /// Commit on an unknown surface: maybe it belongs to an X11 window.
@@ -142,6 +157,84 @@ fn edges_to_bits(edge: ResizeEdge) -> u32 {
         ResizeEdge::BottomRight => 10,
     }
 }
+
+// ------------------------------------------------------------ keyboard grabs
+//
+// Menus and launchers (rofi, dmenu) that place themselves never get the
+// keyboard from the page; they take it with an X11 grab. Between X11
+// windows the X server sees to that, but while a Wayland window has the
+// keyboard no key reaches it: then the grab gives it to the window that
+// asked, until it lets go or the user goes to another window.
+//
+// Smithay's own grab isn't used: it refuses every change of focus, so a
+// game could keep the keyboard from the rest of the desktop. Ordinary
+// windows get nothing from a grab for the same reason: they have the
+// keyboard when they're in front.
+
+pub struct Grab {
+    grab: ZwpXwaylandKeyboardGrabV1,
+    surface: WlSurface,
+    /// It has the keyboard, and what had it before.
+    given: Option<Option<KbFocus>>,
+}
+
+impl State {
+    /// Give the keyboard to the window that grabbed it, once it's known
+    /// what window that is.
+    fn give_x11_grab(&mut self) {
+        let Some(g) = self.x11_grab.as_ref().filter(|g| g.given.is_none()) else { return };
+        let surface = g.surface.clone();
+        let Some(x) = self.x11_windows.iter().find(|x| x.wl_surface().as_ref() == Some(&surface)) else { return };
+        let kb = self.seat.get_keyboard().unwrap();
+        let before = kb.current_focus();
+        let has = before.as_ref().and_then(|f| f.wl_surface()).is_some_and(|s| s.id().same_client_as(&surface.id()));
+        if has || !x.is_override_redirect() {
+            self.x11_grab = None;
+            return;
+        }
+        self.x11_grab.as_mut().unwrap().given = Some(before);
+        // (Not as an X11 window: that would also change which window X
+        // thinks is active.)
+        kb.set_focus(self, Some(KbFocus::Wayland(surface)), SERIAL_COUNTER.next_serial());
+    }
+}
+
+impl XWaylandKeyboardGrabHandler for State {
+    fn grab(&mut self, surface: WlSurface, _seat: Seat<State>, grab: XWaylandKeyboardGrab<State>) {
+        self.x11_grab = Some(Grab { grab: grab.grab().clone(), surface, given: None });
+        self.give_x11_grab();
+    }
+
+    fn keyboard_focus_for_xsurface(&self, surface: &WlSurface) -> Option<KbFocus> {
+        Some(KbFocus::Wayland(surface.clone()))
+    }
+}
+
+impl Dispatch<ZwpXwaylandKeyboardGrabV1, ()> for State {
+    fn request(
+        _: &mut State,
+        _: &Client,
+        _: &ZwpXwaylandKeyboardGrabV1,
+        _: zwp_xwayland_keyboard_grab_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, State>,
+    ) {
+        // Only `destroy`: see below.
+    }
+
+    fn destroyed(state: &mut State, _: ClientId, grab: &ZwpXwaylandKeyboardGrabV1, _: &()) {
+        let Some(g) = state.x11_grab.take_if(|g| g.grab == *grab) else { return };
+        let Some(before) = g.given else { return };
+        let kb = state.seat.get_keyboard().unwrap();
+        if kb.current_focus() == Some(KbFocus::Wayland(g.surface)) {
+            kb.set_focus(state, before.filter(|f| f.alive()), SERIAL_COUNTER.next_serial());
+        }
+    }
+}
+
+delegate_global_dispatch!(State: [ZwpXwaylandKeyboardGrabManagerV1: ()] => XWaylandKeyboardGrabState);
+delegate_dispatch!(State: [ZwpXwaylandKeyboardGrabManagerV1: ()] => XWaylandKeyboardGrabState);
 
 impl XwmHandler for State {
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {

@@ -27,6 +27,9 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            DIR/../app-session. Logs "session created" or "session
            restored", and "window restored|new WxH" (the first size it's
            asked to take)
+  input, no-pens
+           logs the mouse's, the touchpad gestures' and the pen's events,
+           each with its arguments; no-pens asks for no pens
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -293,6 +296,74 @@ def content(c, kind):
             w.commit()
 
 
+def input_events(c, pens):
+    w = Window(c, f"protocols {WHAT}")
+    xy = lambda a: f"{a.f():.1f},{a.f():.1f}"  # noqa: E731
+
+    def pointer(op, a):
+        if op == 0:
+            log("pointer enter")
+        elif op == 1:
+            log("pointer leave")
+        elif op == 2:
+            a.u()
+            log(f"pointer motion {xy(a)}")
+        elif op == 3:
+            a.u(), a.u()
+            log(f"pointer button {a.u():#x} {a.u()}")
+
+    def pinch(op, a):
+        if op == 0:
+            a.u(), a.u(), a.u()
+            log(f"pinch begin fingers={a.u()}")
+        elif op == 1:
+            a.u(), a.f(), a.f()
+            log(f"pinch scale={a.f():.1f} turn={a.f():.1f}")
+        elif op == 2:
+            a.u(), a.u()
+            log(f"pinch end cancelled={a.u()}")
+
+    def tool():
+        kind = []
+
+        def event(op, a):
+            if op == 0:
+                kind.append({0x140: "pen", 0x141: "eraser"}[a.u()])
+            elif op == 6:
+                log(f"in {kind[0]}")
+            elif op in (7, 8, 9):
+                log(("out", "down", "up")[op - 7])
+            elif op == 10:
+                log(f"at {xy(a)}")
+            elif op == 11:
+                log(f"pressure {a.u()}")
+            elif op == 13:
+                log(f"tilt {xy(a)}")
+            elif op == 14:
+                log(f"turn {a.f():.1f}")
+            elif op == 17:
+                a.u()
+                log(f"button {a.u():#x} {a.u()}")
+        return event
+
+    def tablets(op, a):
+        if op == 1:
+            c.handlers[a.u()] = tool()
+
+    seat = c.bind("wl_seat", 5)
+    mouse = make(c, seat, 0, handler=pointer)
+    gestures = c.bind("zwp_pointer_gestures_v1")
+    make(c, gestures, 1, mouse, handler=pinch)
+    if pens:
+        make(c, c.bind("zwp_tablet_manager_v2"), 0, seat, handler=tablets)
+    w.attach(w.buffer(colour(0)))
+    w.commit()
+    c.run(0.5)
+    log("ready")
+    for _ in commands(c):
+        pass
+
+
 client = Client()
 try:
     if WHAT == "timing":
@@ -303,6 +374,8 @@ try:
         windows(client)
     elif WHAT == "tab":
         tab(client)
+    elif WHAT in ("input", "no-pens"):
+        input_events(client, WHAT == "input")
     elif WHAT.startswith("named-"):
         named(client, {"launch": 1, "restore": 3}[WHAT.removeprefix("named-")])
     elif WHAT.startswith("content-"):

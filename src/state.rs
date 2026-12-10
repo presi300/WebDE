@@ -39,7 +39,6 @@ use smithay::wayland::shell::xdg::{
     XdgToplevelSurfaceData,
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
-use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::alpha_modifier::AlphaModifierState;
 use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
@@ -192,6 +191,9 @@ pub struct State {
     pub extras: crate::extras::Extras,
     pub timing: crate::timing::Timing,
     pub pointer: crate::pointer::PointerExtra,
+    pub pen: crate::pen::Pen,
+    /// An X11 window that asked for every key.
+    pub x11_grab: Option<crate::xwayland::Grab>,
     pub start: Instant,
     pub socket_name: String,
 
@@ -990,8 +992,6 @@ impl SeatHandler for State {
         self.send_cursor();
     }
 }
-
-impl TabletSeatHandler for State {}
 
 impl DataDeviceHandler for State {
     fn data_device_state(&self) -> &DataDeviceState {

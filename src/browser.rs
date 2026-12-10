@@ -5,7 +5,9 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState};
 use smithay::input::keyboard::{FilterResult, Keycode};
-use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
+use smithay::input::pointer::{
+    AxisFrame, ButtonEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, MotionEvent,
+};
 use smithay::backend::input::TouchSlot;
 use smithay::input::touch;
 use smithay::reexports::wayland_server::Resource;
@@ -30,7 +32,7 @@ pub const TITLEBAR_H: i32 = 32;
 
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
-enum In {
+pub enum In {
     /// Browser desktop area size in CSS px, and devicePixelRatio.
     Output { w: i32, h: i32, #[serde(default = "one")] scale: f64 },
     /// Where the browser put a toplevel (its geometry origin, desktop coords).
@@ -102,6 +104,14 @@ enum In {
     /// content scrolled past its end, start kinetic scrolling, and let go
     /// of the widget the scroll was on.
     AxisStop { #[serde(default)] h: bool, #[serde(default)] v: bool },
+    /// Two fingers pinch on a touchpad: how far apart they are compared to
+    /// when it began (1), and how far they turned since the last message
+    /// (degrees clockwise). `end` ends it; the first message begins it.
+    Pinch { #[serde(default = "one")] scale: f64, #[serde(default)] rotation: f64, #[serde(default)] end: bool },
+    /// A pen over a window, or touching it (see pen.rs).
+    Pen(crate::pen::Sample),
+    /// It left the window, or the screen.
+    PenAway,
     /// evdev keycode.
     Key { code: u32, pressed: bool },
     /// Keys for a window that may not be in front (a shell shortcut sends
@@ -160,7 +170,7 @@ enum In {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum TouchKind {
+pub enum TouchKind {
     Down,
     Motion,
     Up,
@@ -169,7 +179,7 @@ enum TouchKind {
 
 /// The surface of a window under a window-local point, with its offset in
 /// the window. The browser already decided *which window* is there.
-fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>)> {
+pub fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>)> {
     // Topmost first.
     let target = frame::surface_tree(root).into_iter().rev().find(|(s, loc)| {
         with_states(s, |st| {
@@ -261,6 +271,8 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 // Its controllers went with it.
                 state.pads.clear();
                 state.browser_drag_cancel();
+                end_pinch(state, true);
+                state.pen_away();
                 if let Some(a) = state.audio.as_mut() {
                     a.stop_capture();
                     a.mic_stop();
@@ -305,7 +317,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
     }
 }
 
-fn handle_msg(state: &mut State, msg: In) {
+pub fn handle_msg(state: &mut State, msg: In) {
     let serial = SERIAL_COUNTER.next_serial();
     let time = state.time();
     match msg {
@@ -524,6 +536,7 @@ fn handle_msg(state: &mut State, msg: In) {
             }
         }
         In::ReleaseButtons => {
+            state.pen_release();
             let held: Vec<u32> = state.pointer.buttons.drain().collect();
             if !held.is_empty() {
                 state.toplevel_drag_drop();
@@ -586,6 +599,21 @@ fn handle_msg(state: &mut State, msg: In) {
             ptr.axis(state, f);
             ptr.frame(state);
         }
+        In::Pinch { scale, rotation, end } => {
+            state.user_activity();
+            let ptr = state.seat.get_pointer().unwrap();
+            if !end && !std::mem::replace(&mut state.pointer.pinching, true) {
+                ptr.gesture_pinch_begin(state, &GesturePinchBeginEvent { serial, time, fingers: 2 });
+            }
+            if end {
+                end_pinch(state, false);
+            } else {
+                ptr.gesture_pinch_update(state, &GesturePinchUpdateEvent { time, delta: (0.0, 0.0).into(), scale: scale.clamp(0.001, 1000.0), rotation });
+            }
+            ptr.frame(state);
+        }
+        In::Pen(s) => state.pen(s),
+        In::PenAway => state.pen_away(),
         In::Key { code, pressed } => {
             state.user_activity();
             let kb = state.seat.get_keyboard().unwrap();
@@ -801,7 +829,7 @@ fn tray(state: &State, cmd: crate::tray::Cmd) {
 /// pointer is over in the browser (e.g. a minimized window that is still
 /// mapped in X, or one the browser shows lower). Raising the window under
 /// the pointer in X keeps the two in step.
-fn raise_x11_under_pointer(state: &mut State, id: u32) {
+pub fn raise_x11_under_pointer(state: &mut State, id: u32) {
     if state.pointer.x_top == Some(id) {
         return;
     }
@@ -811,6 +839,15 @@ fn raise_x11_under_pointer(state: &mut State, id: u32) {
     state.pointer.x_top = Some(id);
     if let Some(xwm) = state.xwm.as_mut() {
         let _ = xwm.raise_window(&x);
+    }
+}
+
+/// End a pinch under way; `cancelled`: what it did so far shouldn't count.
+fn end_pinch(state: &mut State, cancelled: bool) {
+    if std::mem::take(&mut state.pointer.pinching) {
+        let ptr = state.seat.get_pointer().unwrap();
+        let time = state.time();
+        ptr.gesture_pinch_end(state, &GesturePinchEndEvent { serial: SERIAL_COUNTER.next_serial(), time, cancelled });
     }
 }
 
@@ -841,6 +878,8 @@ fn send_keys(state: &mut State, id: u32, codes: &[u32]) {
 
 pub fn set_focus(state: &mut State, id: Option<u32>) {
     state.focused = id;
+    // Whatever X11 app grabbed it has to ask again.
+    state.x11_grab = None;
     let target = id.and_then(|id| state.win(id)).map(|w| w.focus_target());
     // X11 stacking: raise the window in the X server too, so X's idea of
     // what's on top matches the browser's.

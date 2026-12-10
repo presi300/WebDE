@@ -131,10 +131,10 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - xdg-toplevel-icon (ours: Smithay 0.7's kills Electron apps): icons for windows without a desktop file, in the task bar, switcher and overview.
         - xdg-toplevel-drag (ours): a browser tab or dock dragged out becomes a window under the pointer, which can then snap.
         - xdg-session-management (ours; was "later" under 21): apps name their windows, so restoring matches them exactly.
-    4. Input:
-        - pointer-gestures: touchpad pinch and swipe reach apps as gestures (browser pinch arrives as Ctrl+wheel; Safari has gesture events).
-        - tablet-v2: pen pressure and tilt from the browser's Pointer Events (iPad + Apple Pencil, Surface pen, Wacom) for Krita, GIMP, Inkscape. Currently listed as excluded in docs/REFERENCE.md; update that.
-        - xwayland-keyboard-grab: X11 virtual machines and remote desktops can ask for every key.
+    4. Input. *Done 2026-12-10 (src/pen.rs, xwayland.rs, browser.rs, pointer.ts; docs/REFERENCE.md, Touchpad pinch and Pens). Tested with our own apps and Chromium's simulated pen and pinch. Still to try: a real pen in Krita, a real touchpad, Safari. Open: an app that knows pens can't start a drag and drop with one (Smithay takes drags only from a mouse or a finger).*
+        - pointer-gestures: a touchpad pinch reaches apps as one (from Ctrl+wheel, or Safari's own events). Browsers don't report swipes.
+        - tablet-v2: a pen's pressure, tilt, turn, buttons and eraser; apps that don't know pens still get a mouse.
+        - xwayland-keyboard-grab: X11 launchers (rofi, dmenu) get the keyboard while a Wayland window has it. Ordinary windows don't keep it from the rest of the desktop, and the shell's shortcuts always work (with bug 15 in mind). Passing every key to virtual machines and remote desktops would be a choice for the user, per window.
     5. security-context: tell Flatpak-sandboxed clients apart and keep privileged globals (data-control, maybe layer-shell) from them. Decide per protocol: Discord's Flatpak may need layer-shell.
     6. With zero-copy (8), not before: color-representation-v1 (ours): the right colours for video players' YUV buffers.
     - Not planned: pointer-warp (a page can't move the pointer), color-management (the stream is 8-bit sRGB), ext-workspace and window lists (the shell does it, and they'd show every window to every app), background blur (effects are pinned).

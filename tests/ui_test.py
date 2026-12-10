@@ -69,6 +69,8 @@ default shell in headless Chromium through the DevTools protocol:
              icon shows in the task bar; a tab pulled out of a window goes
              with the pointer, which reaches what's below, and snaps; a
              window its app named comes back where it was
+  pens       the browser's touchpad pinch reaches an app as one, and its pen
+             with its pressure, tilt and turn
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
              a sequence (wait, minimize) runs its steps in turn; a
@@ -890,6 +892,45 @@ def main():
             tab.js(f"{S}.spawn('pkill -f {tmp}/named')")
             tab.until(f"!{find('protocols named')}", 5, "it to close")
 
+        def pens():
+            S = "webde.manager.active"
+            apps = os.path.join(smoke.ROOT, "tests/apps/protocols.py")
+            win = f"[...{S}.wins.values()].find(w => w.title === 'protocols input')"
+            def log():
+                with open(f"{tmp}/input/log") as f:
+                    return f.read().split("\n")[:-1]
+            def got(want, what):
+                end = time.time() + 5
+                while not any(x.startswith(want) for x in log()) and time.time() < end:
+                    time.sleep(0.05)
+                check(any(x.startswith(want) for x in log()), f"{what}: no {want!r} in {log()[-12:]}")
+            def mouse(kind, x, y, **more):
+                tab.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, **more)
+            tab.js(f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/input input')})")
+            tab.until(f"{win}?.geo", 15, "its window")
+            x, y = center(f".window[data-id=\"{tab.js(win + '.id')}\"] .hit")
+            mouse("mouseMoved", x, y)
+            got("pointer enter", "the mouse over it")
+            # A touchpad pinch, as Chromium gives it (Ctrl+wheel, Ctrl not held).
+            for _ in range(3):
+                mouse("mouseWheel", x, y, deltaX=0, deltaY=-10.5, modifiers=2)
+            got("pinch scale=1.4", "a pinch")
+            got("pinch end cancelled=0", "its end")
+            # A pen's stroke.
+            pen = {"pointerType": "pen", "tiltX": 25, "tiltY": -5, "twist": 40}
+            mouse("mouseMoved", x, y, **pen)
+            mouse("mousePressed", x, y, button="left", buttons=1, clickCount=1, force=0.25, **pen)
+            mouse("mouseMoved", x + 20, y + 10, button="left", buttons=1, force=0.75, **pen)
+            mouse("mouseReleased", x + 20, y + 10, button="left", buttons=0, clickCount=1, **pen)
+            for want, what in (("in pen", "the pen over it"), ("tilt 25.0,-5.0", "its tilt"), ("turn 40.0", "its turn"), ("down", "its tip down"),
+                               ("pressure 16384", "its pressure"), ("pressure 49151", "harder"), ("up", "its tip up")):
+                got(want, what)
+            check(not [l for l in log() if l.startswith("pointer button")], "no clicks of a mouse")
+            mouse("mouseMoved", x, 2, **pen)
+            got("out", "the pen gone to the bar")
+            tab.js(f"{S}.spawn('pkill -f {tmp}/input')")
+            tab.until(f"!{win}", 5, "it to close")
+
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
 
@@ -1665,7 +1706,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("attached", attached), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("attached", attached), ("pens", pens), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

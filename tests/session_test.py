@@ -29,6 +29,11 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               newest is; one with a time waits for it (commit-timing); a
               hidden window's queue moves on; a game's window goes to video
               at its first new frame (content-type)
+  gestures    a touchpad pinch, and a pen's pressure, tilt, buttons and
+              eraser, for an app that knows them; for another the pen is a
+              mouse
+  x11_grab    an X11 launcher that grabs the keyboard gets the keys until it
+              closes or the user goes to another window
   sessions    a second session is independent, and ends
 
 Standard library only, apart from what the apps need (the dev shell has it).
@@ -655,6 +660,105 @@ def check_named(page, tmp):
     stop(p)
 
 
+def check_gestures(page, tmp):
+    """Pinches and pens: as what they are for an app that knows them."""
+    p = Protocols(page, tmp, "input")
+    page.frame(p.id, 5, "its window")
+    page.send({"t": "motion", "id": p.id, "x": 50, "y": 60})
+    lm = p.mark()
+    for m in ({"scale": 1.5}, {"scale": 2, "rotation": 10}, {"end": True}, {"end": True}):
+        page.send({"t": "pinch", **m})
+    p.wait_log(lambda x: x == "pinch end cancelled=0", 5, "the pinch to end", lm)
+    page.pump(0.3)
+    got = [x for x in p.lines()[lm:] if x.startswith("pinch")]
+    check(got == ["pinch begin fingers=2", "pinch scale=1.5 turn=0.0", "pinch scale=2.0 turn=10.0", "pinch end cancelled=0"], f"a pinch, once: {got}")
+
+    def pen(until, *samples):
+        lm = p.mark()
+        for s in samples:
+            page.send({"t": "pen", "id": p.id, **s} if s else {"t": "pen_away"})
+        p.wait_log(lambda x: x == until, 5, until, lm)
+        page.pump(0.2)
+        return [x for x in p.lines()[lm:] if not x.startswith("pointer motion")]
+
+    got = pen("tilt 30.0,-10.0", {"x": 20, "y": 30, "tilt": [30, -10]})
+    check(got == ["pointer leave", "in pen", "at 20.0,30.0", "at 20.0,30.0", "pressure 0", "tilt 30.0,-10.0", "turn 0.0"], f"a pen over it, the mouse gone: {got}")
+    got = pen("up", {"x": 21, "y": 30, "buttons": 1, "pressure": 0.5, "twist": 90}, {"x": 900, "y": 30, "buttons": 1, "pressure": 1}, {"x": 22, "y": 30})
+    check([x for x in got if not x.startswith(("tilt", "turn"))] ==
+          ["at 21.0,30.0", "pressure 32768", "down", "at 900.0,30.0", "pressure 65535", "at 22.0,30.0", "pressure 0", "up"],
+          f"a stroke that goes past the window's edge, with its pressure: {got}")
+    check("turn 90.0" in got, f"and how the pen is turned: {got}")
+    got = pen("button 0x14b 0", {"x": 22, "y": 30, "buttons": 2}, {"x": 22, "y": 30})
+    check([x for x in got if x.startswith(("button", "down"))] == ["button 0x14b 1", "button 0x14b 0"], f"the button on its side, in the air: {got}")
+    got = pen("out", {"x": 22, "y": 30, "buttons": 32, "pressure": 0.2}, None)
+    check([x for x in got if not x.startswith(("at", "tilt", "turn"))] == ["out", "in eraser", "pressure 13107", "down", "up", "out"], f"its other end: {got}")
+    check(not [x for x in p.lines() if x.startswith("pointer button")], "none of it as a mouse's")
+    page.send({"t": "close", "id": p.id})
+    p.stop()
+
+    # An ordinary app's clicks come from a pen too, though it's not a mouse
+    # to it: GTK asks for pens itself, Xwayland does for X11 apps.
+    for x11 in (False, True):
+        g = Probe(page, tmp, f"pen-{'x11' if x11 else 'gtk'}", x11=x11)
+        page.send({"t": "position", "id": g.id, "x": 100, "y": 100})
+        page.send({"t": "focus", "id": g.id})
+        page.pump(0.5)
+        lm = g.mark()
+        x, y = BODY
+        for s in ({}, {"buttons": 1, "pressure": 0.5}, {}, {"buttons": 2}, {}):
+            page.send({"t": "pen", "id": g.id, "x": x, "y": y, **s})
+        g.wait_log(lambda line: line == "button 1", 5, "a pen's click", lm)
+        page.send({"t": "pen_away"})
+        page.send({"t": "close", "id": g.id})
+
+    # One that doesn't ask gets a mouse.
+    q = Protocols(page, tmp, "no-pens")
+    page.frame(q.id, 5, "its window")
+    lm = q.mark()
+    for s in ({"x": 20, "y": 30}, {"x": 21, "y": 30, "buttons": 1, "pressure": 0.5}, {"x": 25, "y": 30, "buttons": 1, "pressure": 0.5}, {"x": 25, "y": 30}):
+        page.send({"t": "pen", "id": q.id, **s})
+    page.send({"t": "pen_away"})
+    q.wait_log(lambda x: x == "pointer leave", 5, "the pen to leave", lm)
+    got = q.lines()[lm:]
+    check(got == ["pointer enter", "pointer motion 21.0,30.0", "pointer button 0x110 1", "pointer motion 25.0,30.0", "pointer motion 25.0,30.0",
+                  "pointer button 0x110 0", "pointer leave"], f"an app that doesn't know pens gets a mouse: {got}")
+    page.send({"t": "close", "id": q.id})
+    q.stop()
+
+
+def check_x11_grab(page, tmp):
+    """An X11 launcher takes the keyboard from a Wayland window, and gives it
+    back; a click on another window takes it from the launcher."""
+    x = Probe(page, tmp, "grab-x11", x11=True)
+    a = Probe(page, tmp, "grab-wayland")
+
+    def key(p, want, what):
+        lm = p.mark()
+        page.send({"t": "key", "code": smoke.KEYS["m"], "pressed": True})
+        page.send({"t": "key", "code": smoke.KEYS["m"], "pressed": False})
+        p.wait_log(lambda line: line == want, 5, what, lm)
+
+    page.send({"t": "focus", "id": a.id})
+    page.pump(0.5)
+    key(a, "key press m -", "a key in the Wayland window")
+    for end in ("close-launcher", "focus"):
+        lm = x.mark()
+        x.do("launcher")
+        x.wait_log(lambda line: line == "launcher grabbed", 5, "the grab", lm)
+        page.pump(0.5)
+        la = a.mark()
+        key(x, "launcher m", "a key in the launcher")
+        check(not [k for k in a.lines()[la:] if k.startswith("key ")], "and not in the Wayland window")
+        if end == "focus":
+            page.send({"t": "focus", "id": a.id})
+        else:
+            x.do(end)
+        page.pump(0.5)
+        key(a, "key press m -", f"a key in the Wayland window after {end}")
+    for p in (x, a):
+        page.send({"t": "close", "id": p.id})
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -712,6 +816,8 @@ def main():
             ("toplevels", lambda: check_toplevels(page, tmp)),
             ("pulled", lambda: check_pulled(page, tmp)),
             ("named", lambda: check_named(page, tmp)),
+            ("gestures", lambda: check_gestures(page, tmp)),
+            ("x11_grab", lambda: check_x11_grab(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

@@ -30,7 +30,8 @@ Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
 `xdg-system-bell`, `wlr-layer-shell` (see below); `presentation-time`, `fifo`,
 `commit-timing` and `content-type` (see Frame timing); `xdg-foreign` (v2), `xdg-toplevel-icon`
 and `xdg-toplevel-drag` (see Window extras); `xdg-session-management` (see Windows apps
-remember); `wl_touch` and drag and drop on
+remember); `pointer-gestures`, `tablet-v2` and `xwayland-keyboard-grab` (see Touchpad
+pinch, Pens and X11 apps); `wl_touch` and drag and drop on
 `wl_data_device`.
 
 **Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
@@ -76,7 +77,7 @@ as a client), desktop portals (WebDE's backend, see Portals) and, from the serve
 (an authentication agent).
 
 Not offered on purpose: screen capture, output management, session lock and other
-protocols for desktop shells (the browser is the shell), tablets.
+protocols for desktop shells (the browser is the shell).
 
 - **Decorations**: clients that accept server-side decorations get the web title bar;
   clients that draw their own (GTK headerbars, weston-terminal) get no web frame at all,
@@ -158,6 +159,15 @@ protocols for desktop shells (the browser is the shell), tablets.
   as `BTN_SIDE`/`BTN_EXTRA`, X buttons 8 and 9), also pressed together (holding one while
   clicking another). The side buttons go to the apps; the browser doesn't go back or
   forward a page.
+- **Touchpad pinch**: two fingers pinching over a window reach its app as a pinch
+  (`pointer-gestures`), so it zooms; Safari also says how far they turn. Browsers don't
+  report other gestures (swipes with three fingers, resting fingers).
+- **Pens** (`tablet-v2`, `src/pen.rs`): an app that knows pens gets the pen's pressure, tilt,
+  turn, side buttons and eraser, and every movement the browser saw between frames. Any
+  other app gets a mouse: the tip is the left button, the side button the right. Not done:
+  a drag and drop can't be started with a pen in an app that knows pens (smithay only takes
+  one from a mouse or a finger), and the buttons and dials on a drawing tablet itself
+  (browsers don't report them).
 - **Pointer lock**: when an app (typically a game) locks the pointer, the page requests the
   browser's Pointer Lock and sends raw movement as relative-pointer events (unaccelerated
   where the browser supports it). Browsers only grant this right after a click, always
@@ -1167,7 +1177,10 @@ loopback host names are accepted (against DNS rebinding).
 ## Wire protocol (one WebSocket per session)
 
 Browser → session (JSON): `output` (size + scale), `position`, `motion` (window id +
-window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`, `key`
+window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
+`axis_stop`, `pinch` (`scale` since it began, `rotation` since the last one, `end`), `pen`
+(the whole state of a pen over a window: coords, `buttons` as in Pointer Events,
+`pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
 `seq` shown), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
 browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
@@ -1259,7 +1272,11 @@ Session → browser (binary):
   - They render at scale 1 and are upscaled on HiDPI, so they look soft or pixelated.
   - An open X11 menu isn't closed by clicking a web element or a Wayland window (X only
     sees clicks on X windows).
-  - Global X keyboard grabs and X11 screen capture see only X11 windows.
+  - X11 screen capture sees only X11 windows.
+  - A keyboard grab gives the keyboard to windows that place themselves (launchers like
+    rofi or dmenu, menus), also while a Wayland window has it, until they let go or the
+    user goes to another window. An ordinary window has the keyboard only while it's in
+    front, and WebDE's own shortcuts always work, whatever an app grabs.
   - X picks the window for pointer input from its own stacking order, so the X11 window
     under the pointer is raised in X (not on screen) as the pointer enters it.
   - There's no `_NET_WM_PING` hang detection.

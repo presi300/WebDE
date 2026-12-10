@@ -143,8 +143,8 @@ other binary kinds; REFERENCE.md lists them.
    `[keyboard]` settings. Smithay sends it to the focused window. For X11 windows,
    `src/focus.rs` and Xwayland do the rest.
 
-Pointer input follows the same path (`pointer.ts` → `motion`/`button`/`axis` → `In::…` →
-the seat). Coordinates are window-local, because only the page knows where windows are.
+Pointer input follows the same path (`pointer.ts` → `motion`/`button`/`axis`/`pinch`/`pen` →
+`In::…` → the seat). Coordinates are window-local, because only the page knows where windows are.
 Focus works the same way: the page decides and sends `focus`.
 
 ## Logging in
@@ -193,6 +193,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `stream.rs` | codec choice, encoder threads, flow control, bandwidth estimate |
 | `video.rs` | H.264 through FFmpeg |
 | `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
+| `pen.rs` | pens: as a tablet for apps that know them, as a mouse for the others |
 | `ime.rs` | text-input-v3 from the browser's input method |
 | `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
 | `audio.rs`, `opus.rs`, `mixer.rs` | the session's sound devices and streaming (Opus encoding through FFmpeg's libopus); volumes |

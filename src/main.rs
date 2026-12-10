@@ -35,6 +35,7 @@ mod extras;
 mod timing;
 mod icons;
 mod pointer;
+mod pen;
 mod browser;
 mod clipboard;
 mod frame;
@@ -490,6 +491,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         extras: extras::Extras::new(&dh, event_loop.handle()),
         timing: timing::Timing::new(&dh),
         pointer: Default::default(),
+        pen: Default::default(),
+        x11_grab: None,
         net: stream::Net::new(config.stream.clone()),
         enc_done,
         config,
