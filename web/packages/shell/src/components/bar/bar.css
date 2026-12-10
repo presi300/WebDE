@@ -100,6 +100,25 @@
 .app-menu-footer { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
 .app-menu-footer .k-btn { padding-inline: var(--space-2); }
 
+/* Quick settings (the bar's panel, and the phone's sheet). */
+.quick-btn { gap: 7px; padding-inline: 10px; }
+.quick-btn .quick-mic { color: var(--critical); }
+.quick-popover { width: 372px; max-width: calc(100vw - 16px); padding: var(--space-3); }
+.quick { display: flex; flex-direction: column; gap: var(--space-3); }
+.quick-head { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); }
+.quick-head-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.quick-head-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-head-actions { display: flex; gap: 2px; margin-left: auto; }
+.quick-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.quick-volume { padding: 0 var(--space-1); }
+.quick-quality { display: flex; flex-direction: column; gap: var(--space-2); }
+.quick-quality-head { display: flex; align-items: center; justify-content: space-between; padding-left: var(--space-1); min-height: 26px; }
+.quick-parts { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.quick-parts .k-btn { flex: 1 1 auto; justify-content: center; }
+.quick-part { max-height: min(50vh, 360px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.quick.phone .quick-part { max-height: 50vh; }
+.quick.phone { padding-bottom: var(--space-1); }
+
 .calendar-popover { padding: var(--space-3); max-width: calc(100vw - 16px); }
 /* The clock's menu: the notifications beside the calendar (stacked when narrow). */
 .clock-menu { display: flex; gap: var(--space-4); align-items: stretch; }

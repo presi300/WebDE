@@ -81,7 +81,7 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
     `paste` event. Its contents are sent to the host first, then the key is forwarded, so the
     app pastes the browser's clipboard.
   - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host
-    clipboard holds. **Send the clipboard to apps** in the bar's status menu pulls the browser
+    clipboard holds. **Paste to apps** in the quick settings (or **Send the clipboard to apps** in the status menu) pulls the browser
     clipboard in on demand;
     once clipboard permission is granted it also syncs whenever the tab regains focus.
   - Text both sides already agree on isn't sent back, so copy-paste within one app keeps
@@ -111,7 +111,7 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
   skip those variables; their new streams are moved to the session's devices as they
   appear (a move by hand later on stays).
 - **Sound widget and mixer** (the speaker in the taskbar, Settings → Sound, and the
-  phone's quick settings): whether this browser plays the sound (browsers need a click
+  quick settings): whether this browser plays the sound (browsers need a click
   first), the session's volume, a volume and mute for **every app playing**, and the same
   for the microphone: share it, its level, and each app recording. Scroll on the speaker to
   change the volume, middle-click to mute; a red dot shows the microphone is shared.
@@ -207,7 +207,7 @@ By default (`mode = "login"`) that adds **WebDE to the login screen** (SDDM, GDM
 display manager). Logging in runs WebDE as that user, in that login (so polkit prompts and
 game controllers work without more setup), and shows it full-screen on the server's screen in a
 browser kiosk (Chromium, full screen on `sway`). Other devices connect at the same time as usual.
-"Log out" (app menu, or quick settings on a phone) ends the login. If a WebDE server
+"Log out" (app menu, or the quick settings) ends the login. If a WebDE server
 already answers on the port (from `mode = "session"`, say), the login shows that one.
 With `headless = true` the login runs WebDE without showing it, for other devices only
 (suits a text login screen such as ly).
@@ -565,8 +565,8 @@ like a phone; on a phone-sized touch screen, a new tab starts one by default.
 - Dialogs are centred and kept on screen. Apps that can't be as small as the screen
   (a minimum width over the phone's) are shown scaled down to fit, and asked for the
   height that fills the screen at that scale.
-- Quick settings: sound, microphone, paste the browser clipboard to apps, keyboard, browser
-  full screen, Settings, running apps and sessions.
+- Quick settings: the same panel as the desktop's (see **Quick settings** under the bar's
+  widgets), with every action as a tile, the on-screen keyboard, and the notifications.
 - Apps are told they're on a phone: `QT_QUICK_CONTROLS_MOBILE=1` and
   `PLASMA_PLATFORM=phone:handset` (Kirigami/KDE and Qt Quick apps switch to their mobile
   layouts). GTK 4 / libadwaita apps adapt to the narrow window by themselves.
@@ -707,6 +707,14 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   window, or closes its windows. Its option **A button per window** shows a button per
   window instead (with **Window titles** on or off). A Pinned apps widget on the same bar
   hides while the icons are shown, as they include the pinned apps.
+- **Quick settings** (in the default bar, in place of Sound and Status): the connection's
+  dot, the speaker, and marks for a shared microphone and Do not disturb; scroll on it to
+  change the volume. Click it for one panel: the connection and its numbers; **Paste to
+  apps**, the system monitor, Settings and **Log out** (when WebDE is the login's desktop);
+  tiles for this browser's sound, the microphone, **Do not disturb** and full screen (and
+  the on-screen keyboard on touch screens); the session's volume; this browser's
+  **Streaming quality** (Automatic, Lossless, Balanced, Low; **More settings** opens the
+  rest); and the mixer, the running apps and the sessions, each opening in place.
 - **Status**: the connection's dot in the bar (and, with **Statistics in the bar**, the
   frame rate and bandwidth); click it for the connection, the stream's numbers, **Send the
   clipboard to apps**, the streaming settings, the system monitor and Settings.

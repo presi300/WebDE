@@ -3,25 +3,20 @@
 // bandwidth, sound quality), and the defaults other browsers start with.
 
 import { useEffect, useState } from 'react';
-import { AudioWaveform, Gauge, Image as ImageIcon, Music, Sparkles, Volume1, Wifi } from 'lucide-react';
+import { AudioWaveform, Music, Volume1, Wifi } from 'lucide-react';
 import {
-  canDecodeOpus, clampResolution, Emitter, getPath, loadResolution, loadStreamPrefs, manager, ownResolution, saveResolution, saveStreamPrefs,
-  type Prefer, type Quality, type Resize, type Sound, type StreamSettings, type VideoEncoder,
+  canDecodeOpus, clampResolution, getPath, ownResolution, streamPrefs,
+  type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
 import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
+import { QUALITY } from '../streamChoices';
 
 const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
 
-export const QUALITY: readonly { value: Quality; label: string; description: string; icon: LucideIcon }[] = [
-  { value: 'auto', label: 'Automatic', description: 'Lossless when the connection allows, lighter when it doesn’t.', icon: Gauge },
-  { value: 'lossless', label: 'Lossless', description: 'Every pixel exact. Games get far fewer frames.', icon: ImageIcon },
-  { value: 'balanced', label: 'Balanced', description: 'Lossy while things change, then sharpened.', icon: Sparkles },
-  { value: 'low', label: 'Low bandwidth', description: 'Strong compression, for slow connections.', icon: Wifi },
-];
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
   { value: 'standard', label: 'Standard', description: 'Opus at 96 kbit/s. Good for music and calls.', icon: Volume1 },
@@ -47,31 +42,7 @@ const kbpsLabel = (v: number) => (v === 0 ? 'No limit' : v >= 1000 ? `${v / 1000
 const nearest = (stops: number[], v: number) => stops.reduce((best, s, i) => (Math.abs(s - v) < Math.abs(stops[best] - v) ? i : best), 0);
 
 /** This browser's streaming choices (over the server's defaults). */
-const own = new (class extends Emitter {
-  prefs = loadStreamPrefs();
-  resolution = loadResolution();
-  update(p: Partial<StreamSettings>) {
-    this.prefs = { ...(this.prefs || {}), ...p };
-    saveStreamPrefs(this.prefs);
-    for (const x of manager.sessions.values()) x.sendStreamPrefs();
-    this.changed();
-  }
-  setResolution(r: number) {
-    saveResolution(r);
-    this.resolution = loadResolution();
-    for (const x of manager.sessions.values()) x.sendOutput();
-    this.changed();
-  }
-  reset() {
-    this.prefs = null;
-    saveStreamPrefs(null);
-    saveResolution(null);
-    this.resolution = loadResolution();
-    // The host keeps a viewer's settings until told otherwise.
-    for (const x of manager.sessions.values()) { x.sendStreamPrefs(); x.sendOutput(); }
-    this.changed();
-  }
-})();
+const own = streamPrefs;
 
 /** What this browser streams with: what the session says it uses, the
  * server's defaults, this browser's choices on top. */

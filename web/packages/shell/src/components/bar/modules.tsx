@@ -5,7 +5,7 @@
 import { useRef, useState, type ComponentType } from 'react';
 import {
   AppWindow, ClipboardPaste, Clock, Gauge, Keyboard, Layers, LayoutGrid, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
-  Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SquareTerminal, Volume2, X as XIcon,
+  Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SlidersHorizontal, SquareTerminal, Volume2, X as XIcon,
 } from 'lucide-react';
 import { launch, type Session } from '@webde/client';
 import { cls, Icon, type LucideIcon } from '../../kit';
@@ -21,6 +21,7 @@ import { SessionsModule } from './Sessions';
 import { StatusModule } from './Status';
 import { TasksModule } from './TaskManager';
 import { TrayModule } from './Tray';
+import { QuickModule } from '../QuickSettings';
 
 /** What a module's view gets. */
 export interface ModuleProps {
@@ -59,6 +60,8 @@ export const MODULES: Record<BarWidgetType, BarModule> = {
   tray: { name: 'Tray', description: 'Status icons of apps, and the running apps (including background ones)', icon: AppWindow, View: TrayModule },
   keyboard: { name: 'On-screen keyboard', description: 'Shows the phone or tablet keyboard, for typing into apps (only on touch screens)', icon: Keyboard,
     View: ({ s }) => (s && hasTouch() ? <KeyboardButton s={s} /> : null) },
+  quick: { name: 'Quick settings', description: 'Sound, microphone, Do not disturb, streaming quality, sessions and log out in one panel (scroll to change the volume)',
+    icon: SlidersHorizontal, View: QuickModule },
   sound: { name: 'Sound', description: 'Volume of the session and of each app, and the microphone (scroll to change the volume)', icon: Volume2,
     View: ({ s }) => <SoundWidget s={s} /> },
   status: { name: 'Status', description: 'The connection, with stream statistics, clipboard sync and links to settings', icon: Gauge,

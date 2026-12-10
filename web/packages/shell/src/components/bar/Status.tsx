@@ -9,9 +9,10 @@ import { openMonitor, openSettings } from '../WebApps';
 import type { ModuleProps } from './modules';
 
 type Conn = 'up' | 'down' | 'off';
-const TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
+export const CONN_TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
 
-function state(s: Session | null): [string, Conn] {
+/** The session's connection, in words and as up, down or off. */
+export function connection(s: Session | null): [string, Conn] {
   if (!s) return ['No session', 'off'];
   if (s.status === 'open') return ['Connected', 'up'];
   if (s.status === 'replaced') return ['Shown in another tab', 'off'];
@@ -23,13 +24,13 @@ const kib = (k: number) => (k < 1024 ? `${k.toFixed(0)} KiB/s` : `${(k / 1024).t
 export function StatusModule({ s, vertical, props }: ModuleProps) {
   useEmitter(s);
   const [anchor, toggle, close] = usePopover();
-  const [text, conn] = state(s);
+  const [text, conn] = connection(s);
   const stats = !!props.stats && !vertical && conn === 'up' && s;
   return (
     <>
       <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} data-popover-anchor onClick={toggle}
         title={`${text}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
-        <StatusDot tone={TONE[conn]} label={text} showLabel={false} />
+        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} />
         {stats && <span className="stats">{s.stats.fps} fps · {kib(s.stats.kbps)}{s.stats.video ? ' · video' : ''}</span>}
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="status-menu" label="Connection"><StatusMenu s={s} close={close} /></Popover>}
@@ -39,7 +40,7 @@ export function StatusModule({ s, vertical, props }: ModuleProps) {
 
 function StatusMenu({ s, close }: { s: Session | null; close: () => void }) {
   useEmitter(s);
-  const [text, conn] = state(s);
+  const [text, conn] = connection(s);
   const n = s?.net;
   const action = (icon: LucideIcon, label: string, hint: string | null, fn: () => void, disabled = false) => (
     <button type="button" className="status-action" data-menu-item disabled={disabled} onClick={fn}>
@@ -50,7 +51,7 @@ function StatusMenu({ s, close }: { s: Session | null; close: () => void }) {
   return (
     <div className="status-inner">
       <div className="status-head">
-        <StatusDot tone={TONE[conn]} label={text} showLabel={false} className="status-head-dot" />
+        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} className="status-head-dot" />
         <span className="status-head-text">
           <b>{text}</b>
           {s && <small>{s.name}{s.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}</small>}

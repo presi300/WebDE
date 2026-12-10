@@ -77,7 +77,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | TitleBar | built | windows, previews |
 | Tile | built | launcher, mobile home screen, desktop icons |
 | WindowCard | built | window previews, the window switcher, mobile app switcher |
-| ToggleTile | built | mobile quick settings |
+| ToggleTile | built | quick settings (desktop and phone) |
 | Miniature | built | previews in settings |
 
 ## Small pieces

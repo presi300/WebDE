@@ -12,7 +12,7 @@ export type Edge = 'top' | 'bottom' | 'left' | 'right';
 
 export type BarWidgetType =
   | 'menu' | 'pinned' | 'tasks' | 'run' | 'spacer' | 'separator' | 'clock'
-  | 'sessions' | 'sound' | 'clipboard' | 'status' | 'tray' | 'settings' | 'keyboard' | 'media';
+  | 'sessions' | 'sound' | 'clipboard' | 'status' | 'tray' | 'settings' | 'keyboard' | 'media' | 'quick';
 
 export interface BarWidget {
   id: string;
@@ -137,8 +137,7 @@ export const DEFAULT_CONFIG: ShellConfig = {
         { id: 'w-media', type: 'media' },
         { id: 'w-tray', type: 'tray' },
         { id: 'w-kbd', type: 'keyboard' },
-        { id: 'w-sound', type: 'sound' },
-        { id: 'w-status', type: 'status' },
+        { id: 'w-quick', type: 'quick' },
         { id: 'w-sessions', type: 'sessions' },
         { id: 'w-clock', type: 'clock' },
       ],

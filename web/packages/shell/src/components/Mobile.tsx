@@ -5,21 +5,18 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, AppWindow, ChevronLeft, Circle, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Monitor as MonitorIcon, Play as PlayIcon, Power,
-  Settings as SettingsIcon, Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
+  AppWindow, ChevronLeft, Circle, Mic, Monitor as MonitorIcon, Play as PlayIcon,
+  Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-react';
-import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
+import { type App, type Session, type Win, audioPref, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, SearchField, SliderRow, Tile, ToggleTile, WindowCard } from '../kit';
+import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
 import { WEB_ICONS } from './Windows';
-import { logOut } from '../shell/logout';
-import { Mixer } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';
-import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './bar';
+import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
-import { openMonitor, openSettings } from './WebApps';
 import { drawThumbnail } from './thumb';
-import { NotificationList } from './Notifications';
+import { QuickPanel } from './QuickSettings';
 import { MediaCard } from './Media';
 
 /** The quick settings sheet (pulled down from the status bar). */
@@ -212,53 +209,13 @@ function Card({ s, w }: { s: Session; w: Win }) {
 
 export function QuickSettings({ s }: { s: Session }) {
   useEmitter(sheet);
-  const [part, setPart] = useState<'apps' | 'sessions' | 'sound' | 'notices' | null>(null);
   if (!sheet.open) return null;
   const close = () => sheet.set(false);
-  const fs = !!document.fullscreenElement;
-  /** A setting that's on or off (`on`), or an action (`on` null). */
-  const tile = (on: boolean | null, icon: LucideIcon, label: string, act: () => void, disabled = false) => (
-    <ToggleTile className="m-tile" on={on ?? undefined} icon={icon} label={label} disabled={disabled} onChange={act}
-      state={on === null ? undefined : disabled ? 'Not available' : on ? 'On' : 'Off'} />
-  );
   return (
     <div className="m-sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="m-sheet">
         {s.media[0] && <div className="m-media"><MediaCard s={s} p={s.media[0]} /></div>}
-        <div className="m-tiles">
-          {tile(audioPref.on, audioPref.on ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
-          {tile(s.mic.on, s.mic.on ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
-          {tile(null, ClipboardPaste, 'Paste to apps', () => { s.syncClipboardFromBrowser(true); close(); })}
-          {tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
-          {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
-            if (fs) document.exitFullscreen().catch(() => {});
-            else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn\'t available here.', 5000, 'critical'));
-            close();
-          })}
-          {tile(null, SettingsIcon, 'Settings', () => { openSettings(); close(); })}
-          {tile(null, Activity, 'Monitor', () => { openMonitor(); close(); })}
-          {manager.canLogout && tile(null, Power, 'Log out', () => { close(); logOut(); })}
-        </div>
-        {s.audioAvailable && s.mixer?.output && (
-          <SliderRow className="m-volume" label="Volume" value={Math.min(100, s.mixer.output.volume)} format={(v) => `${Math.round(v)}%`}
-            muted={s.mixer.output.mute} onMute={(m) => s.setVolume('sink', { mute: m })}
-            onChange={(v) => s.setVolume('sink', { volume: v, mute: false })} />
-        )}
-        <div className="m-sheet-row">
-          {s.audioAvailable && <Button active={part === 'sound'} onClick={() => setPart(part === 'sound' ? null : 'sound')}>Sound</Button>}
-          <Button active={part === 'apps'} onClick={() => setPart(part === 'apps' ? null : 'apps')}>Running apps</Button>
-          <Button active={part === 'sessions'} onClick={() => setPart(part === 'sessions' ? null : 'sessions')}>Sessions</Button>
-          <Button active={part === 'notices'} onClick={() => setPart(part === 'notices' ? null : 'notices')}>
-            Notifications{s.notificationList.length > 0 && ` (${s.notificationList.length})`}
-          </Button>
-        </div>
-        {part === 'sound' && <div className="m-sheet-part"><Mixer s={s} /></div>}
-        {part === 'apps' && <div className="m-sheet-part"><RunningApps s={s} /></div>}
-        {part === 'sessions' && <div className="m-sheet-part"><SessionList close={close} /></div>}
-        {part === 'notices' && <div className="m-sheet-part"><NotificationList s={s} close={close} /></div>}
-        <div className="m-sheet-foot k-weak">
-          {s.name} · {s.status === 'open' ? `${s.stats.fps} fps · ${s.stats.kbps.toFixed(0)} KiB/s` : s.status}
-        </div>
+        <QuickPanel s={s} close={close} phone />
         <div className="m-sheet-grip" onClick={close} />
       </div>
     </div>

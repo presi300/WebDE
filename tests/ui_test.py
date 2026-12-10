@@ -8,7 +8,9 @@ default shell in headless Chromium through the DevTools protocol:
   desktop    a login link opens the desktop, connected
   menu       the app menu opens with its search focused; typing filters
              the apps; Escape clears the search, then closes it
-  status     the status menu shows the connection; it opens Settings
+  status     the quick settings: the connection, its tiles, Do not disturb,
+             streaming quality (kept and used), a part in place; it opens
+             Settings
   settings   every section of Settings shows
   search     the search finds settings across sections, with the words
              marked; a search for nothing shows the empty state; Escape
@@ -205,9 +207,9 @@ def main():
             return tab.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
 
         def open_settings():
-            tab.js("document.querySelector('.status-btn').click()")
-            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
-            tab.js("[...document.querySelectorAll('.status-action')].find(b => b.textContent.startsWith('Settings')).click()")
+            tab.js("document.querySelector('.quick-btn').click()")
+            tab.until("document.querySelector('.quick-popover')", 5, "the quick settings")
+            tab.js("document.querySelector('.quick-head-actions [aria-label=Settings]').click()")
             tab.until("document.querySelector('.settings-nav input[type=search]')", 15, "Settings")
 
         def search(text):
@@ -245,7 +247,7 @@ def main():
         def desktop():
             _, link2, _ = w.cli("--login-link")
             tab.call("Page.navigate", url=link2.strip().replace("http:", "https:"))
-            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop, connected")
+            tab.until("document.querySelector('.bar .quick-btn .k-dot-ok')", 30, "the desktop, connected")
             check(tab.js("document.querySelectorAll('.bar .task-icons').length") == 1, "the bar has the task manager (icons)")
             check(tab.js("document.querySelectorAll('.bar .task').length") == 0, "and no button per window")
             shot("desktop")
@@ -267,18 +269,38 @@ def main():
             tab.until("!document.querySelector('.app-menu')", 5, "the second Escape to close it")
 
         def status():
-            tab.js("document.querySelector('.status-btn').click()")
-            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
-            text = tab.js("document.querySelector('.status-menu').innerText")
-            check("Connected" in text and "Frames" in text, f"the status menu: {text[:200]!r}")
+            tab.js("document.querySelector('.quick-btn').click()")
+            tab.until("document.querySelector('.quick-popover')", 5, "the quick settings")
+            text = tab.js("document.querySelector('.quick-popover').innerText")
+            check("Connected" in text and "fps" in text, f"the connection in the quick settings: {text[:200]!r}")
+            tiles = tab.js("[...document.querySelectorAll('.quick-tile .k-toggle-tile-label')].map(t => t.textContent)")
+            for t in ("Sound", "Microphone", "Do not disturb", "Full screen"):
+                check(t in tiles, f"a {t} tile: {tiles}")
+            acts = tab.js("[...document.querySelectorAll('.quick-head-actions button')].map(b => b.getAttribute('aria-label'))")
+            check(acts[:3] == ["Paste to apps", "Monitor", "Settings"], f"its actions: {acts}")
             # Placed from its real size (not the opening animation's) and
             # from the bar's edge: never over the bar, never off screen.
             time.sleep(0.4)
-            r = tab.js("(() => { const m = document.querySelector('.status-menu').getBoundingClientRect(), b = document.querySelector('.bar').getBoundingClientRect(); return [m.bottom, b.top, m.right, innerWidth]; })()")
-            check(r[0] <= r[1] and r[2] <= r[3], f"the status menu above the bar and on screen: {r}")
-            shot("status")
-            tab.js("document.querySelector('.status-btn').click()")
-            tab.until("!document.querySelector('.status-menu')", 5, "the status menu to close")
+            r = tab.js("(() => { const m = document.querySelector('.quick-popover').getBoundingClientRect(), b = document.querySelector('.bar').getBoundingClientRect(); return [m.bottom, b.top, m.right, innerWidth]; })()")
+            check(r[0] <= r[1] and r[2] <= r[3], f"the quick settings above the bar and on screen: {r}")
+            shot("quick-settings")
+            # Do not disturb, from here as from the clock's menu.
+            tab.js("[...document.querySelectorAll('.quick-tile')].find(b => b.textContent.startsWith('Do not disturb')).click()")
+            tab.until("localStorage.getItem('webde.quiet') === '1' && document.querySelector('.quick-btn .lucide-bell-off')", 5, "Do not disturb on, shown on the button")
+            tab.js("[...document.querySelectorAll('.quick-tile')].find(b => b.textContent.startsWith('Do not disturb')).click()")
+            tab.until("localStorage.getItem('webde.quiet') === null", 5, "Do not disturb off")
+            # Streaming quality: this browser's, sent to the session.
+            quality = "[...document.querySelectorAll('.quick-quality [role=tab]')]"
+            tab.js(f"{quality}.find(t => t.textContent === 'Lossless').click()")
+            tab.until("JSON.parse(localStorage.getItem('webde.stream') || '{}').quality === 'lossless'", 5, "Lossless kept for this browser")
+            tab.until("webde.manager.active.net?.prefs?.quality === 'lossless'", 10, "and used by the session")
+            tab.js(f"{quality}.find(t => t.textContent === 'Automatic').click()")
+            tab.until("webde.manager.active.net?.prefs?.quality === 'auto'", 10, "Automatic again")
+            # A part opens in place: the sessions.
+            tab.js("[...document.querySelectorAll('.quick-parts button')].find(b => b.textContent === 'Sessions').click()")
+            tab.until("document.querySelector('.quick-part .session-list')", 5, "the sessions in the panel")
+            tab.js("document.querySelector('.quick-btn').click()")
+            tab.until("!document.querySelector('.quick-popover')", 5, "the quick settings to close")
             open_settings()
 
         def settings():
@@ -363,15 +385,15 @@ def main():
             tab.js("[...document.querySelectorAll('button, [role=menuitem]')].find(b => b.textContent.includes('Change wallpaper')).click()")
             tab.until("document.querySelector('.k-target')?.dataset.setting === 'theme.wallpaper'", 15, "the wallpaper setting, marked")
             check(tab.js("document.querySelector('.settings-nav .k-nav-item.k-on')?.textContent.trim()") == "Appearance", "in Appearance")
-            # The status menu's link scrolls Settings to the setting, and
+            # The quick settings' link scrolls Settings to the setting, and
             # nothing around it: the desktop must not move.
             # (With Settings partly below the screen's edge, centring the
             # setting used to scroll the whole desktop.)
             tab.js("(() => { const s = webde.manager.active; const w = [...s.wins.values()].find(x => x.kind === 'web'); window.__y = w.y; w.y = 420; s.changed(); })()")
             time.sleep(0.5)
-            tab.js("document.querySelector('.status-btn').click()")
-            tab.until("document.querySelector('.status-menu')", 5, "the status menu")
-            tab.js("[...document.querySelectorAll('.status-action')].find(b => b.textContent.includes('Streaming settings')).click()")
+            tab.js("document.querySelector('.quick-btn').click()")
+            tab.until("document.querySelector('.quick-popover')", 5, "the quick settings")
+            tab.js("[...document.querySelectorAll('.quick-quality button')].find(b => b.textContent === 'More settings').click()")
             tab.until("document.querySelector('.k-target')?.dataset.setting === 'stream.own.quality'", 15, "the quality setting, marked")
             time.sleep(0.5)
             moved = tab.js("[document.scrollingElement, ...document.querySelectorAll('*')].filter(e => e && (e.scrollTop || e.scrollLeft) && !e.closest('.settings-body')).map(e => (e.className || e.tagName) + ' ' + e.scrollTop).slice(0, 5)")
@@ -1084,7 +1106,7 @@ def main():
             shot("notification-list")
             # The list outlives the page (the session keeps it).
             tab.call("Page.reload")
-            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop again")
+            tab.until("document.querySelector('.bar .quick-btn .k-dot-ok')", 30, "the desktop again")
             tab.until("document.querySelector('.bar .clock .clock-dot')", 5, "the dot after a reload")
             tab.js("document.querySelector('.bar .clock').click()")
             tab.until(f"JSON.stringify({listed}) === '[\"Later\"]'", 5, "the list after a reload")
@@ -1281,14 +1303,14 @@ def main():
             tab.until("!document.querySelector('.auth-dialog')", 5, "the prompt to go")
             tab.call("Page.removeScriptToEvaluateOnNewDocument", identifier=sid)
             tab.call("Page.reload")
-            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop again")
+            tab.until("document.querySelector('.bar .quick-btn .k-dot-ok')", 30, "the desktop again")
 
         def picker():
             tab.js("webde.manager.list.forEach(i => webde.manager.detach(i.id))")
             tab.until("document.querySelector('.k-message.picker .session-row')", 10, "the session picker")
             shot("picker")
             tab.js("document.querySelector('.picker .session-main').click()")
-            tab.until("!document.querySelector('.picker') && document.querySelector('.bar .status-btn .k-dot-ok')", 20, "the session opened")
+            tab.until("!document.querySelector('.picker') && document.querySelector('.bar .quick-btn .k-dot-ok')", 20, "the session opened")
 
         def mobile():
             was = tab.js("webde.manager.activeId")
@@ -1320,7 +1342,7 @@ def main():
             check(mid != was, "a new session")
             tab.js(f"webde.manager.end({json.dumps(mid)})")
             tab.js(f"webde.manager.activate({json.dumps(was)})")
-            tab.until("!document.querySelector('.shell.mobile') && document.querySelector('.bar .status-btn .k-dot-ok')", 20, "back on the desktop session")
+            tab.until("!document.querySelector('.shell.mobile') && document.querySelector('.bar .quick-btn .k-dot-ok')", 20, "back on the desktop session")
 
         refused = []  # the events of the lock and login steps (requests answered 401/403 there)
 
@@ -1334,7 +1356,7 @@ def main():
             tab.until("document.querySelector('.login-card .k-error')", 10, "a wrong password refused")
             shot("lock")
             tab.type(smoke.NEW_PASSWORD + "\n")
-            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "unlocked, the desktop")
+            tab.until("document.querySelector('.bar .quick-btn .k-dot-ok')", 30, "unlocked, the desktop")
             refused.append((start, len(tab.events)))
 
         def login():
