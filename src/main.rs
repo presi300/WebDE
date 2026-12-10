@@ -72,6 +72,8 @@ use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
 use smithay::wayland::socket::ListeningSocketSource;
+use smithay::wayland::alpha_modifier::AlphaModifierState;
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
@@ -288,6 +290,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     let wlr_data_control_state =
         smithay::wayland::selection::wlr_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), |_| true);
     let viewporter_state = ViewporterState::new::<State>(&dh);
+    let single_pixel_state = SinglePixelBufferState::new::<State>(&dh);
+    let alpha_modifier_state = AlphaModifierState::new::<State>(&dh);
     let fractional_scale_state = FractionalScaleManagerState::new::<State>(&dh);
 
     // GPU client buffers, if the host has a usable render node.
@@ -428,6 +432,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
             decoration_state,
             cursor_shape_state,
             viewporter_state,
+            single_pixel_state,
+            alpha_modifier_state,
             fractional_scale_state,
             dmabuf_global,
         ),

@@ -166,3 +166,5 @@ delegate_primary_selection!(State);
 delegate_xdg_activation!(State);
 delegate_fractional_scale!(State);
 delegate_viewporter!(State);
+smithay::delegate_single_pixel_buffer!(State);
+smithay::delegate_alpha_modifier!(State);

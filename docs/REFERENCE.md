@@ -23,7 +23,7 @@ WebDE is a proof-of-concept Wayland desktop where the **window manager runs in t
 `wl_data_device` (clipboard), `primary-selection` (middle-click paste between host apps),
 `ext-data-control` and `wlr-data-control` (clipboard tools like `wl-copy`/`wl-paste`),
 `xdg-shell`, `xdg-decoration` and `org_kde_kwin_server_decoration`, `linux-dmabuf` (v4,
-with feedback), `viewporter`, `fractional-scale`, `cursor-shape`, `xdg-activation`,
+with feedback), `single-pixel-buffer`, `viewporter`, `alpha-modifier`, `fractional-scale`, `cursor-shape`, `xdg-activation`,
 `xwayland-shell` (X11 apps through Xwayland), `text-input-v3` (browser IME),
 `pointer-constraints` + `relative-pointer` (browser Pointer Lock), `idle-inhibit` (Screen
 Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,

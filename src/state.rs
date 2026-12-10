@@ -40,6 +40,8 @@ use smithay::wayland::shell::xdg::{
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
 use smithay::wayland::tablet_manager::TabletSeatHandler;
+use smithay::wayland::alpha_modifier::AlphaModifierState;
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::{
@@ -216,6 +218,8 @@ pub struct State {
         XdgDecorationState,
         CursorShapeManagerState,
         ViewporterState,
+        SinglePixelBufferState,
+        AlphaModifierState,
         FractionalScaleManagerState,
         Option<DmabufGlobal>,
     ),

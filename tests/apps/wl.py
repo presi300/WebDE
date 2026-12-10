@@ -189,12 +189,16 @@ class Window:
 
     def buffer(self, rgba, w=None, h=None):
         """A buffer of one colour, premultiplied (r, g, b, a)."""
+        return self.halves(rgba, rgba, w, h)
+
+    def halves(self, left, right, w=None, h=None):
+        """A buffer with a colour on each side."""
         w, h = w or self.w, h or self.h
         fd = os.memfd_create("webde-test")
         os.ftruncate(fd, w * h * 4)
-        r, g, b, a = rgba
+        rows = b"".join(bytes((b, g, r, a)) * n for (r, g, b, a), n in ((left, w // 2), (right, w - w // 2)))
         with mmap.mmap(fd, w * h * 4) as m:
-            m[:] = bytes((b, g, r, a)) * (w * h)
+            m[:] = rows * h
         pool, buf = self.c.new(), self.c.new()
         self.c.send(self.shm, 0, New(pool), w * h * 4, fds=[fd])
         self.c.send(pool, 0, New(buf), 0, w, h, w * 4, 0)

@@ -9,6 +9,10 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
   timing   on "fifo" / "mailbox": 20 frames queued at once, with and without
            fifo, then "fifo shown=N discarded=N span=MS steps=ok"; on
            "timer": a frame for 500 ms from now, then "timer late=MS"
+  drawing  a 200x200 window from one blue pixel; on "fade": at half opacity;
+           on "over": opaque again, with a green square at half opacity over
+           its corner; on "left": without the square, the red half of a
+           red and green picture; on "right": its green half
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -119,6 +123,40 @@ def timing(c):
             log(f"timer late={(f.shown[0][0] - at / 1e9) * 1000:.0f}" if f.shown else "timer discarded")
 
 
+def drawing(c):
+    W, H = 200, 200
+    half, full = 0x80000000, 0xffffffff
+    w = Window(c, "protocols drawing", W, H)
+    pixels = c.bind("wp_single_pixel_buffer_manager_v1")
+    viewporter, fader = c.bind("wp_viewporter"), c.bind("wp_alpha_modifier_v1")
+    subs = c.bind("wl_subcompositor")
+    view, fade = make(c, viewporter, 1, w.surface), make(c, fader, 1, w.surface)
+    c.send(view, 2, W, H)
+    w.attach(make(c, pixels, 1, 0, 0, full, full))
+    w.commit()
+    c.run(0.5)
+    log("ready")
+    square = make(c, w.compositor, 0)
+    sub = make(c, subs, 1, square, w.surface)
+    square_view, square_fade = make(c, viewporter, 1, square), make(c, fader, 1, square)
+    for cmd in commands(c):
+        if cmd == "fade":
+            c.send(fade, 1, half)
+        elif cmd == "over":
+            c.send(fade, 1, full)
+            c.send(square_view, 2, 50, 50)
+            c.send(square_fade, 1, half)
+            w.attach(make(c, pixels, 1, 0, full, 0, full), square)
+            w.commit(square)
+        elif cmd == "left":
+            c.send(sub, 0)
+            c.send(view, 1, 0.0, 0.0, float(W), float(H))
+            w.attach(w.halves((255, 0, 0, 255), (0, 255, 0, 255), 2 * W, H))
+        elif cmd == "right":
+            c.send(view, 1, float(W), 0.0, float(W), float(H))
+        w.commit()
+
+
 def content(c, kind):
     w = Window(c, f"protocols {WHAT}")
     if kind:
@@ -140,6 +178,8 @@ client = Client()
 try:
     if WHAT == "timing":
         timing(client)
+    elif WHAT == "drawing":
+        drawing(client)
     elif WHAT.startswith("content-"):
         content(client, {"game": 3, "none": 0}[WHAT.removeprefix("content-")])
 except Exception as e:  # noqa: BLE001 (the test reads it in the log)

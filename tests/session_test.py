@@ -39,6 +39,7 @@ import os
 import shutil
 import sys
 import time
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke  # noqa: E402
@@ -64,6 +65,7 @@ class Page:
         self.seen = []
         self.frames = set()
         self.codecs = {}  # window: the codecs of its frames, in order
+        self.corners = {}  # window: its first pixel, from its last still frame
         self.last_click = 0.0
 
     def send(self, msg):
@@ -83,6 +85,8 @@ class Page:
             wid = int.from_bytes(msg[1:5], "little")
             self.frames.add(wid)
             self.codecs.setdefault(wid, []).append(msg[17])
+            if msg[17] == PNG and msg[21:29] == bytes(8):
+                self.corners[wid] = first_pixel(msg[37:])
 
     def pump(self, seconds):
         end = time.time() + seconds
@@ -474,7 +478,19 @@ class Protocols(App):
         return dict(f.split("=") for f in line.split()[1:]) if "=" in line else line
 
 
-H264 = 4
+PNG, H264 = 1, 4
+
+
+def first_pixel(png):
+    """A PNG's first pixel (RGBA, not premultiplied)."""
+    at, data = 8, b""
+    while at < len(png):
+        n = int.from_bytes(png[at:at + 4], "big")
+        if png[at + 4:at + 8] == b"IDAT":
+            data += png[at + 8:at + 8 + n]
+        at += n + 12
+    # (Filtered against the pixels before it, and there are none.)
+    return tuple(zlib.decompress(data)[1:5])
 
 
 def check_timing(page, tmp):
@@ -512,6 +528,29 @@ def check_timing(page, tmp):
         check(codecs and (codecs[0] == H264) == video, f"{what}: its next frame {'is' if video else 'is not'} video: {codecs}")
         q.stop()
     page.send({"t": "caps", "h264": False, "webp": False})
+
+
+def check_drawing(page, tmp):
+    p = Protocols(page, tmp, "drawing")
+
+    def corner(want, what):
+        end = time.time() + 10
+        near = lambda: all(abs(a - b) <= 1 for a, b in zip(page.corners.get(p.id, (-9,) * 4), want))
+        while not near() and time.time() < end:
+            page.pump(0.1)
+        check(near(), f"{what}: {page.corners.get(p.id)}, not {want}")
+
+    corner((0, 0, 255, 255), "a window of one blue pixel")
+    for cmd, want, what in (
+        ("fade", (0, 0, 255, 128), "faded to a half"),
+        ("over", (0, 128, 127, 255), "half a green square over it"),
+        ("left", (255, 0, 0, 255), "the left of a picture"),
+        ("right", (0, 255, 0, 255), "moved to its right, nothing else changed"),
+    ):
+        p.do(cmd)
+        corner(want, what)
+    page.send({"t": "close", "id": p.id})
+    p.stop()
 
 
 def check_sessions(w, cookie, page, tmp):
@@ -567,6 +606,7 @@ def main():
             ("input", lambda: check_input(page, tmp)),
             ("send_keys", lambda: check_send_keys(page, tmp)),
             ("timing", lambda: check_timing(page, tmp)),
+            ("drawing", lambda: check_drawing(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

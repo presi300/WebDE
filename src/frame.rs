@@ -12,12 +12,14 @@ use smithay::reexports::wayland_server::protocol::wl_output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, Size};
+use smithay::wayland::alpha_modifier::AlphaModifierSurfaceCachedState;
 use smithay::wayland::compositor::{
     BufferAssignment, Damage, SubsurfaceCachedState, SurfaceAttributes, SurfaceData, TraversalAction, with_states,
     with_surface_tree_upward,
 };
-use smithay::wayland::viewporter::ViewportCachedState;
 use smithay::wayland::shm;
+use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
+use smithay::wayland::viewporter::ViewportCachedState;
 
 /// RGBA pixels, premultiplied alpha.
 #[derive(Clone)]
@@ -171,7 +173,7 @@ fn check_damage() -> bool {
     CHECK_DAMAGE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Copy a whole client buffer (wl_shm or dmabuf) into a new RGBA image.
+/// Copy a whole client buffer (wl_shm, dmabuf or a single pixel) into a new RGBA image.
 fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Image> {
     let size = buffer_dimensions(buffer)?;
     if size.w <= 0 || size.h <= 0 {
@@ -188,6 +190,9 @@ fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Ima
 fn read_into(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>, img: &mut Image, r: R) -> Option<Option<R>> {
     if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
         return gpu?.read_into(dmabuf, img, r);
+    }
+    if let Ok(pixel) = get_single_pixel_buffer(buffer) {
+        return Some(copy_rows(img, r, std::iter::once((0, &pixel.rgba8888()[..])), Convert::None));
     }
     shm_into(buffer, img, r)
 }
@@ -301,12 +306,16 @@ pub fn surface_tree(root: &WlSurface) -> Vec<(WlSurface, Point<i32, Logical>)> {
     out
 }
 
-/// Where a surface's pixels come from and how big it is on screen.
+/// Where a surface's pixels come from and how it's shown.
+#[derive(Clone, Copy, PartialEq)]
 struct View {
     /// Source rectangle in buffer pixels.
     src: (f64, f64, f64, f64),
     /// Size in logical (CSS) pixels.
     logical: Size<i32, Logical>,
+    /// How opaque the app wants it, on top of its pixels' own alpha
+    /// (alpha-modifier): 255 leaves them as they are.
+    alpha: u8,
 }
 
 fn view(states: &SurfaceData, img: &Image) -> View {
@@ -322,19 +331,24 @@ fn view(states: &SurfaceData, img: &Image) -> View {
         (None, Some(r)) => Size::from((r.size.w.round() as i32, r.size.h.round() as i32)),
         (None, None) => Size::from(((img.w as f64 / scale).round() as i32, (img.h as f64 / scale).round() as i32)),
     };
-    View { src, logical }
+    let alpha = states.cached_state.get::<AlphaModifierSurfaceCachedState>().current().multiplier_f64().map_or(255, |a| (a * 255.0).round() as u8);
+    View { src, logical, alpha }
+}
+
+fn view_of(states: &SurfaceData) -> Option<View> {
+    surface_buf(states).lock().unwrap().as_ref().map(|img| view(states, img))
 }
 
 /// A surface's size in logical pixels, if it has content.
 pub fn logical_size(states: &SurfaceData) -> Option<Size<i32, Logical>> {
-    let guard = surface_buf(states).lock().unwrap();
-    guard.as_ref().map(|img| view(states, img).logical)
+    view_of(states).map(|v| v.logical)
 }
 
 /// A changed area: x, y, width, height, in device pixels.
 pub type Rect = (u32, u32, u32, u32);
-/// A surface of a window's tree as drawn: which, where, at what size.
-type Placement = (ObjectId, Point<i32, Logical>, Option<Size<i32, Logical>>);
+/// A surface of a window's tree as drawn: which, where, and how (if it has
+/// content).
+type Placement = (ObjectId, Point<i32, Logical>, Option<View>);
 
 /// A window's composited image, kept between frames so only damaged
 /// regions need redrawing.
@@ -342,8 +356,8 @@ type Placement = (ObjectId, Point<i32, Logical>, Option<Size<i32, Logical>>);
 pub struct Canvas {
     /// What the browser currently shows.
     pub img: Option<Image>,
-    /// Surfaces, positions and sizes it was drawn with; any change there
-    /// means a full redraw.
+    /// The surfaces as it was drawn with them; any change there (a size, a
+    /// viewport, a fade) means a full redraw.
     layout: Vec<Placement>,
     scale: f64,
 }
@@ -351,12 +365,12 @@ pub struct Canvas {
 struct Entry {
     surface: WlSurface,
     loc: Point<i32, Logical>,
-    logical: Option<Size<i32, Logical>>,
+    view: Option<View>,
     damage: Option<R>,
 }
 
 fn layout(root: &WlSurface) -> Vec<Placement> {
-    surface_tree(root).into_iter().map(|(s, loc)| (s.id(), loc, with_states(&s, logical_size))).collect()
+    surface_tree(root).into_iter().map(|(s, loc)| (s.id(), loc, with_states(&s, view_of))).collect()
 }
 
 /// Whether the canvas already shows the window as it is.
@@ -379,18 +393,18 @@ pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: 
         .into_iter()
         .map(|(surface, loc)| {
             with_states(&surface, |st| Entry {
-                logical: logical_size(st),
+                view: view_of(st),
                 damage: pending_damage(st).lock().unwrap().take(),
                 surface: surface.clone(),
                 loc,
             })
         })
         .collect();
-    let root_logical = entries.iter().find(|e| &e.surface == root)?.logical?;
+    let root_logical = entries.iter().find(|e| &e.surface == root)?.view?.logical;
     let dw = (root_logical.w as f64 * scale).round().max(1.0) as u32;
     let dh = (root_logical.h as f64 * scale).round().max(1.0) as u32;
     let bounds = R::new(0, 0, dw as i32, dh as i32);
-    let layout: Vec<_> = entries.iter().map(|e| (e.surface.id(), e.loc, e.logical)).collect();
+    let layout: Vec<_> = entries.iter().map(|e| (e.surface.id(), e.loc, e.view)).collect();
     let same = canvas.img.as_ref().is_some_and(|i| (i.w, i.h) == (dw, dh)) && canvas.layout == layout && canvas.scale == scale;
     canvas.layout = layout;
     canvas.scale = scale;
@@ -451,18 +465,16 @@ fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, cli
         }
     }
     for (i, e) in entries.iter().enumerate() {
-        if e.logical.is_none() {
-            continue;
-        }
+        let Some(v) = e.view else { continue };
         with_states(&e.surface, |st| {
             let guard = surface_buf(st).lock().unwrap();
             let Some(img) = guard.as_ref() else { return };
-            let v = view(st, img);
             let dw = (v.logical.w as f64 * scale).round().max(1.0) as u32;
             let dh = (v.logical.h as f64 * scale).round().max(1.0) as u32;
             let dx = (e.loc.x as f64 * scale).round() as i32;
             let dy = (e.loc.y as f64 * scale).round() as i32;
-            blit(canvas, img, v.src, (dx, dy, dw, dh), !(i == 0 && root_first), clip);
+            let blend = !(i == 0 && root_first);
+            blit(canvas, img, v.src, (dx, dy, dw, dh), Paint { blend, alpha: v.alpha }, clip);
         });
     }
 }
@@ -495,10 +507,35 @@ fn taps(d: i32, s0: f64, sn: f64, dn: u32, max: u32) -> Vec<(u32, u32)> {
     out
 }
 
+/// How `blit` puts pixels down.
+#[derive(Clone, Copy)]
+struct Paint {
+    /// Blend with what's there (otherwise replace it).
+    blend: bool,
+    /// Fade the source by this much; 255 doesn't.
+    alpha: u8,
+}
+
+impl Paint {
+    #[inline]
+    fn put(self, dst: &mut [u8], src: [u8; 4]) {
+        // (Premultiplied: a fade applies to every channel.)
+        let src = if self.alpha == 255 { src } else { src.map(|v| ((v as u32 * self.alpha as u32 + 127) / 255) as u8) };
+        let alpha = src[3] as u32;
+        if !self.blend || alpha == 255 {
+            dst.copy_from_slice(&src);
+        } else if alpha > 0 {
+            for (d, v) in dst.iter_mut().zip(src) {
+                *d = (v as u32 + *d as u32 * (255 - alpha) / 255).min(255) as u8;
+            }
+        }
+    }
+}
+
 /// Copy (or alpha-blend) `src_rect` of `src` into `dst_rect` of `dst`,
 /// limited to `clip`: as is at the same size, averaging when smaller
 /// (`taps`), nearest-neighbour when bigger.
-fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: (i32, i32, u32, u32), blend: bool, clip: R) {
+fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: (i32, i32, u32, u32), paint: Paint, clip: R) {
     let (sx0, sy0, sw, sh) = src_rect;
     let (dx0, dy0, dw, dh) = dst_rect;
     let Some(a) = R::new(dx0, dy0, dw as i32, dh as i32)
@@ -530,14 +567,7 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
                 }
                 let p = acc.map(|v| ((v + 32768) >> 16).min(255) as u8);
                 let di = drow + i * 4;
-                let alpha = p[3] as u32;
-                if !blend || alpha == 255 {
-                    dst.px[di..di + 4].copy_from_slice(&p);
-                } else if alpha > 0 {
-                    for (d, &v) in dst.px[di..di + 4].iter_mut().zip(&p) {
-                        *d = (v as u32 + *d as u32 * (255 - alpha) / 255).min(255) as u8;
-                    }
-                }
+                paint.put(&mut dst.px[di..di + 4], p);
             }
         }
         return;
@@ -549,7 +579,7 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
     for ty in a.y..a.y + a.h {
         let srow = (sample(ty - dy0, sy0, sh, dh, src.h) * src.w) as usize * 4;
         let drow = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
-        if identity && !blend {
+        if identity && !paint.blend && paint.alpha == 255 {
             let s = srow + cols[0];
             let n = a.w as usize * 4;
             dst.px[drow..drow + n].copy_from_slice(&src.px[s..s + n]);
@@ -558,15 +588,7 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
         for (i, &c) in cols.iter().enumerate() {
             let si = srow + c;
             let di = drow + i * 4;
-            let alpha = src.px[si + 3] as u32;
-            if !blend || alpha == 255 {
-                dst.px[di..di + 4].copy_from_slice(&src.px[si..si + 4]);
-            } else if alpha > 0 {
-                for k in 0..4 {
-                    let d = dst.px[di + k] as u32;
-                    dst.px[di + k] = (src.px[si + k] as u32 + d * (255 - alpha) / 255) as u8;
-                }
-            }
+            paint.put(&mut dst.px[di..di + 4], [src.px[si], src.px[si + 1], src.px[si + 2], src.px[si + 3]]);
         }
     }
 }
@@ -732,6 +754,8 @@ pub fn encode_cursor(img: &Image, hotspot: Point<i32, Logical>) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    const COPY: Paint = Paint { blend: false, alpha: 255 };
+
     fn checker(w: u32, h: u32) -> Image {
         let mut px = Vec::new();
         for y in 0..h {
@@ -749,14 +773,14 @@ mod tests {
         // of the two (which made text unreadable at a lower resolution).
         let src = checker(8, 8);
         let mut dst = Image { w: 4, h: 4, px: vec![0; 64] };
-        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 4, 4), false, R::new(0, 0, 4, 4));
+        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 4, 4), COPY, R::new(0, 0, 4, 4));
         for p in dst.px.chunks(4) {
             assert!((120..=135).contains(&p[0]), "grey, got {p:?}");
             assert_eq!(p[3], 255);
         }
         // At 75 %, still no pure black or white.
         let mut dst = Image { w: 6, h: 6, px: vec![0; 144] };
-        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 6, 6), false, R::new(0, 0, 6, 6));
+        blit(&mut dst, &src, (0.0, 0.0, 8.0, 8.0), (0, 0, 6, 6), COPY, R::new(0, 0, 6, 6));
         assert!(dst.px.chunks(4).all(|p| (64..=192).contains(&p[0])), "{:?}", dst.px);
     }
 
@@ -764,10 +788,27 @@ mod tests {
     fn same_size_and_scaling_up_copy() {
         let src = checker(4, 4);
         let mut dst = Image { w: 4, h: 4, px: vec![0; 64] };
-        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 4, 4), false, R::new(0, 0, 4, 4));
+        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 4, 4), COPY, R::new(0, 0, 4, 4));
         assert_eq!(dst.px, src.px);
         let mut dst = Image { w: 8, h: 8, px: vec![0; 256] };
-        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 8, 8), false, R::new(0, 0, 8, 8));
+        blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 8, 8), COPY, R::new(0, 0, 8, 8));
         assert_eq!(&dst.px[0..8], &[255, 255, 255, 255, 255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn fading() {
+        let one = |px: [u8; 4]| Image { w: 1, h: 1, px: px.to_vec() };
+        let (whole, at) = ((0.0, 0.0, 1.0, 1.0), (0, 0, 1, 1));
+        let clip = R::new(0, 0, 1, 1);
+        // Half green over blue, then half of nothing but green.
+        let mut dst = one([0, 0, 255, 255]);
+        blit(&mut dst, &one([0, 255, 0, 255]), whole, at, Paint { blend: true, alpha: 128 }, clip);
+        assert_eq!(dst.px, [0, 128, 127, 255]);
+        blit(&mut dst, &one([0, 255, 0, 255]), whole, at, Paint { blend: false, alpha: 128 }, clip);
+        assert_eq!(dst.px, [0, 128, 0, 128]);
+        // Faded out: what's below shows.
+        let mut dst = one([0, 0, 255, 255]);
+        blit(&mut dst, &one([0, 255, 0, 255]), whole, at, Paint { blend: true, alpha: 0 }, clip);
+        assert_eq!(dst.px, [0, 0, 255, 255]);
     }
 }
