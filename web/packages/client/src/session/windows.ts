@@ -258,8 +258,10 @@ export abstract class Windows extends Connection {
     this.wins.set(w.id, w);
     this.layout(w);
     // A restored window isn't focused on arrival (that would move focus to
-    // whichever came last): the host says which one has it.
-    if (!st) this.focus(w.id);
+    // whichever came last): the host says which one has it. (One without
+    // a place in the stack is an app's own, opened anew: it has only its
+    // old place and size.)
+    if (!st || st.z === undefined) this.focus(w.id);
     // Asked for before it was shown (games often start fullscreen).
     if (m.fullscreen || st?.fs) this.setFullscreen(w, true);
     else if (st ? st.max : m.maximized || (this.mobile && !w.parent)) this.maximize(w, true);

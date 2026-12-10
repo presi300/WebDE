@@ -621,6 +621,40 @@ def check_pulled(page, tmp):
     p.stop()
 
 
+def check_named(page, tmp):
+    """An app's window comes back as it was when the app is opened again."""
+    def start(what):
+        log = f"{tmp}/apps/protocols-{what}/log"
+        if os.path.exists(log):
+            os.remove(log)
+        p = Protocols(page, tmp, what, "named")
+        page.frame(p.id, 5, "its window")
+        page.expect(is_("geometry", id=p.id, w=400), 5, "its size")
+        return p, p.lines()[:2]
+
+    def stop(p):
+        m = page.mark()
+        p.stop()
+        page.expect(is_("destroy", id=p.id), 5, "it to close", m)
+
+    p, said = start("named-launch")
+    check(said == ["session created", "window new 0x0"], f"new at first: {said}")
+    check(not p.win.get("wm"), f"with no place: {p.win}")
+    place = {"x": 222, "y": 111, "z": 14, "desk": 1, "min": False, "max": False, "fs": False}
+    page.send({"t": "wm", "id": p.id, "s": place})
+    page.pump(0.3)
+    stop(p)
+    p, said = start("named-launch")
+    check(said == ["session restored", "window restored 400x300"], f"back at its size: {said}")
+    check(p.win["wm"] == {"x": 222, "y": 111, "max": False}, f"and its place, on the desktop shown: {p.win['wm']}")
+    page.send({"t": "wm", "id": p.id, "s": place})
+    page.pump(0.3)
+    stop(p)
+    p, said = start("named-restore")
+    check(p.win["wm"] == place, f"after a crash, exactly as it was: {p.win['wm']}")
+    stop(p)
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -677,6 +711,7 @@ def main():
             ("drawing", lambda: check_drawing(page, tmp)),
             ("toplevels", lambda: check_toplevels(page, tmp)),
             ("pulled", lambda: check_pulled(page, tmp)),
+            ("named", lambda: check_named(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

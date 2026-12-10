@@ -2384,6 +2384,7 @@ dependencies = [
  "tracing-subscriber",
  "tungstenite",
  "turbojpeg",
+ "wayland-scanner",
  "webde-ticket",
  "webp",
  "zbus",

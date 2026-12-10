@@ -31,13 +31,14 @@ use serde_json::Value as Json;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::Rectangle;
+use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use crate::state::{State, WinKind};
+use crate::state::{State, Win, WinKind};
 
 /// Set by the server for a session that starts from its saved layout.
 pub const RESTORE_ENV: &str = "WEBDE_SESSION_RESTORE";
 /// How often a session saves its layout (if it changed).
-const SAVE_EVERY: Duration = Duration::from_secs(10);
+pub const SAVE_EVERY: Duration = Duration::from_secs(10);
 /// Windows appearing this long after a restore started aren't matched to
 /// saved ones (an app that's slow to start, or never shows its window).
 const RESTORE_WAIT: Duration = Duration::from_secs(120);
@@ -70,6 +71,9 @@ pub struct Window {
     pub title: String,
     #[serde(default)]
     pub x11: bool,
+    /// Its app's own name for it (app_sessions.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub w: i32,
     pub h: i32,
     /// How the page showed it (see `wm` in the wire protocol).
@@ -158,6 +162,24 @@ fn command_of(state: &State, app: &crate::procs::App) -> Option<String> {
     (!c.is_empty()).then(|| shell_join(c))
 }
 
+/// A window as it is now (None for dialogs: they come back with their app,
+/// if it reopens them).
+pub fn window(state: &State, w: &Win) -> Option<Window> {
+    let (app_id, title, x11, dialog) = match &w.kind {
+        WinKind::Toplevel(t) => {
+            let (title, app_id) = crate::state::toplevel_title(t);
+            (app_id, title, false, t.parent().is_some())
+        }
+        WinKind::X11(x) if !x.is_override_redirect() => (x.class(), x.title(), true, x.is_transient_for().is_some()),
+        _ => return None,
+    };
+    if dialog || !w.mapped {
+        return None;
+    }
+    let size = |k: &str| w.sent_geo.as_ref().and_then(|g| g[k].as_i64()).unwrap_or(0) as i32;
+    Some(Window { app_id, title, x11, key: state.app_window_key(&w.wl), w: size("w"), h: size("h"), wm: w.wm.clone() })
+}
+
 /// The session's layout now: its apps that have windows, or that it
 /// launched itself (apps that live in the tray).
 fn capture(state: &State) -> Option<Layout> {
@@ -168,22 +190,7 @@ fn capture(state: &State) -> Option<Layout> {
             .windows
             .iter()
             .filter_map(|&id| state.win(id))
-            .filter_map(|w| {
-                let (app_id, title, x11, dialog) = match &w.kind {
-                    WinKind::Toplevel(t) => {
-                        let (title, app_id) = crate::state::toplevel_title(t);
-                        (app_id, title, false, t.parent().is_some())
-                    }
-                    WinKind::X11(x) if !x.is_override_redirect() => (x.class(), x.title(), true, x.is_transient_for().is_some()),
-                    _ => return None,
-                };
-                // Dialogs come back with their app, if it reopens them.
-                if dialog || !w.mapped {
-                    return None;
-                }
-                let size = |k: &str| w.sent_geo.as_ref().and_then(|g| g[k].as_i64()).unwrap_or(0) as i32;
-                Some(Window { app_id, title, x11, w: size("w"), h: size("h"), wm: w.wm.clone() })
-            })
+            .filter_map(|w| window(state, w))
             .collect();
         let launched = state.launched.borrow().contains_key(&app.root);
         if windows.is_empty() && !launched {
@@ -238,13 +245,12 @@ impl Restore {
         self.slots.is_empty() || Instant::now() > self.until
     }
 
-    /// The saved window a new one is: the first with its app id and title,
-    /// else the first with its app id.
-    fn take(&mut self, app_id: &str, title: &str) -> Option<Window> {
-        let i = self
-            .slots
-            .iter()
-            .position(|s| s.app_id == app_id && s.title == title)
+    /// The saved window a new one is: the one its app calls the same, else
+    /// the first with its app id and title, else the first with its app id.
+    fn take(&mut self, key: Option<&str>, app_id: &str, title: &str) -> Option<Window> {
+        let i = key
+            .and_then(|k| self.slots.iter().position(|s| s.key.as_deref() == Some(k)))
+            .or_else(|| self.slots.iter().position(|s| s.app_id == app_id && s.title == title))
             .or_else(|| self.slots.iter().position(|s| s.app_id == app_id))?;
         Some(self.slots.remove(i))
     }
@@ -273,6 +279,20 @@ pub fn start(state: &mut State) -> Vec<String> {
     started
 }
 
+/// Ask a Wayland window for its saved size. (Not for one shown maximized or
+/// full screen: the page gives it its size again itself.)
+pub fn size(t: &ToplevelSurface, saved: &Window) -> bool {
+    let whole = saved.wm.as_ref().is_some_and(|wm| wm["max"] == true || wm["fs"] == true);
+    if whole || saved.w <= 0 || saved.h <= 0 {
+        return false;
+    }
+    t.with_pending_state(|s| {
+        s.size = Some((saved.w, saved.h).into());
+        s.states.unset(xdg_toplevel::State::Maximized);
+    });
+    true
+}
+
 /// A window is about to be shown: if it's one that's coming back, give it
 /// its saved size and placement.
 pub fn match_window(state: &mut State, id: u32) {
@@ -294,28 +314,23 @@ pub fn match_window(state: &mut State, id: u32) {
         WinKind::X11(x) if !x.is_override_redirect() && x.is_transient_for().is_none() => (x.class(), x.title()),
         _ => return,
     };
-    let Some(slot) = state.restore.as_mut().and_then(|r| r.take(&app_id, &title)) else { return };
+    let key = state.app_window_key(&w.wl);
+    let Some(slot) = state.restore.as_mut().and_then(|r| r.take(key.as_deref(), &app_id, &title)) else { return };
     tracing::debug!("restore: window {id} ({app_id}) is back");
-    let shown_whole = slot.wm.as_ref().is_some_and(|wm| wm["max"] == true || wm["fs"] == true);
     let w = state.win_mut(id).unwrap();
-    w.wm = slot.wm;
-    // The page maximizes it again itself; otherwise ask for the old size.
-    if shown_whole || slot.w <= 0 || slot.h <= 0 {
-        return;
-    }
     match &w.kind {
-        WinKind::Toplevel(t) => {
-            t.with_pending_state(|s| {
-                s.size = Some((slot.w, slot.h).into());
-                s.states.unset(xdg_toplevel::State::Maximized);
-            });
+        WinKind::Toplevel(t) if size(t, &slot) => {
             t.send_configure();
         }
         WinKind::X11(x) => {
-            let _ = x.configure(Rectangle::new(w.pos, (slot.w, slot.h).into()));
+            let whole = slot.wm.as_ref().is_some_and(|wm| wm["max"] == true || wm["fs"] == true);
+            if !whole && slot.w > 0 && slot.h > 0 {
+                let _ = x.configure(Rectangle::new(w.pos, (slot.w, slot.h).into()));
+            }
         }
         _ => {}
     }
+    w.wm = slot.wm;
 }
 
 #[cfg(test)]
@@ -323,20 +338,24 @@ mod tests {
     use super::*;
 
     fn win(app_id: &str, title: &str) -> Window {
-        Window { app_id: app_id.into(), title: title.into(), x11: false, w: 100, h: 100, wm: None }
+        Window { app_id: app_id.into(), title: title.into(), x11: false, key: None, w: 100, h: 100, wm: None }
     }
 
     #[test]
     fn windows_match_by_app_then_title_then_order() {
         let mut r = Restore { slots: vec![win("foot", "a"), win("foot", "b"), win("gimp", "x")], until: Instant::now() + RESTORE_WAIT };
-        assert_eq!(r.take("foot", "b").map(|w| w.title), Some("b".into()));
+        assert_eq!(r.take(None, "foot", "b").map(|w| w.title), Some("b".into()));
         // A title that changed: the next of that app.
-        assert_eq!(r.take("foot", "something else").map(|w| w.title), Some("a".into()));
-        assert!(r.take("foot", "a").is_none());
-        assert!(r.take("firefox", "x").is_none());
+        assert_eq!(r.take(None, "foot", "something else").map(|w| w.title), Some("a".into()));
+        assert!(r.take(None, "foot", "a").is_none());
+        assert!(r.take(None, "firefox", "x").is_none());
         assert!(!r.done());
-        assert_eq!(r.take("gimp", "y").map(|w| w.title), Some("x".into()));
+        assert_eq!(r.take(None, "gimp", "y").map(|w| w.title), Some("x".into()));
         assert!(r.done());
+        // Its app's own name for a window comes before all that.
+        let named = |k: &str| Window { key: Some(k.into()), ..win("editor", "same") };
+        let mut r = Restore { slots: vec![named("s/1"), named("s/2")], until: Instant::now() + RESTORE_WAIT };
+        assert_eq!(r.take(Some("s/2"), "editor", "same").and_then(|w| w.key), Some("s/2".into()));
     }
 
     #[test]

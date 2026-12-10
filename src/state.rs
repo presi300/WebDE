@@ -104,6 +104,8 @@ pub struct Win {
     /// maximized, the size to restore to…): kept here so the next tab to
     /// connect shows it the same way. Opaque to the compositor.
     pub wm: Option<serde_json::Value>,
+    /// Its app asked to have it back as it was, before it's shown.
+    pub returning: Option<crate::app_sessions::Returning>,
     /// Nobody can see it (minimized, or under a maximized window, says
     /// the page): not streamed, and its app is told to draw only rarely.
     pub hidden: bool,
@@ -239,6 +241,8 @@ pub struct State {
     pub dnd_icon: crate::dnd::DndIcon,
     /// Drags that can take a window along (see toplevel_drag.rs).
     pub toplevel_drags: Vec<crate::toplevel_drag::ToplevelDrag>,
+    /// Apps that remember their windows (see app_sessions.rs).
+    pub app_sessions: Vec<crate::app_sessions::AppSession>,
     pub ime: crate::ime::Ime,
     /// A drop from the browser in progress.
     pub browser_drop: Option<crate::dnd::BrowserDrop>,
@@ -340,6 +344,7 @@ impl State {
             want_fullscreen: false,
             want_maximized: false,
             wm: None,
+            returning: None,
             hidden: false,
             sent_geo_layer: None,
             layer_shown: false,
@@ -411,6 +416,8 @@ impl State {
     }
 
     pub fn remove_window(&mut self, surface: &WlSurface) {
+        self.note_app_window(surface);
+        self.app_window_closed(surface);
         if let Some(pos) = self.windows.iter().position(|w| w.surface() == surface) {
             let w = self.windows.remove(pos);
             self.toplevel_drag_detach(&w.wl);
@@ -692,7 +699,10 @@ impl CompositorHandler for State {
 
         // xdg-shell: the first commit must be answered with a configure.
         if is_root {
-            match &w.kind {
+            if matches!(&w.kind, WinKind::Toplevel(t) if !t.is_initial_configure_sent()) {
+                self.app_window_configure(id);
+            }
+            match &self.win(id).unwrap().kind {
                 WinKind::Toplevel(t) if !t.is_initial_configure_sent() => {
                     t.send_configure();
                 }
@@ -762,6 +772,10 @@ impl State {
         let Some(w) = self.win(id) else { return };
         let has_buffer = with_states(w.surface(), |s| frame::surface_buf(s).lock().unwrap().is_some());
         let was_mapped = w.mapped;
+        if was_mapped && !has_buffer {
+            let wl = w.wl.clone();
+            self.note_app_window(&wl);
+        }
         let w = self.win_mut(id).unwrap();
         w.dirty = true;
         self.queue_pump();
@@ -771,6 +785,7 @@ impl State {
             w.canvas = Default::default();
             w.sent_geo = None;
             w.stream.reset();
+            self.app_window_shown(id);
             crate::layout::match_window(self, id);
             let msg = self.announce(self.win(id).unwrap());
             tracing::debug!("window {id} announced");

@@ -4,6 +4,7 @@
 //! also holds the session's set-up and event loop; docs/ARCHITECTURE.md
 //! says how the parts fit.
 
+mod app_sessions;
 mod audio;
 mod opus;
 mod dbus;
@@ -319,6 +320,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
             None
         }
     });
+    app_sessions::init(&dh, &event_loop.handle());
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "webde");
     if let Err(e) = seat.add_keyboard(config.keyboard.xkb(), 400, 30) {
@@ -433,6 +435,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         activation_state,
         xdg_foreign_state,
         toplevel_drags: Vec::new(),
+        app_sessions: Vec::new(),
         shell_click: None,
         globals: (
             output_manager_state,
@@ -550,6 +553,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         watchdog::tick();
         let _ = state.dh.flush_clients();
     })?;
+    state.save_app_sessions();
     layout::on_exit(&state);
     drop(state); // unloads the audio devices
     Ok(())

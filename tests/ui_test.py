@@ -67,7 +67,8 @@ default shell in headless Chromium through the DevTools protocol:
              run it; Super on its own opens and closes it
   attached   a window made another's dialog stays above it; a window's own
              icon shows in the task bar; a tab pulled out of a window goes
-             with the pointer, which reaches what's below, and snaps
+             with the pointer, which reaches what's below, and snaps; a
+             window its app named comes back where it was
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
              a sequence (wait, minimize) runs its steps in turn; a
@@ -874,6 +875,20 @@ def main():
             tab.until(f"{find('protocols tab')}.tiled === 'left' && !{find('protocols tab')}.carried && !document.querySelector('.snap-preview')", 5, "it to snap to the left half")
             tab.js(f"{S}.spawn('pkill -f {tmp}/tab')")
             tab.until(f"!{find('protocols main')}", 5, "it to close")
+            # An app that remembers its window (xdg-session-management):
+            # opened again, it's where it was, in front.
+            named = f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/named named-launch')})"
+            tab.js(named)
+            tab.until(f"{find('protocols named')}?.geo", 15, "a window its app names")
+            tab.js(f"(() => {{ const w = {find('protocols named')}; w.x = 333; w.y = 211; {S}.layout(w); }})()")
+            time.sleep(1)  # (the page tells the host in batches)
+            tab.js(f"{S}.spawn('pkill -f {tmp}/named')")
+            tab.until(f"!{find('protocols named')}", 5, "it to close")
+            tab.js(named)
+            tab.until(f"{find('protocols named')}?.geo", 15, "it again")
+            check(tab.js(f"(() => {{ const w = {find('protocols named')}; return [w.x, w.y, w.id === {S}.focusedId]; }})()") == [333, 211, True], "where it was, in front")
+            tab.js(f"{S}.spawn('pkill -f {tmp}/named')")
+            tab.until(f"!{find('protocols named')}", 5, "it to close")
 
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'

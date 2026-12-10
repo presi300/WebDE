@@ -29,7 +29,8 @@ with feedback), `single-pixel-buffer`, `viewporter`, `alpha-modifier`, `fraction
 Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
 `xdg-system-bell`, `wlr-layer-shell` (see below); `presentation-time`, `fifo`,
 `commit-timing` and `content-type` (see Frame timing); `xdg-foreign` (v2), `xdg-toplevel-icon`
-and `xdg-toplevel-drag` (see Window extras); `wl_touch` and drag and drop on
+and `xdg-toplevel-drag` (see Window extras); `xdg-session-management` (see Windows apps
+remember); `wl_touch` and drag and drop on
 `wl_data_device`.
 
 **Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
@@ -41,6 +42,13 @@ discarded and queued ones move on about once a second; with no page connected, a
 `max_fps`. Redrawing the same picture counts as a frame; a commit that changes nothing
 doesn't. A window that says it shows a game or a video (`content-type`) goes to video at its
 first big change, and one that says it shows a photo stays with stills unless it keeps moving.
+
+**Windows apps remember** (`xdg-session-management`, `src/app_sessions.rs`): an app names its
+windows, and one it opens again by the same name comes back with its place and size, snapped
+or maximized. Opened anew it's on the desktop shown, in front; recovered or restored, it's on
+its own desktop, stacked as it was. Kept in `app-windows/` next to the logs (the 200 most
+recently used sets). When a whole session is restored, the names also say which saved window
+is which, instead of app ids and titles.
 
 **Activation** (`xdg-activation`): an app may bring its window to the front only when the
 user asked for it: its token comes from a click or key press in the window that has the

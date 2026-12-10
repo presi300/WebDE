@@ -21,6 +21,12 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            drag that takes a new window along ("protocols tab", held at
            20, 10; xdg-toplevel-drag); on "carry": one that takes that same
            window along. Each event of the drag's source is logged
+  named-launch, named-restore
+           a window that its app wants back as it was (xdg-session-
+           management), opened anew or after a crash; the id is kept in
+           DIR/../app-session. Logs "session created" or "session
+           restored", and "window restored|new WxH" (the first size it's
+           asked to take)
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -242,6 +248,34 @@ def tab(c):
         log("started")
 
 
+class Named(Window):
+    def __init__(self, c, session):
+        self.session, self.restored = session, False
+        super().__init__(c, "protocols named")
+
+    def setup(self):
+        make(self.c, self.session, 3, self.top, "main", handler=lambda op, a: setattr(self, "restored", True))
+
+
+def named(c, reason):
+    file = os.path.join(DIR, "..", "app-session")
+    known = open(file).read() if os.path.exists(file) else None
+    told = []
+    session = make(c, c.bind("xdg_session_manager_v1"), 1, reason, known, handler=lambda op, a: told.append((op, a.s() if op == 0 else None)))
+    c.wait(lambda: told, "the session")
+    if told[0][0] == 0:
+        with open(file, "w") as f:
+            f.write(told[0][1])
+    log("session " + {0: "created", 1: "restored"}[told[0][0]])
+    w = Named(c, session)
+    log(f"window {'restored' if w.restored else 'new'} {w.size[0]}x{w.size[1]}")
+    w.attach(w.buffer(colour(3)))
+    w.commit()
+    log("ready")
+    for _ in commands(c):
+        pass
+
+
 def content(c, kind):
     w = Window(c, f"protocols {WHAT}")
     if kind:
@@ -269,6 +303,8 @@ try:
         windows(client)
     elif WHAT == "tab":
         tab(client)
+    elif WHAT.startswith("named-"):
+        named(client, {"launch": 1, "restore": 3}[WHAT.removeprefix("named-")])
     elif WHAT.startswith("content-"):
         content(client, {"game": 3, "none": 0}[WHAT.removeprefix("content-")])
 except Exception as e:  # noqa: BLE001 (the test reads it in the log)
