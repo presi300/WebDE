@@ -47,9 +47,10 @@ default shell in headless Chromium through the DevTools protocol:
              shows in the Frequent row; the arrows move from it to the list;
              WebDE's own Settings is found; a search for nothing offers to
              run it; Super on its own opens and closes it
-  shortcuts  Settings lists the default shortcuts; a new one is recorded
-             by pressing its keys and minimizes the window in front; back
-             to the defaults, the keys reach the app again
+  shortcuts  Settings lists every shortcut; one added from the Add menu, its
+             keys recorded by pressing them, minimizes the window in front;
+             a sequence (wait, minimize) runs its steps in turn; chips
+             filter; Delete; back to the defaults, the keys reach the app
   switcher   Alt+Tab: a quick press switches to the window before; held,
              the cards (minimized ones marked), Tab and Shift+Tab move,
              letting go switches; Esc stays; Alt+` too, and Q closes
@@ -396,8 +397,8 @@ def main():
             open_section("Keyboard shortcuts")
             tab.until("document.querySelector('[data-setting=\"kiosk.shortcuts\"]')", 10, "the kiosk's shortcuts")
             heads = tab.js("[...document.querySelectorAll('.settings-body h3')].map(h => h.textContent)")
-            check(heads[:3] == ["Shell", "Apps", "This screen"], f"the shell's shortcuts, apps', then this screen's, on one page ({heads})")
-            check(tab.js("!!document.querySelector('[data-setting=\"keys.shortcuts\"]')"), "the shell's shortcuts there")
+            check(heads[:1] == ["This machine’s keyboard"], f"this machine's shortcuts under their own heading ({heads})")
+            check(tab.js("!!document.querySelector('[data-setting=\"keys.shortcuts\"] .sc-list')"), "the list of every shortcut above them")
             shot("keyboard-shortcuts")
 
         icon = ".task-icon[aria-label^='foot']"
@@ -506,37 +507,122 @@ def main():
             press("Meta", "MetaLeft", 91, modifiers=4)
             tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
 
+        # The Keyboard shortcuts page: its rows, the add menu, the editor.
+        SC = '[data-setting="keys.shortcuts"]'
+
+        def sc_rows():
+            return tab.js(f"""[...document.querySelectorAll('{SC} .sc-row')].map(r => [
+              r.querySelector('.sc-keys').innerText.replace(/\\s+/g, ' ').trim(), r.querySelector('.sc-title').textContent,
+              r.querySelector('.sc-kind').textContent, r.querySelector('.sc-row-note')?.textContent || ''])""")
+
+        def click_text(scope, text):
+            ok = tab.js(f"""(() => {{ const b = [...document.querySelectorAll({json.dumps(scope)})].find(b => b.textContent.trim() === {json.dumps(text)});
+              if (b) b.click(); return !!b; }})()""")
+            check(ok, f"a “{text}” button")
+
+        def add_shortcut(kind):
+            click_text(f"{SC} button", "Add a shortcut")
+            tab.until("document.querySelector('.sc-add .k-menu-item')", 5, "the kinds of shortcut")
+            check(tab.js("[...document.querySelectorAll('.sc-add .k-menu-item')].find(b => b.textContent.startsWith('App’s own')).disabled"),
+                  "apps’ own listed, but not to add here")
+            tab.js(f"[...document.querySelectorAll('.sc-add .k-menu-item')].find(b => b.querySelector('.k-menu-label').textContent === {json.dumps(kind)}).click()")
+            tab.until("document.querySelector('.sc-editor')", 5, f"the {kind} editor")
+
+        def record(i, *keys):
+            """Clicks the editor's i-th KeyField and presses `keys` (press() args)."""
+            tab.js(f"document.querySelectorAll('.sc-editor .k-keyfield')[{i}].focus()")
+            tab.js(f"document.querySelectorAll('.sc-editor .k-keyfield')[{i}].click()")
+            press(*keys)
+
+        def pick(i, value):
+            tab.js(f"""(() => {{ const sel = document.querySelectorAll('.sc-editor select')[{i}];
+              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, {json.dumps(value)});
+              sel.dispatchEvent(new Event('change', {{bubbles: true}})); }})()""")
+            time.sleep(0.2)
+
+        def type_in(sel, text):
+            tab.js(f"""(() => {{ const i = document.querySelector({json.dumps(sel)});
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, {json.dumps(text)});
+              i.dispatchEvent(new Event('input', {{bubbles: true}})); }})()""")
+            time.sleep(0.2)
+
+        def stored():
+            return json.loads(tab.js("localStorage.getItem('webde.shortcuts') || 'null'"))
+
         def shortcuts_():
-            # Settings → Displays & input lists the defaults; a new one is
-            # recorded by pressing its keys, and works on the window in front.
+            # Settings → Keyboard shortcuts lists the defaults; one is added
+            # by pressing its keys, and works on the window in front; a
+            # sequence runs its steps in turn.
             tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
             tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 4", 15, "the four default shortcuts")
-            names = tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')].map(f => f.innerText.replace(/\\s+/g, ' ').trim())")
-            check(names == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({names})")
-            check("usually keep" in tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut')[3].textContent"), "Alt+Tab marked as kept by browsers")
-            tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Add a shortcut').click()")
-            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 5", 5, "a new row")
-            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[4].focus()")
-            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[4].click()")
-            press("m", "KeyM", 77, modifiers=1)
-            tab.until("JSON.parse(localStorage.getItem('webde.shortcuts') || '[]')[4]?.keys === 'Alt+KeyM'", 5, "Alt+M recorded")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 4", 15, "the four default shortcuts")
+            rows = sc_rows()
+            check([r[0] for r in rows] == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({rows})")
+            check([r[2] for r in rows] == ["Shell"] * 4, "all four the shell's")
+            check("usually keep" in rows[3][3], "Alt+Tab marked as kept by browsers")
+            add_shortcut("Shell action")
+            check(tab.js("document.querySelector('.sc-editor .k-dialog-actions .k-btn-primary').disabled"), "nothing to add without keys")
+            record(0, "m", "KeyM", 77, 1)
+            tab.until("document.querySelector('.sc-editor .k-keyfield').innerText.replace(/\\s+/g, ' ').trim() === 'Alt M'", 5, "Alt+M recorded")
             check(not launcher_open(), "recording keys runs no shortcut")
-            tab.js("""(() => { const sel = document.querySelectorAll('[data-setting="keys.shortcuts"] select')[4];
-              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'minimize');
-              sel.dispatchEvent(new Event('change', {bubbles: true})); })()""")
-            time.sleep(0.3)
-            check(json.loads(tab.js("localStorage.getItem('webde.shortcuts')"))[4]["action"] == "minimize", "set to minimize")
+            pick(0, "minimize")
+            click_text(".sc-editor button", "Add")
+            tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
+            check(stored()[4] == {"keys": "Alt+KeyM", "action": "minimize"}, f"Alt+M to minimize, kept ({stored()})")
+            check(sc_rows()[4][:3] == ["Alt M", "Minimize the window", "Shell"], f"in the list ({sc_rows()[4]})")
+            # A sequence: wait, then minimize.
+            add_shortcut("Sequence")
+            record(0, "n", "KeyN", 78, 1)
+            type_in(".sc-editor input[aria-label=Name]", "Wait, then minimize")
+            click_text(".sc-editor .sc-add-step button", "Wait")
+            type_in(".sc-editor .sc-seconds input", "1")
+            click_text(".sc-editor .sc-add-step button", "Shell action")
+            pick(0, "minimize")
+            tab.until("document.querySelectorAll('.sc-editor .sc-step').length === 2", 5, "two steps")
+            tab.js("document.querySelector('.sc-editor [aria-label=\"Move down\"]').click()")
+            time.sleep(0.2)
+            tab.js("document.querySelector('.sc-editor [aria-label=\"Move down\"]').click()")
+            time.sleep(0.2)
+            shot("shortcut-sequence")
+            click_text(".sc-editor button", "Add")
+            tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
+            seq = stored()[5]
+            check(seq == {"keys": "Alt+KeyN", "action": "sequence", "name": "Wait, then minimize", "steps": [{"action": "wait", "ms": 1000}, {"action": "minimize"}]},
+                  f"the sequence kept, its steps in order ({seq})")
+            check(sc_rows()[5][1:3] == ["Wait, then minimize", "Sequence"] and sc_rows()[5][0] == "Alt N", f"in the list ({sc_rows()[5]})")
+            # Send keys: running apps first in its app list.
+            add_shortcut("Send keys to an app")
+            opts = tab.js("[...document.querySelector('.sc-editor select').options].map(o => o.textContent)")
+            check(opts[0] == "Choose an app" and opts[1].endswith("(running)"), f"running apps first ({opts[:3]})")
+            shot("shortcut-send")
+            click_text(".sc-editor button", "Cancel")
+            tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
+            # The filter chips.
+            click_text(f"{SC} .sc-filters button", "Sequences1")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 1", 5, "only the sequence")
+            click_text(f"{SC} .sc-filters button", "All6")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 6", 5, "all of them again")
             shot("shortcuts")
             close_settings()
             wid = tab.js("[...webde.manager.active.wins.values()].find(w => w.kind === 'toplevel').id")
             tab.js(f"webde.manager.active.focus({wid})")
             press("m", "KeyM", 77, modifiers=1)
             tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Alt+M to minimize the window in front")
+            tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false); webde.manager.active.focus({wid})")
+            tab.until(f"!webde.manager.active.wins.get({wid}).minimized", 5, "the window back")
+            press("n", "KeyN", 78, modifiers=1)
+            check(not tab.js(f"webde.manager.active.wins.get({wid}).minimized"), "the sequence waits first")
+            tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "then minimizes")
+            tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false)")
+            # Changed, then deleted, in its editor.
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].some(b => b.textContent === 'Back to the defaults')", 15, "Back to the defaults")
-            tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Back to the defaults').click()")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 6", 15, "the list")
+            tab.js(f"document.querySelectorAll('{SC} .sc-row')[5].click()")
+            tab.until("document.querySelector('.sc-editor')", 5, "its editor")
+            click_text(".sc-editor button", "Delete")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 5", 5, "the sequence gone")
+            click_text(f"{SC} button", "Back to the default shortcuts")
             tab.until("localStorage.getItem('webde.shortcuts') === null", 5, "the defaults back")
             close_settings()
             tab.js(f"webde.manager.active.focus({wid})")
@@ -681,16 +767,24 @@ def main():
             wait_line(log, "deactivated talk", "letting go to reach the app")
             ctrl_alt(False)
             # Settings changes them; the app hears.
-            tab.js("webde.openSettings('shortcuts', 'keys.apps')")
-            tab.until("document.querySelectorAll('[data-setting=\"keys.apps\"] .app-shortcut').length === 2", 15, "the app's shortcuts in Settings")
-            check(tab.js("document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts-name').textContent") == "Foot", "under the app's name")
             check(tab.js("document.querySelector('.app-shortcuts-dialog h2, .k-dialog h2')") is None, "no dialog left")
-            tab.js("document.querySelector('[data-setting=\"keys.apps\"] .k-keyfield').focus()")
-            tab.js("document.querySelector('[data-setting=\"keys.apps\"] .k-keyfield').click()")
+            tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
+            tab.until(f"[...document.querySelectorAll('{SC} .sc-row')].filter(r => r.querySelector('.sc-kind').textContent === 'App’s own').length === 2", 15, "the app's shortcuts in Settings")
+            own = [r for r in sc_rows() if r[2] == "App’s own"]
+            check([r[:2] for r in own] == [["Ctrl Alt T", "Push to talk"], ["None", "Mute the microphone"]], f"with their keys ({own})")
+            check("Foot asked for this" in tab.js(f"[...document.querySelectorAll('{SC} .sc-row')].find(r => r.textContent.includes('Push to talk')).textContent"), "saying which app asked")
+            click_text(f"{SC} .sc-filters button", "Apps’ own2")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 2", 5, "only apps' own")
+            tab.js(f"document.querySelectorAll('{SC} .sc-row')[0].click()")
+            tab.until("document.querySelector('.sc-editor')", 5, "its editor")
+            tab.js("document.querySelector('.sc-editor .k-keyfield').focus()")
+            tab.js("document.querySelector('.sc-editor .k-keyfield').click()")
             ctrl_alt(True)
             key("rawKeyDown", "y", "KeyY", 89, 3)
             key("keyUp", "y", "KeyY", 89, 3)
             ctrl_alt(False)
+            time.sleep(0.2)
+            click_text(".sc-editor button", "Save")
             line = wait_line(log, "changed", "the app to hear of new keys")
             check(line == "changed talk=Ctrl+Alt+Y mute=", f"talk now on Ctrl+Alt+Y ({line})")
             shot("app-shortcuts-settings")
@@ -704,10 +798,12 @@ def main():
             check(line == "bound talk=Ctrl+Alt+Y mute=", f"its keys from before ({line})")
             check(not tab.js("window.__asked"), "without asking")
             # Forget: it would ask again.
-            tab.js("webde.openSettings('shortcuts', 'keys.apps')")
-            tab.until("document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts')", 15, "the app in Settings")
-            tab.js("[...document.querySelectorAll('[data-setting=\"keys.apps\"] button')].find(b => b.textContent === 'Forget').click()")
-            tab.until("!document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts')", 5, "Forget to take it away")
+            tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
+            tab.until(f"[...document.querySelectorAll('{SC} .sc-row')].some(r => r.textContent.includes('Push to talk'))", 15, "the app in Settings")
+            tab.js(f"[...document.querySelectorAll('{SC} .sc-row')].find(r => r.textContent.includes('Push to talk')).click()")
+            tab.until("document.querySelector('.sc-editor')", 5, "its editor")
+            click_text(".sc-editor button", "Forget Foot’s shortcuts")
+            tab.until(f"![...document.querySelectorAll('{SC} .sc-row')].some(r => r.textContent.includes('Push to talk'))", 5, "Forget to take it away")
             line = wait_line(log, "changed", "the app to hear its keys went")
             check(line == "changed talk= mute=", f"no keys left ({line})")
             close_settings()

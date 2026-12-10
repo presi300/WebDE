@@ -86,7 +86,23 @@ const SHELL_APPS: Record<string, [string, string]> = {
   'web:monitor': ['System Monitor', 'utilities-system-monitor'],
 };
 
-const appOf = (key: string, apps: App[]) => apps.find((a) => belongs(key, [a.id.toLowerCase(), ...launcherKeys(a.exec, a.icon)]));
+/** The installed app a window key (or an app id) belongs to. */
+export const appOf = (key: string, apps: App[]) => apps.find((a) => belongs(key, [a.id.toLowerCase(), ...launcherKeys(a.exec, a.icon)]));
+
+/** An app's name ("Firefox") from its id, or the id. */
+export function appLabel(app: string, apps: App[]): string {
+  const id = app.toLowerCase();
+  return apps.find((a) => a.id.toLowerCase() === id)?.name || app || 'An app without a name';
+}
+
+/** An app's windows in this session, front first; `app` is its id (a
+ * desktop file's name, or the id its windows give). */
+export function windowsOf(s: Session, app: string, apps: App[]): Win[] {
+  const id = app.toLowerCase();
+  const a = apps.find((x) => x.id.toLowerCase() === id);
+  const keys = a ? [id, ...launcherKeys(a.exec, a.icon)] : [id];
+  return s.appWindows.filter((w) => w.kind === 'toplevel' && belongs(windowKey(w), keys));
+}
 
 /** The name of a window's app ("Firefox"), or its app id. */
 export function appName(w: Win, apps: App[]): string {

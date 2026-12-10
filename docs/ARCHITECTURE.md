@@ -131,6 +131,9 @@ other binary kinds; REFERENCE.md lists them.
    While the window switcher is open, it has every key (`shortcuts.grab`). Then apps'
    global shortcuts (`Session.appShortcuts`, from the GlobalShortcuts portal): a match
    goes to the session as `app_shortcut` press and release instead of to the focused app.
+   A shortcut that sends keys to an app sends `send_keys` (the app's front window and the
+   keys): the session lends that window the keyboard, presses and releases them, and gives
+   it back (`browser.rs`, `send_keys`).
 3. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
    (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
@@ -265,8 +268,9 @@ The components (`web/packages/shell/src/components/`):
 - `thumb.tsx`: a window's still and icon (task manager previews, the window switcher, the
   mobile app switcher)
 - `WindowSwitcher.tsx`: the window switcher (Alt+Tab)
-- `AppShortcuts.tsx`: apps' global shortcuts: the dialog when an app asks, their list in
-  Settings
+- `AppShortcuts.tsx`: the dialog when an app asks for global shortcuts (their list is in
+  Settings → Keyboard shortcuts, `settings/shortcuts.tsx`, with the editors in
+  `settings/shortcutEditor.tsx`)
 - `Desktop.tsx`: wallpaper, icons, desktop widgets
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups

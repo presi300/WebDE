@@ -138,6 +138,55 @@
 .set-bandwidth .k-slider-value { min-width: 6em; }
 
 /* Shell shortcuts: keys, action, (command), remove; a note under a row. */
-.set-shortcut-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.set-shortcut-row .k-keyfield { width: 170px; }
-.set-shortcut-note { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+
+/* Keyboard shortcuts: the list, and the dialogs that add or change one. */
+.sc-page { display: flex; flex-direction: column; gap: var(--space-3); }
+.sc-intro { margin: 0; max-width: 46em; }
+.sc-toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.sc-search { width: min(320px, 100%); }
+.sc-spacer { flex: 1; }
+.sc-add { width: min(400px, calc(100vw - 2 * var(--space-3))); }
+.sc-add .k-menu-desc { white-space: normal; }
+.sc-filters { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.sc-count { margin-left: var(--space-1); color: var(--text-weak); font-size: var(--text-sm); }
+.sc-list { display: flex; flex-direction: column; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--border); }
+.sc-row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sc-row + .sc-row { box-shadow: inset 0 1px 0 var(--border); }
+.sc-row:hover:not(:disabled) { background: var(--hover); }
+.sc-row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.sc-row:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.sc-row:only-child { border-radius: var(--radius); }
+.sc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sc-keys { width: 150px; flex: none; display: flex; flex-wrap: wrap; }
+.sc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sc-detail { color: var(--text-weak); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.sc-row-note { font-size: var(--text-sm); margin-top: 2px; }
+.sc-kind { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-weak); font-size: var(--text-sm); }
+.sc-empty { margin: 0; padding: var(--space-3); }
+@media (max-width: 560px) {
+  .sc-row { flex-wrap: wrap; gap: var(--space-2); }
+  .sc-keys { width: auto; }
+  .sc-text { flex-basis: 100%; order: 3; }
+}
+
+.sc-editor .k-dialog-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.sc-delete { color: var(--critical); margin-right: auto; }
+.sc-field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.sc-field > .k-keyfield, .sc-field > .k-select, .sc-field > .k-field { width: 100%; }
+.sc-label { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.sc-optional { font-weight: normal; color: var(--text-weak); }
+.sc-hint { color: var(--text-weak); font-size: var(--text-sm); }
+.sc-note, .sc-todo { margin: 0; font-size: var(--text-sm); }
+.sc-pair { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.sc-explain { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-sm); line-height: 1.5; }
+.sc-mono input { font-family: var(--font-mono); }
+.sc-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--border); }
+.sc-step { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
+.sc-step + .sc-step { box-shadow: inset 0 1px 0 var(--border); }
+.sc-step-n { width: 1.4em; flex: none; text-align: right; color: var(--text-weak); font-size: var(--text-sm); }
+.sc-step-fields { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.sc-step-fields .k-keyfield { width: 150px; }
+.sc-step-word { color: var(--text-weak); }
+.sc-seconds { width: 6em; }
+.sc-step-tools { flex: none; display: flex; }
+.sc-add-step { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1); }

@@ -216,7 +216,7 @@ touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard 
 the shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh
 rate, on/off). Shortcuts the machine's keyboard handles before WebDE (log out, screen
 off/on, run a command; Ctrl+Alt+BackSpace logs out by default) are under **Settings →
-Keyboard shortcuts → This screen**, after the shell's own. They're kept in the config
+Keyboard shortcuts → This machine's keyboard**, under the list of WebDE's own. They're kept in the config
 file's `[kiosk]` section. The login's WebDE (`WEBDE_LOGIN_SESSION`) writes them as a sway
 snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which the kiosk's sway includes, and reloads
 sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`.
@@ -616,8 +616,9 @@ choice, every GTK Flatpak waited 25 s at start). WebDE's backend, served by the 
   key) reach it wherever you are. The first time an app asks, the page shows its shortcuts
   with the keys it suggests; change them, clear them, then **Allow** or **Don't allow**
   (Escape: not now, it asks again next time). The answer is kept per app id in
-  `app-shortcuts.json` next to `config.toml`, so the app isn't asked again; **Settings →
-  Keyboard shortcuts → Apps** changes the keys (the app hears at once) or forgets an app.
+  `app-shortcuts.json` next to `config.toml`, so the app isn't asked again; in **Settings →
+  Keyboard shortcuts** (marked "App's own"), clicking one changes its keys (the app hears
+  at once) or forgets the app.
   The page catches the keys in the session in front, after the shell's own (a clash with
   the shell's keys is marked, and the shell's win): the app gets a press when they go down
   and a release when the key comes up, or when the browser loses focus. Keys an app had
@@ -751,12 +752,24 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   movement it reports. When a game locks the pointer and the browser won't capture the
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
-- **Apps' shortcuts** (Settings → Keyboard shortcuts → Apps): see Portals, Global
-  shortcuts.
-- **Shell shortcuts** (Settings → Keyboard shortcuts → Shell, per browser): keys the shell
-  handles itself, each with what it does: switch windows, open Apps, close, maximize or
-  restore, minimize the window in front or make it full screen, run a command, log out. The
-  defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**
+- **Shell shortcuts** (Settings → Keyboard shortcuts): one list of every shortcut, each
+  with its keys, what it does and its kind; chips show one kind, **Add a shortcut** lists
+  them all, and clicking one opens it to change or delete. The kinds, all kept per browser
+  except apps' own:
+  - **Shell**: something the shell does: switch windows, open Apps, close, maximize or
+    restore, minimize the window in front or make it full screen, log out.
+  - **Send keys to an app**: presses keys (Ctrl+Shift+M) in a running app, wherever you are,
+    for apps that can't ask for shortcuts. The app's front window gets the keyboard for a
+    moment and gives it straight back; nothing moves on screen. The keys are pressed then
+    let go at once, so holding them down doesn't work (push to talk needs the app's own),
+    and some games pause for a moment when they lose the keyboard. When the app isn't
+    running, a message says so.
+  - **Command**: runs a command in the session in front, as a launcher entry does.
+  - **Sequence**: several steps in turn from one shortcut: shell actions (not the switcher),
+    keys sent to an app, commands, and waits (up to 10 s each).
+  - **App's own**: see Portals, Global shortcuts; apps ask for these themselves.
+
+  The   defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**
   to switch windows (with Shift, backwards). A key is recorded by pressing it (a modifier on its own
   counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
@@ -1087,7 +1100,8 @@ typed as keys otherwise), `drag_start`, `drag_cancel`, `drop_begin`, `drop_end`,
 portal and XCURSOR_*), `file_chooser_done` (id, paths or none, choices, filter),
 `app_shortcuts_done` (id, `shortcuts`: `[{id, keys, label}]`, keys "" for none; `null`:
 not now), `app_shortcut` (app, id, `pressed`), `app_shortcut_set` (app, id, keys, label),
-`app_shortcuts_forget` (app), `fs_list`,
+`app_shortcuts_forget` (app), `send_keys` (id: a window; `codes`: up to 8 evdev codes, pressed in
+order then released backwards, with the keyboard lent to that window meanwhile), `fs_list`,
 `fs_places`, `fs_mkdir`, `fs_find` (path, query, hidden: names below a folder) (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
 index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window: kept for the next page, which gets it back as `wm` in `new_toplevel`), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
 `stop`/`seek` + `position` s), `volume` (mixer: `target` `sink`/`source`/`sink_input`/`source_output`,

@@ -100,6 +100,10 @@ enum In {
     AxisStop { #[serde(default)] h: bool, #[serde(default)] v: bool },
     /// evdev keycode.
     Key { code: u32, pressed: bool },
+    /// Keys for a window that may not be in front (a shell shortcut sends
+    /// keys to an app): evdev codes pressed in order, then let go
+    /// backwards. The window has the keyboard for that moment only.
+    SendKeys { id: u32, codes: Vec<u32> },
     Focus { id: Option<u32> },
     /// The browser decided a toplevel's size/state.
     Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool },
@@ -559,6 +563,10 @@ fn handle_msg(state: &mut State, msg: In) {
             // xkb keycodes are evdev codes + 8.
             kb.input::<(), _>(state, Keycode::new(code + 8), st, serial, time, |_, _, _| FilterResult::Forward);
         }
+        In::SendKeys { id, codes } => {
+            state.user_activity();
+            send_keys(state, id, &codes);
+        }
         In::Focus { id } => set_focus(state, id),
         In::ImePreedit { text, cursor } => state.ime_preedit(text, cursor),
         In::ImeCommit { text } => state.ime_commit(text),
@@ -710,6 +718,31 @@ fn raise_x11_under_pointer(state: &mut State, id: u32) {
     state.pointer.x_top = Some(id);
     if let Some(xwm) = state.xwm.as_mut() {
         let _ = xwm.raise_window(&x);
+    }
+}
+
+/// Give window `id` the keyboard just long enough to press and let go of
+/// `codes`, then give it back to whatever had it. Nothing else changes:
+/// not the stacking, nor which window looks active.
+fn send_keys(state: &mut State, id: u32, codes: &[u32]) {
+    let Some(target) = state.win(id).map(|w| w.focus_target()) else { return };
+    if codes.is_empty() || codes.len() > 8 {
+        return;
+    }
+    let kb = state.seat.get_keyboard().unwrap();
+    let before = kb.current_focus();
+    let moved = before.as_ref() != Some(&target);
+    if moved {
+        kb.set_focus(state, Some(target), SERIAL_COUNTER.next_serial());
+    }
+    let presses = codes.iter().map(|c| (*c, KeyState::Pressed)).chain(codes.iter().rev().map(|c| (*c, KeyState::Released)));
+    for (code, st) in presses {
+        let time = state.time();
+        // xkb keycodes are evdev codes + 8.
+        kb.input::<(), _>(state, Keycode::new(code + 8), st, SERIAL_COUNTER.next_serial(), time, |_, _, _| FilterResult::Forward);
+    }
+    if moved {
+        kb.set_focus(state, before, SERIAL_COUNTER.next_serial());
     }
 }
 

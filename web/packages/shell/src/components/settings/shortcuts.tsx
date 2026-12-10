@@ -1,64 +1,143 @@
-// Settings → Keyboard shortcuts: the shell's (per browser), apps' (kept on
-// the host), then (in the kiosk) the ones this machine's own keyboard
-// handles.
+// Settings → Keyboard shortcuts: one list of every shortcut (the shell's
+// actions, keys sent to apps, commands and sequences, kept per browser;
+// apps' own, kept on the host), then (in the kiosk) the ones this
+// machine's own keyboard handles.
 
+import { useState } from 'react';
 import { shortcuts, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Plus, X } from 'lucide-react';
-import { Button, IconButton, KeyField, Select, TextField } from '../../kit';
-import { KEPT_BY_BROWSER } from '../../shell/shortcuts';
-import { AppShortcutsList } from '../AppShortcuts';
+import { AppWindow, ArrowRightToLine, LayoutGrid, ListOrdered, Plus, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Button, Chip, Icon, Menu, Popover, SearchField, usePopover } from '../../kit';
+import { kindOf, type Kind } from '../../shell/shortcuts';
+import { keysNote, useApps } from '../AppShortcuts';
+import { appLabel } from '../bar/apps';
 import { kioskShortcuts } from '../Kiosk';
+import { AppShortcutEditor, bindingNote, blank, detailOf, KeysOrNone, KIND_NAMES, ShortcutEditor, titleOf } from './shortcutEditor';
 import { useLoaded } from './state';
 import type { SettingDef } from './model';
 
-/** The shell's shortcuts in this browser: keys, what they do, a command
- * for "Run a command". */
-function ShellShortcuts() {
+type RowKind = Kind | 'app';
+
+const ICONS: Record<RowKind, LucideIcon> = { shell: LayoutGrid, app: AppWindow, send: ArrowRightToLine, command: SquareTerminal, sequence: ListOrdered };
+/** On each row's chip. */
+const ROW_NAMES: Record<RowKind, string> = { shell: 'Shell', app: 'App’s own', send: 'Send to app', command: 'Command', sequence: 'Sequence' };
+const FILTERS: [RowKind | 'all', string][] = [['all', 'All'], ['shell', 'Shell'], ['app', 'Apps’ own'], ['send', 'Send to app'], ['command', 'Commands'], ['sequence', 'Sequences']];
+const ADD_WHAT: Record<RowKind, string> = {
+  shell: 'Something WebDE does: open Apps, switch windows, close, maximize or minimize the window in front, log out.',
+  send: 'Presses keys in a running app, wherever you are, for apps that can’t ask for shortcuts. Press and let go only.',
+  command: 'Runs a command in this session, like a launcher entry.',
+  sequence: 'Several of these, one after another, from one shortcut.',
+  app: 'Apps that support it ask for their shortcuts themselves (push to talk…), and you choose the keys then.',
+};
+
+interface Row {
+  id: string;
+  kind: RowKind;
+  keys: string;
+  title: string;
+  detail: string;
+  note: { tone: 'error' | 'weak'; text: string } | null;
+  open: () => void;
+}
+
+type Editing = { binding: Binding; index: number | null } | { app: string; id: string } | null;
+
+function AllShortcuts() {
   useEmitter(shortcuts);
+  const s = useLoaded().session;
+  useEmitter(s);
+  const apps = useApps();
+  const [show, setShow] = useState<RowKind | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<Editing>(null);
+  const [addAt, toggleAdd, closeAdd] = usePopover();
+
   const list = shortcuts.bindings;
-  const actions = [...shortcuts.actions.values()].map((a) => [a.id, a.label] as const);
-  const update = (i: number, b: Partial<Binding>) => shortcuts.set(list.map((x, j) => (j === i ? { ...x, ...b } : x)));
+  const own = s?.appShortcuts.flatMap((a) => a.shortcuts.map((x) => ({ app: a.app, id: x.id, keys: x.keys, what: x.description || x.id }))) ?? [];
+  const rows: Row[] = [
+    ...list.map((b, i): Row => ({
+      id: `b${i}`, kind: kindOf(b.action), keys: b.keys, title: titleOf(b, apps), detail: detailOf(b, apps),
+      note: b.keys ? bindingNote(b.keys, i, list) : bindingNote('', i, list),
+      open: () => setEditing({ binding: b, index: i }),
+    })),
+    ...own.map((x, i): Row => ({
+      id: `a${x.app}/${x.id}`, kind: 'app', keys: x.keys, title: x.what, detail: `${appLabel(x.app, apps)} asked for this. Held down, it stays held.`,
+      note: x.keys ? keysNote(x.keys, own.slice(0, i), apps) : null,
+      open: () => setEditing({ app: x.app, id: x.id }),
+    })),
+  ];
+  const q = query.trim().toLowerCase();
+  const found = q ? rows.filter((r) => `${r.title} ${r.detail} ${r.keys} ${ROW_NAMES[r.kind]}`.toLowerCase().includes(q)) : rows;
+  const shown = found.filter((r) => show === 'all' || r.kind === show);
+  const count = (k: RowKind | 'all') => found.filter((r) => k === 'all' || r.kind === k).length;
+
+  const addKinds: RowKind[] = ['shell', 'send', 'command', 'sequence', 'app'];
   return (
-    <div className="set-stack">
-      {list.map((b, i) => {
-        const a = shortcuts.actions.get(b.action);
-        const clash = !!b.keys && list.findIndex((x) => x.keys === b.keys) !== i;
-        return (
-          <div key={i} className="set-shortcut">
-            <div className="set-shortcut-row">
-              <KeyField value={b.keys} label="Keys" onChange={(keys) => update(i, { keys })} />
-              <Select value={b.action} label="Action" options={actions} onChange={(action) => update(i, { action })} />
-              {a?.takesCommand && <TextField className="set-grow" value={b.command || ''} placeholder="Command" aria-label="Command" onCommit={(command) => update(i, { command })} />}
-              <IconButton icon={X} size="sm" label="Remove" onClick={() => shortcuts.set(list.filter((_, j) => j !== i))} />
-            </div>
-            {clash && <p className="set-shortcut-note k-error">These keys are used above: only the first one works.</p>}
-            {!clash && KEPT_BY_BROWSER.has(b.keys) && <p className="set-shortcut-note k-weak">Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or on this machine’s own screen.</p>}
-          </div>
-        );
-      })}
-      <div className="set-actions">
-        <Button size="sm" icon={Plus} onClick={() => shortcuts.set([...list, { keys: '', action: 'apps' }])}>Add a shortcut</Button>
-        {shortcuts.changedHere && <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the defaults</Button>}
+    <div className="sc-page">
+      <p className="sc-intro k-weak">
+        Keys WebDE catches before the app in front gets them. This browser keeps them, except apps’ own, which this computer keeps for every browser.
+        Any key that isn’t here goes to the app.
+      </p>
+      <div className="sc-toolbar">
+        <SearchField className="sc-search" value={query} onChange={setQuery} placeholder="Find a shortcut" aria-label="Find a shortcut" />
+        <span className="sc-spacer" />
+        <Button variant="primary" icon={Plus} aria-expanded={!!addAt} onClick={toggleAdd}>Add a shortcut</Button>
+        {addAt && (
+          <Popover anchor={addAt} onClose={closeAdd} label="Add a shortcut" className="sc-add">
+            <Menu label="Add a shortcut" onDone={closeAdd} items={addKinds.map((k) => ({
+              label: k === 'app' ? 'App’s own' : KIND_NAMES[k], icon: ICONS[k], description: ADD_WHAT[k], disabled: k === 'app',
+              action: k === 'app' ? undefined : () => setEditing({ binding: blank(k), index: null }),
+            }))} />
+          </Popover>
+        )}
       </div>
+      <div className="sc-filters" role="group" aria-label="Show">
+        {FILTERS.map(([k, label]) => (
+          <Chip key={k} on={show === k} onChange={() => setShow(k)}>{label}<span className="sc-count">{count(k)}</span></Chip>
+        ))}
+      </div>
+      {shown.length ? (
+        <div className="sc-list" role="list" aria-label="Keyboard shortcuts">
+          {shown.map((r) => (
+            <button key={r.id} type="button" role="listitem" className="sc-row" onClick={r.open}>
+              <span className="sc-keys"><KeysOrNone keys={r.keys} /></span>
+              <span className="sc-text">
+                <span className="sc-title">{r.title}</span>
+                {r.detail && <span className="sc-detail">{r.detail}</span>}
+                {r.note && <span className={`sc-row-note k-${r.note.tone}`}>{r.note.text}</span>}
+              </span>
+              <span className="sc-kind"><Icon icon={ICONS[r.kind]} size={12} />{ROW_NAMES[r.kind]}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="sc-empty k-weak">
+          {q ? 'No shortcut matches.' : show === 'app'
+            ? (s ? 'No app has asked for shortcuts yet. Apps that use them (voice chat’s push to talk, screenshot tools) ask the first time.' : 'Open a session to see apps’ own shortcuts.')
+            : 'None yet: add one with “Add a shortcut”.'}
+        </p>
+      )}
+      {shortcuts.changedHere && (
+        <div className="set-actions">
+          <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the default shortcuts</Button>
+        </div>
+      )}
+      {editing && 'binding' in editing && (
+        <ShortcutEditor initial={editing.binding} index={editing.index} s={s} apps={apps} onClose={() => setEditing(null)} />
+      )}
+      {editing && 'app' in editing && s && (
+        <AppShortcutEditor s={s} app={editing.app} id={editing.id} apps={apps} onClose={() => setEditing(null)} />
+      )}
     </div>
   );
 }
 
 export const shortcutSettings: SettingDef[] = [
   {
-    id: 'keys.shortcuts', section: 'shortcuts', group: 'Shell', scope: 'browser', layout: 'stacked', label: 'Shell shortcuts',
-    description: 'Keys the shell handles itself. Any other key goes to the app, so removing a shortcut gives its keys back to apps.',
-    words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command', Control: ShellShortcuts,
-  },
-  {
-    id: 'keys.apps', section: 'shortcuts', group: 'Apps', scope: 'none', layout: 'stacked', label: 'Apps’ shortcuts',
-    description: 'Keys apps asked for, which reach them even while another app is in front. Forget an app to have it ask again.',
-    words: 'global shortcuts portal push to talk keybindings hotkeys', Control: AppsControl,
+    id: 'keys.shortcuts', section: 'shortcuts', scope: 'browser', layout: 'bare', label: 'Keyboard shortcuts',
+    description: 'Every shortcut: the shell’s actions, keys sent to an app, commands, sequences, and apps’ own.',
+    words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command script send keys app sequence macro global shortcuts portal push to talk',
+    Control: AllShortcuts,
   },
   ...kioskShortcuts,
 ];
-
-function AppsControl() {
-  return <AppShortcutsList s={useLoaded().session} />;
-}

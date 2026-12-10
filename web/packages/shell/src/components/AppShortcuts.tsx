@@ -7,16 +7,12 @@ import { canBeAppShortcut, fromXdgTrigger, keyNames, shortcuts, type App, type A
 import { useEmitter } from '@webde/client/react';
 import { Button, Dialog, KeyField } from '../kit';
 import { KEPT_BY_BROWSER } from '../shell/shortcuts';
-import { loadApps } from './bar/apps';
-import { AppIcon } from './ui';
+import { appLabel, loadApps } from './bar/apps';
 
-/** An app's name ("Firefox") from its id, or the id. */
-export function appLabel(app: string, apps: App[]): string {
-  const id = app.toLowerCase();
-  return apps.find((a) => a.id.toLowerCase() === id)?.name || app || 'An app without a name';
-}
+export { appLabel };
 
-function useApps() {
+/** The installed apps (empty until loaded). */
+export function useApps() {
   const [apps, setApps] = useState<App[]>([]);
   useEffect(() => { loadApps().then(setApps); }, []);
   return apps;
@@ -32,7 +28,7 @@ export function keysNote(keys: string, others: { app: string; id: string; keys: 
   if (!keys) return null;
   if (!canBeAppShortcut(keys)) return { tone: 'error', text: 'A modifier on its own can’t start an app’s shortcut: add a key.' };
   if (shortcuts.bindings.some((b) => b.keys === keys && shortcuts.actions.has(b.action))) {
-    return { tone: 'error', text: 'The shell uses these keys (Settings → Keyboard shortcuts → Shell), so this one won’t work.' };
+    return { tone: 'error', text: 'The shell uses these keys (Settings → Keyboard shortcuts), so this one won’t work.' };
   }
   const other = others.find((o) => o.keys === keys);
   if (other) return { tone: 'error', text: `${appLabel(other.app, apps)} uses these keys too: only one of them works.` };
@@ -86,45 +82,5 @@ function RequestDialog({ s, r }: { s: Session; r: AppShortcutsRequest }) {
         ))}
       </div>
     </Dialog>
-  );
-}
-
-/** Settings: every app's shortcuts, kept on this computer (for this user). */
-export function AppShortcutsList({ s }: { s: Session | null }) {
-  useEmitter(s);
-  useEmitter(shortcuts);
-  const apps = useApps();
-  if (!s) return <p className="k-weak">Open a session to see apps’ shortcuts.</p>;
-  if (!s.appShortcuts.length) return <p className="k-weak">No app has asked for shortcuts yet. Apps that use them (voice chat’s push to talk, screenshot tools) ask the first time.</p>;
-  const all = s.appShortcuts.flatMap((a) => a.shortcuts.map((x) => ({ app: a.app, id: x.id, keys: x.keys })));
-  return (
-    <div className="app-shortcut-list">
-      {s.appShortcuts.map((a) => {
-        const name = appLabel(a.app, apps);
-        const icon = apps.find((x) => x.id.toLowerCase() === a.app.toLowerCase())?.icon;
-        return (
-          <div key={a.app} className="app-shortcuts">
-            <div className="app-shortcuts-head">
-              <AppIcon name={icon || a.app} label={name} size={20} />
-              <span className="app-shortcuts-name">{name}</span>
-              <Button size="sm" variant="plain" onClick={() => s.forgetAppShortcuts(a.app)}>Forget</Button>
-            </div>
-            {a.shortcuts.map((x) => {
-              const before = all.slice(0, all.findIndex((o) => o.app === a.app && o.id === x.id));
-              return (
-                <div key={x.id} className="app-shortcut">
-                  <div className="app-shortcut-row">
-                    <span className="app-shortcut-what">{x.description || x.id}</span>
-                    <KeyField value={x.keys} label={x.description || x.id} placeholder="None"
-                      onChange={(k) => s.setAppShortcut(a.app, x.id, k, keysLabel(k))} />
-                  </div>
-                  <Note note={keysNote(x.keys, before, apps)} />
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
   );
 }

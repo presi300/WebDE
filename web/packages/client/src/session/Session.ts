@@ -28,6 +28,7 @@ import { audioPref, audioRunning } from './audio';
 import { look } from '../look';
 import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
+import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
 import { keysink } from './page';
 import { TITLEBAR_H, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
@@ -262,6 +263,13 @@ export class Session extends Keyboard {
     this.shortcutRequests = this.shortcutRequests.filter((r) => r.id !== id);
     this.send({ t: 'app_shortcuts_done', id, shortcuts });
     this.changed();
+  }
+
+  /** Press and let go of keys (`KeyboardEvent.code`s, in order) in window
+   * `id`, which has the keyboard for that moment only. */
+  sendKeys(id: number, codes: string[]) {
+    const evdev = codes.map((c) => EVDEV[c]).filter((c): c is number => c !== undefined);
+    if (evdev.length) this.send({ t: 'send_keys', id, codes: evdev });
   }
 
   /** An app's shortcut went down or up (the app hears of it). */

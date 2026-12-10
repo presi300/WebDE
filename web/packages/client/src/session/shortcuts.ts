@@ -33,6 +33,8 @@ export interface ShortcutContext {
   held: Mod[];
   /** The command of a binding to an action that `takesCommand`. */
   command?: string;
+  /** The whole binding (or sequence step) that ran it. */
+  binding: Binding;
 }
 
 /** Something the shell does on a key. */
@@ -44,14 +46,32 @@ export interface ShellAction {
   reversible?: boolean;
   /** Its binding carries a command line (start this). */
   takesCommand?: boolean;
-  run(ctx: ShortcutContext): void;
+  run(ctx: ShortcutContext): void | Promise<void>;
 }
 
-/** Keys bound to an action. */
+/** One step of a sequence: an action with its own fields, or a wait. */
+export interface Step {
+  /** An action's id, or "wait". */
+  action: string;
+  command?: string;
+  app?: string;
+  send?: string;
+  /** For "wait": how long, in ms. */
+  ms?: number;
+}
+
+/** Keys bound to an action, with what that action needs: a command line,
+ * an app and the keys to send it, a sequence's steps. */
 export interface Binding {
   keys: string;
   action: string;
+  /** What people call it ("Meeting mode"); the action's label otherwise. */
+  name?: string;
   command?: string;
+  /** For sending keys: the app (its id) and the keys ("Ctrl+Shift+KeyM"). */
+  app?: string;
+  send?: string;
+  steps?: Step[];
 }
 
 const STORE = 'webde.shortcuts';
@@ -154,6 +174,14 @@ export function keyNames(keys: string): string[] {
     if (/^Numpad/.test(k)) return `Num ${k.slice(6)}`;
     return k;
   });
+}
+
+const MOD_KEY: Record<Mod, string> = { Ctrl: 'ControlLeft', Alt: 'AltLeft', Shift: 'ShiftLeft', Super: 'MetaLeft' };
+
+/** Keys ("Ctrl+Shift+KeyM") as the key codes to press, modifiers first
+ * (`KeyboardEvent.code`s); empty when there's no key to press. */
+export function keyCodes(keys: string): string[] {
+  return keys.split('+').filter(Boolean).map((k) => MOD_KEY[k as Mod] ?? k);
 }
 
 const XDG_MODS: Record<string, Mod> = { CTRL: 'Ctrl', CONTROL: 'Ctrl', ALT: 'Alt', SHIFT: 'Shift', LOGO: 'Super', SUPER: 'Super', META: 'Super' };
@@ -264,7 +292,7 @@ export function installShortcuts() {
     e.preventDefault();
     e.stopImmediatePropagation();
     activeSession()?.releaseKeys();
-    a.run({ reverse, held: modsOf(b.keys).filter((m) => !(reverse && m === 'Shift')), command: b.command });
+    a.run({ reverse, held: modsOf(b.keys).filter((m) => !(reverse && m === 'Shift')), command: b.command, binding: b });
   }, true);
   window.addEventListener('keyup', (e) => {
     if (toGrab(e)) { lone = null; return; }
@@ -274,7 +302,7 @@ export function installShortcuts() {
     lone = null;
     if (capturing(e) || !isModsOnly(keys)) return;
     const hit = find(keys, false);
-    if (hit) hit[1].run({ reverse: false, held: [], command: hit[0].command });
+    if (hit) hit[1].run({ reverse: false, held: [], command: hit[0].command, binding: hit[0] });
   }, true);
   window.addEventListener('pointerdown', () => { lone = null; }, true);
   window.addEventListener('blur', () => { lone = null; letGoApp(); });

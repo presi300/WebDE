@@ -1,8 +1,9 @@
 // The default shell's keyboard shortcuts: what each action does, and the
-// keys it has until changed in Settings → Displays & input. The library's
+// keys it has until changed in Settings → Keyboard shortcuts. The library's
 // registry catches the keys (see @webde/client's `shortcuts`).
 
-import { launch, manager, shortcuts, type Binding, type ShellAction } from '@webde/client';
+import { keyCodes, keyNames, launch, manager, shortcuts, toasts, type Binding, type ShellAction, type Step } from '@webde/client';
+import { appLabel, loadApps, windowsOf } from '../components/bar/apps';
 import { toggleLauncher } from '../components/bar/launcher';
 import { switchWindows } from '../components/WindowSwitcher';
 import { logOut } from './logout';
@@ -14,6 +15,37 @@ const focused = () => {
   return s && w ? { s, w } : null;
 };
 
+/** Press `keys` in `app`'s front window, wherever the keyboard is. */
+async function sendToApp(app: string | undefined, keys: string | undefined) {
+  const s = manager.active;
+  if (!s || !app || !keys) return;
+  const apps = await loadApps();
+  const w = windowsOf(s, app, apps)[0];
+  if (!w) {
+    toasts.show(`${appLabel(app, apps)} isn’t running, so it didn’t get ${keyNames(keys).join('+')}.`, 4000, 'warning');
+    return;
+  }
+  s.sendKeys(w.id, keyCodes(keys));
+}
+
+/** The longest wait a sequence's step may have. */
+export const MAX_WAIT_MS = 10_000;
+
+/** A sequence's steps, in turn (no sequences within sequences, no window
+ * switcher: it waits for keys to be let go). */
+async function runSteps(steps: Step[] | undefined) {
+  for (const step of steps ?? []) {
+    if (step.action === 'wait') {
+      await new Promise((r) => setTimeout(r, Math.min(MAX_WAIT_MS, Math.max(0, step.ms ?? 0))));
+      continue;
+    }
+    const a = shortcuts.actions.get(step.action);
+    if (!a || !STEP_ACTIONS(a.id)) continue;
+    const binding: Binding = { keys: '', ...step };
+    await a.run({ reverse: false, held: [], command: step.command, binding });
+  }
+}
+
 const ACTIONS: ShellAction[] = [
   { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
@@ -21,9 +53,21 @@ const ACTIONS: ShellAction[] = [
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
   { id: 'fullscreen', label: 'Full screen for the window', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
-  { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
+  { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
+  { id: 'send', label: 'Send keys to an app', run: ({ binding }) => sendToApp(binding.app, binding.send) },
+  { id: 'sequence', label: 'Sequence', run: ({ binding }) => runSteps(binding.steps) },
 ];
+
+/** The kinds of shortcut, as Settings shows them: the shell's own actions,
+ * keys sent to an app, a command, a sequence (and apps' own, from the
+ * GlobalShortcuts portal, which aren't bindings here). */
+export type Kind = 'shell' | 'send' | 'command' | 'sequence';
+export const kindOf = (action: string): Kind =>
+  action === 'send' || action === 'command' || action === 'sequence' ? action : 'shell';
+
+/** Actions a sequence's step can be. */
+export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence';
 
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, as on
  * other desktops; and Alt+` too, as browsers keep Alt+Tab (where the

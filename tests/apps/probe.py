@@ -25,6 +25,7 @@ Log lines: "ready", "state <flags>" (the window's state as GTK sees it:
 maximized, fullscreen, focused, iconified), "size W H", "notified <id>",
 "action <name>", "token <token>", "dialog closed", and input reaching the
 window: "button <n>" (GTK's numbering: 8 and 9 are back and forward),
+"key press|release <keyval name> <modifiers held, comma-separated or ->",
 "scroll <dx> <dy>", "scroll stop" (the end of a touchpad scroll), "touch
 begin" / "touch end".
 """
@@ -111,10 +112,19 @@ def on_touch(_w, e):
     return False
 
 
+def on_key(_w, e):
+    mods = [n for n, m in (("ctrl", Gdk.ModifierType.CONTROL_MASK), ("shift", Gdk.ModifierType.SHIFT_MASK),
+                            ("alt", Gdk.ModifierType.MOD1_MASK)) if e.state & m]
+    log("key", "press" if e.type == Gdk.EventType.KEY_PRESS else "release", Gdk.keyval_name(e.keyval), ",".join(mods) or "-")
+    return False
+
+
 win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK
                | Gdk.EventMask.TOUCH_MASK)
 win.connect("button-press-event", on_button)
 win.connect("scroll-event", on_scroll)
+win.connect("key-press-event", on_key)
+win.connect("key-release-event", on_key)
 win.connect("touch-event", on_touch)
 win.connect("window-state-event", on_state)
 win.connect("configure-event", on_configure)

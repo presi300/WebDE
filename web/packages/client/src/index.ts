@@ -38,7 +38,7 @@ export { playerPosition } from './session/media';
 // Settings this browser keeps for itself.
 export { clampResolution, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
 export { isMac, keyPrefs, type CmdKey } from './session/keys';
-export { canBeAppShortcut, comboOf, fromXdgTrigger, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext } from './session/shortcuts';
+export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext, type Step } from './session/shortcuts';
 export { audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
 export { EVDEV } from './session/evdev';
 

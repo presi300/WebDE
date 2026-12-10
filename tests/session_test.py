@@ -22,6 +22,8 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
   mic         the browser's microphone reaches the session's virtual
               microphone: an app recording there gets it
   input       mouse side buttons, a touchpad scroll and its end (bug 7), touch
+  send_keys   keys sent to an app behind another reach only it, pressed then
+              let go backwards; the one in front keeps the keyboard
   sessions    a second session is independent, and ends
 
 Standard library only, apart from what the apps need (the dev shell has it).
@@ -423,6 +425,30 @@ def check_input(page, tmp):
     page.send({"t": "close", "id": p.id})
 
 
+def check_send_keys(page, tmp):
+    """Keys sent to an app behind another (a shortcut's "send keys to an
+    app"): only it gets them, and the one in front keeps the keyboard."""
+    a = Probe(page, tmp, "probe-behind")
+    b = Probe(page, tmp, "probe-ahead")
+    page.send({"t": "focus", "id": b.id})
+    page.pump(0.5)
+    la, lb = a.mark(), b.mark()
+    page.send({"t": "send_keys", "id": a.id, "codes": [29, 42, smoke.KEYS["m"]]})  # Ctrl+Shift+M
+    a.wait_log(lambda line: line == "key release Control_L ctrl", 10, "the last key to be let go", la)
+    keys = [x for x in a.lines()[la:] if x.startswith("key ")]
+    check(keys == ["key press Control_L -", "key press Shift_L ctrl", "key press M ctrl,shift", "key release M ctrl,shift",
+                   "key release Shift_L ctrl,shift", "key release Control_L ctrl"], f"Ctrl+Shift+M pressed, then let go backwards: {keys}")
+    # The window in front still has the keyboard, and got none of them.
+    page.send({"t": "key", "code": smoke.KEYS["t"], "pressed": True})
+    page.send({"t": "key", "code": smoke.KEYS["t"], "pressed": False})
+    b.wait_log(lambda line: line == "key release t -", 10, "a key to reach the window in front", lb)
+    got = [x for x in b.lines()[lb:] if x.startswith("key ")]
+    check(got == ["key press t -", "key release t -"], f"the one in front got only its own key: {got}")
+    check(len([x for x in a.lines()[la:] if x.startswith("key ")]) == 6, "the one behind didn't get it")
+    for p in (a, b):
+        page.send({"t": "close", "id": p.id})
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -474,6 +500,7 @@ def main():
             ("mixer", lambda: check_mixer(page, hello)),
             ("mic", lambda: check_mic(page, hello, tmp)),
             ("input", lambda: check_input(page, tmp)),
+            ("send_keys", lambda: check_send_keys(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

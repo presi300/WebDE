@@ -238,7 +238,7 @@ export const kiosk: SettingDef[] = [
 /** On the Keyboard shortcuts page, after the shell's. */
 export const kioskShortcuts: SettingDef[] = [
   {
-    id: 'kiosk.shortcuts', section: 'shortcuts', group: 'This screen', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts on this screen',
+    id: 'kiosk.shortcuts', section: 'shortcuts', group: 'This machine’s keyboard', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts on this screen',
     description: 'Keys this screen’s keyboard handles itself, before WebDE and its apps see them (even in full screen)',
     words: 'keybindings hotkeys log out screen off command', Control: Shortcuts,
   },
