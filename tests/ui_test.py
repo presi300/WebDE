@@ -48,6 +48,9 @@ default shell in headless Chromium through the DevTools protocol:
   overview   Super+W shows every window side by side (none overlapping, none
              bigger than it is); typing, Escape, the arrows and Enter; from
              the desktop's menu; a click outside closes it
+  desks      virtual desktops: added in the overview, a window dropped on one
+             or moved from its menu, hidden elsewhere (and the host told),
+             Ctrl+Super+Right, the pager, kept after a reload, removed
   notify     an app's notification shows with its actions, and Dismiss; one
              that goes by itself waits in the clock's menu (after a reload
              too); Do not disturb, Clear all
@@ -766,6 +769,58 @@ def main():
             tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=4, y=700, button="left", buttons=0, clickCount=1)
             tab.until("!document.querySelector('.overview')", 5, "a click on the empty space to close it")
 
+        def desks():
+            S = "webde.manager.active"
+            check(tab.js("!document.querySelector('.bar .desks')"), "no pager while there's one desktop")
+            ids = tab.js(f"{S}.deskWindows.filter(w => w.kind === 'toplevel').map(w => w.id)")
+            check(len(ids) >= 2, f"two app windows to work with: {ids}")
+            a, b = ids[0], ids[1]
+            # The overview's strip: + adds one.
+            press("w", "KeyW", 87, modifiers=4)
+            tab.until("document.querySelectorAll('.ov-desks .ov-desk').length === 2", 10, "a desktop and + in the overview")
+            tab.js("document.querySelector('.ov-desk.add .ov-desk-pic').click()")
+            tab.until(f"{S}.desks.count === 2 && document.querySelectorAll('.ov-desks .ov-desk').length === 3", 5, "+ to add a desktop")
+            tab.until("document.querySelectorAll('.bar .desks .desk-btn').length === 2", 5, "the pager in the bar, with two")
+            # A window dropped on a desktop moves there.
+            tab.js(f"""(() => {{ const dt = new DataTransfer(), item = document.querySelector('.overview-item[data-id="{b}"]'),
+              to = document.querySelectorAll('.ov-desk')[1];
+              item.dispatchEvent(new DragEvent('dragstart', {{bubbles: true, dataTransfer: dt}}));
+              to.dispatchEvent(new DragEvent('dragover', {{bubbles: true, cancelable: true, dataTransfer: dt}}));
+              to.dispatchEvent(new DragEvent('drop', {{bubbles: true, cancelable: true, dataTransfer: dt}})); }})()""")
+            tab.until(f"{S}.wins.get({b}).desk === 1 && !document.querySelector('.overview-item[data-id=\"{b}\"]')", 5, "a window dropped on Desktop 2 to move there")
+            tab.until("document.querySelectorAll('.ov-desk')[1].querySelectorAll('.ov-desk-win').length === 1", 5, "and show in its picture")
+            shot("overview-desks")
+            press("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.overview')", 5, "Escape to close the overview")
+            check(tab.js(f"document.querySelector('.window[data-id=\"{b}\"]').classList.contains('off-desk')"), "the moved window hidden here")
+            tab.until(f"{S}.wins.get({b}).hiddenSent === true", 5, "and the host told nobody sees it")
+            check(tab.js(f"!document.querySelector('.task-icon') || ![...document.querySelectorAll('.task-icon')].some(t => t.getAttribute('aria-label')?.includes('{b}'))"), "the task bar shows this desktop's")
+            # The window menu moves one too; Ctrl+Super+Right goes there.
+            right_click(f'.window[data-id="{a}"] .k-titlebar')
+            tab.until("document.querySelector('.k-menu-item')", 5, "the window menu")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent.startsWith('Move to desktop')).click()")
+            tab.until("[...document.querySelectorAll('.k-menu-item')].some(b => b.textContent === 'Desktop 2')", 5, "its desktops")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent === 'Desktop 2').click()")
+            tab.until(f"{S}.wins.get({a}).desk === 1", 5, "the menu to move it")
+            press("ArrowRight", "ArrowRight", 39, modifiers=6)
+            tab.until(f"{S}.desks.current === 1 && [{a}, {b}].includes({S}.focusedId)", 5, "Ctrl+Super+Right to go to Desktop 2, its front window focused")
+            check(tab.js(f"!document.querySelector('.window[data-id=\"{a}\"]').classList.contains('off-desk')"), "its windows shown")
+            shot("desks")
+            # The pager: a click goes back.
+            tab.js("document.querySelectorAll('.bar .desk-btn')[0].click()")
+            tab.until(f"{S}.desks.current === 0", 5, "the pager's 1 to go back")
+            # Kept by the session: a reload shows them as they were.
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.bar .quick-btn .k-dot-ok')", 30, "the desktop again")
+            tab.until(f"{S}.desks.count === 2 && {S}.wins.get({a})?.desk === 1 && {S}.wins.get({b})?.desk === 1", 10, "the desktops after a reload")
+            # Removing Desktop 2 brings its windows back here.
+            tab.js("document.querySelectorAll('.bar .desk-btn')[1].dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 600, clientY: 770}))")
+            tab.until("document.querySelector('.k-menu-item')", 5, "a desktop's menu")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent.startsWith('Remove Desktop 2')).click()")
+            tab.until(f"{S}.desks.count === 1 && {S}.wins.get({a}).desk === 0 && {S}.wins.get({b}).desk === 0", 5, "its windows back on Desktop 1")
+            tab.until("!document.querySelector('.bar .desks')", 5, "the pager gone again")
+            check(tab.js(f"!document.querySelector('.window[data-id=\"{a}\"]').classList.contains('off-desk')"), "the windows shown")
+
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
 
@@ -820,12 +875,13 @@ def main():
             tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
             tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 8", 15, "the eight default shortcuts")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 10", 15, "the ten default shortcuts")
             rows = sc_rows()
             check([r[0] for r in rows][:4] == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({rows})")
-            check([r[1] for r in rows][4:] == ["Snap the window to the left half", "Snap the window to the right half", "Maximize or restore the window", "Show all windows"],
-                  f"then Super and the arrows, and Super+W ({rows})")
-            check([r[2] for r in rows] == ["Shell"] * 8, "all the shell's")
+            check([r[1] for r in rows][4:] == ["Snap the window to the left half", "Snap the window to the right half", "Maximize or restore the window", "Show all windows",
+                                                "Go to the desktop on the left", "Go to the desktop on the right"],
+                  f"then Super and the arrows, Super+W, Ctrl+Super and the arrows ({rows})")
+            check([r[2] for r in rows] == ["Shell"] * 10, "all the shell's")
             check("usually keep" in rows[3][3], "Alt+Tab marked as kept by browsers")
             check(not tab.js(f"document.querySelector('{SC} .sc-warning')"), "no warning while apps can ask for shortcuts")
             tab.js("webde.manager.active.appShortcutsProblem = 'dbus_off'; webde.manager.active.changed()")
@@ -846,8 +902,8 @@ def main():
             pick(0, "minimize")
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
-            check(stored()[8] == {"keys": "Alt+KeyM", "action": "minimize"}, f"Alt+M to minimize, kept ({stored()})")
-            check(sc_rows()[8][:3] == ["Alt M", "Minimize the window", "Shell"], f"in the list ({sc_rows()[8]})")
+            check(stored()[10] == {"keys": "Alt+KeyM", "action": "minimize"}, f"Alt+M to minimize, kept ({stored()})")
+            check(sc_rows()[10][:3] == ["Alt M", "Minimize the window", "Shell"], f"in the list ({sc_rows()[10]})")
             # A sequence: wait, then minimize.
             add_shortcut("Sequence")
             record(0, "n", "KeyN", 78, 1)
@@ -864,10 +920,10 @@ def main():
             shot("shortcut-sequence")
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
-            seq = stored()[9]
+            seq = stored()[11]
             check(seq == {"keys": "Alt+KeyN", "action": "sequence", "name": "Wait, then minimize", "steps": [{"action": "wait", "ms": 1000}, {"action": "minimize"}]},
                   f"the sequence kept, its steps in order ({seq})")
-            check(sc_rows()[9][1:3] == ["Wait, then minimize", "Sequence"] and sc_rows()[9][0] == "Alt N", f"in the list ({sc_rows()[9]})")
+            check(sc_rows()[11][1:3] == ["Wait, then minimize", "Sequence"] and sc_rows()[11][0] == "Alt N", f"in the list ({sc_rows()[11]})")
             # Send keys: running apps first in its app list.
             add_shortcut("Send keys to an app")
             opts = tab.js("[...document.querySelector('.sc-editor select').options].map(o => o.textContent)")
@@ -878,8 +934,8 @@ def main():
             # The filter chips.
             click_text(f"{SC} .sc-filters button", "Sequences1")
             tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 1", 5, "only the sequence")
-            click_text(f"{SC} .sc-filters button", "All10")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 10", 5, "all of them again")
+            click_text(f"{SC} .sc-filters button", "All12")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 12", 5, "all of them again")
             shot("shortcuts")
             close_settings()
             wid = tab.js("[...webde.manager.active.wins.values()].find(w => w.kind === 'toplevel').id")
@@ -904,8 +960,8 @@ def main():
             tab.js(f"""localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts')),
               {{keys: 'Alt+KeyJ', action: 'minimize'}}, {{keys: 'Alt+KeyJ', action: 'command', command: {json.dumps('touch ' + ran)}}}]))""")
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 12", 15, "the two shortcuts on Alt+J")
-            check("only the first" in sc_rows()[11][3], f"without a multibind, only the first works ({sc_rows()[11][3]})")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 14", 15, "the two shortcuts on Alt+J")
+            check("only the first" in sc_rows()[13][3], f"without a multibind, only the first works ({sc_rows()[13][3]})")
             add_shortcut("Multibind")
             record(0, "j", "KeyJ", 74, 1)
             tab.until("document.querySelectorAll('.sc-editor .sc-members li').length === 2", 5, "what it runs, listed")
@@ -917,8 +973,8 @@ def main():
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
             rows = sc_rows()
-            check(all("Runs with the multibind “Both”" in r[3] for r in rows[10:12]), f"each marked as running with it ({rows[10:12]})")
-            check(rows[12][1:3] == ["Both", "Multibind"] and rows[12][3] == "", f"the multibind, with no warning ({rows[12]})")
+            check(all("Runs with the multibind “Both”" in r[3] for r in rows[12:14]), f"each marked as running with it ({rows[12:14]})")
+            check(rows[14][1:3] == ["Both", "Multibind"] and rows[14][3] == "", f"the multibind, with no warning ({rows[14]})")
             close_settings()
             tab.js(f"webde.manager.active.focus({wid})")
             press("j", "KeyJ", 74, modifiers=1)
@@ -946,11 +1002,11 @@ def main():
             tab.js(f"localStorage.setItem('webde.shortcuts', {json.dumps(before)})")
             # Changed, then deleted, in its editor.
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 10", 15, "the list")
-            tab.js(f"document.querySelectorAll('{SC} .sc-row')[9].click()")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 12", 15, "the list")
+            tab.js(f"document.querySelectorAll('{SC} .sc-row')[11].click()")
             tab.until("document.querySelector('.sc-editor')", 5, "its editor")
             click_text(".sc-editor button", "Delete")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 9", 5, "the sequence gone")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 11", 5, "the sequence gone")
             click_text(f"{SC} button", "Back to the default shortcuts")
             tab.until("localStorage.getItem('webde.shortcuts') === null", 5, "the defaults back")
             close_settings()
@@ -1540,7 +1596,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

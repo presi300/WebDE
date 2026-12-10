@@ -245,6 +245,7 @@ export class Session extends Keyboard {
       case 'notify': this.addNotification(m); break;
       case 'error': toasts.show(String(m.msg), 8000); break;
       case 'notify_close': this.dropNotification(m.id); break;
+      case 'desks': this.setDesks(m.s); break;
       case 'notifications': this.notificationList = [...m.list].reverse(); this.changed(); break;
       case 'pointer_lock': this.onHostPointerLock(m.on ? w || null : null); break;
       case 'dnd': this.setDnd(m.on); break;

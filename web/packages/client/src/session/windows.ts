@@ -45,12 +45,19 @@ const FOCUS_SETTLE = 150;
 
 let nextWebId = -1;
 
+/** Most virtual desktops a session keeps. */
+const MAX_DESKS = 20;
+
 export abstract class Windows extends Connection {
   protected desktop: HTMLElement | null = null;
   private resizeObs: ResizeObserver | null = null;
   protected zTop = 10;
   private cascade = 0;
   private outputTimer = 0;
+  /** Virtual desktops: how many there are and which is shown (0 first).
+   * A window is on one (`w.desk`) or on every one (-1). Kept by the
+   * session for the next page. */
+  desks = { count: 1, current: 0 };
   /** Mobile: what covers the apps (the home screen's app grid, or the
    * switcher), if anything. */
   overlay: 'home' | 'switcher' | null = null;
@@ -179,7 +186,7 @@ export abstract class Windows extends Connection {
 
   private baseWin(id: number, kind: WinKind): Win {
     return {
-      id, kind, title: '', x: 0, y: 0, z: 0, maximized: false, fullscreen: false, minimized: false, sizeOverride: null,
+      id, kind, title: '', x: 0, y: 0, z: 0, desk: this.desks.current, maximized: false, fullscreen: false, minimized: false, sizeOverride: null,
       ssd: true, geo: null, surf: null, input: null, bw: 0, bh: 0, bell: 0,
     };
   }
@@ -214,6 +221,8 @@ export abstract class Windows extends Connection {
     if (m.parent && this.wins.has(m.parent)) {
       w.parent = m.parent;
       if (!m.x11) w.centerOn = m.parent;
+      // Dialogs go where their window is.
+      w.desk = this.wins.get(m.parent)!.desk;
     }
     // X11 apps may ask for a position (m.x/m.y = content origin); honour
     // it if it's on screen, otherwise cascade.
@@ -237,6 +246,10 @@ export abstract class Windows extends Connection {
       w.y = Math.max(0, Math.min(num(st.y, w.y), this.height - KEEP_ON_SCREEN.y));
       w.z = num(st.z, 0);
       this.zTop = Math.max(this.zTop, w.z);
+      const desk = num(st.desk, w.desk);
+      w.desk = desk < 0 ? -1 : Math.floor(desk);
+      // (A desktop it was on that the session forgot: there again.)
+      if (w.desk >= this.desks.count) this.desks.count = w.desk + 1;
       w.centerOn = undefined;
       // It may have been sized for a bigger screen.
       w.fitPending = true;
@@ -267,16 +280,22 @@ export abstract class Windows extends Connection {
     if (w.kind !== 'toplevel' || this.mobile) return;
     this.wmDirty.add(w.id);
     if (this.wmTimer) return;
-    this.wmTimer = window.setTimeout(() => {
-      this.wmTimer = 0;
-      for (const id of this.wmDirty) {
-        const x = this.wins.get(id);
-        if (!x) continue;
-        this.send({ t: 'wm', id, s: { x: Math.round(x.x), y: Math.round(x.y), z: x.z, min: x.minimized, max: x.maximized, tile: x.tiled || undefined, fs: x.fullscreen, restore: x.restore, fsRestore: x.fsRestore } });
-      }
-      this.wmDirty.clear();
-    }, WM_BATCH);
+    this.wmTimer = window.setTimeout(this.sendWm, WM_BATCH);
+    // A reload or a closed tab must not lose the last batch.
+    window.addEventListener('pagehide', this.sendWm, { once: true });
   }
+
+  private sendWm = () => {
+    window.clearTimeout(this.wmTimer);
+    window.removeEventListener('pagehide', this.sendWm);
+    this.wmTimer = 0;
+    for (const id of this.wmDirty) {
+      const x = this.wins.get(id);
+      if (!x) continue;
+      this.send({ t: 'wm', id, s: { x: Math.round(x.x), y: Math.round(x.y), z: x.z, desk: x.desk, min: x.minimized, max: x.maximized, tile: x.tiled || undefined, fs: x.fullscreen, restore: x.restore, fsRestore: x.fsRestore } });
+    }
+    this.wmDirty.clear();
+  };
 
   protected newPopup(m: any) {
     if (this.wins.has(m.id)) this.destroyWin(m.id);
@@ -324,6 +343,8 @@ export abstract class Windows extends Connection {
     const existing = [...this.wins.values()].find((w) => w.kind === 'web' && w.web?.app === app);
     if (existing) {
       if (props) existing.web = { app, props };
+      // Opened again: here, on the desktop shown.
+      if (!this.onDesk(existing)) existing.desk = this.desks.current;
       this.focus(existing.id);
       return existing;
     }
@@ -359,7 +380,7 @@ export abstract class Windows extends Connection {
     if (w.kind !== 'web') setTimeout(() => this.worker.postMessage({ t: 'drop', id }), ghost ? CLOSE_DROP : 0);
     if (this.focusedId === id) {
       this.focusedId = null;
-      const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized)
+      const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized && this.onDesk(x))
         .sort((a, b) => b.z - a.z)[0];
       if (next) this.focus(next.id);
       else this.send({ t: 'focus', id: null });
@@ -448,8 +469,98 @@ export abstract class Windows extends Connection {
     if (w) {
       w.z = ++this.zTop;
       if (w.minimized) w.minimized = false;
+      // A window on another desktop takes the screen there.
+      if (!this.onDesk(w)) this.showDesk(w.desk);
       this.noteWm(w);
     }
+    this.changed();
+  }
+
+  // ------------------------------------------------------------ virtual desktops
+
+  /** On the desktop shown (or on every one). A phone has just one. */
+  onDesk(w: Win) {
+    return this.mobile || w.desk === -1 || w.desk === this.desks.current;
+  }
+
+  /** Top-level windows on the desktop shown, front first (the task bar's,
+   * the switcher's and the overview's). */
+  get deskWindows(): Win[] {
+    return this.appWindows.filter((w) => this.onDesk(w));
+  }
+
+  /** Show desktop `i` (without focusing anything). */
+  private showDesk(i: number) {
+    this.desks.current = Math.max(0, Math.min(i, this.desks.count - 1));
+    this.sendDesks();
+    this.sendVisibility();
+  }
+
+  /** Switch to desktop `i`: its front window gets the keyboard. */
+  switchDesk(i: number) {
+    if (this.mobile) return;
+    i = Math.max(0, Math.min(i, this.desks.count - 1));
+    if (i === this.desks.current) return;
+    this.showDesk(i);
+    const front = this.deskWindows.find((w) => !w.minimized);
+    this.focus(front ? front.id : null);
+  }
+
+  /** A desktop more, after the others; its number. */
+  addDesk(): number {
+    this.desks.count++;
+    this.sendDesks();
+    this.changed();
+    return this.desks.count - 1;
+  }
+
+  /** Remove desktop `i`: its windows go to the one before it (or the
+   * next, for the first). */
+  removeDesk(i: number) {
+    if (this.desks.count <= 1 || i < 0 || i >= this.desks.count) return;
+    const to = i > 0 ? i - 1 : 0;
+    for (const w of this.wins.values()) {
+      if (w.desk === i) w.desk = to;
+      else if (w.desk > i) w.desk--;
+      else continue;
+      this.noteWm(w);
+    }
+    this.desks.count--;
+    const cur = this.desks.current;
+    this.showDesk(cur > i || cur === this.desks.count ? cur - 1 : cur);
+    this.changed();
+  }
+
+  /** Put a window on desktop `i` (-1: every desktop; the count: a new one).
+   * It stays in front if it was: the desktop shown follows it. */
+  moveToDesk(w: Win, i: number, follow = false) {
+    if (i === this.desks.count) this.addDesk();
+    if (i < -1 || i >= this.desks.count) return;
+    for (const x of [w, ...[...this.wins.values()].filter((d) => d.parent === w.id)]) {
+      x.desk = i;
+      this.noteWm(x);
+    }
+    if (follow && i >= 0) this.switchDesk(i);
+    else if (!this.onDesk(w) && this.focusedId === w.id) {
+      const front = this.deskWindows.find((x) => !x.minimized);
+      this.focus(front ? front.id : null);
+    }
+    this.sendVisibility();
+    this.changed();
+  }
+
+  /** The session keeps the desktops for the next page. */
+  private sendDesks() {
+    this.send({ t: 'desks', s: { count: this.desks.count, current: this.desks.current } });
+    this.changed();
+  }
+
+  /** The desktops as the last page left them (before its windows come). */
+  protected setDesks(s: unknown) {
+    const d = s && typeof s === 'object' ? (s as { count?: unknown; current?: unknown }) : {};
+    const count = typeof d.count === 'number' && d.count >= 1 ? Math.min(Math.floor(d.count), MAX_DESKS) : 1;
+    const current = typeof d.current === 'number' ? Math.max(0, Math.min(Math.floor(d.current), count - 1)) : 0;
+    this.desks = { count, current };
     this.changed();
   }
 
@@ -738,10 +849,10 @@ export abstract class Windows extends Connection {
   private sendVisibility() {
     if (!this.connected) return;
     const all = [...this.wins.values()].filter((w) => w.kind === 'toplevel' || w.kind === 'web');
-    const covers = all.filter((o) => !o.minimized && (o.maximized || o.fullscreen));
+    const covers = all.filter((o) => !o.minimized && this.onDesk(o) && (o.maximized || o.fullscreen));
     for (const w of all) {
       if (w.kind !== 'toplevel') continue;
-      const hidden = w.minimized || covers.some((o) => o !== w && o.z > w.z);
+      const hidden = w.minimized || !this.onDesk(w) || covers.some((o) => o !== w && o.z > w.z);
       if (w.hiddenSent === hidden || (w.hiddenSent === undefined && !hidden)) {
         w.hiddenSent = hidden;
         continue;

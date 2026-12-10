@@ -145,6 +145,8 @@ pub struct State {
     /// Apps' notifications still open (oldest first), for viewers that
     /// come later: the page's notification list.
     pub notifications: Vec<serde_json::Value>,
+    /// The page's virtual desktops (see `In::Desks`), for the next page.
+    pub desks: Option<serde_json::Value>,
     /// The connected page shows this session.
     pub visible: bool,
     /// The session's private D-Bus session bus.

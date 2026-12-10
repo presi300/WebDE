@@ -6,7 +6,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { SearchField, WindowCard } from '../../kit';
+import { Plus, X } from 'lucide-react';
+import { cls, Icon, IconButton, SearchField, WindowCard } from '../../kit';
+import { deskActions, deskName } from '../Desks';
 import { appName, loadApps } from '../bar/apps';
 import { WindowIcon, WindowStill } from '../thumb';
 import { openMenu } from '../ui';
@@ -20,8 +22,6 @@ const PAD = 32;
 const GAP = 16;
 const CARD_HEAD = 34;
 const CARD_PAD = 16;
-/** The search field's band at the top. */
-const HEAD = 72;
 
 interface Placed { w: Win; width: number; height: number }
 
@@ -57,11 +57,11 @@ export default function Overview({ s }: { s: Session }) {
   const [apps, setApps] = useState<App[]>([]);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [sel, setSel] = useState<number | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => { loadApps().then(setApps); }, []);
   useLayoutEffect(() => {
-    const el = root.current;
+    const el = body.current;
     if (!el) return;
     const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
     measure();
@@ -72,10 +72,10 @@ export default function Overview({ s }: { s: Session }) {
   useEffect(() => { search.current?.focus(); }, []);
 
   const words = q.trim().toLowerCase();
-  const wins = useMemo(() => s.appWindows.filter((w) => !words || `${w.title} ${appName(w, apps)}`.toLowerCase().includes(words)),
+  const wins = useMemo(() => s.deskWindows.filter((w) => !words || `${w.title} ${appName(w, apps)}`.toLowerCase().includes(words)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [s.version, words, apps]);
-  const rows = arrange(wins, box.w - PAD * 2, box.h - HEAD - PAD);
+  const rows = arrange(wins, box.w - PAD * 2, box.h - PAD);
   const flat = rows.flat();
   // The window picked: the one asked for, else the one in front.
   const picked = flat.find((p) => p.w.id === sel)?.w ?? flat[0]?.w;
@@ -99,9 +99,9 @@ export default function Overview({ s }: { s: Session }) {
   };
 
   return (
-    <div ref={root} className="overview" role="dialog" aria-label="All windows"
-      // A press anywhere but on a window or the search closes it.
-      onPointerDown={(e) => { if (e.button === 0 && !(e.target as Element).closest('.k-wcard, .overview-search')) overview.set(false); }}>
+    <div className="overview" role="dialog" aria-label="All windows"
+      // A press anywhere but on a window, a desktop or the search closes it.
+      onPointerDown={(e) => { if (e.button === 0 && !(e.target as Element).closest('.k-wcard, .overview-search, .ov-desks')) overview.set(false); }}>
       <div className="overview-head">
         <SearchField ref={search} className="overview-search" value={q} placeholder="Type to find a window"
           aria-label="Find a window" onChange={(v) => { setQ(v); setSel(null); }}
@@ -113,12 +113,15 @@ export default function Overview({ s }: { s: Session }) {
             if (dir && !(q && (dir === 'left' || dir === 'right'))) { e.preventDefault(); step(dir); }
           }} />
       </div>
+      {!s.mobile && <DeskStrip s={s} />}
+      <div ref={body} className="overview-body">
       {flat.length ? (
         <div className="overview-rows" role="listbox" aria-label="Windows">
           {rows.map((row, i) => (
             <div key={i} className="overview-row">
               {row.map(({ w, width, height }) => (
                 <div key={w.id} className="overview-item" data-id={w.id} style={{ '--wcard-w': `${width + CARD_PAD}px`, '--ov-still-h': `${height}px` } as React.CSSProperties}
+                  draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, String(w.id)); e.dataTransfer.effectAllowed = 'move'; }}
                   onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); s.close(w); } }}
                   onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}>
                   <WindowCard title={w.title} option active={w === picked} minimized={w.minimized}
@@ -131,8 +134,62 @@ export default function Overview({ s }: { s: Session }) {
           ))}
         </div>
       ) : (
-        <div className="overview-empty">{words ? `No window matches “${q.trim()}”.` : 'No windows open.'}</div>
+        <div className="overview-empty">{words ? `No window matches “${q.trim()}”.` : s.desks.count > 1 ? `No windows on ${deskName(s.desks.current)}.` : 'No windows open.'}</div>
       )}
+      </div>
+    </div>
+  );
+}
+
+/** What a window card carries when it's dragged onto a desktop. */
+const DRAG_TYPE = 'application/x-webde-window';
+/** A desktop's picture: this wide. */
+const DESK_W = 148;
+
+/** The desktops, as small pictures of their windows: click one to show it,
+ * drop a window on one to move it there, + for another. */
+function DeskStrip({ s }: { s: Session }) {
+  const [over, setOver] = useState<number | null>(null);
+  const { count, current } = s.desks;
+  const k = DESK_W / Math.max(1, s.width), h = Math.round(s.height * k);
+  const drop = (i: number) => (e: React.DragEvent) => {
+    e.preventDefault();
+    setOver(null);
+    const w = s.wins.get(Number(e.dataTransfer.getData(DRAG_TYPE)));
+    if (w) s.moveToDesk(w, i);
+  };
+  const target = (i: number) => ({
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(i); } },
+    onDragLeave: () => setOver((o) => (o === i ? null : o)),
+    onDrop: drop(i),
+  });
+  return (
+    <div className="ov-desks" role="group" aria-label="Desktops">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className={cls('ov-desk', i === current && 'current', over === i && 'over')} {...target(i)}>
+          <button type="button" className="ov-desk-pic" style={{ width: DESK_W, height: h }} aria-pressed={i === current}
+            aria-label={deskName(i)} title={deskName(i)}
+            onClick={() => s.switchDesk(i)} onContextMenu={(e) => openMenu(e, deskActions(s, i))}>
+            {s.appWindows.filter((w) => (w.desk === i || w.desk === -1) && !w.minimized).sort((a, b) => a.z - b.z).map((w) => {
+              const size = s.contentSize(w);
+              return (
+                <span key={w.id} className="ov-desk-win" style={{ left: w.x * k, top: w.y * k, width: Math.max(8, size.w * k), height: Math.max(6, (size.h + 32) * k) }}>
+                  <WindowIcon w={w} size={14} />
+                </span>
+              );
+            })}
+          </button>
+          <span className="ov-desk-name">{deskName(i)}</span>
+          {count > 1 && (
+            <IconButton className="ov-desk-remove" icon={X} size="sm" label={`Remove ${deskName(i)}`} onClick={() => s.removeDesk(i)} />
+          )}
+        </div>
+      ))}
+      <div className={cls('ov-desk', 'add', over === count && 'over')} {...target(count)}>
+        <button type="button" className="ov-desk-pic" style={{ width: Math.round(h * 0.75), height: h }} aria-label="Add a desktop" title="Add a desktop (or drop a window here)"
+          onClick={() => s.addDesk()}><Icon icon={Plus} /></button>
+        <span className="ov-desk-name">&nbsp;</span>
+      </div>
     </div>
   );
 }

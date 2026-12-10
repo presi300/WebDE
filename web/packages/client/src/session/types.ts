@@ -42,6 +42,8 @@ export interface Win {
   /** Fills the screen: no title bar, the bars hide while it's focused. */
   fullscreen: boolean;
   fsRestore?: Rect & { maximized: boolean; tiled?: Tile | null };
+  /** The virtual desktop it's on (0 first; -1 every desktop). */
+  desk: number;
   /** Snapped to half or a quarter of the screen (see Session.tile). */
   tiled?: Tile | null;
   minimized: boolean;

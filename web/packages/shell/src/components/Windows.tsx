@@ -10,6 +10,7 @@ import { Icon, TitleBar, type LucideIcon } from '../kit';
 import { type Session, type Win } from '@webde/client';
 import { useShell } from '../shell/config';
 import { AppIcon, openMenu, type MenuItem } from './ui';
+import { deskMenu } from './Desks';
 import { WebApp } from './WebApps';
 
 /** Puts a window's session-owned canvas and input area into the frame. */
@@ -79,6 +80,7 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
       { label: 'Right half', icon: PanelRightIcon, checked: w.tiled === 'right', action: () => s.tile(w, w.tiled === 'right' ? null : 'right') },
       ...(w.tiled && w.tiled !== 'left' && w.tiled !== 'right' ? [{ label: 'Own size again', icon: SquareIcon, action: () => s.tile(w, null) }] : []),
     ] : []),
+    ...(!s.mobile && (w.kind === 'toplevel' || w.kind === 'web') ? [deskMenu(s, w)] : []),
     { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
     { separator: true },
     { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) },
@@ -105,7 +107,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
   const titlebar = s.hasTitlebar(w);
   const fit = s.fitScale(w);
   const cls = ['window', w.kind === 'web' ? 'web' : '', focused ? 'focused' : '', w.ssd ? '' : 'csd',
-    w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', blocked ? 'blocked' : '', w.preview ? 'resize-preview' : ''].join(' ');
+    w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', s.onDesk(w) ? '' : 'off-desk', blocked ? 'blocked' : '', w.preview ? 'resize-preview' : ''].join(' ');
 
   const icon = w.kind === 'web' ? <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindowIcon} size={14} /> : <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={16} />;
 

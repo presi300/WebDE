@@ -809,7 +809,9 @@ other) or by right-clicking bars, the desktop, icons and title bars:
 
   The defaults are **Super** on its own and **Alt+F1** for Apps, **Alt+`** and **Alt+Tab**
   to switch windows (with Shift, backwards), **Super+Left**, **Super+Right** and
-  **Super+Up** to snap a window to a half or maximize it, and **Super+W** for all windows. A key is recorded by pressing it (a modifier on its own
+  **Super+Up** to snap a window to a half or maximize it, **Super+W** for all windows, and
+  **Ctrl+Super+Left** and **Ctrl+Super+Right** for the desktop on either side (moving the
+  window there too has no keys by default). A key is recorded by pressing it (a modifier on its own
   counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
   gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
@@ -821,6 +823,19 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   Typing finds windows by title or app; the arrows pick one and Enter brings it forward, as
   does a click; middle-click closes one, right-click gives its menu. Escape clears the
   search, then closes; so does a click on the empty space. (A phone shows its switcher.)
+  Along the top are the session's desktops, each with a small picture of its windows: click
+  one to go there, drag a window onto one to move it, × removes one, + adds one.
+- **Desktops** (virtual desktops, up to 20 in each session; sessions stay separate from
+  them): each window is on one desktop, or on every desktop. New windows open on the one
+  you're on, dialogs on their parent's. Going to another desktop hides the rest (their apps
+  are told nobody sees them, as for a minimized window). The task bar, the window switcher
+  and All windows show the windows of the desktop you're on; bringing forward a window on
+  another desktop (from a notification, say) goes there. Add desktops in All windows; the
+  **Desktops** bar widget (in the default bar; hidden while there's only one) shows a
+  button per desktop, right-click one to remove it or add another. The window menu's
+  **Move to desktop** moves a window (and its dialogs) to one, to every desktop, or to a new
+  one. Removing a desktop moves its windows to the one before it (the first's to the next). The session keeps the
+  desktops, the one you're on, and each window's.
 - **Window switcher** (**Alt+`** or **Alt+Tab**; see **Shell shortcuts**): the session's
   windows, most recent first, minimized ones too (dimmed, marked "Minimized"), with the window
   before the one in front picked. Tab (or the shortcut again) moves on, Shift+Tab back, Q
@@ -1148,7 +1163,7 @@ not now), `app_shortcut` (app, id, `pressed`), `app_shortcut_set` (app, id, keys
 `app_shortcuts_forget` (app), `send_keys` (id: a window; `codes`: up to 8 evdev codes, pressed in
 order then released backwards, with the keyboard lent to that window meanwhile), `fs_list`,
 `fs_places`, `fs_mkdir`, `fs_find` (path, query, hidden: names below a folder) (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
-index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window: kept for the next page, which gets it back as `wm` in `new_toplevel`), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
+index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window, `desk` included (-1: every desktop): kept for the next page, which gets it back as `wm` in `new_toplevel`), `desks` (`s`: the desktops, `count` and `current`; kept for the next page, at most 4 KB), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
 `stop`/`seek` + `position` s), `volume` (mixer: `target` `sink`/`source`/`sink_input`/`source_output`,
 `id` for app streams, `volume` percent, `mute`). `configure` also carries `fullscreen`, and `tiled` (the screen edges a snapped window
 touches: top 1, bottom 2, left 4, right 8).
@@ -1166,7 +1181,7 @@ took the session), `pointer_lock`, `wake_lock`, `modal`, `bell`, `ime` (caret re
 every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
 none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify` (with `time`, when it came), `notify_close`,
-`notifications` (the open ones, oldest first, when a page attaches), `file_chooser` / `file_chooser_close` (an app's
+`notifications` (the open ones, oldest first, when a page attaches), `desks` (the desktops as the last page left them, after `hello` and before the windows), `file_chooser` / `file_chooser_close` (an app's
 file dialog), `app_shortcuts` (every app's kept shortcuts: app, then id, keys, label,
 description, `active` while a running app has bound it; on every change and when a page
 attaches), `app_shortcuts_request` / `app_shortcuts_request_close` (an app asking for

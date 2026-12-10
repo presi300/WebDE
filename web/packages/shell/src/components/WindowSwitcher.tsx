@@ -45,7 +45,7 @@ export function switchWindows(ctx: ShortcutContext) {
   if (!s) return;
   if (s.mobile || manager.info(s.id)?.mobile) { s.setOverlay(s.overlay === 'switcher' ? null : 'switcher'); return; }
   if (state) { move(ctx.reverse ? -1 : 1); return; }
-  const wins = s.appWindows;
+  const wins = s.deskWindows;
   const front = wins[0] && wins[0].id === s.focusedId && !wins[0].minimized;
   let sel = wins.length > 1 && front ? wins[1].id : wins[0]?.id ?? -1;
   if (ctx.reverse && wins.length) sel = wins[wins.length - 1].id;

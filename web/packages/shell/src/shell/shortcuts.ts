@@ -77,6 +77,10 @@ const ACTIONS: ShellAction[] = [
   { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
   { id: 'overview', label: 'Show all windows', run: () => overview.toggle() },
+  { id: 'desk-prev', label: 'Go to the desktop on the left', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current - 1); } },
+  { id: 'desk-next', label: 'Go to the desktop on the right', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current + 1); } },
+  { id: 'desk-move-prev', label: 'Move the window to the desktop on the left', run: () => { const f = focused(); if (f && f.s.desks.current > 0) f.s.moveToDesk(f.w, f.s.desks.current - 1, true); } },
+  { id: 'desk-move-next', label: 'Move the window to the desktop on the right (a new one past the last)', run: () => { const f = focused(); if (f) f.s.moveToDesk(f.w, f.s.desks.current + 1, true); } },
   { id: 'close', label: 'Close the window', run: () => { const f = focused(); if (f) f.s.close(f.w); } },
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
   { id: 'tile-left', label: 'Snap the window to the left half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'left' ? null : 'left'); } },
@@ -103,6 +107,7 @@ export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence'
 
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, Super
  * and the arrows snap and maximize, Super+W shows all windows (as KDE's),
+ * Ctrl+Super and the arrows go to the next desktop (as Windows'),
  * as on other desktops; and Alt+` too, as
  * browsers keep Alt+Tab (where the browser or the system keeps a key, it
  * never gets here). */
@@ -115,6 +120,8 @@ const DEFAULTS: Binding[] = [
   { keys: 'Super+ArrowRight', action: 'tile-right' },
   { keys: 'Super+ArrowUp', action: 'maximize' },
   { keys: 'Super+KeyW', action: 'overview' },
+  { keys: 'Ctrl+Super+ArrowLeft', action: 'desk-prev' },
+  { keys: 'Ctrl+Super+ArrowRight', action: 'desk-next' },
 ];
 
 export function installShortcuts() {
@@ -126,5 +133,5 @@ export function installShortcuts() {
 export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
-  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW',
+  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW', 'Ctrl+Super+ArrowLeft', 'Ctrl+Super+ArrowRight',
 ]);

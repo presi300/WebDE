@@ -124,7 +124,7 @@ export function appName(w: Win, apps: App[]): string {
 /** Pinned apps first (in their order, running or not), then the other
  * running apps in the order they started. Windows oldest first. */
 export function appGroups(s: Session | null, pinned: Launcher[], apps: App[]): AppGroup[] {
-  const wins = s ? s.appWindows.slice().sort((a, b) => a.id - b.id) : [];
+  const wins = s ? s.deskWindows.sort((a, b) => a.id - b.id) : [];
   const claimed = new Set<number>();
   const out: AppGroup[] = pinned.map((p) => {
     const keys = launcherKeys(p.cmd, p.icon);

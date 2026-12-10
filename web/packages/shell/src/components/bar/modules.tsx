@@ -4,7 +4,7 @@
 
 import { useRef, useState, type ComponentType } from 'react';
 import {
-  AppWindow, ClipboardPaste, Clock, Gauge, Keyboard, Layers, LayoutGrid, LayoutPanelTop, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
+  AppWindow, ClipboardPaste, Clock, Columns3, Gauge, Keyboard, Layers, LayoutGrid, LayoutPanelTop, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
   Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SlidersHorizontal, SquareTerminal, Volume2, X as XIcon,
 } from 'lucide-react';
 import { launch, type Session } from '@webde/client';
@@ -23,6 +23,7 @@ import { TasksModule } from './TaskManager';
 import { TrayModule } from './Tray';
 import { QuickModule } from '../QuickSettings';
 import { overview } from '../overview/state';
+import { DesksModule } from '../Desks';
 
 /** What a module's view gets. */
 export interface ModuleProps {
@@ -61,6 +62,8 @@ export const MODULES: Record<BarWidgetType, BarModule> = {
   tray: { name: 'Tray', description: 'Status icons of apps, and the running apps (including background ones)', icon: AppWindow, View: TrayModule },
   keyboard: { name: 'On-screen keyboard', description: 'Shows the phone or tablet keyboard, for typing into apps (only on touch screens)', icon: Keyboard,
     View: ({ s }) => (s && hasTouch() ? <KeyboardButton s={s} /> : null) },
+  desks: { name: 'Desktops', description: 'A button per virtual desktop, to switch (shown once there are two; scroll to move along)', icon: Columns3,
+    View: DesksModule },
   overview: { name: 'All windows', description: 'Shows every window side by side, to pick one (also Super+W)', icon: LayoutPanelTop,
     View: ({ vertical }) => (
       <button className="bar-btn icon overview-btn" title="Show all windows" aria-label="Show all windows" data-vertical={vertical || undefined}

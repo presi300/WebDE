@@ -41,7 +41,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
    - Follow-ups from the security review (2026-12-09). Verdict: fine on a LAN or VPN, not for the open internet yet. Kiosk-side fixes left out on purpose.
      - Cookie rotation: renew the device cookie regularly so a stolen copy goes stale, instead of one bearer cookie for a year. Backend only.
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
-4. **The shell:** the 11/12 pass continues as the components rework (docs/COMPONENTS.md's six steps, each moving its screens onto the new components; all six steps done 2026-12-10). With it, 30 (the window switcher, shortcuts and apps' global shortcuts: done 2026-12-10, see done_work.md). Then 14 (with 4), 26 (PWA), 3's UI, 16's settings.
+4. **The shell:** the 11/12 pass continues as the components rework (docs/COMPONENTS.md's six steps, each moving its screens onto the new components; all six steps done 2026-12-10). With it, 30 (the window switcher, shortcuts and apps' global shortcuts: done 2026-12-10, see done_work.md). Then 14 (with 4: done 2026-12-10, see done_work.md), 26 (PWA), 3's UI, 16's settings.
 5. **Streaming:** 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI). (6, Opus sound: done 2026-12-10, see done_work.md.)
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
@@ -49,7 +49,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 ### Dependencies behind this order
 
-- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 2 (upscaling settings), 3 (stats, preview, who's connected), 14 (notification centre, quick settings, context menus), 16 (their settings), 17 (game overlay), the extra apps.
+- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 2 (upscaling settings), 3 (stats, preview, who's connected), 16 (their settings), 17 (game overlay), the extra apps.
 - Zero-copy (8) and 2's stream scale: the scaling down is done on the CPU for now (2026-12-10); zero-copy moves it onto the GPU (the VAAPI scaler) for busy windows. Zero-copy also comes before the host-side work of 18 (it changes the same pipeline).
 - Not waiting on zero-copy: 2's FSR 1 upscaling in the browser and its render scale (they don't touch the host's encode path; render scale even cuts today's GPU→CPU copy).
 - 7 (Xwayland at the browser's scale) together with or before 2's render scale for X11/Wine games: both change how Xwayland's screen is sized.
@@ -127,14 +127,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - The UI components need to be written in a way that allows easier creation of future modules (no hardcoded backend functions unless strictly necessary, etc...), well defined and simple to use functions, intuitive controls, etc...
     - The default style presented by WebDE needs to be approachable to users, yet elegant and fast. Bar on the bottom, simple widgets, window decorations on the left side.
     - The pass so far (decisions, steps 1–8 and the fixes after) is in done_work.md. It continues as the components rework: docs/DESIGN.md (the direction), docs/COMPONENTS.md (the build order: small pieces, layout, choosers, data, input, shell pieces), the design canvas as a reference. Step 1 (small pieces) done 2026-12-10.
-14. Usability (standard desktop features):
-    - Window snapping: drag to edges for halves and corners, to the top to maximize, with a preview outline (with 4). *Done 2026-12-10: halves, quarters and the top, with an outline under the dragged window; own size back when dragged away; xdg-shell tiled states; kept by the session; the window menu, Super+arrows and a setting in Appearance.*
-    - Keyboard shortcuts for the shell: moved into 30 (2026-12-10).
-    - Notification centre: past notifications, not only pop-ups. *Done 2026-12-10: in the clock's menu beside the calendar (a dot on the clock), kept by the session for later viewers, with Clear all and Do not disturb; on a phone in the panel.*
-    - One quick settings panel on the desktop (sound, microphone, session, streaming quality, log out), like the phone mode's. *Done 2026-12-10: the Quick settings bar widget (in the default bar instead of Sound and Status, which stay as widgets); one panel shared with the phone's sheet.*
-    - Context menus where they're expected: desktop, taskbar items, title bars. *Done 2026-12-10: the three were there; added apps' own actions (`[Desktop Action]`, in the launcher's, the task bar's and the phone's menus) and a test of all of them. Snapping and desktops add their items to the window menu with their parts.*
-    - An overview effect that shows all windows (look at GNOME). *Done 2026-12-10: All windows (Super+W as KDE's, the desktop's menu, a bar widget): every window side by side, search, keys, loaded on demand. The file dialog loads on demand too now, to keep the main script small.*
-    - "Virtual desktops" per session. Sessions are entirely separate from virtual desktops, but we should support them per session (look at GNOME/KDE Plasma).
 15. Wayland protocols (all supported by smithay 0.7; mostly wiring):
     - Worth doing:
         - content-type-v1: apps say "game", "video" or "photo"; choose video vs lossless from the first frame instead of guessing from update rate.

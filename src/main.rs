@@ -456,6 +456,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         audio_wanted: false,
         audio_opus: false,
         notifications: Vec::new(),
+        desks: None,
         visible: true,
         bus: None,
         portal_events: None,

@@ -9,6 +9,7 @@
 .overview-head { flex: none; display: flex; justify-content: center; align-items: center; height: 72px; }
 .overview-search { width: min(420px, calc(100% - 64px)); }
 .overview-search input { height: 38px; }
+.overview-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .overview-rows {
   flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center;
   gap: 16px; padding: 0 32px 32px;
@@ -22,3 +23,25 @@
 .overview .k-wcard-still { aspect-ratio: auto; height: var(--ov-still-h); }
 .overview .k-wcard-still > canvas { width: 100%; height: 100%; object-fit: contain; }
 .overview-empty { flex: 1; display: grid; place-items: center; color: var(--text-weak); padding-bottom: 72px; }
+
+/* The desktops, above the windows. */
+.ov-desks { flex: none; display: flex; justify-content: center; align-items: flex-start; gap: 12px; padding: 0 32px 20px; overflow-x: auto; }
+.ov-desk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.ov-desk-pic {
+  position: relative; display: grid; place-items: center; overflow: hidden; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-solid) 45%, transparent); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm); cursor: var(--cur-pointer, pointer);
+}
+.ov-desk-pic:hover { background: color-mix(in srgb, var(--surface-solid) 70%, transparent); }
+.ov-desk-pic:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ov-desk.current .ov-desk-pic { box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-sm); }
+.ov-desk.over .ov-desk-pic { background: var(--accent-weak); box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-sm); }
+.ov-desk-win {
+  position: absolute; display: grid; place-items: center; box-sizing: border-box; border-radius: 3px;
+  background: var(--surface-solid); box-shadow: 0 0 0 1px var(--border-strong), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.ov-desk-name { font-size: var(--text-xs); color: var(--text-weak); }
+.ov-desk.current .ov-desk-name { color: var(--text); font-weight: var(--weight-strong); }
+.ov-desk-remove { position: absolute; top: -8px; right: -8px; opacity: 0; background: var(--surface-solid); box-shadow: var(--shadow-sm); border-radius: 50%; }
+.ov-desk:hover .ov-desk-remove, .ov-desk-remove:focus-visible { opacity: 1; }
+@media (hover: none) { .ov-desk-remove { opacity: 1; } }

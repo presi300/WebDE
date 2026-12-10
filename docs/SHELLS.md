@@ -91,6 +91,11 @@ The library asks the shell for a few things; each has a default.
 - **Snapping**: `session.tile(w, 'left' | 'right' | 'top-left' | … | null)`, `w.tiled`,
   `tileRect(w, tile)`; while a window is dragged to an edge, `session.snapPreview` is the
   rectangle it will snap to (draw an outline there; the default shell's is `.snap-preview`).
+- **Desktops**: `session.desks` (`count`, `current`), `w.desk` (-1: every desktop),
+  `session.deskWindows` (the windows to list in a task bar or switcher), `onDesk(w)`,
+  `switchDesk(i)`, `addDesk()`, `removeDesk(i)`, `moveToDesk(w, i, follow?)`. Windows on
+  other desktops stay in `wins`: hide them (the default shell's `.window.off-desk`); the
+  library tells their apps they can't be seen.
 
 ## The window manager and its hooks
 

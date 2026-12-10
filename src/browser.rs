@@ -72,6 +72,9 @@ enum In {
     Hidden { id: u32, on: bool },
     /// How the page shows a window, to give the next page (see `Win::wm`).
     Wm { id: u32, s: Json },
+    /// The session's virtual desktops as the page shows them (how many,
+    /// which one): kept for the next page, like `Wm`.
+    Desks { s: Json },
     /// The shell's appearance (for apps, through the Settings portal).
     Appearance(Json),
     /// A file dialog's answer: `uris` (none: cancelled), `choices`, `filter`.
@@ -204,6 +207,10 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             sound_format(state);
             state.send_json(json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
                 "app_shortcuts_problem": crate::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())}));
+            // Before the windows, which say which desktop they're on.
+            if let Some(d) = &state.desks {
+                state.send_json(json!({"t": "desks", "s": d}));
+            }
             tray(state, crate::tray::Cmd::Refresh);
             state.send_json(json!({"t": "notifications", "list": state.notifications}));
             if let Some(m) = &state.media {
@@ -419,6 +426,11 @@ fn handle_msg(state: &mut State, msg: In) {
             if s.is_object() && s.to_string().len() <= 2048
                 && let Some(w) = state.win_mut(id) {
                 w.wm = Some(s);
+            }
+        }
+        In::Desks { s } => {
+            if s.is_object() && s.to_string().len() <= 4096 {
+                state.desks = Some(s);
             }
         }
         In::PadAdd { i } => {
