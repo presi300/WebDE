@@ -9,7 +9,7 @@ import { cursors } from '../cursors';
 import { Connection } from './connection';
 import { animationsOn, keysink } from './page';
 import { windowPolicy, type DesktopInfo } from './policy';
-import { TITLEBAR_H, type Rect, type Size, type Win, type WinKind } from './types';
+import { TILE_EDGES, TITLEBAR_H, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
 
 /** Size a window gets back when it never had one of its own (restored
  * from maximized or fullscreen before its first frame). */
@@ -78,6 +78,7 @@ export abstract class Windows extends Connection {
         for (const w of this.wins.values()) {
           if (w.fullscreen) this.setFullscreen(w, true);
           else if (w.maximized) this.maximize(w, true);
+          else if (w.tiled && !this.mobile) this.tile(w, w.tiled);
           else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
           else this.fitDesktop(w);
         }
@@ -249,6 +250,7 @@ export abstract class Windows extends Connection {
     // Asked for before it was shown (games often start fullscreen).
     if (m.fullscreen || st?.fs) this.setFullscreen(w, true);
     else if (st ? st.max : m.maximized || (this.mobile && !w.parent)) this.maximize(w, true);
+    else if (st?.tile && st.tile in TILE_EDGES) this.tile(w, st.tile);
     if (st?.restore) w.restore = st.restore;
     if (st?.fsRestore && w.fullscreen) w.fsRestore = st.fsRestore;
     if (st?.min) this.minimize(w, true);
@@ -270,7 +272,7 @@ export abstract class Windows extends Connection {
       for (const id of this.wmDirty) {
         const x = this.wins.get(id);
         if (!x) continue;
-        this.send({ t: 'wm', id, s: { x: Math.round(x.x), y: Math.round(x.y), z: x.z, min: x.minimized, max: x.maximized, fs: x.fullscreen, restore: x.restore, fsRestore: x.fsRestore } });
+        this.send({ t: 'wm', id, s: { x: Math.round(x.x), y: Math.round(x.y), z: x.z, min: x.minimized, max: x.maximized, tile: x.tiled || undefined, fs: x.fullscreen, restore: x.restore, fsRestore: x.fsRestore } });
       }
       this.wmDirty.clear();
     }, WM_BATCH);
@@ -486,7 +488,9 @@ export abstract class Windows extends Connection {
     if (!on && this.mobile) { this.layout(w); return; }
     const t = this.hasTitlebar(w) ? TITLEBAR_H : 0;
     if (on) {
-      if (!w.maximized) w.restore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h };
+      // A snapped window keeps the size it had before it was snapped.
+      if (!w.maximized && !w.tiled) w.restore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h };
+      w.tiled = null;
       w.maximized = true;
       // What layer surfaces' exclusive zones (an app's bar) leave free,
       // unless the shell says otherwise.
@@ -503,6 +507,53 @@ export abstract class Windows extends Connection {
       if (w.kind === 'web') w.geo = { x: 0, y: 0, w: w.restore.w, h: w.restore.h };
       else this.send({ t: 'configure', id: w.id, w: w.restore.w, h: w.restore.h, maximized: false });
     }
+    this.layout(w);
+  }
+
+  /** The part of the screen a tile takes (title bar included): half or a
+   * quarter of what a maximized window fills. */
+  tileRect(w: Win, tile: Tile): Rect {
+    const a = windowPolicy().maximizedArea?.(w, this.desktopInfo) ?? this.workArea;
+    const hw = Math.floor(a.w / 2), hh = Math.floor(a.h / 2);
+    const right = tile === 'right' || tile.endsWith('-right'), bottom = tile.startsWith('bottom');
+    return {
+      x: right ? a.x + hw : a.x,
+      y: bottom ? a.y + hh : a.y,
+      w: right ? a.w - hw : hw,
+      h: tile === 'left' || tile === 'right' ? a.h : bottom ? a.h - hh : hh,
+    };
+  }
+
+  /** Snaps a window to half or a quarter of the screen, or (null) gives it
+   * back the place and size it had before. */
+  tile(w: Win, tile: Tile | null) {
+    if (w.kind !== 'toplevel' && w.kind !== 'web') return;
+    if (w.fullscreen) {
+      if (w.fsRestore) { w.fsRestore.tiled = tile; w.fsRestore.maximized = false; }
+      return;
+    }
+    if (this.mobile) return;
+    if (!tile) {
+      if (!w.tiled) return;
+      w.tiled = null;
+      w.sizeOverride = null;
+      const r = w.restore;
+      if (r) w.x = r.x, w.y = r.y;
+      const size = { w: r?.w || FALLBACK_SIZE.w, h: r?.h || FALLBACK_SIZE.h };
+      if (w.kind === 'web') w.geo = { x: 0, y: 0, ...size };
+      else this.send({ t: 'configure', id: w.id, ...size, maximized: false });
+      this.layout(w);
+      return;
+    }
+    if (!w.maximized && !w.tiled) w.restore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h };
+    w.maximized = false;
+    w.tiled = tile;
+    const r = this.tileRect(w, tile), t = this.hasTitlebar(w) ? TITLEBAR_H : 0;
+    w.x = r.x; w.y = r.y;
+    w.sizeOverride = { w: r.w, h: r.h - t };
+    w.fitAsked = undefined;
+    if (w.kind === 'web') w.geo = { x: 0, y: 0, ...w.sizeOverride };
+    else this.send({ t: 'configure', id: w.id, ...w.sizeOverride, maximized: false, tiled: TILE_EDGES[tile] });
     this.layout(w);
   }
 
@@ -607,7 +658,9 @@ export abstract class Windows extends Connection {
   setFullscreen(w: Win, on: boolean) {
     if (on) {
       if (!w.fullscreen) {
-        w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized };
+        // A snapped window's place is its tile's; its own size is kept in
+        // `restore`, so it goes back to the tile.
+        w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized, tiled: w.tiled };
         // Let the browser go fullscreen too, if it allows it now (right
         // after a key press or click, e.g. F11 in the app).
         if (!document.fullscreenElement) {
@@ -634,6 +687,13 @@ export abstract class Windows extends Connection {
       if (r?.maximized) {
         w.maximized = false;
         this.maximize(w, true);
+        return;
+      }
+      if (r?.tiled) {
+        w.tiled = null;
+        const keep = w.restore;
+        this.tile(w, r.tiled);
+        w.restore = keep;
         return;
       }
       if (r) { w.x = r.x; w.y = r.y; }

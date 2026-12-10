@@ -743,8 +743,15 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   e.g. F11 or a game, or from the window menu) hides the bars, which slide in at the screen
   edge, and makes the browser fullscreen too if it allows. Double-clicking a title bar
   (WebDE's or an app's own) maximizes and restores; a drag only starts once the pointer
-  moves. Each window's place, size before maximizing, stacking, and whether it's
-  minimized, maximized or fullscreen are kept by the session: a tab that reconnects (or
+  moves. **Snapping**: drag a window by its title bar to a side of the screen for that half,
+  near a corner for that quarter, or to the top to maximize it; an outline shows where it
+  will go before you let go. Dragged away, it gets its own size back. Snapped windows are
+  told so (xdg-shell's tiled states, so apps that draw their own frame square their corners).
+  Also in the window menu (Left half, Right half) and with **Super+Left**, **Super+Right**
+  and **Super+Up** (maximize) where those keys reach the page; turned off in Appearance →
+  Snap windows to the screen's edges. Each window's place, size before maximizing or
+  snapping, stacking, and whether it's minimized, maximized, snapped or fullscreen are kept
+  by the session: a tab that reconnects (or
   another device) shows the windows as they were, kept within its own screen.
   The title bar's buttons are on the left by default, as traffic lights (close, maximize,
   minimize; their symbols show on hover, and they're grey on windows in the back), with the
@@ -800,8 +807,9 @@ other) or by right-clicking bars, the desktop, icons and title bars:
     sequence it runs again doesn't loop.
   - **App's own**: see Portals, Global shortcuts; apps ask for these themselves.
 
-  The   defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**
-  to switch windows (with Shift, backwards). A key is recorded by pressing it (a modifier on its own
+  The defaults are **Super** on its own and **Alt+F1** for Apps, **Alt+`** and **Alt+Tab**
+  to switch windows (with Shift, backwards), and **Super+Left**, **Super+Right** and
+  **Super+Up** to snap a window to a half or maximize it. A key is recorded by pressing it (a modifier on its own
   counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
   gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
@@ -1136,7 +1144,8 @@ order then released backwards, with the keyboard lent to that window meanwhile),
 `fs_places`, `fs_mkdir`, `fs_find` (path, query, hidden: names below a folder) (file dialogs), `pad_add` / `pad_remove` / `pad` (a controller:
 index, buttons 0..1, axes -1..1), `hidden` (a window can't be seen), `wm` (how the page shows a window: kept for the next page, which gets it back as `wm` in `new_toplevel`), `media` (player, `play_pause`/`play`/`pause`/`next`/`previous`/
 `stop`/`seek` + `position` s), `volume` (mixer: `target` `sink`/`source`/`sink_input`/`source_output`,
-`id` for app streams, `volume` percent, `mute`). `configure` also carries `fullscreen`.
+`id` for app streams, `volume` percent, `mute`). `configure` also carries `fullscreen`, and `tiled` (the screen edges a snapped window
+touches: top 1, bottom 2, left 4, right 8).
 Browser → session (binary): clipboard image `u8 1 | PNG`; microphone `u8 2 | s16le mono
 48 kHz`; dropped file data `u8 3 | u32 file index | bytes`.
 

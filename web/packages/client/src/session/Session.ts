@@ -185,7 +185,10 @@ export class Session extends Keyboard {
       case 'work_area': {
         const full = m.w <= 0 || m.h <= 0;
         this.work = full ? null : { x: m.x, y: m.y, w: m.w, h: m.h };
-        for (const x of this.wins.values()) if (x.maximized && !x.fullscreen) this.maximize(x, true);
+        for (const x of this.wins.values()) {
+          if (x.maximized && !x.fullscreen) this.maximize(x, true);
+          else if (x.tiled && !x.fullscreen) this.tile(x, x.tiled);
+        }
         break;
       }
       case 'set_position':

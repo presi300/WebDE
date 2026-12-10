@@ -87,7 +87,10 @@ The library asks the shell for a few things; each has a default.
 - **Questions**: `setPrompts({ choose(title, message, choices) })` asks the user to pick an
   action (for example where to open an app that's open in another session), resolving to a
   choice's `value` or `null`. Default: the browser's `confirm()`.
-- **Window placement**: `setWindowPolicy({ place, maximizedArea })` (see below).
+- **Window placement**: `setWindowPolicy({ place, maximizedArea, snapping })` (see below).
+- **Snapping**: `session.tile(w, 'left' | 'right' | 'top-left' | … | null)`, `w.tiled`,
+  `tileRect(w, tile)`; while a window is dragged to an edge, `session.snapPreview` is the
+  rectangle it will snap to (draw an outline there; the default shell's is `.snap-preview`).
 
 ## The window manager and its hooks
 
@@ -102,6 +105,9 @@ setWindowPolicy({
   place: (w, desk, cascade) => ({ x: desk.workArea.x + 16, y: desk.workArea.y + 16 }),
   // The area a maximized window fills, its title bar included.
   maximizedArea: (w, desk) => ({ ...desk.workArea, y: desk.workArea.y + 40, h: desk.workArea.h - 40 }),
+  // Whether dragging a window to a screen edge snaps it (asked as each drag
+  // starts; snapped halves and quarters are parts of maximizedArea).
+  snapping: () => true,
 });
 ```
 

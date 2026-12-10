@@ -106,7 +106,9 @@ enum In {
     SendKeys { id: u32, codes: Vec<u32> },
     Focus { id: Option<u32> },
     /// The browser decided a toplevel's size/state.
-    Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool },
+    /// `tiled`: the edges it's against (top 1, bottom 2, left 4, right 8),
+    /// for a window snapped to half or a quarter of the screen.
+    Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool, #[serde(default)] tiled: u8 },
     Close { id: u32 },
     DismissPopups,
     /// Frame `seq` of window `id` is on screen.
@@ -602,7 +604,7 @@ fn handle_msg(state: &mut State, msg: In) {
             }
             t.frame(state);
         }
-        In::Configure { id, w, h, maximized, fullscreen } => {
+        In::Configure { id, w, h, maximized, fullscreen, tiled } => {
             if let Some(win) = state.win(id)
                 && let WinKind::X11(x) = &win.kind {
                 let _ = x.set_maximized(maximized && !fullscreen);
@@ -621,6 +623,16 @@ fn handle_msg(state: &mut State, msg: In) {
                         s.states.set(xdg_toplevel::State::Fullscreen);
                     } else {
                         s.states.unset(xdg_toplevel::State::Fullscreen);
+                    }
+                    // Snapped: square corners and no shadow on those edges
+                    // (smithay leaves these out for apps too old for them).
+                    let edges = [(1, xdg_toplevel::State::TiledTop), (2, xdg_toplevel::State::TiledBottom), (4, xdg_toplevel::State::TiledLeft), (8, xdg_toplevel::State::TiledRight)];
+                    for (bit, st) in edges {
+                        if tiled & bit != 0 && !fullscreen {
+                            s.states.set(st);
+                        } else {
+                            s.states.unset(st);
+                        }
                     }
                 });
                 t.send_configure();

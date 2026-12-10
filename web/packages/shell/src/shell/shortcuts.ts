@@ -77,6 +77,8 @@ const ACTIONS: ShellAction[] = [
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
   { id: 'close', label: 'Close the window', run: () => { const f = focused(); if (f) f.s.close(f.w); } },
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
+  { id: 'tile-left', label: 'Snap the window to the left half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'left' ? null : 'left'); } },
+  { id: 'tile-right', label: 'Snap the window to the right half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'right' ? null : 'right'); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
   { id: 'fullscreen', label: 'Full screen for the window', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
@@ -97,14 +99,18 @@ export const kindOf = (action: string): Kind =>
 /** Actions a sequence's step can be. */
 export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence' && id !== 'multi';
 
-/** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, as on
- * other desktops; and Alt+` too, as browsers keep Alt+Tab (where the
- * browser or the system keeps a key, it never gets here). */
+/** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, Super
+ * and the arrows snap and maximize, as on other desktops; and Alt+` too, as
+ * browsers keep Alt+Tab (where the browser or the system keeps a key, it
+ * never gets here). */
 const DEFAULTS: Binding[] = [
   { keys: 'Super', action: 'apps' },
   { keys: 'Alt+F1', action: 'apps' },
   { keys: 'Alt+Backquote', action: 'switch' },
   { keys: 'Alt+Tab', action: 'switch' },
+  { keys: 'Super+ArrowLeft', action: 'tile-left' },
+  { keys: 'Super+ArrowRight', action: 'tile-right' },
+  { keys: 'Super+ArrowUp', action: 'maximize' },
 ];
 
 export function installShortcuts() {
@@ -116,4 +122,5 @@ export function installShortcuts() {
 export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
+  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp',
 ]);

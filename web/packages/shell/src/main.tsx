@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts } from '@webde/client';
+import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts, setWindowPolicy } from '@webde/client';
 import { choose } from './components/ui';
 import { LockScreen, LoginScreen } from './components/Devices';
 import { installShortcuts } from './shell/shortcuts';
@@ -32,6 +32,8 @@ shell.subscribe(followTheme);
 installGlobalInput();
 // The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
 installShortcuts();
+// Dragging a window to a screen edge snaps it, unless turned off.
+setWindowPolicy({ snapping: () => shell.get().theme.snap !== false });
 // For debugging from the browser console.
 (window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings };
 

@@ -31,7 +31,7 @@ export {
 export { returnFocusToApp } from './session/Session';
 export { installGlobalInput } from './session/globalInput';
 export { setWindowPolicy, type WindowPolicy, type DesktopInfo, type Point } from './session/policy';
-export { TITLEBAR_H, type Rect, type Size } from './session/types';
+export { TILE_EDGES, TITLEBAR_H, type Rect, type Size, type Tile } from './session/types';
 export { launch, elsewhere } from './session/apps';
 export { playerPosition } from './session/media';
 

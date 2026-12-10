@@ -3,13 +3,13 @@
 
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
-  Activity as ActivityIcon, AppWindow as AppWindowIcon, Expand as ExpandIcon, Minus as MinusIcon, Settings as SettingsIcon,
-  Square as SquareIcon, X as XIcon,
+  Activity as ActivityIcon, AppWindow as AppWindowIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
+  PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../kit';
 import { type Session, type Win } from '@webde/client';
 import { useShell } from '../shell/config';
-import { AppIcon, openMenu } from './ui';
+import { AppIcon, openMenu, type MenuItem } from './ui';
 import { WebApp } from './WebApps';
 
 /** Puts a window's session-owned canvas and input area into the frame. */
@@ -70,10 +70,15 @@ export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, m
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];
 
-function windowMenu(s: Session, w: Win) {
+function windowMenu(s: Session, w: Win): MenuItem[] {
   return [
     { label: 'Minimize', icon: MinusIcon, action: () => s.minimize(w, true) },
     { label: w.maximized ? 'Restore' : 'Maximize', icon: SquareIcon, action: () => s.maximize(w, !w.maximized) },
+    ...(w.kind === 'toplevel' || w.kind === 'web' ? [
+      { label: 'Left half', icon: PanelLeftIcon, checked: w.tiled === 'left', action: () => s.tile(w, w.tiled === 'left' ? null : 'left') },
+      { label: 'Right half', icon: PanelRightIcon, checked: w.tiled === 'right', action: () => s.tile(w, w.tiled === 'right' ? null : 'right') },
+      ...(w.tiled && w.tiled !== 'left' && w.tiled !== 'right' ? [{ label: 'Own size again', icon: SquareIcon, action: () => s.tile(w, null) }] : []),
+    ] : []),
     { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
     { separator: true },
     { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) },

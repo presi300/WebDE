@@ -5,7 +5,8 @@ import { BTN } from './evdev';
 import { Windows } from './windows';
 import { effectiveStreamPrefs } from './prefs';
 import { kiosk } from '../kiosk';
-import { TITLEBAR_H, type Size, type Win } from './types';
+import { windowPolicy } from './policy';
+import { TITLEBAR_H, type Rect, type Size, type Tile, type Win } from './types';
 import type { Resize } from '../api';
 
 /** A press becomes a drag once the pointer moves this far (px): less
@@ -33,6 +34,11 @@ const ANSWER_WAIT = 1500;
  * enough that the window visibly trails the pointer. */
 const AUTO_LIVE_RTT = 10;
 
+/** Snapping: the pointer this close to a screen edge (px) snaps a window
+ * dragged there; within this far of a corner along the edge, to a quarter. */
+const SNAP_EDGE = 6;
+const SNAP_CORNER = 80;
+
 const isLoopback = (host: string) => host === 'localhost' || host === '[::1]' || /^127\./.test(host);
 const sameSize = (a: Size | null, b: Size | null) => !!a && !!b && a.w === b.w && a.h === b.h;
 
@@ -45,6 +51,9 @@ export abstract class Moving extends Windows {
   protected dragging = false;
   /** Alt+drag happened since Alt went down. */
   protected altUsed = false;
+  /** Where a window being dragged would snap if let go now (its outline
+   * is drawn there), or null. */
+  snapPreview: Rect | null = null;
   /** Resizes waiting for their app's answer, by window id. */
   private resizes = new Map<number, { answer: () => void; finish: () => void }>();
 
@@ -151,22 +160,62 @@ export abstract class Moving extends Windows {
       return;
     }
     let ox = w.x, oy = w.y;
-    // A maximized window is restored once the drag really starts (not on
-    // the press: that would undo a double click's first half).
-    let unmaximize = w.maximized && !!w.restore;
-    const px = this.pointer.x;
+    // A maximized or snapped window gets its own size back once the drag
+    // really starts (not on the press: that would undo a double click's
+    // first half), under the pointer where it was along the title bar.
+    let unsnap = (w.maximized || !!w.tiled) && !!w.restore;
+    const px = this.pointer.x, py = this.pointer.y;
     const touch = this.lastTouch;
+    const snapping = w.kind === 'toplevel' || w.kind === 'web' ? windowPolicy().snapping?.() ?? true : false;
+    let zone: Tile | 'max' | null = null;
+    const setZone = (z: Tile | 'max' | null) => {
+      if (z === zone) return;
+      zone = z;
+      this.snapPreview = !z ? null : z === 'max' ? (windowPolicy().maximizedArea?.(w, this.desktopInfo) ?? this.workArea) : this.tileRect(w, z);
+      this.changed();
+    };
     this.dragSession((dx, dy) => {
-      if (unmaximize && w.restore) {
-        unmaximize = false;
-        this.maximize(w, false);
-        ox = px - w.restore.w / 2;
-        oy = 0;
+      if (unsnap && w.restore) {
+        unsnap = false;
+        const d = this.desktop?.getBoundingClientRect();
+        const along = Math.min(1, Math.max(0, (px - (d?.left || 0) - w.x) / Math.max(1, this.contentSize(w).w)));
+        const size = w.restore;
+        if (w.maximized) this.maximize(w, false);
+        else this.tile(w, null);
+        ox = px - (d?.left || 0) - size.w * along;
+        oy = Math.max(0, py - (d?.top || 0) - TITLEBAR_H / 2);
       }
       w.x = Math.round(ox + dx);
       w.y = Math.round(Math.max(0, oy + dy));
       this.layout(w);
-    }, () => { if (fromClient && !touch) this.send({ t: 'button', button: BTN[0], pressed: false }); }, true);
+      if (snapping) setZone(this.snapZone(px + dx, py + dy));
+    }, () => {
+      if (fromClient && !touch) this.send({ t: 'button', button: BTN[0], pressed: false });
+      const z = zone;
+      setZone(null);
+      if (z === 'max') this.maximize(w, true);
+      else if (z) this.tile(w, z);
+    }, true);
+  }
+
+  /** Where a window dragged with the pointer here (page pixels) snaps:
+   * the top edge maximizes, a side edge snaps to that half, near a corner
+   * to that quarter. */
+  private snapZone(cx: number, cy: number): Tile | 'max' | null {
+    const d = this.desktop?.getBoundingClientRect();
+    if (!d) return null;
+    const x = cx - d.left, y = cy - d.top, a = this.workArea;
+    const left = x <= a.x + SNAP_EDGE, right = x >= a.x + a.w - SNAP_EDGE;
+    const top = y <= a.y + SNAP_EDGE, bottom = y >= a.y + a.h - SNAP_EDGE;
+    const nearTop = y <= a.y + SNAP_CORNER, nearBottom = y >= a.y + a.h - SNAP_CORNER;
+    const nearLeft = x <= a.x + SNAP_CORNER, nearRight = x >= a.x + a.w - SNAP_CORNER;
+    if (left || right) {
+      const side = left ? 'left' : 'right';
+      return nearTop ? `top-${side}` : nearBottom ? `bottom-${side}` : side;
+    }
+    if (top) return nearLeft ? 'top-left' : nearRight ? 'top-right' : 'max';
+    if (bottom && (nearLeft || nearRight)) return nearLeft ? 'bottom-left' : 'bottom-right';
+    return null;
   }
 
   /** When a resize tells the app its new size: the setting, or for
@@ -187,6 +236,8 @@ export abstract class Moving extends Windows {
 
   // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
   protected startResize(w: Win, edges: number, fromClient: boolean) {
+    // A snapped window resized is no longer snapped (it stays where it is).
+    if (w.tiled && !w.fullscreen) { w.tiled = null; w.sizeOverride = null; w.restore = undefined; }
     if (w.maximized || w.fullscreen || this.mobile) {
       if (fromClient && !this.lastTouch) this.send({ t: 'button', button: BTN[0], pressed: false });
       return;

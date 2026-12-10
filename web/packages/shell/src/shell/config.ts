@@ -77,6 +77,9 @@ export interface Theme {
   titleAlign: 'left' | 'center';
   /** Double-clicking a title bar. */
   titleDoubleClick: 'maximize' | 'minimize' | 'none';
+  /** Dragging a window to a screen edge snaps it (to a half, a quarter, or
+   * maximized at the top). */
+  snap?: boolean;
   /** Clock: the locale's way, or 12/24-hour. */
   clock: 'auto' | '12' | '24';
 }

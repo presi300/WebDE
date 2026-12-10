@@ -17,6 +17,11 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
   const wins = [...s.wins.values()];
   return (
     <div ref={ref} className={`windows${shown ? '' : ' hidden'}`}>
+      {/* Above every window but the one dragged (in front, and later). */}
+      {s.snapPreview && (
+        <div className="snap-preview" aria-hidden
+          style={{ left: s.snapPreview.x, top: s.snapPreview.y, width: s.snapPreview.w, height: s.snapPreview.h, zIndex: Math.max(0, ...wins.map((w) => w.z)) }} />
+      )}
       {wins.filter((w) => w.kind === 'toplevel' || w.kind === 'web').map((w) => (
         <WindowFrame key={w.id} s={s} w={w} ver={s.version} focused={w.id === s.focusedId} blocked={s.isBlocked(w)} />
       ))}

@@ -128,7 +128,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - The default style presented by WebDE needs to be approachable to users, yet elegant and fast. Bar on the bottom, simple widgets, window decorations on the left side.
     - The pass so far (decisions, steps 1–8 and the fixes after) is in done_work.md. It continues as the components rework: docs/DESIGN.md (the direction), docs/COMPONENTS.md (the build order: small pieces, layout, choosers, data, input, shell pieces), the design canvas as a reference. Step 1 (small pieces) done 2026-12-10.
 14. Usability (standard desktop features):
-    - Window snapping: drag to edges for halves and corners, to the top to maximize, with a preview outline (with 4).
+    - Window snapping: drag to edges for halves and corners, to the top to maximize, with a preview outline (with 4). *Done 2026-12-10: halves, quarters and the top, with an outline under the dragged window; own size back when dragged away; xdg-shell tiled states; kept by the session; the window menu, Super+arrows and a setting in Appearance.*
     - Keyboard shortcuts for the shell: moved into 30 (2026-12-10).
     - Notification centre: past notifications, not only pop-ups. *Done 2026-12-10: in the clock's menu beside the calendar (a dot on the clock), kept by the session for later viewers, with Clear all and Do not disturb; on a phone in the panel.*
     - One quick settings panel on the desktop (sound, microphone, session, streaming quality, log out), like the phone mode's. *Done 2026-12-10: the Quick settings bar widget (in the default bar instead of Sound and Status, which stay as widgets); one panel shared with the phone's sheet.*

@@ -27,6 +27,10 @@ export interface WindowPolicy {
   /** The area a maximized window fills (its title bar included).
    * Default: the work area. */
   maximizedArea?(w: Win, desk: DesktopInfo): Rect;
+  /** Whether dragging a window to a screen edge snaps it (to a half, a
+   * quarter, or maximized at the top). Asked as each drag starts.
+   * Default: yes. */
+  snapping?(): boolean;
 }
 
 let current: WindowPolicy = {};

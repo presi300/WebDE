@@ -42,6 +42,9 @@ default shell in headless Chromium through the DevTools protocol:
              field: Enter renames, Escape cancels
   menus      an app's own actions in the launcher's and task bar's menus; the
              desktop's and a title bar's menus
+  snap       dragging a window to an edge: the outline, half, own size back,
+             maximized at the top, a quarter in a corner; the window menu,
+             Super+Right, and the setting off
   notify     an app's notification shows with its actions, and Dismiss; one
              that goes by itself waits in the clock's menu (after a reload
              too); Do not disturb, Clear all
@@ -668,6 +671,60 @@ def main():
             press("Escape", "Escape", 27)
             tab.until("!document.querySelector('.k-menu-item')", 5, "Escape to close it")
 
+        def snap():
+            wid = tab.js("(() => { const s = webde.manager.active; const w = [...s.wins.values()].find(w => w.kind === 'toplevel' && !w.minimized && w.ssd && !w.maximized); s.focus(w.id); return w.id; })()")
+            win = f"webde.manager.active.wins.get({wid})"
+            before = tab.js(f"(() => {{ const w = {win}; return [w.x, w.y, w.geo.w, w.geo.h]; }})()")
+            W, H = tab.js("(() => { const a = webde.manager.active.workArea; return [a.w, a.h]; })()")
+
+            def drag_to(x, y, release=True):
+                time.sleep(0.3)
+                sx, sy = tab.js(f"(() => {{ const r = document.querySelector('.window[data-id=\"{wid}\"] .k-titlebar-title').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+                tab.call("Input.dispatchMouseEvent", type="mousePressed", x=sx, y=sy, button="left", buttons=1, clickCount=1)
+                for k in range(1, 9):
+                    tab.call("Input.dispatchMouseEvent", type="mouseMoved", x=sx + (x - sx) * k / 8, y=sy + (y - sy) * k / 8, button="left", buttons=1)
+                    time.sleep(0.03)
+                if release:
+                    tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button="left", buttons=0, clickCount=1)
+
+            # A side: an outline of the half first, then the half.
+            drag_to(1, H / 2, release=False)
+            tab.until("document.querySelector('.snap-preview')", 3, "the outline while dragging to the left edge")
+            r = tab.js("(() => { const r = document.querySelector('.snap-preview').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()")
+            time.sleep(0.2)
+            r = tab.js("(() => { const r = document.querySelector('.snap-preview').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()")
+            check(r[0] == 0 and r[1] == 0 and abs(r[2] - W // 2) <= 1 and abs(r[3] - H) <= 1, f"the outline is the left half: {r}")
+            shot("snap-preview")
+            tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=1, y=H / 2, button="left", buttons=0, clickCount=1)
+            tab.until(f"{win}.tiled === 'left' && !document.querySelector('.snap-preview')", 3, "letting go to snap it")
+            tab.until(f"Math.abs({win}.geo.w - {W // 2}) <= 2", 10, "the app to take half the screen")
+            # Dragged away, it gets its own size back.
+            drag_to(W / 2, H / 3)
+            tab.until(f"!{win}.tiled && {win}.geo.w === {before[2]} && {win}.geo.h === {before[3]}", 10, f"its own size back ({before[2]}×{before[3]})")
+            # The top maximizes; a corner takes a quarter.
+            drag_to(W / 2, 1)
+            tab.until(f"{win}.maximized", 3, "the top edge to maximize it")
+            drag_to(W - 1, 1)
+            tab.until(f"{win}.tiled === 'top-right' && !{win}.maximized", 3, "a corner to snap it to a quarter")
+            tab.until(f"Math.abs({win}.geo.w - {W - W // 2}) <= 2 && Math.abs({win}.geo.h + 32 - {H // 2}) <= 34", 10, "the app to take the quarter")
+            # From the window menu, and with Super and an arrow.
+            right_click(f'.window[data-id="{wid}"] .k-titlebar')
+            tab.until("document.querySelector('.k-menu-item')", 5, "the window menu")
+            check("Left half" in menu_labels() and "Own size again" in menu_labels(), f"snapping in the window menu: {menu_labels()}")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent === 'Own size again').click()")
+            tab.until(f"!{win}.tiled && {win}.geo.w === {before[2]}", 10, "its own size from the menu")
+            press("ArrowRight", "ArrowRight", 39, modifiers=4)
+            tab.until(f"{win}.tiled === 'right'", 3, "Super+Right to snap it right")
+            press("ArrowRight", "ArrowRight", 39, modifiers=4)
+            tab.until(f"!{win}.tiled", 3, "again to undo it")
+            # Off in Settings: no outline, no snapping.
+            tab.js("webde.shell.update(c => { c.theme.snap = false; return c; })")
+            drag_to(1, H / 2)
+            time.sleep(0.3)
+            check(tab.js(f"!{win}.tiled && !document.querySelector('.snap-preview')"), "snapping off")
+            tab.js("webde.shell.update(c => { delete c.theme.snap; return c; })")
+            tab.js(f"(() => {{ const w = {win}; w.x = {before[0]}; w.y = {before[1]}; webde.manager.active.layout(w); }})()")
+
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
 
@@ -722,10 +779,12 @@ def main():
             tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
             tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 4", 15, "the four default shortcuts")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 7", 15, "the seven default shortcuts")
             rows = sc_rows()
-            check([r[0] for r in rows] == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({rows})")
-            check([r[2] for r in rows] == ["Shell"] * 4, "all four the shell's")
+            check([r[0] for r in rows][:4] == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({rows})")
+            check([r[1] for r in rows][4:] == ["Snap the window to the left half", "Snap the window to the right half", "Maximize or restore the window"],
+                  f"then Super and the arrows ({rows})")
+            check([r[2] for r in rows] == ["Shell"] * 7, "all the shell's")
             check("usually keep" in rows[3][3], "Alt+Tab marked as kept by browsers")
             check(not tab.js(f"document.querySelector('{SC} .sc-warning')"), "no warning while apps can ask for shortcuts")
             tab.js("webde.manager.active.appShortcutsProblem = 'dbus_off'; webde.manager.active.changed()")
@@ -746,8 +805,8 @@ def main():
             pick(0, "minimize")
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
-            check(stored()[4] == {"keys": "Alt+KeyM", "action": "minimize"}, f"Alt+M to minimize, kept ({stored()})")
-            check(sc_rows()[4][:3] == ["Alt M", "Minimize the window", "Shell"], f"in the list ({sc_rows()[4]})")
+            check(stored()[7] == {"keys": "Alt+KeyM", "action": "minimize"}, f"Alt+M to minimize, kept ({stored()})")
+            check(sc_rows()[7][:3] == ["Alt M", "Minimize the window", "Shell"], f"in the list ({sc_rows()[7]})")
             # A sequence: wait, then minimize.
             add_shortcut("Sequence")
             record(0, "n", "KeyN", 78, 1)
@@ -764,10 +823,10 @@ def main():
             shot("shortcut-sequence")
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
-            seq = stored()[5]
+            seq = stored()[8]
             check(seq == {"keys": "Alt+KeyN", "action": "sequence", "name": "Wait, then minimize", "steps": [{"action": "wait", "ms": 1000}, {"action": "minimize"}]},
                   f"the sequence kept, its steps in order ({seq})")
-            check(sc_rows()[5][1:3] == ["Wait, then minimize", "Sequence"] and sc_rows()[5][0] == "Alt N", f"in the list ({sc_rows()[5]})")
+            check(sc_rows()[8][1:3] == ["Wait, then minimize", "Sequence"] and sc_rows()[8][0] == "Alt N", f"in the list ({sc_rows()[8]})")
             # Send keys: running apps first in its app list.
             add_shortcut("Send keys to an app")
             opts = tab.js("[...document.querySelector('.sc-editor select').options].map(o => o.textContent)")
@@ -778,8 +837,8 @@ def main():
             # The filter chips.
             click_text(f"{SC} .sc-filters button", "Sequences1")
             tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 1", 5, "only the sequence")
-            click_text(f"{SC} .sc-filters button", "All6")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 6", 5, "all of them again")
+            click_text(f"{SC} .sc-filters button", "All9")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 9", 5, "all of them again")
             shot("shortcuts")
             close_settings()
             wid = tab.js("[...webde.manager.active.wins.values()].find(w => w.kind === 'toplevel').id")
@@ -804,8 +863,8 @@ def main():
             tab.js(f"""localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts')),
               {{keys: 'Alt+KeyJ', action: 'minimize'}}, {{keys: 'Alt+KeyJ', action: 'command', command: {json.dumps('touch ' + ran)}}}]))""")
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 8", 15, "the two shortcuts on Alt+J")
-            check("only the first" in sc_rows()[7][3], f"without a multibind, only the first works ({sc_rows()[7][3]})")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 11", 15, "the two shortcuts on Alt+J")
+            check("only the first" in sc_rows()[10][3], f"without a multibind, only the first works ({sc_rows()[10][3]})")
             add_shortcut("Multibind")
             record(0, "j", "KeyJ", 74, 1)
             tab.until("document.querySelectorAll('.sc-editor .sc-members li').length === 2", 5, "what it runs, listed")
@@ -817,8 +876,8 @@ def main():
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
             rows = sc_rows()
-            check(all("Runs with the multibind “Both”" in r[3] for r in rows[6:8]), f"each marked as running with it ({rows[6:8]})")
-            check(rows[8][1:3] == ["Both", "Multibind"] and rows[8][3] == "", f"the multibind, with no warning ({rows[8]})")
+            check(all("Runs with the multibind “Both”" in r[3] for r in rows[9:11]), f"each marked as running with it ({rows[9:11]})")
+            check(rows[11][1:3] == ["Both", "Multibind"] and rows[11][3] == "", f"the multibind, with no warning ({rows[11]})")
             close_settings()
             tab.js(f"webde.manager.active.focus({wid})")
             press("j", "KeyJ", 74, modifiers=1)
@@ -846,11 +905,11 @@ def main():
             tab.js(f"localStorage.setItem('webde.shortcuts', {json.dumps(before)})")
             # Changed, then deleted, in its editor.
             tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 6", 15, "the list")
-            tab.js(f"document.querySelectorAll('{SC} .sc-row')[5].click()")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 9", 15, "the list")
+            tab.js(f"document.querySelectorAll('{SC} .sc-row')[8].click()")
             tab.until("document.querySelector('.sc-editor')", 5, "its editor")
             click_text(".sc-editor button", "Delete")
-            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 5", 5, "the sequence gone")
+            tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 8", 5, "the sequence gone")
             click_text(f"{SC} button", "Back to the default shortcuts")
             tab.until("localStorage.getItem('webde.shortcuts') === null", 5, "the defaults back")
             close_settings()
@@ -1440,7 +1499,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

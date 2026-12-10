@@ -18,6 +18,15 @@ export interface Surface {
 
 export type WinKind = 'toplevel' | 'popup' | 'override' | 'layer' | 'web';
 
+/** Half or a quarter of the screen a window is snapped to. */
+export type Tile = 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+/** The screen edges a tile touches (xdg_toplevel's: top 1, bottom 2, left
+ * 4, right 8), for the app. */
+export const TILE_EDGES: Record<Tile, number> = {
+  left: 1 | 2 | 4, right: 1 | 2 | 8, 'top-left': 1 | 4, 'top-right': 1 | 8, 'bottom-left': 2 | 4, 'bottom-right': 2 | 8,
+};
+
 export interface Win {
   id: number;
   kind: WinKind;
@@ -32,7 +41,9 @@ export interface Win {
   maximized: boolean;
   /** Fills the screen: no title bar, the bars hide while it's focused. */
   fullscreen: boolean;
-  fsRestore?: Rect & { maximized: boolean };
+  fsRestore?: Rect & { maximized: boolean; tiled?: Tile | null };
+  /** Snapped to half or a quarter of the screen (see Session.tile). */
+  tiled?: Tile | null;
   minimized: boolean;
   /** Size shown while resizing or maximized (before the client follows). */
   sizeOverride: Size | null;

@@ -104,6 +104,11 @@ export const appearance: SettingDef[] = [
       [['maximize', 'Maximizes'], ['minimize', 'Minimizes'], ['none', 'Does nothing']]),
   },
   {
+    id: 'theme.snap', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Snap windows to the screen’s edges',
+    description: 'Drag a window to a side for half the screen, a corner for a quarter, the top to maximize it.', words: 'tile tiling half quarter aero snapping',
+    ...shellToggle((c) => c.theme.snap !== false, (c, v) => { c.theme.snap = v; }),
+  },
+  {
     id: 'theme.radius', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Window corners', words: 'rounded radius round',
     ...shellSlider((c) => c.theme.radius, (c, v) => { c.theme.radius = v; }, 0, 16, 1, (v) => `${v} px`),
   },
