@@ -201,7 +201,21 @@ Then add the screen or the new control to the gallery if it isn't there.
 
 From the second round of mockups, on the design canvas
 (https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG, page "Round 2: polish the current
-shell"):
+shell").
+
+**The mockups are a reference, not a spec.** They show the direction: the look, how a
+screen is laid out, and how settings become more visual. Their wording, options, numbers
+and exact layout are illustrative. Some options shown don't exist, some are simplified or
+merged, and some are only ideas. So:
+
+- Don't copy a mockup's settings or options into the code. The settings model
+  (`components/settings/`) and the behaviour behind it decide what exists. A mockup only
+  suggests how to present it.
+- Where a mockup and the code disagree, the code's behaviour wins unless the user decides
+  otherwise. Ask when unsure, and don't add an option just because a mockup shows one.
+- Take the decisions from this section, not from details in a picture.
+
+What was decided:
 
 - **Keep the shell's current look and feel**: its palette, its corners, its density, its
   plainer, less "modern" style. The work is polish and consistency, not a restyle.
@@ -212,6 +226,12 @@ shell"):
   circles) and "Window button placement" (left or right). Today's single setting ties the
   circles to the left and the icons to the right. Icons are the default style, and round
   GNOME-style buttons aren't offered.
+- **Separate settings stay separate.** One setting is never shown as a choice of
+  another, even when they look related (Streaming's Quality, how much the picture is
+  compressed, and Motion, when moving things are sent as video, are two settings).
+- **The file dialog's path is a plain text field**: you can type or paste a path, and as you
+  type it lists the folders inside the folder typed so far that match what follows
+  (Tab completes, Enter opens). Breadcrumbs alone aren't enough.
 - **Settings should be more visual**: choices people judge by eye are pictures (theme,
   wallpaper, window buttons, icon size, which edge a bar is on), and every section uses
   the same two row kinds: a row with its control on the right, and a wide row with a
