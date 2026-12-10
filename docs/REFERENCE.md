@@ -624,7 +624,9 @@ choice, every GTK Flatpak waited 25 s at start). WebDE's backend, served by the 
   and a release when the key comes up, or when the browser loses focus. Keys an app had
   already (Ctrl, Alt) are let go in the app first. A modifier on its own can't be an app's
   shortcut. The portal names unsandboxed apps only if they register with an installed
-  app's id; apps it can't name share one entry, "".
+  app's id; apps it can't name share one entry, "". It needs the session's D-Bus
+  (`session.dbus`) and xdg-desktop-portal on the server; without them, Settings →
+  Keyboard shortcuts says why apps can't ask.
 
 Screen sharing (ScreenCast) isn't offered.
 
@@ -1129,7 +1131,9 @@ launch ended within seconds: `cmd`, `code`, `secs`), `error` (something failed: 
 `mixer` (the session's `output` and `input` volume/mute, and the app streams playing (`apps`)
 and recording (`recording`): id, name, title, icon, pid, volume, mute, corked), `media` (the players, the one to show
 first: status, title, artist, album, cover, length/position, what it can do). `hello` says whether audio and the tray are
-available, and whether it's a mobile session; toplevels carry their `parent`, and `fullscreen`/`maximized` if the app asked
+available, whether it's a mobile session, and `app_shortcuts_problem`: why apps can't ask for global
+shortcuts here (`dbus_off`, `no_bus`, `no_backend`, `no_portal`: xdg-desktop-portal isn't installed), or null
+(Settings → Keyboard shortcuts warns); toplevels carry their `parent`, and `fullscreen`/`maximized` if the app asked
 before it was shown.
 
 Session → browser (binary):

@@ -118,6 +118,40 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     ]
 }
 
+/// Why apps can't ask for global shortcuts in this session, if they can't:
+/// `dbus_off` (`session.dbus`), `no_bus` (dbus-daemon didn't start),
+/// `no_backend` (ours didn't), `no_portal` (xdg-desktop-portal isn't
+/// installed). For the page to say so.
+pub fn shortcuts_problem(dbus: bool, bus: bool, backend: bool) -> Option<&'static str> {
+    if !dbus {
+        Some("dbus_off")
+    } else if !bus {
+        Some("no_bus")
+    } else if !backend {
+        Some("no_backend")
+    } else if !frontend_installed() {
+        Some("no_portal")
+    } else {
+        None
+    }
+}
+
+/// Whether xdg-desktop-portal can be started on a session bus: its D-Bus
+/// service file, where dbus-daemon looks.
+fn frontend_installed() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let mut dirs: Vec<PathBuf> = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .into_iter().collect();
+        if let Some(d) = std::env::var_os("XDG_DATA_DIRS") {
+            dirs.extend(std::env::split_paths(&d));
+        }
+        dirs.extend(["/run/current-system/sw/share", "/usr/local/share", "/usr/share"].map(PathBuf::from));
+        dirs.iter().any(|d| d.join("dbus-1/services/org.freedesktop.portal.Desktop.service").is_file())
+    })
+}
+
 /// The session's files for this (removed with the session).
 pub fn files(dir: &Path, id: &str) -> [PathBuf; 2] {
     [dir.join(format!("{id}.portals")), dir.join(format!("{id}.xdg"))]

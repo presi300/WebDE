@@ -68,6 +68,9 @@ export const activeSession = () => active;
 export class Session extends Keyboard {
   /** The session hosts a system tray (it has a private D-Bus bus). */
   trayAvailable = false;
+  /** Why apps can't ask for global shortcuts here, if they can't (see
+   * REFERENCE: `hello`); null when they can. */
+  appShortcutsProblem: 'dbus_off' | 'no_bus' | 'no_backend' | 'no_portal' | null = null;
   tray: TrayItem[] = [];
   /** File dialogs apps asked for (the FileChooser portal). */
   fileDialogs: FileDialogReq[] = [];
@@ -156,6 +159,7 @@ export class Session extends Keyboard {
         this.socketName = m.socket;
         this.audioAvailable = !!m.audio;
         this.trayAvailable = !!m.tray;
+        this.appShortcutsProblem = m.app_shortcuts_problem ?? null;
         this.mobile = !!m.mobile;
         if (this.appsWatchers) this.send({ t: 'list_apps' });
         this.sendAppearance();

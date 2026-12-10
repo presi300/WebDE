@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { shortcuts, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AppWindow, ArrowRightToLine, LayoutGrid, ListOrdered, Plus, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowRightToLine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button, Chip, Icon, Menu, Popover, SearchField, usePopover } from '../../kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../AppShortcuts';
@@ -28,6 +28,14 @@ const ADD_WHAT: Record<RowKind, string> = {
   command: 'Runs a command in this session, like a launcher entry.',
   sequence: 'Several of these, one after another, from one shortcut.',
   app: 'Apps that support it ask for their shortcuts themselves (push to talk…), and you choose the keys then.',
+};
+
+/** Why apps can't ask for their own shortcuts in this session. */
+const PROBLEMS: Record<string, string> = {
+  dbus_off: 'Apps can’t ask for their own shortcuts in this session: Session D-Bus is off (Settings → Apps).',
+  no_bus: 'Apps can’t ask for their own shortcuts in this session: its D-Bus didn’t start. Is dbus-daemon installed on the server? The session’s log has more (Settings → About → Logs).',
+  no_backend: 'Apps can’t ask for their own shortcuts in this session: WebDE’s portal didn’t start. The session’s log has more (Settings → About → Logs).',
+  no_portal: 'Apps can’t ask for their own shortcuts: xdg-desktop-portal isn’t installed on the server.',
 };
 
 interface Row {
@@ -96,6 +104,9 @@ function AllShortcuts() {
           <Chip key={k} on={show === k} onChange={() => setShow(k)}>{label}<span className="sc-count">{count(k)}</span></Chip>
         ))}
       </div>
+      {s?.appShortcutsProblem && (show === 'all' || show === 'app') && (
+        <p className="sc-warning" role="status"><Icon icon={TriangleAlert} size="sm" />{PROBLEMS[s.appShortcutsProblem]}</p>
+      )}
       {shown.length ? (
         <div className="sc-list" role="list" aria-label="Keyboard shortcuts">
           {shown.map((r) => (

@@ -295,6 +295,7 @@ def check_dbus(page, tmp, hello):
 
     # The tray, and an item's menu.
     check(hello.get("tray"), "the session has a tray")
+    check(hello.get("app_shortcuts_problem", "missing") is None, f"apps can ask for shortcuts ({hello.get('app_shortcuts_problem', 'missing')})")
     m = page.mark()
     tray_dir = f"{tmp}/apps/tray"
     os.makedirs(tray_dir, exist_ok=True)
