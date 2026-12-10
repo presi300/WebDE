@@ -205,7 +205,7 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
     let minutes = access::LINK_TTL.as_secs() / 60;
     if kind == Kind::Local {
         println!("http://127.0.0.1:{port}/login?t={token}");
-        eprintln!("Open it in a browser on this machine. It works once, for {minutes} minutes.");
+        eprintln!("Open it in a browser on the server. It works once, for {minutes} minutes.");
     } else {
         let urls = server::link_urls(tls, port, None, &token);
         for u in &urls {
@@ -213,7 +213,7 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
         }
         eprintln!("Open one of these on the device (the first that it can reach). It works once, for {minutes} minutes.");
         if loopback_only {
-            eprintln!("Note: WebDE listens on this machine only, so other devices can't reach it (see --listen).");
+            eprintln!("Note: WebDE only listens on the server itself, so other devices can't reach it (see --listen).");
         }
     }
     Ok(())

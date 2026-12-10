@@ -123,7 +123,7 @@ export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
       {background.length ? background.map(row) : <div className="k-weak pad">Nothing</div>}
       <h4>With windows</h4>
       {windowed.length ? windowed.map(row) : <div className="k-weak pad">No windows open</div>}
-      {!s.trayAvailable && <div className="k-weak pad small">Tray icons show on this computer’s desktop instead: Session D-Bus is off (Settings → Apps).</div>}
+      {!s.trayAvailable && <div className="k-weak pad small">Tray icons show on the server’s desktop instead: Session D-Bus is off (Settings → Apps).</div>}
     </div>
   );
 }

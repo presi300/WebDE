@@ -32,7 +32,7 @@ export function keysNote(keys: string, others: { app: string; id: string; keys: 
   }
   const other = others.find((o) => o.keys === keys);
   if (other) return { tone: 'error', text: `${appLabel(other.app, apps)} uses these keys too: only one of them works.` };
-  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or on this machine’s own screen.' };
+  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or in the kiosk.' };
   return null;
 }
 

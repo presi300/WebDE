@@ -47,7 +47,7 @@ export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...i
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
   browser: ['this browser', 'Kept by this browser only'],
   server: ['system', 'A system setting (config.toml): saved with Save'],
-  kiosk: ['this screen', 'This machine’s own screen'],
+  kiosk: ['kiosk', 'Kept for the kiosk (WebDE on the server’s own screen)'],
   session: ['this session', 'The session in front'],
 };
 

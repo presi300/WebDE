@@ -153,7 +153,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     // Run from a terminal: a link to log in with, as the page needs one.
     if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
         match crate::access::new_link(&dir, "", crate::access::Kind::Local) {
-            Ok(t) => eprintln!("\nwebde: log in on this machine: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
+            Ok(t) => eprintln!("\nwebde: log in on the server: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
             Err(e) => tracing::warn!("can't make a login link: {e}"),
         }
     }

@@ -1,5 +1,5 @@
-// Settings → Displays & input → This screen: the kiosk (WebDE on this
-// machine's own screen, a browser on sway, from the login screen's WebDE
+// Settings → Displays & input → Kiosk: the kiosk (WebDE on the server's
+// own screen, a browser on sway, from the login screen's WebDE
 // session). Changes apply to sway at once.
 
 import { useState } from 'react';
@@ -72,7 +72,7 @@ function pointer<K extends keyof KioskPointer>(dev: Pointer, key: K, render: (v:
 }
 
 function pointerDefs(dev: Pointer): SettingDef[] {
-  const group = dev === 'mouse' ? 'This screen: mouse' : 'This screen: touchpad';
+  const group = dev === 'mouse' ? 'Kiosk: mouse' : 'Kiosk: touchpad';
   const when = dev === 'mouse' ? (e: Env) => e.kiosk : (e: Env) => e.kiosk && e.touchpad;
   const base = { section: 'input' as const, group, scope: 'kiosk' as const, when };
   const defs: SettingDef[] = [
@@ -143,7 +143,7 @@ function Status() {
 function Screens() {
   const k = useKiosk();
   const outputs = k.info.outputs || [];
-  if (!outputs.length) return <p className="k-weak">{k.info.available ? 'No screens found.' : 'Shown while this screen is in use.'}</p>;
+  if (!outputs.length) return <p className="k-weak">{k.info.available ? 'No screens found.' : 'Shown while the kiosk is in use.'}</p>;
   const outCfg = (name: string) => k.settings.outputs.find((o) => o.name === name);
   const setOutput = (name: string, c: Partial<KioskSettings['outputs'][number]>) => k.update((n) => {
     let o = n.outputs.find((x) => x.name === name);
@@ -198,13 +198,13 @@ function Shortcuts() {
 }
 
 const onKiosk = (e: Env) => e.kiosk;
-const KEYBOARD = 'This screen: keyboard';
+const KEYBOARD = 'Kiosk: keyboard';
 
-/** Settings for this machine's own screen and what's plugged into it. */
+/** Settings for the kiosk (the server's own screen) and what's plugged into it. */
 export const kiosk: SettingDef[] = [
   {
-    id: 'kiosk.status', section: 'input', group: 'This screen', scope: 'kiosk', when: onKiosk, layout: 'stacked',
-    label: 'This machine’s screen', description: 'The login screen’s WebDE session, and the mouse and keyboard plugged in here',
+    id: 'kiosk.status', section: 'input', group: 'Kiosk', scope: 'kiosk', when: onKiosk, layout: 'stacked',
+    label: 'The kiosk', description: 'WebDE on the server’s own screen (the login screen’s session), and the mouse and keyboard plugged into it',
     words: 'kiosk local monitor sway', Control: Status,
   },
   ...pointerDefs('mouse'),
@@ -229,7 +229,7 @@ export const kiosk: SettingDef[] = [
     Control: keyboardSlider('repeat_rate', 5, 60, 1, (v) => `${v} per second`),
   },
   {
-    id: 'kiosk.screens', section: 'input', group: 'This screen: displays', scope: 'kiosk', when: onKiosk, layout: 'bare', label: 'Displays',
+    id: 'kiosk.screens', section: 'input', group: 'Kiosk: displays', scope: 'kiosk', when: onKiosk, layout: 'bare', label: 'Displays',
     words: 'monitor screen resolution refresh rate hz scale scaling hidpi freesync vrr adaptive sync output turn off',
     Control: Screens,
   },
@@ -238,8 +238,8 @@ export const kiosk: SettingDef[] = [
 /** On the Keyboard shortcuts page, after the shell's. */
 export const kioskShortcuts: SettingDef[] = [
   {
-    id: 'kiosk.shortcuts', section: 'shortcuts', group: 'This machine’s keyboard', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts on this screen',
-    description: 'Keys this screen’s keyboard handles itself, before WebDE and its apps see them (even in full screen)',
+    id: 'kiosk.shortcuts', section: 'shortcuts', group: 'Kiosk', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Kiosk shortcuts',
+    description: 'Keys the kiosk’s keyboard handles itself, before WebDE and its apps see them (even in full screen). Separate from the list above.',
     words: 'keybindings hotkeys log out screen off command', Control: Shortcuts,
   },
 ];

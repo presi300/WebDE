@@ -511,13 +511,13 @@ pub struct Cli {
     /// Print an Argon2id hash of a password (asks for it), for password_hash, and exit
     #[arg(long)]
     pub hash_password: bool,
-    /// Print a one-time link to log in with on this machine (with --device: for another device) and exit
+    /// Print a one-time link to log in with on the server (with --device: for another device) and exit
     #[arg(long)]
     pub login_link: bool,
     /// With --login-link: a link for another device, with this name
     #[arg(long, value_name = "NAME", requires = "login_link")]
     pub device: Option<String>,
-    /// Print a one-time login token for this machine's kiosk and exit (used by the login session)
+    /// Print a one-time login token for the kiosk and exit (used by the login session)
     #[arg(long, hide = true)]
     pub kiosk_token: bool,
     /// Where sessions keep their sockets and logs [default: $XDG_RUNTIME_DIR/webde]

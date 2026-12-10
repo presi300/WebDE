@@ -10,8 +10,8 @@ import { ask, confirmDialog } from './ui';
 import { NoticeCard } from './Notice';
 
 const KIND: Record<DeviceInfo['kind'], string> = {
-  local: 'on this machine',
-  kiosk: "this machine's screen",
+  local: 'on the server',
+  kiosk: 'the kiosk',
   device: 'another device',
   ticket: 'through a login service',
 };
@@ -383,7 +383,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
             <div className="grow">
               <p>Enter this code in the login service:</p>
               <code className="pair-code">{code.code}</code>
-              <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Or, on this machine: <code>webde --pair</code>.</p>
+              <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Or, on the server: <code>webde --pair</code>.</p>
             </div>
           ) : <p className="k-weak">The code expired. Make a new one.</p>}
         </Panel>
@@ -421,7 +421,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       {link && (
         <Panel className="device-link">
           {!link.reachable && (
-            <p className="k-error">WebDE only listens on this machine, so other devices can't reach it. Change the listen address in System (then restart WebDE).</p>
+            <p className="k-error">WebDE only listens on the server itself, so other devices can't reach it. Change the listen address in System (then restart WebDE).</p>
           )}
           {left > 0 ? (
             <>
@@ -464,7 +464,7 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
       )}
       {local ? (
         <>
-          <p>This browser isn't logged in. In a terminal on this machine, run</p>
+          <p>This browser isn't logged in. In a terminal on the server, run</p>
           <pre className="login-command">webde --login-link</pre>
           <p>and open the link it prints here. The link works once.</p>
         </>
@@ -476,7 +476,7 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
       )}
       {origins.length > 0 && (
         <>
-          <p>Logged in at another address of this machine? Log in here from there:</p>
+          <p>Logged in at another address of the server? Log in here from there:</p>
           <div className="login-services">
             {origins.map((o) => (
               <a key={o} className="k-btn k-btn-secondary" href={`${o}/handoff?to=${encodeURIComponent(location.origin)}`}><span className="k-btn-label">From {o.replace(/^https?:\/\//, '')}</span></a>

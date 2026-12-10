@@ -172,8 +172,8 @@ export const system: SettingDef[] = [
     words: 'pair login link qr code phone new', Control: AddDevicePanel,
   },
   {
-    id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'On this machine',
-    description: 'In a terminal, “webde --login-link” prints a link for a browser on this machine. It doesn’t work from other devices or through a proxy.',
+    id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'On the server',
+    description: 'In a terminal, “webde --login-link” prints a link for a browser on the server. It doesn’t work from other devices or through a proxy.',
     words: 'terminal command login link', Control: () => null,
   },
   {
@@ -197,12 +197,12 @@ export const system: SettingDef[] = [
     ...serverNumber('lock_after_days', 1, 3650, 14),
   },
   {
-    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock this machine’s screen after (minutes idle)',
+    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock the kiosk after (minutes idle)',
     words: 'kiosk lock timeout idle', when: (e) => e.kiosk, ...serverNumber('kiosk_lock_minutes', 1, 1440, 10),
   },
   {
     id: 'device_links', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login links for other devices',
-    description: 'When off, other devices log in only through a login service. Links on this machine still work.', words: 'pair qr',
+    description: 'When off, other devices log in only through a login service. Links made on the server still work.', words: 'pair qr',
     ...serverToggle('device_links'),
   },
   {

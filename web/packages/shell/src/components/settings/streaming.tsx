@@ -182,7 +182,7 @@ export const STREAMING_GROUPS = {
 };
 
 const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
-const RESIZE_HINT = 'Automatic is live on this machine and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
+const RESIZE_HINT = 'Automatic is live on the server and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
 
 export const streaming: SettingDef[] = [
   {

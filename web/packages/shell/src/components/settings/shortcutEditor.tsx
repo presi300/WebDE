@@ -32,7 +32,7 @@ export function bindingNote(keys: string, index: number | null, list: Binding[])
   if (!keys) return { tone: 'weak', text: 'No keys yet: it does nothing until it has some.' };
   const before = list.findIndex((b, i) => b.keys === keys && i !== index && (index === null || i < index));
   if (before >= 0) return { tone: 'error', text: `${titleOf(list[before], [])} uses these keys too: only the first one in this list works.` };
-  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or on this machine’s own screen.' };
+  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or in the kiosk.' };
   return null;
 }
 

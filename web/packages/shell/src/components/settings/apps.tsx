@@ -64,7 +64,7 @@ export const apps: SettingDef[] = [
   },
   {
     id: 'session.dbus', section: 'apps', group: SESSIONS, label: 'Session D-Bus',
-    description: 'Apps started through D-Bus (file managers, links, notifications) open in the session, not on this computer’s desktop.',
+    description: 'Apps started through D-Bus (file managers, links, notifications) open in the session, not on the server’s desktop.',
     words: 'dbus bus', ...serverToggle('session.dbus'),
   },
   {
@@ -81,12 +81,12 @@ export const apps: SettingDef[] = [
   },
   {
     id: 'session.single_instance_apps', section: 'apps', group: SESSIONS, advanced: true, layout: 'stacked', label: 'Single-instance apps',
-    description: 'One per line. Apps such as browsers that reuse a copy already running: WebDE offers to close the copy on this computer’s desktop first.',
+    description: 'One per line. Apps such as browsers that reuse a copy already running: WebDE offers to close the copy on the server’s desktop first.',
     words: 'single instance browser firefox chromium electron steam', ...serverLines('session.single_instance_apps', 'firefox'),
   },
   {
     id: 'session.dbus_forward', section: 'apps', group: SESSIONS, advanced: true, layout: 'stacked', label: 'Shared D-Bus services',
-    description: 'One per line. Services that must not run twice, such as the keyring, are passed to this computer’s D-Bus.',
+    description: 'One per line. Services that must not run twice, such as the keyring, are passed to the server’s D-Bus.',
     words: 'dbus forward keyring secrets kwallet', ...serverLines('session.dbus_forward', 'org.freedesktop.secrets'),
   },
 ];

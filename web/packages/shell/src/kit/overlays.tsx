@@ -186,7 +186,7 @@ export function Menu({ items, onDone, label }: { items: MenuItem[]; onDone: () =
         <div key={i} className="k-menu-heading" role="presentation">{it.heading}</div>
       ) : (
         <button key={i} type="button" data-menu-item role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={it.checked}
-          className={cls('k-menu-item', it.danger && 'k-danger')} disabled={it.disabled}
+          className={cls('k-menu-item', it.danger && 'k-danger', it.description && 'k-has-desc')} disabled={it.disabled}
           onKeyDown={(e) => { if (e.key === 'ArrowRight' && it.submenu) { e.preventDefault(); setStack([...stack, it.submenu]); } }}
           onClick={() => {
             if (it.submenu) { setStack([...stack, it.submenu]); return; }

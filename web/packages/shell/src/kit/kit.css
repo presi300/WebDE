@@ -282,6 +282,8 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 .k-menu-item:disabled { color: var(--text-disabled); cursor: var(--cur-default, default); }
 .k-menu-item.k-danger { color: var(--critical); }
 .k-menu-item.k-danger:hover:not(:disabled) { background: var(--critical); color: #fff; }
+.k-menu-item.k-has-desc { height: auto; min-height: var(--control-h); padding-top: var(--space-2); padding-bottom: var(--space-2); align-items: flex-start; }
+.k-menu-item.k-has-desc .k-menu-icon { margin-top: 2px; }
 .k-menu-icon { display: flex; width: var(--icon-sm); flex: none; }
 .k-menu-label { flex: 1; white-space: nowrap; }
 .k-menu-shortcut { display: flex; flex: none; }

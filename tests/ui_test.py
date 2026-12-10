@@ -21,7 +21,7 @@ default shell in headless Chromium through the DevTools protocol:
              wallpaper…") shows it marked in its section
   streaming  Streaming's quality cards choose and keep a quality; its
              resolution slider at 25 % makes an app draw at a quarter of the width
-  kiosk      with this machine's screen in use (faked: the page's answers
+  kiosk      with the kiosk in use (faked: the page's answers
              for it are replaced), its settings show, and a change is sent
   tasks      the task manager: a pinned app's icon starts it; its icon
              marks a window, then two (middle-click opens another);
@@ -397,7 +397,7 @@ def main():
             open_section("Keyboard shortcuts")
             tab.until("document.querySelector('[data-setting=\"kiosk.shortcuts\"]')", 10, "the kiosk's shortcuts")
             heads = tab.js("[...document.querySelectorAll('.settings-body h3')].map(h => h.textContent)")
-            check(heads[:1] == ["This machine’s keyboard"], f"this machine's shortcuts under their own heading ({heads})")
+            check(heads[:1] == ["Kiosk"], f"the kiosk's shortcuts under their own heading ({heads})")
             check(tab.js("!!document.querySelector('[data-setting=\"keys.shortcuts\"] .sc-list')"), "the list of every shortcut above them")
             shot("keyboard-shortcuts")
 
@@ -525,6 +525,11 @@ def main():
             tab.until("document.querySelector('.sc-add .k-menu-item')", 5, "the kinds of shortcut")
             check(tab.js("[...document.querySelectorAll('.sc-add .k-menu-item')].find(b => b.textContent.startsWith('App’s own')).disabled"),
                   "apps’ own listed, but not to add here")
+            overlap = tab.js("""(() => { const r = [...document.querySelectorAll('.sc-add .k-menu-item')].map(b => b.getBoundingClientRect());
+              return r.some((x, i) => i && x.top < r[i - 1].bottom - 0.5) || [...document.querySelectorAll('.sc-add .k-menu-item')]
+                .some(b => b.scrollHeight > b.clientHeight + 1); })()""")
+            check(not overlap, "the kinds' descriptions fit their items")
+            shot("shortcut-add")
             tab.js(f"[...document.querySelectorAll('.sc-add .k-menu-item')].find(b => b.querySelector('.k-menu-label').textContent === {json.dumps(kind)}).click()")
             tab.until("document.querySelector('.sc-editor')", 5, f"the {kind} editor")
 

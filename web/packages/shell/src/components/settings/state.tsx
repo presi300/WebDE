@@ -91,7 +91,7 @@ export function SettingsState({ session, children }: { session: Session; childre
         timer.current = window.setTimeout(() => {
           api.saveKiosk(next).then(() => { setKioskError(''); if (refresh) setTimeout(loadKiosk, 800); }, (e) => {
             setKioskError(String(e?.message || e));
-            toasts.show('Couldn\'t apply the settings to this screen.', 5000, 'critical');
+            toasts.show('Couldn\'t apply the settings to the kiosk.', 5000, 'critical');
           });
         }, 250);
         return next;

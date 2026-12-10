@@ -47,7 +47,7 @@ Add WebDE to your flake and enable it:
         {
           services.webde = {
             enable = true;
-            listen = "0.0.0.0:8080";   # reachable from your network (default: this machine only)
+            listen = "0.0.0.0:8080";   # reachable from your network (default: only the server itself)
             openFirewall = true;
           };
         }
@@ -130,7 +130,7 @@ the app menu; its search finds any setting):
 Every browser has to log in once, with a one-time link: `webde --login-link` on this
 machine, or Settings → Devices & sign-in → Add a device for another device (see
 [Logging in](docs/REFERENCE.md#logging-in)). A password is required, but only unlocks
-devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on this machine (`127.0.0.1`). If
+devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on the server itself (`127.0.0.1`). If
 you open it to your network:
 
 - only do so on a network you trust (your LAN, or a VPN such as Tailscale or WireGuard),

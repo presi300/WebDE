@@ -13,14 +13,14 @@ export type SectionId = 'appearance' | 'desktop' | 'sound' | 'input' | 'shortcut
  * - browser: this browser only
  * - server: config.toml, for new sessions (saved with the Save bar)
  * - session: the session in front, at once (volumes)
- * - kiosk: this machine's own screen (the kiosk), at once
+ * - kiosk: the kiosk (WebDE on the server's own screen), at once
  * - account: devices, passwords and logins
  * - none: shows something or does something; nothing is kept */
 export type Scope = 'shell' | 'browser' | 'server' | 'session' | 'kiosk' | 'account' | 'none';
 
 /** What decides whether a setting is offered here. */
 export interface Env {
-  /** This machine shows WebDE on its own screen. */
+  /** The kiosk runs: the server shows WebDE on its own screen. */
   kiosk: boolean;
   /** The kiosk has a touchpad. */
   touchpad: boolean;

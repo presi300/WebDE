@@ -75,7 +75,7 @@ function AllShortcuts() {
   return (
     <div className="sc-page">
       <p className="sc-intro k-weak">
-        Keys WebDE catches before the app in front gets them. This browser keeps them, except apps’ own, which this computer keeps for every browser.
+        Keys WebDE catches before the app in front gets them. This browser keeps them, except apps’ own, which the server keeps for every browser.
         Any key that isn’t here goes to the app.
       </p>
       <div className="sc-toolbar">

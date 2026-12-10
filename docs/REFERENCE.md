@@ -99,9 +99,9 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
   `PIPEWIRE_NODE`); its output is streamed to the page as 48 kHz stereo PCM (silence is
   not sent) and played with a small jitter buffer. The browser's microphone feeds the
   virtual source (`PULSE_SOURCE`). The devices start unmuted (the sound server would
-  otherwise bring back a mute from another session), they don't become this computer's
+  otherwise bring back a mute from another session), they don't become the server's
   default speaker or microphone, and WebDE's own streams stay on them (its capture never
-  records this computer's speakers). The devices are removed when WebDE exits. Apps that
+  records the server's speakers). The devices are removed when WebDE exits. Apps that
   pick a device themselves (the sound server's default: cpal, some players and games)
   skip those variables; their new streams are moved to the session's devices as they
   appear (a move by hand later on stays).
@@ -200,7 +200,7 @@ On NixOS, add the flake as an input and enable WebDE:
 
 By default (`mode = "login"`) that adds **WebDE to the login screen** (SDDM, GDM, ly or any
 display manager). Logging in runs WebDE as that user, in that login (so polkit prompts and
-game controllers work without more setup), and shows it full-screen on this machine in a
+game controllers work without more setup), and shows it full-screen on the server's screen in a
 browser kiosk (Chromium, full screen on `sway`). Other devices connect at the same time as usual.
 "Log out" (app menu, or quick settings on a phone) ends the login. If a WebDE server
 already answers on the port (from `mode = "session"`, say), the login shows that one.
@@ -211,12 +211,12 @@ In the local kiosk, the page goes full screen at the first click or key, so it c
 the keyboard (browser shortcuts like Ctrl+W go to apps), and controllers aren't forwarded
 (games see the machine's own).
 
-**Settings → Displays & input → This screen** (shown when the kiosk runs) configures it, live: the mouse and
+**Settings → Displays & input → Kiosk** (shown when the kiosk runs) configures it, live: the mouse and
 touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard (layout for
 the shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh
 rate, on/off). Shortcuts the machine's keyboard handles before WebDE (log out, screen
 off/on, run a command; Ctrl+Alt+BackSpace logs out by default) are under **Settings →
-Keyboard shortcuts → This machine's keyboard**, under the list of WebDE's own. They're kept in the config
+Keyboard shortcuts → Kiosk**, under the list of WebDE's own. They're kept in the config
 file's `[kiosk]` section. The login's WebDE (`WEBDE_LOGIN_SESSION`) writes them as a sway
 snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which the kiosk's sway includes, and reloads
 sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`.
@@ -230,7 +230,7 @@ with `user`.
 | `enable` | `false` | |
 | `mode` | `"login"` | `login`: on the login screen, as whoever logs in (above). `session`: a system service for `user` in a login session of its own (PAM `login`), started at boot: independent of any desktop on the machine, and polkit's prompts come to WebDE. `user`: a systemd user service for `user`, next to their desktop (whose polkit agent then gets the prompts); with `loginctl enable-linger` it runs without anyone logged in |
 | `user` | `null` | for `session` and `user`: whose desktop it is |
-| `headless` | `false` | `login`: don't show WebDE on this machine's screen |
+| `headless` | `false` | `login`: don't show WebDE on the server's screen |
 | `kiosk.browser` | `pkgs.chromium` | `login`: the browser showing it (Chromium-based) |
 | `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
 | `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
@@ -321,7 +321,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
 | | | `session.restore` | `ask` (a session that crashed, or was stopped by a shutdown, can be started again with its apps and windows: `ask` offers it, `always` does it by itself, `never` saves nothing; see Sessions) |
 | `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
-| `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on this machine's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
+| `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on the server's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
 | `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
 | `--quality auto\|lossless\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` |
 | `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
@@ -357,14 +357,14 @@ under Advanced in those sections.
 ## Other devices (HTTPS)
 
 To use WebDE from another device (`--listen 0.0.0.0:8080`), open it over **HTTPS**:
-`https://<this machine>:8080`. Browsers give a page what WebDE needs (WebCodecs video,
+`https://<server>:8080`. Browsers give a page what WebDE needs (WebCodecs video,
 AudioWorklet sound, the microphone, the clipboard) only in a secure context: HTTPS, or
 `localhost`. Over plain HTTP from another device there was no sound at all, and busy windows
 came as still images.
 
 The server takes HTTP and HTTPS on the same port. Plain page loads from other hosts are
 redirected to HTTPS; `localhost` keeps working over HTTP. Without `tls_cert`/`tls_key`, a
-self-signed certificate is made for this machine's host name (and `.local` name) and
+self-signed certificate is made for the server's host name (and `.local` name) and
 addresses, and remade when it gains new ones (in `tls/` next to `config.toml`). The browser
 warns about it once per device; accept it (or install `tls/cert.pem` as trusted on the
 device). With TLS off and an insecure page, a notice says what's missing, and sound still
@@ -382,21 +382,21 @@ Every browser logs in once, with a **one-time link**, and then stays logged in (
 kept for a year after its last use). The page itself loads without a login; everything it
 does (the sessions, the API) needs one.
 
-- **On this machine:** `webde --login-link` prints a link; open it in a browser here. When
+- **On the server:** `webde --login-link` prints a link; open it in a browser here. When
   WebDE is started from a terminal, it prints one too.
 - **Other devices:** on a device that's logged in, Settings → Devices & sign-in → Add a device gives a
-  link and a QR code; open it on the new device. Or on this machine: `webde --login-link
-  --device "Phone"`. The link lists this machine's addresses, Tailscale's first.
+  link and a QR code; open it on the new device. Or on the server: `webde --login-link
+  --device "Phone"`. The link lists the server's addresses, Tailscale's first.
 - **The kiosk** (the login screen's WebDE session) logs itself in.
 - A link works once, for 10 minutes. Links are files in the runtime directory, only
   readable by you, so other users of the machine can't make one.
-- **Already logged in at another address of this machine?** A login belongs to one address
+- **Already logged in at another address of the server?** A login belongs to one address
   (`nixos:8080`, `192.168.1.5:8080` and `localhost:8080` are separate to a browser). The
   login screen at a new address offers "From <the other address>": that address asks you
-  to confirm, then logs this browser in at the new one. Only this machine's own names and
+  to confirm, then logs this browser in at the new one. Only the server's own names and
   addresses, and ones devices logged in at, are accepted.
-- Logins from this machine (the terminal's link, the kiosk) only work on requests from this
-  machine: from loopback, to a loopback name, with no proxy headers (`Forwarded`,
+- Logins from the server (the terminal's link, the kiosk) only work on requests from the
+  server itself: from loopback, to a loopback name, with no proxy headers (`Forwarded`,
   `X-Forwarded-*`, `X-Real-IP`, `CF-Connecting-IP`…). Anything arriving through a proxy or
   tunnel counts as another device.
 - Settings → Devices & sign-in lists the logged-in browsers. Logging one out closes the sessions it
@@ -445,7 +445,7 @@ A **login service** (WebDE-auth, coming next; see `future_work.md`, point 5) log
 with passkeys, or a password and a one-time code, and sends them to WebDE logged in. WebDE
 and the service are **paired** once:
 
-1. Get a code: Settings → Devices & sign-in → Pair a login service, or `webde --pair` on this machine.
+1. Get a code: Settings → Devices & sign-in → Pair a login service, or `webde --pair` on the server.
    It works once, for 10 minutes (case, dashes and spaces don't matter; I and L read as 1,
    O as 0).
 2. Enter it in the login service. The service sends WebDE its public key, signed with the
@@ -462,7 +462,7 @@ it logged in are logged out.
 
 The services are kept in `auth.json` next to `config.toml` (mode 0600; only their public
 keys). With `device_links = false`, other devices can only log in through a login service
-(links for this machine and the kiosk keep working).
+(links made on the server and the kiosk keep working).
 
 Until a login service is set up, keep WebDE on a network you trust (your LAN, or a VPN such
 as Tailscale), not on the open internet.
@@ -471,7 +471,7 @@ as Tailscale), not on the open internet.
 
 - **The cookie** is `__Host-webde_<port>` over HTTPS: browsers take a `__Host-` cookie only
   from HTTPS, with no domain, so nothing on another port or a sibling name can set or
-  replace it. Over plain HTTP (this machine) it's `webde_<port>`. Browsers logged in before
+  replace it. Over plain HTTP (on the server itself) it's `webde_<port>`. Browsers logged in before
   the prefix existed keep their old cookie, which still works. It's HttpOnly and
   SameSite=Strict. Cookies don't tell ports apart, so other services on the same host name
   receive it: give WebDE a host name of its own if others run there.
@@ -669,7 +669,7 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   matches from all sections with their controls, the words marked; Enter shows the first
   one in its section, Escape clears the search. Badges say where a setting is kept: *this
   browser*, *system* (config.toml, for new sessions, saved with the Save bar that appears
-  when one changed), *this screen* (the kiosk); the rest are the shell's (shell.json).
+  when one changed), *kiosk*; the rest are the shell's (shell.json).
 
 - **Bars** on any screen edge (several are fine), with a chosen size and widgets in any
   order: app menu (installed apps from `.desktop` files, search, run a command), task

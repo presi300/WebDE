@@ -84,7 +84,7 @@ export function installShortcuts() {
 }
 
 /** Keys the browser or the system usually keeps: they reach the page only
- * in full screen (Chromium's keyboard lock), or on this machine's screen. */
+ * in full screen (Chromium's keyboard lock), or in the kiosk. */
 export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
