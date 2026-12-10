@@ -8,6 +8,8 @@ Read before changing code:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit, and where things live.
 - [docs/CONVENTIONS.md](docs/CONVENTIONS.md): the rules for new code. Follow them.
 - [docs/REFERENCE.md](docs/REFERENCE.md): every option, the HTTP API and the wire protocol.
+- [docs/DESIGN.md](docs/DESIGN.md): how the default shell's UI should look, behave and
+  read. Read it before designing or restyling a screen.
 - [docs/SHELLS.md](docs/SHELLS.md) and [docs/APPS.md](docs/APPS.md): building a shell on the
   client library; apps in WebDE.
 

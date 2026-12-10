@@ -1,0 +1,198 @@
+# Designing WebDE's UI
+
+How the default shell should look and behave, for anyone designing or restyling a screen.
+[CONVENTIONS.md](CONVENTIONS.md) has the rules for building it (tokens, the kit,
+overlays, Lucide icons). This file covers the choices those rules leave open: what goes
+where, which colour means what, how a screen is laid out and worded.
+
+Before designing, look at the kit's gallery (`#gallery` on the page) and the screen you're
+changing in a browser, on your own WebDE (see AGENTS.md).
+
+## What the shell is for
+
+- **It's a desktop, and the apps are the point.** The shell frames them and gets out of the
+  way: quiet surfaces, one accent, nothing that moves unless someone did something.
+- **It lives in a browser tab first.** Everything works with a mouse, a touch screen and a
+  keyboard in a normal tab. Kiosk-only polish comes last.
+- **It's personal.** People pick the accent, light or dark, the corner radius, the text size
+  and the wallpaper. A design has to hold up across all of them, not just the defaults.
+- **It's honest about state.** A session that's connecting, slow, or gone says so in
+  words, where the person is looking.
+
+## Colour
+
+All colours come from `kit/tokens.css`. What each one is for:
+
+| Token | Use it for | Not for |
+|---|---|---|
+| `--bg` | The page behind everything, when there's no wallpaper | Panels |
+| `--surface`, `--surface-solid` | Bars, menus, popovers, dialogs | Content areas inside a window |
+| `--surface-raised` | Something lifted inside a surface: a hovered card, a chip | Whole panels |
+| `--surface-sunken` | Wells: fields, graph backgrounds, code, stat blocks | Buttons |
+| `--window-bg` | A window's own content area | Shell chrome |
+| `--titlebar`, `--titlebar-focused` | Title bars; focused takes more accent | Anything else |
+| `--text`, `--text-weak` | Text, secondary text | `--text-disabled` for anything that isn't disabled |
+| `--accent` | The one primary action in a view, selection, the focused window, the Apps button, on/off controls when on | Decoration, headings, large fills |
+| `--accent-text` | Links and accent-coloured text and icons | Fills |
+| `--accent-weak` | Behind selected rows, the active task icon | Hover (that's `--hover`) |
+| `--ok`, `--warning`, `--critical` | State: connected, slow, failed; `--critical` also for destructive buttons | Category colours or decoration |
+
+Rules:
+
+- **One primary action per view.** If two things are both accent-filled, one of them is
+  wrong.
+- **State is never colour alone.** A coloured dot comes with words ("Connected", "Slow
+  connection"), or a tooltip where space is tight.
+- **Any accent must work.** Check a design with the default, a very light accent (a pale
+  yellow) and a very dark one. `--on-accent` and `--accent-text` handle contrast, so use
+  them instead of picking a text colour on the accent.
+- **Both modes.** Every screen is checked in dark and in light (`:root.light`).
+- **Data colours** (graph series, heat tints in tables) use `--accent`, `--ok`,
+  `--warning`, `--critical`. Series that must be told apart also differ in lightness, or
+  use the kit `Graph`'s `tone: 'second'`.
+
+## Type
+
+- **One family**, set by Appearance → Font; the scale is the `--text-*` tokens, from the
+  person's base size. Don't hard-code a family or a pixel size.
+- **Two weights**: `--weight-normal` and `--weight-strong`. Hierarchy comes from size and
+  weight, not colour or capitals.
+- **Sentence case everywhere**: titles, buttons, menu items, labels. No all-caps labels and
+  no letter-spaced small text.
+- **Numbers that change** (stats, times, sizes, percentages) use
+  `font-variant-numeric: tabular-nums` so they don't jitter.
+- **Monospace** (`--font-mono`) only for what people would type or copy: commands, paths,
+  keys, code. Not for labels or numbers.
+- Keep reading lines under about 80 characters: settings descriptions and dialog text get a
+  `max-width`.
+
+## Shape, depth, spacing
+
+- **Corners have a hierarchy** (CONVENTIONS.md): windows and panels `--radius`, every
+  control `--radius-control`, small things `--radius-sm`, only switches, badges and
+  swatches round. Corners show what a thing is, so don't round a card like a button.
+- **Depth means floating.** `--shadow-lg` for windows and anything that floats over them
+  (menus, popovers, dialogs, the launcher). `--shadow-sm` for small lifted things. Things
+  that sit in their container get no shadow. Separate them with a surface change or
+  spacing first, and a `--border` line only when that isn't enough.
+- **Blur is optional.** People can turn it off (`:root.no-blur`), so a surface must read
+  well solid. Don't design anything that depends on it.
+- **Spacing** is the `--space-*` scale. Related things sit closer than unrelated ones:
+  `--space-2` inside a group, `--space-4` to `--space-5` between groups.
+- **Touch targets** are at least `--control-h`. On the mobile shell, at least 44 px.
+
+## Motion
+
+Short and plain: `--ease` transitions only, and only in answer to something the person
+did (open, close, select, press). Nothing animates on its own. `:root.no-anim` and reduced
+motion set `--ease` to 0, so never put a state change in an animation that only shows if
+it plays. Spring physics, glass, shaders, the island bar and the zoomable canvas are pinned
+in `future_work.md`: don't add them.
+
+## Patterns
+
+**Windows.** The title bar shows the app's title and takes the accent tint only when
+focused. A window's controls sit in one corner: traffic lights on the left or
+Windows-style icons on the right, as the theme sets. Unfocused windows lose colour from their controls, not from their content.
+
+**The bar.** From the start: the Apps button (accent), the running apps, then on the far
+side the tray, status and clock. The focused app has `--accent-weak` behind it and a mark
+toward the screen edge; other open apps have a small mark. The bar can sit on any edge, so
+designs have to work vertically too.
+
+**Menus and popovers.** Open from what they belong to, through the kit's overlays.
+Destructive items go last, after a separator, in `--critical`. Ending something asks first
+with `confirmDialog`, which says what will happen ("Its apps will be closed, in every
+tab.").
+
+**Settings.** A list of sections on the left, one section on the right, with groups
+(`Section`) of rows (`SettingRow`). Each row has a label, an optional one-line
+description, and the control on the right. Rarely changed settings go under Advanced, not
+in a separate screen. Choices people judge by eye (theme, wallpaper, quality presets) show a
+preview, like the kit's `OptionCards`, not a dropdown.
+
+**Data screens** (the system monitor and similar). Summary meters first: name, current
+value large, a short history graph, a detail line. Then the full list as a table with
+sortable headers (`SortHeader`), numbers right-aligned, the busiest values tinted. Actions
+on the selection sit above the table, and the destructive one is the only filled button.
+
+**Dialogs.** A title that's the question or the task, one or two sentences, and buttons
+named for what they do ("End session", "Log out"), primary last. Never "OK"/"Cancel" for
+a destructive action.
+
+**Empty and failed states.** Say what's missing or what went wrong and what to do next
+("No sessions running. Start one to open apps here."), with the button to do it. No
+apologies, no vague "Something went wrong".
+
+**Mobile shell.** Full-screen apps, a home screen, an app switcher. Same tokens and kit,
+bigger targets, one column.
+
+## Words
+
+CONVENTIONS.md has the rule (plain, short, what happens and not how it's built). In
+practice:
+
+- Name things the way people see them: a **session** is a desktop that keeps running; a
+  **window**, an **app**, a **device** (a browser that's been signed in).
+- **Log out** signs a browser out. **End session** closes its apps. They aren't the same,
+  so never mix them.
+- Buttons are verbs that say what happens: "Start session", "Save", "End process". The
+  toast or status afterwards uses the same verb ("Session started").
+- Numbers carry units and are rounded to what matters ("3 h 12 min", "1.9 GB", "14 ms").
+- No middle-dot-joined meta strings when a short sentence or two lines would read better.
+
+## Things that make a screen look generic
+
+Avoid them unless there's a reason:
+
+- Every block in an identical card with the same shadow.
+- Gradient washes as decoration.
+- A small all-caps label above every heading.
+- Monospace for labels and numbers.
+- `→` or emoji in buttons and labels.
+- Numbered markers (1, 2, 3) on things that aren't steps.
+- More than one accent-filled thing per view.
+
+## Checking a design
+
+Before calling a UI change done, in a browser against your own WebDE:
+
+1. Dark and light.
+2. The default accent, a very light one, a very dark one.
+3. Text size at its smallest and largest, and corner radius at 0 and at its largest.
+4. Keyboard only: every control reachable, focus ring visible (`--focus-ring`), Escape
+   closes the innermost thing.
+5. A narrow window and the mobile shell, if the screen appears there.
+6. Animations off and blur off.
+7. Long names (a 60-character window title, a long host name) and empty lists.
+
+Then add the screen or the new control to the gallery if it isn't there.
+
+## Proposed direction (not adopted yet)
+
+On 2026-12-10 we made mockups of a restyle, on a design canvas:
+https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG (the desktop with the launcher, Settings,
+the system monitor, the web login greeter, a project site). Nothing in it is decided. Ask
+before building any of it. What it proposes, mapped to tokens:
+
+- **Palette**, dark: ground `#1C1B29` (`--bg`), bar and menus `#262536` (`--surface-solid`),
+  windows `#24233A` (`--window-bg`), raised `#2B2A40`, sunken `#1C1B29`, text `#EEEDF7`,
+  weak text `#A9A6C4`; accent `#8E7CFF`. State and data colours: mint `#4FD1A1` (`--ok`),
+  amber `#FFB84D` (`--warning`), coral `#FF8A7A` (`--critical`), sky `#5AB8FF`. A light
+  palette wasn't drawn yet.
+- **Shape**: fully round controls (buttons, fields, search, nav rows, segmented tabs). This
+  conflicts with CONVENTIONS.md's `--radius-control` rule, so adopting it means changing
+  that rule and `--radius-control`, and deciding what Appearance → Corner radius then does.
+- **Type**: Schibsted Grotesk as the default family, heavy weights for large headings. It
+  would have to be bundled, since the shell can't load fonts from Google.
+- **Wallpaper**: a flat default of large overlapping circles in the accent and mint, shared
+  by the desktop and the greeter. No blur.
+- **Bar**: the Apps button as a filled accent pill with a label; the session button shows
+  the connection's latency.
+- **Monitor**: Processes, Performance and Sessions as a segmented control in the title bar;
+  heat-tinted table cells.
+- **Greeter**: still pinned (see `future_work.md`). The mockup shows the agreed flow: sign in
+  with a machine account, then go back to a running session or start a new one.
+
+When something here is adopted, move it into the sections above and delete it from this
+list.
