@@ -1,15 +1,9 @@
 /* The system monitor (Monitor.tsx): a rail of pages at the side, as in
-   Task Manager; below a phone's width the rail goes to the top. */
+   Task Manager (the kit's SidebarLayout; below a phone's width the rail
+   goes to the top). */
 
-.sysmon { display: flex; height: 100%; background: var(--surface-solid); container-type: inline-size; }
-.mon-nav { display: flex; flex-direction: column; gap: 2px; width: 172px; flex: none; padding: var(--space-3) var(--space-2); border-right: 1px solid var(--border); }
-.mon-nav-item { display: flex; align-items: center; gap: var(--space-3); height: var(--control-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; color: var(--text-weak); font: inherit; text-align: start; cursor: pointer; }
-.mon-nav-item:hover { background: var(--hover); color: var(--text); }
-.mon-nav-item.k-on { background: var(--accent-weak); color: var(--text); font-weight: var(--weight-strong); }
-.mon-nav-item.k-on .k-icon { color: var(--accent-text); }
-.mon-nav-item:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-.mon-host { margin-top: auto; padding: var(--space-2) var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mon-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.sysmon { --k-nav-width: 172px; background: var(--surface-solid); }
+.mon-main { display: flex; flex-direction: column; }
 .mon-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mon-empty { padding: var(--space-5); }
 .mon-stale { position: absolute; bottom: var(--space-2); right: var(--space-3); font-size: var(--text-sm); }
@@ -80,9 +74,6 @@ span.mon-twist { cursor: default; }
 
 /* Narrow (a phone, a small window): pages along the top, resources above. */
 @container (max-width: 640px) {
-  .sysmon { flex-direction: column; }
-  .mon-nav { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
-  .mon-host { display: none; }
   .mon-performance { flex-direction: column; }
   .mon-resources { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
   .mon-resource { flex: none; }

@@ -7,8 +7,8 @@ import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListItem, Menu, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, WindowCard, type MenuItem,
+  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, NavList, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -45,6 +45,8 @@ export function Gallery() {
   const [anchor, toggle, close] = usePopover();
   const [picked, setPicked] = useState(1);
   const [keys, setKeys] = useState('Alt+Backquote');
+  const [place, setPlace] = useState('apps');
+  const [groups, setGroups] = useState({ windows: true, background: false });
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
   return (
     <div className="gallery">
@@ -161,6 +163,41 @@ export function Gallery() {
             </List>
             <EmptyState icon={SearchX} title="No apps match “qwerty”">Try another name, or a command line.</EmptyState>
             <EmptyState icon={Layers} title="No sessions are running" action={<Button variant="primary" icon={Plus}>New session</Button>}>Start one to open apps.</EmptyState>
+          </Section>
+        </Panel>
+
+        <Panel className="gallery-wide">
+          <Section title="Layout" description="A window's side navigation (NavList) beside its content, with a toolbar and a footer (SidebarLayout, Toolbar); groups of rows that fold (ListGroup). The narrow one is how they look on a phone: the places become a strip.">
+            <div className="gallery-layouts">
+              {[false, true].map((narrow) => (
+                <div key={String(narrow)} className={narrow ? 'gallery-frame narrow' : 'gallery-frame'}>
+                  <SidebarLayout
+                    sidebar={<NavList label={narrow ? 'Places (narrow)' : 'Places'} value={place} onChange={setPlace}
+                      header={<SearchField value={search} onChange={setSearch} placeholder="Search" aria-label="Search" />}
+                      footer="workstation.local"
+                      items={[
+                        { id: 'apps', label: 'Apps', icon: AppWindow },
+                        { id: 'sound', label: 'Sound', icon: Volume2 },
+                        { id: 'network', label: 'Network', icon: Wifi, badge: <Badge tone="accent">1</Badge> },
+                        { id: 'notify', label: 'Notifications', icon: Bell },
+                      ]} />}
+                    toolbar={<Toolbar className="gallery-toolbar" start={<strong>Running apps</strong>} end={<><IconButton icon={Plus} size="sm" label="Add" /><IconButton icon={Settings} size="sm" label="Options" /></>} />}
+                    footer={<div className="gallery-layout-foot k-weak">Footer: a save bar, a status line</div>}
+                    bodyClassName="gallery-layout-body">
+                    <ListGroup title="With windows" count={2} open={groups.windows} onToggle={(o) => setGroups({ ...groups, windows: o })}>
+                      <ListItem icon={Terminal} title="Terminal" subtitle="2 windows" onClick={() => {}} />
+                      <ListItem icon={FolderOpen} title="Files" subtitle="1 window" onClick={() => {}} />
+                    </ListGroup>
+                    <ListGroup title="Running in the background" count={1} open={groups.background} onToggle={(o) => setGroups({ ...groups, background: o })}>
+                      <ListItem icon={Volume2} title="Music player" subtitle="In the tray" onClick={() => {}} />
+                    </ListGroup>
+                    <ListGroup title="A heading that doesn't fold" media={<Icon icon={Monitor} size="sm" />}>
+                      <ListItem icon={Settings} title="Settings" subtitle="WebDE" onClick={() => {}} />
+                    </ListGroup>
+                  </SidebarLayout>
+                </div>
+              ))}
+            </div>
           </Section>
         </Panel>
 

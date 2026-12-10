@@ -2,29 +2,9 @@
  * are the kit's; this is the window's layout and a few settings' own
  * pieces. */
 
-.settings { display: flex; height: 100%; min-height: 0; }
+.settings { --k-nav-width: 224px; }
 
-.settings-nav {
-  width: 224px; flex: none; display: flex; flex-direction: column; gap: var(--space-3);
-  padding: var(--space-3); border-right: 1px solid var(--border); overflow: auto; user-select: none;
-}
-.settings-nav .k-search { width: 100%; }
-.settings-sections { display: flex; flex-direction: column; gap: 2px; }
-.settings-section {
-  display: flex; align-items: center; gap: var(--space-3); flex: none;
-  height: var(--control-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--text); font: inherit; text-align: left; white-space: nowrap;
-  cursor: var(--cur-pointer, pointer); outline: none; transition: background var(--ease);
-}
-.settings-section .k-icon { color: var(--text-weak); }
-.settings-section:hover { background: var(--hover); }
-.settings-section:active { background: var(--pressed); }
-.settings-section.k-on { background: var(--accent-weak); font-weight: var(--weight-strong); }
-.settings-section.k-on .k-icon { color: var(--accent-text); }
-.settings-section:focus-visible { box-shadow: var(--focus-ring); }
-
-.settings-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.settings-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6) var(--space-6); }
+.settings-body { padding: var(--space-4) var(--space-6) var(--space-6); }
 .settings-title { margin: var(--space-2) 0 var(--space-5); font-size: var(--text-xxl); font-weight: var(--weight-strong); }
 .settings-body code { font-family: var(--font-mono); font-size: 0.92em; word-break: break-all; }
 
@@ -107,11 +87,9 @@
 .set-about dt { color: var(--text-weak); }
 .set-about dd { margin: 0; min-width: 0; }
 
-/* A narrow window (a phone): the sections become a strip under the search. */
+/* A narrow window (a phone); the sections become a strip under the search
+   (SidebarLayout). */
 @container (max-width: 600px) {
-  .settings { flex-direction: column; }
-  .settings-nav { width: auto; gap: var(--space-2); padding: var(--space-2); border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
-  .settings-sections { flex-direction: row; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
   .settings-body { padding: var(--space-3) var(--space-4) var(--space-5); }
   .settings-save { padding: var(--space-2) var(--space-4); }
   .k-setting { flex-wrap: wrap; gap: var(--space-2); }
@@ -142,9 +120,7 @@
 /* Keyboard shortcuts: the list, and the dialogs that add or change one. */
 .sc-page { display: flex; flex-direction: column; gap: var(--space-3); }
 .sc-intro { margin: 0; max-width: 46em; }
-.sc-toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .sc-search { width: min(320px, 100%); }
-.sc-spacer { flex: 1; }
 .sc-add { width: min(400px, calc(100vw - 2 * var(--space-3))); }
 .sc-add .k-menu-desc { white-space: normal; }
 .sc-filters { display: flex; gap: var(--space-1); flex-wrap: wrap; }
@@ -193,8 +169,4 @@
 .sc-warning { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warning) 14%, transparent); font-size: var(--text-sm); }
 .sc-warning > svg { flex: none; margin-top: 2px; color: var(--warning); }
 
-.sc-group { display: flex; flex-direction: column; gap: var(--space-2); }
-.sc-group + .sc-group { margin-top: var(--space-2); }
-.sc-group-head { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-base, inherit); font-weight: var(--weight-strong); }
-.sc-group-head > svg { color: var(--text-weak); }
 .sc-members { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; }

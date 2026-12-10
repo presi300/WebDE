@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { shortcuts, type App, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { AppWindow, ArrowRightToLine, Combine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Button, Chip, Icon, Menu, Popover, SearchField, usePopover } from '../../kit';
+import { Button, Chip, Icon, ListGroup, Menu, Popover, SearchField, Toolbar, usePopover } from '../../kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../AppShortcuts';
 import { appLabel } from '../bar/apps';
@@ -115,19 +115,16 @@ function AllShortcuts() {
         Keys WebDE catches before the app in front gets them. This browser keeps them, except apps’ own, which the server keeps for every browser.
         Any key that isn’t here goes to the app.
       </p>
-      <div className="sc-toolbar">
-        <SearchField className="sc-search" value={query} onChange={setQuery} placeholder="Find a shortcut" aria-label="Find a shortcut" />
-        <span className="sc-spacer" />
-        <Button variant="primary" icon={Plus} aria-expanded={!!addAt} onClick={toggleAdd}>Add a shortcut</Button>
-        {addAt && (
+      <Toolbar start={<SearchField className="sc-search" value={query} onChange={setQuery} placeholder="Find a shortcut" aria-label="Find a shortcut" />}
+        end={<Button variant="primary" icon={Plus} aria-expanded={!!addAt} onClick={toggleAdd}>Add a shortcut</Button>} />
+      {addAt && (
           <Popover anchor={addAt} onClose={closeAdd} label="Add a shortcut" className="sc-add">
             <Menu label="Add a shortcut" onDone={closeAdd} items={addKinds.map((k) => ({
               label: k === 'app' ? 'App’s own' : KIND_NAMES[k], icon: ICONS[k], description: ADD_WHAT[k], disabled: k === 'app',
               action: k === 'app' ? undefined : () => setEditing({ binding: blank(k), index: null }),
             }))} />
           </Popover>
-        )}
-      </div>
+      )}
       <div className="sc-filters" role="group" aria-label="Show">
         {FILTERS.map(([k, label]) => (
           <Chip key={k} on={show === k} onChange={() => setShow(k)}>{label}<span className="sc-count">{count(k)}</span></Chip>
@@ -136,15 +133,9 @@ function AllShortcuts() {
       {s?.appShortcutsProblem && (show === 'all' || show === 'app') && (
         <p className="sc-warning" role="status"><Icon icon={TriangleAlert} size="sm" />{PROBLEMS[s.appShortcutsProblem]}</p>
       )}
-      {shown.length ? grouped(shown, apps).map((g, _, all) => (
-        <section key={g.key} className="sc-group" aria-label={g.name}>
-          {all.length > 1 && (
-            <h4 className="sc-group-head">
-              {g.key ? <AppIcon name={g.icon} label={g.name} size={20} /> : <Icon icon={LayoutGrid} size="sm" />}
-              {g.name}
-            </h4>
-          )}
-        <div className="sc-list" role="list" aria-label={`${g.name}: shortcuts`}>
+      {shown.length ? grouped(shown, apps).map((g, _, all) => {
+        const list = (
+        <div key={g.key} className="sc-list" role="list" aria-label={`${g.name}: shortcuts`}>
           {g.rows.map((r) => (
             <button key={r.id} type="button" role="listitem" className="sc-row" onClick={r.open}>
               <span className="sc-keys"><KeysOrNone keys={r.keys} /></span>
@@ -157,8 +148,13 @@ function AllShortcuts() {
             </button>
           ))}
         </div>
-        </section>
-      )) : (
+        );
+        // Under each app's name when there's more than WebDE's own.
+        return all.length > 1 ? (
+          <ListGroup key={g.key} title={g.name} level={4} className="sc-group"
+            media={g.key ? <AppIcon name={g.icon} size={16} /> : <Icon icon={LayoutGrid} size="sm" />}>{list}</ListGroup>
+        ) : list;
+      }) : (
         <p className="sc-empty k-weak">
           {q ? 'No shortcut matches.' : show === 'app'
             ? (s ? 'No app has asked for shortcuts yet. Apps that use them (voice chat’s push to talk, screenshot tools) ask the first time.' : 'Open a session to see apps’ own shortcuts.')

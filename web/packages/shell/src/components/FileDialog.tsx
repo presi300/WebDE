@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { type FileDialogReq, type Session, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, EmptyState, Highlight, Icon, IconButton, scrollToShow, SearchField, Select, TextField, Toggle } from '../kit';
+import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '../kit';
 import { ask, confirmDialog } from './ui';
 
 /** A file or folder: in the folder shown (`path` is its name), or found
@@ -280,7 +280,8 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
           <span className="spacer" />
           <IconButton icon={X} size="sm" label="Cancel" onClick={() => finish(null)} />
         </header>
-        <div className="fd-bar">
+        <Toolbar className="fd-bar" label="Folder"
+          start={<>
           <IconButton icon={ArrowUp} size="sm" label="Up a folder (Backspace)" onClick={() => go(parentOf(dir))} disabled={dir === '/'} />
           {typedPath === null ? (
             <div className="fd-crumbs" onDoubleClick={() => setTypedPath(dir)} title="Double-click to type a path">
@@ -304,17 +305,14 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
           <IconButton icon={Pencil} size="sm" label="Type a path" onClick={() => setTypedPath(dir)} />
           {(save || pickDir) && <IconButton icon={FolderPlus} size="sm" label="New folder" onClick={newFolder} />}
           <IconButton icon={hidden ? Eye : EyeOff} size="sm" label={hidden ? 'Hide hidden files' : 'Show hidden files'} active={hidden} onClick={() => setHidden(!hidden)} />
+          </>}
+          end={
           <SearchField ref={searchRef} className="fd-search" placeholder={`Search ${here}`} value={query} onChange={setQuery}
             onKeyDown={(e) => { if (e.key === 'ArrowDown' || (e.key === 'Enter' && shown.length)) { e.preventDefault(); listRef.current?.focus(); if (!sel.length && shown[0]) setSel([shown[0].path]); } }} />
-        </div>
-        <div className="fd-main">
-          <nav className="fd-places" aria-label="Places">
-            {places.map((p) => (
-              <button key={p.path} type="button" className={cls('fd-place', p.path === dir && !searching && 'k-on')} onClick={() => go(p.path)} title={p.path}>
-                <Icon icon={PLACE_ICONS[p.icon] ?? Folder} /><span>{p.name}</span>
-              </button>
-            ))}
-          </nav>
+          } />
+        <SidebarLayout className="fd-main" divided={false}
+          sidebar={<NavList className="fd-places" label="Places" value={searching ? '' : dir} onChange={go}
+            items={places.map((p) => ({ id: p.path, label: p.name, icon: PLACE_ICONS[p.icon] ?? Folder, title: p.path }))} />}>
           <div ref={listRef} className="fd-list" tabIndex={0} role="listbox" aria-multiselectable={d.multiple || undefined}
             aria-label={searching ? 'Search results' : here} onKeyDown={listKeys}>
             <div className="fd-cols" aria-hidden><span />
@@ -341,7 +339,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
             })}
             {searching && found && !found.complete && <div className="fd-more k-weak">Showing the nearest matches. Type more to narrow it down.</div>}
           </div>
-        </div>
+        </SidebarLayout>
         {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">Saves {d.files.join(', ')} in the folder chosen.</p>}
         {save && !pickDir && (
           <label className="fd-row fd-name-row"><span>Name</span>

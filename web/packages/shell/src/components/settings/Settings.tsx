@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, cls, Icon, scrollToShow, SearchField, Section, SettingRow } from '../../kit';
+import { Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
 import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';
@@ -121,31 +121,20 @@ function SettingsWindow({ w }: { w: Win }) {
   useEffect(() => { if (query) bodyRef.current?.scrollTo(0, 0); }, [query]);
 
   return (
-    <div className="settings" onKeyDown={(e) => {
+    <SidebarLayout className="settings" bodyClassName="settings-body" bodyRef={bodyRef} onKeyDown={(e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
-    }}>
-      <nav className="settings-nav" aria-label="Settings sections">
-        <SearchField ref={searchRef} value={query} onChange={setQuery} placeholder="Search settings" aria-label="Search settings"
-          onEnter={() => { if (results[0]) show(results[0].def); }} />
-        <div className="settings-sections">
-          {sections.map((x) => (
-            <button key={x.id} type="button" className={cls('settings-section', !query && section === x.id && 'k-on')}
-              aria-current={!query && section === x.id ? 'page' : undefined} onClick={() => open(x.id)}>
-              <Icon icon={x.icon} />{x.label}
-            </button>
-          ))}
-        </div>
-      </nav>
-      <div className="settings-main">
-        <div className="settings-body" ref={bodyRef}>
-          {query.trim()
-            ? <Results query={query} results={results} show={show} />
-            : <SectionView id={section} defs={shown} target={target}
-                advanced={advanced.has(section)} toggleAdvanced={() => setAdvanced((a) => { const n = new Set(a); if (!n.delete(section)) n.add(section); return n; })} />}
-        </div>
-        {server?.changes && <SaveBar server={server} />}
-      </div>
-    </div>
+    }}
+      sidebar={
+        <NavList className="settings-nav" label="Settings sections" items={sections} value={query ? '' : section} onChange={(id) => open(id as SectionId)}
+          header={<SearchField ref={searchRef} value={query} onChange={setQuery} placeholder="Search settings" aria-label="Search settings"
+            onEnter={() => { if (results[0]) show(results[0].def); }} />} />
+      }
+      footer={server?.changes && <SaveBar server={server} />}>
+      {query.trim()
+        ? <Results query={query} results={results} show={show} />
+        : <SectionView id={section} defs={shown} target={target}
+            advanced={advanced.has(section)} toggleAdvanced={() => setAdvanced((a) => { const n = new Set(a); if (!n.delete(section)) n.add(section); return n; })} />}
+    </SidebarLayout>
   );
 }
 

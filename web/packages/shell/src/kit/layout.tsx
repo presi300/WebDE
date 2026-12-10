@@ -1,10 +1,11 @@
-// Containers and rows: panels, sections, setting rows, lists, facts
-// (Stats), empty states, toasts.
+// Containers and rows: panels, sections, setting rows, lists, groups of
+// rows, facts (Stats), empty states, toasts; and a window's layout: side
+// navigation beside the content, toolbars.
 
-import { useRef, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Button, cls, Icon, IconButton, type LucideIcon, type Tone } from './Button';
 import { arrowNav } from './overlays';
-import { CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
 
 /** A surface: bars' menus, cards, notices. */
 export function Panel({ className, children, padded = true, ...rest }: HTMLAttributes<HTMLDivElement> & { padded?: boolean }) {
@@ -186,5 +187,123 @@ export function EmptyState({ icon, title, children, action, tone }: { icon?: Luc
       {children && <div className="k-empty-text">{children}</div>}
       {action && <div className="k-empty-action">{action}</div>}
     </div>
+  );
+}
+
+// ------------------------------------------------------------ layout
+
+/** One of a NavList's places. */
+export interface NavItem {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** After the label (a count, a Badge). */
+  badge?: ReactNode;
+  /** Tooltip (a folder's path). */
+  title?: string;
+}
+
+/** The places down the side of a window (Settings' sections, the
+ * monitor's pages, a file dialog's folders): one is open (`value`; none
+ * when it's ""). The arrow keys move between them, Enter or Space opens.
+ * `header` goes above them (a SearchField), `footer` at the bottom (the
+ * host's name). On a narrow window, in a SidebarLayout, they become a
+ * strip across the top that scrolls sideways (the footer hidden). */
+export function NavList({ items, value, onChange, label, header, footer, className }: {
+  items: readonly NavItem[];
+  value: string;
+  onChange: (id: string) => void;
+  label: string;
+  header?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <nav className={cls('k-nav', className)} aria-label={label}>
+      {header && <div className="k-nav-header">{header}</div>}
+      <div ref={ref} className="k-nav-items" onKeyDown={(e) => arrowNav(e, ref.current, e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')}>
+        {items.map((x) => (
+          <button key={x.id} type="button" data-menu-item className={cls('k-nav-item', value === x.id && 'k-on')} title={x.title}
+            aria-current={value === x.id ? 'page' : undefined} onClick={() => onChange(x.id)}>
+            <Icon icon={x.icon} /><span className="k-nav-label">{x.label}</span>{x.badge}
+          </button>
+        ))}
+      </div>
+      {footer && <div className="k-nav-footer">{footer}</div>}
+    </nav>
+  );
+}
+
+/** A window's layout: `sidebar` (a NavList) beside the content, with an
+ * optional `toolbar` above the content and `footer` below it (a save bar).
+ * The content scrolls (`bodyRef`, `bodyClassName` for the screen's own).
+ * `divided`: a line between the sidebar and the content. On a narrow
+ * window (600 px or less, measured on itself) the sidebar goes on top. */
+export function SidebarLayout({ sidebar, toolbar, footer, children, className, bodyClassName, bodyRef, divided = true, ...rest }: {
+  sidebar: ReactNode;
+  toolbar?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  bodyRef?: Ref<HTMLDivElement>;
+  divided?: boolean;
+} & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  return (
+    <div className={cls('k-sidebar-layout', !divided && 'k-plain', className)} {...rest}>
+      <div className="k-sidebar-inner">
+        {sidebar}
+        <div className="k-sidebar-main">
+          {toolbar}
+          <div ref={bodyRef} className={cls('k-sidebar-body', bodyClassName)}>{children}</div>
+          {footer}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A row of controls over content: `start` on the left, `end` on the
+ * right; it wraps on a narrow window. `label` names it for screen
+ * readers. */
+export function Toolbar({ start, end, label, className }: { start?: ReactNode; end?: ReactNode; label?: string; className?: string }) {
+  return (
+    <div className={cls('k-toolbar', className)} role={label ? 'group' : undefined} aria-label={label}>
+      {start && <div className="k-toolbar-start">{start}</div>}
+      {end && <div className="k-toolbar-end">{end}</div>}
+    </div>
+  );
+}
+
+/** A heading over a run of rows: `media` (an app's icon) and `title`,
+ * with `count` after it. With `onToggle` it folds: the heading is a button
+ * with a chevron, and `open` says whether the rows show. `level`: the
+ * heading's level (3 by default). */
+export function ListGroup({ title, count, open = true, onToggle, media, level = 3, children, className }: {
+  title: string;
+  count?: number;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
+  media?: ReactNode;
+  level?: 2 | 3 | 4 | 5;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  const H = `h${level}` as 'h3';
+  const text = <>{media && <span className="k-group-media">{media}</span>}<span className="k-group-title">{title}</span>{count !== undefined && <span className="k-group-count">{count}</span>}</>;
+  const shown = !onToggle || open;
+  return (
+    <section className={cls('k-group', className)} aria-labelledby={id}>
+      <H className="k-group-head" id={id}>
+        {onToggle ? (
+          <button type="button" className="k-group-toggle" aria-expanded={open} onClick={() => onToggle(!open)}>
+            <Icon icon={open ? ChevronDown : ChevronRight} size="sm" className="k-group-chevron" />{text}
+          </button>
+        ) : text}
+      </H>
+      {shown && <div className="k-group-body">{children}</div>}
+    </section>
   );
 }

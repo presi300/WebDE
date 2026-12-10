@@ -55,10 +55,10 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | ReorderList | new | bar widgets, pinned apps, desktop icons |
 | Panel, Section | keep | everywhere |
 | SettingRow | extend | settings |
-| NavList | new | settings, monitor, file dialog places |
-| SidebarLayout, Toolbar | new | settings, monitor, file dialog |
+| NavList | built | settings, monitor, file dialog places |
+| SidebarLayout, Toolbar | built | settings, monitor, file dialog, shortcuts |
 | List, ListItem | extend | menus, launcher, devices, running apps |
-| ListGroup | new | launcher, processes, running apps |
+| ListGroup | built | shortcuts; launcher, processes, running apps |
 | SliderRow | new | sound menu, sound settings, quick settings |
 | Stats | new | status menu, streaming "Right now", performance |
 | EmptyState | new | lists with nothing in them |
@@ -181,22 +181,26 @@ the description, so it's never just greyed out without saying why.
 one place says so once, in `description` or by the page title, not as a badge on every
 row.
 
-**NavList** (new). The list of sections down the left of Settings, the monitor and the
-file dialog.
+**NavList** (built, in `kit/layout.tsx`). The list of sections down the left of Settings,
+the monitor and the file dialog.
 
 ```ts
-{ items: readonly { id: string; label: string; icon: LucideIcon; badge?: ReactNode }[];
+{ items: readonly { id: string; label: string; icon: LucideIcon; badge?: ReactNode; title?: string }[];
   value: string; onChange: (id: string) => void; label: string;
   header?: ReactNode; footer?: ReactNode }
 ```
 
 `header` holds a SearchField, `footer` something like the host name. Arrows move, and
-Enter or Space opens.
+Enter or Space opens. The open item has `aria-current="page"`; a `value` that matches no
+item (Settings while searching) marks none.
 
-**SidebarLayout** (new). `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
-ReactNode }`: a NavList beside the content, with an optional toolbar on top and footer
-below. On a narrow window the sidebar becomes a Select or a back button. **Toolbar**
-(new): `{ start?: ReactNode; end?: ReactNode }`, a row that wraps on narrow windows.
+**SidebarLayout** (built). `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
+ReactNode; bodyClassName?; bodyRef?; divided?: boolean }`: a NavList beside the content,
+with an optional toolbar on top and footer below; the content scrolls between them. It's
+a size container: under 600 px wide (the window's width, not the screen's) the NavList
+becomes a strip across the top that scrolls sideways, its header above it and its footer
+hidden. `--k-nav-width` sets the sidebar's width. **Toolbar** (built): `{ start?:
+ReactNode; end?: ReactNode; label? }`, a row that wraps on narrow windows.
 
 **ListItem** (extend). Add `description?: string` (a second line that isn't the subtitle
 style), `badge?: ReactNode` and `disabled`. Its `media` takes an AppIcon or any picture.
@@ -204,10 +208,13 @@ style), `badge?: ReactNode` and `disabled`. Its `media` takes an AppIcon or any 
 **ListGroup** (new). A heading over a run of rows that can fold.
 
 ```ts
-{ title: string; count?: number; open?: boolean; onToggle?: (open: boolean) => void; children }
+{ title: string; count?: number; open?: boolean; onToggle?: (open: boolean) => void;
+  media?: ReactNode; level?: 2 | 3 | 4 | 5; children }
 ```
 
-The heading is a button with a chevron and `aria-expanded`. It's used for "Frequent" in
+With `onToggle`, the heading is a button with a chevron and `aria-expanded`; without it,
+the heading doesn't fold (the shortcuts page's groups by app, with the app's icon as
+`media`). It's used for "Frequent" in
 the launcher, "With windows" and "Running in the background", and inside DataTable for
 "Apps" and "Background processes".
 
@@ -350,7 +357,7 @@ with `label`. The theme cards, the window-button pictures and the screen with it
 
 ## Building them
 
-Order, so each step builds on what's there:
+Order, so each step builds on what's there (steps 1 and 2 are done):
 
 1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
    SettingRow, Stats, EmptyState.

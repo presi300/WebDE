@@ -550,7 +550,8 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .fd-head h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-strong); }
 .fd-head .spacer, .fd-actions .spacer { flex: 1; }
 .fd-head .k-btn { align-self: center; }
-.fd-bar { display: flex; gap: var(--space-1); align-items: center; padding: var(--space-3) var(--space-5) var(--space-2); }
+.fd-bar { padding: var(--space-3) var(--space-5) var(--space-2); }
+.fd-bar .k-toolbar-start { flex-wrap: nowrap; }
 .fd-crumbs {
   flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; padding: 2px; border-radius: var(--radius-sm);
   background: var(--surface-sunken); scrollbar-width: none;
@@ -562,16 +563,10 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .fd-crumb.k-on { color: var(--text); font-weight: var(--weight-strong); }
 .fd-path { flex: 1; min-width: 0; display: flex; }
 .fd-search { width: 210px; flex: none; margin-left: var(--space-2); }
-.fd-main { flex: 1; min-height: 0; display: flex; gap: var(--space-3); padding: 0 var(--space-5); }
-.fd-places { width: 170px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-.fd-place {
-  display: flex; gap: var(--space-2); align-items: center; padding: 6px var(--space-2); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--text-weak); text-align: left;
-}
-.fd-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fd-place:hover { background: var(--hover); color: var(--text); }
-.fd-place.k-on { background: var(--accent-weak); color: var(--text); font-weight: var(--weight-strong); }
-.fd-place.k-on .k-icon { color: var(--accent-text); }
+.fd-main { flex: 1; height: auto; padding: 0 var(--space-5); --k-nav-width: 170px; }
+.fd-main .k-sidebar-inner { gap: var(--space-3); }
+.fd-main .k-sidebar-body { display: flex; overflow: hidden; }
+.k-nav.fd-places { padding: 0; gap: 0; }
 .fd-list {
   flex: 1; min-width: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-sunken);
   padding: 0 4px 4px; outline: none; touch-action: pan-y;
@@ -606,9 +601,6 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .fd-name-row .k-field { flex: 1; display: flex; }
 .fd-choice { display: inline-flex; align-items: center; gap: var(--space-2); }
 @media (max-width: 640px) {
-  .fd-main { flex-direction: column; }
-  .fd-places { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; flex: none; }
-  .fd-place { flex: none; }
   .fd-cols, .fd-entry { grid-template-columns: 22px 1fr 64px; }
   .fd-time, .fd-cols span:nth-child(4) { display: none; }
   .fd-search { width: 140px; }

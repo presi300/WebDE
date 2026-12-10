@@ -20,3 +20,10 @@
 .gallery-still { display: block; width: 100%; height: 100%; }
 .gallery-still.dark { background: linear-gradient(#2c2d3a 0 10px, #14141a 10px); }
 .gallery-still.light { background: linear-gradient(#dcdce4 0 10px, #f4f4f7 10px); }
+/* SidebarLayout examples: a window, and a phone. */
+.gallery-layouts { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.gallery-frame { flex: 1 1 520px; height: 320px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface-solid); }
+.gallery-frame.narrow { flex: 0 0 340px; height: 420px; }
+.gallery-toolbar { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+.gallery-layout-body { padding: var(--space-2) var(--space-3); }
+.gallery-layout-foot { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); font-size: var(--text-sm); }

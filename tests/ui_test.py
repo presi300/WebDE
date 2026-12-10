@@ -228,7 +228,7 @@ def main():
             time.sleep(0.3)
 
         def open_section(name):
-            tab.js(f"[...document.querySelectorAll('.settings-section')].find(b => b.textContent.trim() === {json.dumps(name)}).click()")
+            tab.js(f"[...document.querySelectorAll('.settings-nav .k-nav-item')].find(b => b.textContent.trim() === {json.dumps(name)}).click()")
             time.sleep(0.2)
 
         def close_settings():
@@ -275,11 +275,11 @@ def main():
             open_settings()
 
         def settings():
-            names = tab.js("[...document.querySelectorAll('.settings-section')].map(b => b.textContent.trim())")
+            names = tab.js("[...document.querySelectorAll('.settings-nav .k-nav-item')].map(b => b.textContent.trim())")
             check(names == SECTIONS, f"the sections: {names}")
             for name in SECTIONS:
                 open_section(name)
-                tab.until(f"document.querySelector('.settings-section.k-on')?.textContent.trim() === {json.dumps(name)}", 5, f"{name} chosen")
+                tab.until(f"document.querySelector('.settings-nav .k-nav-item.k-on')?.textContent.trim() === {json.dumps(name)}", 5, f"{name} chosen")
                 check(len(shown()) > 0, f"{name} shows no settings")
                 shot("settings-" + name.split()[0].lower())
 
@@ -298,7 +298,7 @@ def main():
             check(tab.js("document.querySelector('.settings-nav input[type=search]').value") == "", "Escape clears the search")
             search("wallpaper")
             key("Enter")
-            check(tab.js("document.querySelector('.settings-section.k-on')?.textContent.trim()") == "Appearance", "Enter opens the first result's section")
+            check(tab.js("document.querySelector('.settings-nav .k-nav-item.k-on')?.textContent.trim()") == "Appearance", "Enter opens the first result's section")
             check(tab.js("document.querySelector('.k-target')?.dataset.setting") == "theme.wallpaper", "and marks the setting")
 
         def advanced():
@@ -336,7 +336,7 @@ def main():
             tab.until("[...document.querySelectorAll('button, [role=menuitem]')].some(b => b.textContent.includes('Change wallpaper'))", 5, "the desktop's menu")
             tab.js("[...document.querySelectorAll('button, [role=menuitem]')].find(b => b.textContent.includes('Change wallpaper')).click()")
             tab.until("document.querySelector('.k-target')?.dataset.setting === 'theme.wallpaper'", 15, "the wallpaper setting, marked")
-            check(tab.js("document.querySelector('.settings-section.k-on')?.textContent.trim()") == "Appearance", "in Appearance")
+            check(tab.js("document.querySelector('.settings-nav .k-nav-item.k-on')?.textContent.trim()") == "Appearance", "in Appearance")
             # The status menu's link scrolls Settings to the setting, and
             # nothing around it: the desktop must not move.
             # (With Settings partly below the screen's edge, centring the
@@ -871,7 +871,7 @@ def main():
             time.sleep(0.2)
             click_text(".sc-editor button", "Add")
             tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
-            groups = tab.js(f"""[...document.querySelectorAll('{SC} .sc-group')].map(g => [g.querySelector('.sc-group-head')?.textContent,
+            groups = tab.js(f"""[...document.querySelectorAll('{SC} .sc-group')].map(g => [g.querySelector('.k-group-title')?.textContent,
               [...g.querySelectorAll('.sc-row .sc-title')].map(t => t.textContent)])""")
             check([g[0] for g in groups] == ["WebDE", "Foot"], f"WebDE's, then the app's ({groups})")
             check(groups[1][1] == ["Keys to Foot", "Push to talk", "Mute the microphone"], f"the app's own and the keys sent to it together ({groups[1][1]})")
@@ -1110,14 +1110,14 @@ def main():
             context_menu(".mon-processes tr[data-key^='a:']", "End task")
             wait("^sleep 7342", "the app to end")
             # Performance: resources listed, one picked.
-            tab.js("[...document.querySelectorAll('.mon-nav-item')].find(b => b.innerText === 'Performance').click()")
+            tab.js("[...document.querySelectorAll('.mon-nav .k-nav-item')].find(b => b.innerText === 'Performance').click()")
             tab.until("document.querySelectorAll('.mon-resource').length >= 4", 10, "CPU, memory, network and WebDE")
             tab.js("[...document.querySelectorAll('.mon-resource')].find(b => b.innerText.startsWith('Memory')).click()")
             tab.until("document.querySelector('.mon-detail h2')?.innerText === 'Memory'", 5, "memory in detail")
             time.sleep(2)
             shot("monitor-performance")
             # Sessions: this one, marked as this tab's, with its apps.
-            tab.js("[...document.querySelectorAll('.mon-nav-item')].find(b => b.innerText === 'Sessions').click()")
+            tab.js("[...document.querySelectorAll('.mon-nav .k-nav-item')].find(b => b.innerText === 'Sessions').click()")
             tab.until("document.querySelector('.mon-sessions tbody tr .k-badge')", 10, "this tab's session")
             check("Open in this tab" not in tab.js("document.querySelector('.mon-session .mon-detail-head').innerText"), "it's shown as open here")
             shot("monitor-sessions")

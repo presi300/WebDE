@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { Activity, Layers, ListTree, TriangleAlert } from 'lucide-react';
-import { EmptyState, Icon, type LucideIcon } from '../../kit';
+import { EmptyState, NavList, SidebarLayout, type LucideIcon } from '../../kit';
 import { Processes } from './Processes';
 import { Performance } from './Performance';
 import { Sessions } from './Sessions';
@@ -28,22 +28,14 @@ export default function Monitor() {
   const [resource, setResource] = useState('cpu');
   const [session, setSession] = useState<string | null>(null);
   return (
-    <div className="sysmon">
-      <nav className="mon-nav" aria-label="System monitor">
-        {PAGES.map((p) => (
-          <button key={p.id} type="button" className={page === p.id ? 'mon-nav-item k-on' : 'mon-nav-item'} aria-current={page === p.id ? 'page' : undefined} onClick={() => setPage(p.id)}>
-            <Icon icon={p.icon} /><span>{p.label}</span>
-          </button>
-        ))}
-        {stats && <small className="mon-host k-weak" title={`Up for ${dur(stats.system.uptime)}`}>{stats.system.hostname}</small>}
-      </nav>
-      <main className="mon-main">
+    <SidebarLayout className="sysmon" bodyClassName="mon-main"
+      sidebar={<NavList className="mon-nav" label="System monitor" items={PAGES} value={page} onChange={(id) => setPage(id as Page)}
+        footer={stats && <span title={`Up for ${dur(stats.system.uptime)}`}>{stats.system.hostname}</span>} />}>
         {!stats ? (error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t read the system’s numbers">{error}</EmptyState> : <p className="k-weak mon-empty">Measuring…</p>)
           : page === 'processes' ? <Processes stats={stats} installed={installed} onSession={(id) => { setSession(id); setPage('sessions'); }} />
           : page === 'performance' ? <Performance stats={stats} hist={hist} picked={resource} onPick={setResource} />
           : <Sessions stats={stats} hist={hist} installed={installed} picked={session} onPick={setSession} />}
         {stats && error && <div className="mon-stale k-weak">Not updating: {error}</div>}
-      </main>
-    </div>
+    </SidebarLayout>
   );
 }
