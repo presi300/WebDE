@@ -248,6 +248,11 @@ def main():
             tab.until("document.querySelector('.status-menu')", 5, "the status menu")
             text = tab.js("document.querySelector('.status-menu').innerText")
             check("Connected" in text and "Frames" in text, f"the status menu: {text[:200]!r}")
+            # Placed from its real size (not the opening animation's) and
+            # from the bar's edge: never over the bar, never off screen.
+            time.sleep(0.4)
+            r = tab.js("(() => { const m = document.querySelector('.status-menu').getBoundingClientRect(), b = document.querySelector('.bar').getBoundingClientRect(); return [m.bottom, b.top, m.right, innerWidth]; })()")
+            check(r[0] <= r[1] and r[2] <= r[3], f"the status menu above the bar and on screen: {r}")
             shot("status")
             tab.js("document.querySelector('.status-btn').click()")
             tab.until("!document.querySelector('.status-menu')", 5, "the status menu to close")

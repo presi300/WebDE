@@ -16,8 +16,17 @@ export interface Anchor { x: number; y: number; w: number; h: number }
 
 export function anchorOf(el: Element): Anchor {
   const r = el.getBoundingClientRect();
+  // A button on a bar (`data-panel`): measured from the bar's edge across
+  // it, so what opens from it never covers the bar.
+  const p = el.closest('[data-panel]')?.getBoundingClientRect();
+  if (p && p.width >= p.height) return { x: r.left, y: p.top, w: r.width, h: p.height };
+  if (p) return { x: p.left, y: r.top, w: p.width, h: r.height };
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
+
+/** An overlay's own size, without the transforms of its opening animation
+ * (which `getBoundingClientRect` would include, placing it off by them). */
+const sizeOf = (el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight });
 
 const MARGIN = 6;
 
@@ -85,7 +94,7 @@ export function Popover({ anchor, onClose, children, className, label, passive, 
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    const place = () => setPos(placeNear(anchor, el.getBoundingClientRect()));
+    const place = () => setPos(placeNear(anchor, sizeOf(el)));
     place();
     // Content arriving later (lists loading) changes the size.
     const ro = new ResizeObserver(place);
@@ -201,7 +210,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useLayoutEffect(() => {
-    const r = ref.current!.getBoundingClientRect();
+    const r = sizeOf(ref.current!);
     setPos({ left: Math.max(MARGIN, Math.min(x, window.innerWidth - r.width - MARGIN)), top: Math.max(MARGIN, Math.min(y, window.innerHeight - r.height - MARGIN)) });
   }, [x, y, items]);
   useDismiss(ref, onClose);
@@ -282,7 +291,7 @@ export function Tooltip({ text, children }: { text: string; children: ReactEleme
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     if (!at || !tip.current) { setPos(null); return; }
-    const r = tip.current.getBoundingClientRect();
+    const r = sizeOf(tip.current);
     // Above, else below.
     let top = at.y - r.height - MARGIN;
     if (top < MARGIN) top = at.y + at.h + MARGIN;

@@ -16,7 +16,7 @@ export function Bar({ bar }: { bar: BarT }) {
   const s = manager.active;
   useEmitter(s);
   return (
-    <div className={cls('bar', 'panel', `edge-${bar.edge}`, vertical && 'vertical')}
+    <div className={cls('bar', 'panel', `edge-${bar.edge}`, vertical && 'vertical')} data-panel
       style={vertical ? { width: bar.size } : { height: bar.size }}
       onContextMenu={(e) => {
         if ((e.target as Element).closest('button, input')) return;
