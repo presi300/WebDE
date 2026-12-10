@@ -105,6 +105,35 @@ export interface MixerState {
   recording: MixerStream[];
 }
 
+/** An app's shortcut (the GlobalShortcuts portal), as the host keeps it. */
+export interface AppShortcut {
+  id: string;
+  /** Its keys, as the shell's are written ("Ctrl+Alt+KeyT"); "" for none. */
+  keys: string;
+  /** How they read ("Ctrl+Alt+T"). */
+  label: string;
+  /** What it does, in the app's words. */
+  description: string;
+  /** A running app has it: its keys are caught. */
+  active: boolean;
+}
+
+/** An app's kept shortcuts. App ids are a Flatpak's (or the desktop file's
+ * name); apps the portal can't name share "". */
+export interface AppShortcuts {
+  app: string;
+  shortcuts: AppShortcut[];
+}
+
+/** An app asking for shortcuts: each with what it does, the keys it
+ * suggests (the XDG shortcuts spec: "CTRL+ALT+t"), and keys kept from
+ * before (null: new). */
+export interface AppShortcutsRequest {
+  id: number;
+  app: string;
+  shortcuts: { id: string; description: string; preferred: string; keys: string | null }[];
+}
+
 export interface FileDialogReq {
   id: number;
   mode: 'open' | 'save' | 'save_files';

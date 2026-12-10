@@ -1,12 +1,15 @@
-// Settings → Keyboard shortcuts: the shell's (per browser), then (in the
-// kiosk) the ones this machine's own keyboard handles.
+// Settings → Keyboard shortcuts: the shell's (per browser), apps' (kept on
+// the host), then (in the kiosk) the ones this machine's own keyboard
+// handles.
 
 import { shortcuts, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Plus, X } from 'lucide-react';
 import { Button, IconButton, KeyField, Select, TextField } from '../../kit';
 import { KEPT_BY_BROWSER } from '../../shell/shortcuts';
+import { AppShortcutsList } from '../AppShortcuts';
 import { kioskShortcuts } from '../Kiosk';
+import { useLoaded } from './state';
 import type { SettingDef } from './model';
 
 /** The shell's shortcuts in this browser: keys, what they do, a command
@@ -48,5 +51,14 @@ export const shortcutSettings: SettingDef[] = [
     description: 'Keys the shell handles itself. Any other key goes to the app, so removing a shortcut gives its keys back to apps.',
     words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command', Control: ShellShortcuts,
   },
+  {
+    id: 'keys.apps', section: 'shortcuts', group: 'Apps', scope: 'none', layout: 'stacked', label: 'Apps’ shortcuts',
+    description: 'Keys apps asked for, which reach them even while another app is in front. Forget an app to have it ask again.',
+    words: 'global shortcuts portal push to talk keybindings hotkeys', Control: AppsControl,
+  },
   ...kioskShortcuts,
 ];
+
+function AppsControl() {
+  return <AppShortcutsList s={useLoaded().session} />;
+}

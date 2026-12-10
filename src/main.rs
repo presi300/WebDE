@@ -254,6 +254,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         std::env::remove_var(sessions::MOBILE_ENV);
     }
     logging::spawn_watcher(vec![logging::session_log(&id)], Some(logging::apps_log(&id)));
+    portal::set_config_file(cli.config_path());
     let dir = cli.runtime_dir.clone().unwrap_or_else(sessions::default_dir);
     sessions::ensure_dir(&dir)?;
     let sock = sessions::sock_path(&dir, &id);

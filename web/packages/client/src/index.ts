@@ -25,7 +25,7 @@ export {
 // Sessions and their windows.
 export { manager } from './session/manager';
 export {
-  type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
+  type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
 export { returnFocusToApp } from './session/Session';
@@ -38,7 +38,7 @@ export { playerPosition } from './session/media';
 // Settings this browser keeps for itself.
 export { clampResolution, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
 export { isMac, keyPrefs, type CmdKey } from './session/keys';
-export { comboOf, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext } from './session/shortcuts';
+export { canBeAppShortcut, comboOf, fromXdgTrigger, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext } from './session/shortcuts';
 export { audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
 export { EVDEV } from './session/evdev';
 

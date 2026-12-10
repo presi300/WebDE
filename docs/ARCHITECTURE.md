@@ -128,7 +128,9 @@ other binary kinds; REFERENCE.md lists them.
    (`web/packages/client/src/session/page.ts`).
 2. Shortcuts first (`web/packages/client/src/session/shortcuts.ts`): keys bound to a shell
    action run it and stop there; the app is sent key-ups for keys it already had (Alt).
-   While the window switcher is open, it has every key (`shortcuts.grab`).
+   While the window switcher is open, it has every key (`shortcuts.grab`). Then apps'
+   global shortcuts (`Session.appShortcuts`, from the GlobalShortcuts portal): a match
+   goes to the session as `app_shortcut` press and release instead of to the focused app.
 3. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
    (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
@@ -192,7 +194,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `dbus.rs` | the private session bus |
 | `tray.rs` | StatusNotifierItem host and notifications |
 | `media.rs` | MPRIS players, for the page's media controls |
-| `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, …) |
+| `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, global shortcuts, …) |
 | `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
 | `procs.rs` | the session's running apps, including ones without windows |
 | `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
@@ -263,6 +265,8 @@ The components (`web/packages/shell/src/components/`):
 - `thumb.tsx`: a window's still and icon (task manager previews, the window switcher, the
   mobile app switcher)
 - `WindowSwitcher.tsx`: the window switcher (Alt+Tab)
+- `AppShortcuts.tsx`: apps' global shortcuts: the dialog when an app asks, their list in
+  Settings
 - `Desktop.tsx`: wallpaper, icons, desktop widgets
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups

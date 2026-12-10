@@ -30,7 +30,7 @@ import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
 import { Keyboard } from './keyboard';
 import { keysink } from './page';
-import { TITLEBAR_H, type AppNotification, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
+import { TITLEBAR_H, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
   type RunningApp, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
@@ -70,6 +70,10 @@ export class Session extends Keyboard {
   tray: TrayItem[] = [];
   /** File dialogs apps asked for (the FileChooser portal). */
   fileDialogs: FileDialogReq[] = [];
+  /** Apps' shortcuts kept on the host (the GlobalShortcuts portal). */
+  appShortcuts: AppShortcuts[] = [];
+  /** Apps asking for shortcuts, waiting for the user. */
+  shortcutRequests: AppShortcutsRequest[] = [];
   private rpcs = new Map<number, (m: any) => void>();
   private nextRpc = 1;
   /** Media players, the one to show first (playing, or played last). */
@@ -210,6 +214,9 @@ export class Session extends Keyboard {
       case 'tray': this.tray = m.items; this.changed(); break;
       case 'file_chooser': this.fileDialogs = [...this.fileDialogs.filter((d) => d.id !== m.id), m]; this.changed(); break;
       case 'file_chooser_close': this.fileDialogs = this.fileDialogs.filter((d) => d.id !== m.id); this.changed(); break;
+      case 'app_shortcuts': this.appShortcuts = m.apps; this.changed(); break;
+      case 'app_shortcuts_request': this.shortcutRequests = [...this.shortcutRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
+      case 'app_shortcuts_request_close': this.shortcutRequests = this.shortcutRequests.filter((r) => r.id !== m.id); this.changed(); break;
       case 'fs_list': case 'fs_places': case 'fs_mkdir': case 'fs_find': {
         const r = this.rpcs.get(m.req);
         if (r) { this.rpcs.delete(m.req); r(m); }
@@ -247,6 +254,29 @@ export class Session extends Keyboard {
     this.fileDialogs = this.fileDialogs.filter((d) => d.id !== id);
     this.send({ t: 'file_chooser_done', id, paths, choices, filter });
     this.changed();
+  }
+
+  /** Answer an app asking for shortcuts: the keys for each (keys "":
+   * none); null: not now (it may ask again). */
+  appShortcutsDone(id: number, shortcuts: { id: string; keys: string; label: string }[] | null) {
+    this.shortcutRequests = this.shortcutRequests.filter((r) => r.id !== id);
+    this.send({ t: 'app_shortcuts_done', id, shortcuts });
+    this.changed();
+  }
+
+  /** An app's shortcut went down or up (the app hears of it). */
+  appShortcutPressed(app: string, id: string, pressed: boolean) {
+    this.send({ t: 'app_shortcut', app, id, pressed });
+  }
+
+  /** New keys for an app's shortcut ("": none). */
+  setAppShortcut(app: string, id: string, keys: string, label: string) {
+    this.send({ t: 'app_shortcut_set', app, id, keys, label });
+  }
+
+  /** Forget an app's shortcuts: it asks again the next time. */
+  forgetAppShortcuts(app: string) {
+    this.send({ t: 'app_shortcuts_forget', app });
   }
 
   /** The shell's look, for apps (Settings portal: dark mode, accent…). */

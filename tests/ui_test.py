@@ -50,6 +50,14 @@ default shell in headless Chromium through the DevTools protocol:
   shortcuts  Settings lists the default shortcuts; a new one is recorded
              by pressing its keys and minimizes the window in front; back
              to the defaults, the keys reach the app again
+  switcher   Alt+Tab: a quick press switches to the window before; held,
+             the cards (minimized ones marked), Tab and Shift+Tab move,
+             letting go switches; Esc stays; Alt+` too, and Q closes
+  appkeys    an app's global shortcuts (the GlobalShortcuts portal, through
+             xdg-desktop-portal): the page asks, the keys reach the app as
+             press and release, Settings changes them and the app hears,
+             a known app isn't asked again, Forget (skipped without the
+             portal frontend)
   widgets    the desktop's menu adds a clock and a note; each widget's
              menu removes it
   monitor    the launcher finds the system monitor, which shows the
@@ -388,7 +396,7 @@ def main():
             open_section("Keyboard shortcuts")
             tab.until("document.querySelector('[data-setting=\"kiosk.shortcuts\"]')", 10, "the kiosk's shortcuts")
             heads = tab.js("[...document.querySelectorAll('.settings-body h3')].map(h => h.textContent)")
-            check(heads[:2] == ["Shell", "This screen"], f"the shell's shortcuts, then this screen's, on one page ({heads})")
+            check(heads[:3] == ["Shell", "Apps", "This screen"], f"the shell's shortcuts, apps', then this screen's, on one page ({heads})")
             check(tab.js("!!document.querySelector('[data-setting=\"keys.shortcuts\"]')"), "the shell's shortcuts there")
             shot("keyboard-shortcuts")
 
@@ -598,6 +606,112 @@ def main():
             alt(False)
             tab.until("!document.querySelector('.switcher')", 5, "letting go to close it")
             check(tab.js(f"{tops}.length") == 2, f"one window closed ({gone})")
+
+        def appkeys():
+            # The portal takes app ids of installed apps only: foot's.
+            app = "foot"
+            S = "webde.manager.active"
+            script = os.path.join(smoke.ROOT, "tests/apps/shortcut_app.py")
+
+            def start(log):
+                open(log, "w").close()
+                tab.js(f"{S}.spawn({json.dumps(f'python3 {script} {app} {log}')})")
+
+            def read(log):
+                with open(log) as f:
+                    return f.read().splitlines()
+
+            def wait_line(log, prefix, what, t=15):
+                deadline = time.time() + t
+                while time.time() < deadline:
+                    hit = [x for x in read(log) if x.startswith(prefix)]
+                    if hit:
+                        return hit[-1]
+                    if any(x.startswith("error") for x in read(log)):
+                        break
+                    time.sleep(0.1)
+                raise Failed(f"{what}: the app's log says {read(log)}")
+
+            def stop(log):
+                subprocess.run(["pkill", "-f", log], check=False)
+
+            def key(kind, key, code, vk, mods):
+                tab.call("Input.dispatchKeyEvent", type=kind, key=key, code=code, windowsVirtualKeyCode=vk, modifiers=mods)
+
+            def ctrl_alt(down):
+                if down:
+                    key("rawKeyDown", "Control", "ControlLeft", 17, 2)
+                    key("rawKeyDown", "Alt", "AltLeft", 18, 3)
+                else:
+                    key("keyUp", "Alt", "AltLeft", 18, 2)
+                    key("keyUp", "Control", "ControlLeft", 17, 0)
+
+            log = f"{tmp}/shortcuts1.log"
+            start(log)
+            deadline = time.time() + 20
+            while time.time() < deadline and not tab.js("!!document.querySelector('.app-shortcuts-dialog')"):
+                if any(x.startswith("error") for x in read(log)):
+                    break
+                time.sleep(0.2)
+            errors = [x for x in read(log) if x.startswith("error")]
+            if errors and ("ServiceUnknown" in errors[0] or "UnknownMethod" in errors[0] or "UnknownInterface" in errors[0]):
+                print(f"  (skipped: no xdg-desktop-portal with GlobalShortcuts here: {errors[0]})", flush=True)
+                return
+            check(not errors, f"the app reaches the portal ({errors})")
+            tab.until("document.querySelector('.app-shortcuts-dialog')", 5, "the page asking which keys")
+            rows = tab.js("[...document.querySelectorAll('.app-shortcuts-dialog .app-shortcut')].map(r => [r.querySelector('.app-shortcut-what').textContent, r.querySelector('.k-keyfield').innerText.replace(/\\s+/g, ' ').trim()])")
+            check(rows == [["Push to talk", "Ctrl Alt T"], ["Mute the microphone", "Ctrl Alt M"]], f"its shortcuts with the keys it suggests ({rows})")
+            shot("app-shortcuts")
+            # No keys for "mute"; allow.
+            tab.js("document.querySelectorAll('.app-shortcuts-dialog .k-keyfield')[1].focus()")
+            tab.js("document.querySelectorAll('.app-shortcuts-dialog .k-keyfield')[1].click()")
+            press("Backspace", "Backspace", 8)
+            tab.until("document.querySelectorAll('.app-shortcuts-dialog .k-keyfield')[1].innerText.trim() === 'None'", 5, "mute cleared")
+            tab.js("[...document.querySelectorAll('.app-shortcuts-dialog button')].find(b => b.textContent === 'Allow').click()")
+            tab.until("!document.querySelector('.app-shortcuts-dialog')", 5, "the dialog to close")
+            line = wait_line(log, "bound", "the app to get its keys")
+            check(line == "bound talk=Ctrl+Alt+T mute=", f"talk on Ctrl+Alt+T, mute on none ({line})")
+            # Push to talk: down, then up.
+            tab.until(f"{S}.appShortcuts.some(a => a.app === {json.dumps(app)} && a.shortcuts.some(x => x.id === 'talk' && x.active))", 5, "the page to know the keys")
+            ctrl_alt(True)
+            key("rawKeyDown", "t", "KeyT", 84, 3)
+            wait_line(log, "activated talk", "Ctrl+Alt+T to reach the app")
+            check(not any(x.startswith("deactivated") for x in read(log)), "still held")
+            key("keyUp", "t", "KeyT", 84, 3)
+            wait_line(log, "deactivated talk", "letting go to reach the app")
+            ctrl_alt(False)
+            # Settings changes them; the app hears.
+            tab.js("webde.openSettings('shortcuts', 'keys.apps')")
+            tab.until("document.querySelectorAll('[data-setting=\"keys.apps\"] .app-shortcut').length === 2", 15, "the app's shortcuts in Settings")
+            check(tab.js("document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts-name').textContent") == "Foot", "under the app's name")
+            check(tab.js("document.querySelector('.app-shortcuts-dialog h2, .k-dialog h2')") is None, "no dialog left")
+            tab.js("document.querySelector('[data-setting=\"keys.apps\"] .k-keyfield').focus()")
+            tab.js("document.querySelector('[data-setting=\"keys.apps\"] .k-keyfield').click()")
+            ctrl_alt(True)
+            key("rawKeyDown", "y", "KeyY", 89, 3)
+            key("keyUp", "y", "KeyY", 89, 3)
+            ctrl_alt(False)
+            line = wait_line(log, "changed", "the app to hear of new keys")
+            check(line == "changed talk=Ctrl+Alt+Y mute=", f"talk now on Ctrl+Alt+Y ({line})")
+            shot("app-shortcuts-settings")
+            close_settings()
+            stop(log)
+            # Known: bound at once, nobody asked.
+            tab.js("window.__asked = false; new MutationObserver(() => { if (document.querySelector('.app-shortcuts-dialog')) window.__asked = true; }).observe(document.body, {childList: true, subtree: true})")
+            log = f"{tmp}/shortcuts2.log"
+            start(log)
+            line = wait_line(log, "bound", "the app to start again", 20)
+            check(line == "bound talk=Ctrl+Alt+Y mute=", f"its keys from before ({line})")
+            check(not tab.js("window.__asked"), "without asking")
+            # Forget: it would ask again.
+            tab.js("webde.openSettings('shortcuts', 'keys.apps')")
+            tab.until("document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts')", 15, "the app in Settings")
+            tab.js("[...document.querySelectorAll('[data-setting=\"keys.apps\"] button')].find(b => b.textContent === 'Forget').click()")
+            tab.until("!document.querySelector('[data-setting=\"keys.apps\"] .app-shortcuts')", 5, "Forget to take it away")
+            line = wait_line(log, "changed", "the app to hear its keys went")
+            check(line == "changed talk= mute=", f"no keys left ({line})")
+            close_settings()
+            stop(log)
 
         def frames():
             order = tab.js("[...document.querySelector('.window .titlebar.buttons-left .wbtns').children].map(b => b.classList[1])")
@@ -868,7 +982,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

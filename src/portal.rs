@@ -16,18 +16,20 @@
 //! - FileChooser: a file dialog drawn by the page, which can also upload
 //!   files from the device the page runs on;
 //! - Inhibit: keeping the screen on (the browser's wake lock);
-//! - Notification: notifications shown by the page.
+//! - Notification: notifications shown by the page;
+//! - GlobalShortcuts: apps' shortcuts, caught by the page; the user picks
+//!   the keys once per app (kept in app-shortcuts.json, next to config.toml).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::logging::OrLog;
 
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 use zbus::object_server::{ObjectServer, SignalEmitter};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 use crate::polkit::{Slot, Wait};
 
@@ -40,6 +42,18 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 /// Page notification ids from here up are portal notifications (below:
 /// org.freedesktop.Notifications, see tray.rs).
 pub const NOTIFY_BASE: u32 = 1 << 30;
+
+static CONFIG_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// The config file in use (`--config`): the shell's settings and apps'
+/// shortcuts are kept next to it.
+pub fn set_config_file(path: PathBuf) {
+    let _ = CONFIG_FILE.set(path);
+}
+
+fn beside_config(name: &str) -> PathBuf {
+    CONFIG_FILE.get().cloned().unwrap_or_else(crate::config::default_path).with_file_name(name)
+}
 
 // ------------------------------------------------------------ setup
 
@@ -71,7 +85,7 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     }
     std::fs::write(
         portals.join("webde.portal"),
-        format!("[portal]\nDBusName={NAME}\nInterfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Notification;\n"),
+        format!("[portal]\nDBusName={NAME}\nInterfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Notification;org.freedesktop.impl.portal.GlobalShortcuts;\n"),
     )
     .or_warn("portals: writing webde.portal");
     // WebDE's, then a toolkit's for the rest (never GNOME's: it needs GNOME
@@ -79,7 +93,7 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     let rest: Vec<&str> = ["gtk", "kde", "lxqt"].into_iter().filter(|b| have.contains(&format!("{b}.portal"))).collect();
     let secret: Vec<&str> = ["gnome-keyring", "kwallet"].into_iter().filter(|b| have.contains(&format!("{b}.portal"))).collect();
     let mut text = format!("# Written by WebDE for this session.\n[preferred]\ndefault=webde;{}\n", rest.iter().map(|b| format!("{b};")).collect::<String>());
-    for iface in ["Settings", "FileChooser", "Inhibit", "Notification"] {
+    for iface in ["Settings", "FileChooser", "Inhibit", "Notification", "GlobalShortcuts"] {
         text.push_str(&format!("org.freedesktop.impl.portal.{iface}=webde;\n"));
     }
     if !secret.is_empty() {
@@ -132,7 +146,7 @@ impl Appearance {
     /// The shell's saved appearance (shell.json next to config.toml).
     pub fn saved() -> Appearance {
         let mut a = Appearance::default();
-        let path = crate::config::default_path().with_file_name("shell.json");
+        let path = beside_config("shell.json");
         let Some(v) = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Json>(&s).ok()) else { return a };
         let t = &v["theme"];
         a.dark = t["mode"].as_str() != Some("light");
@@ -196,6 +210,15 @@ pub enum Cmd {
     FileChooserDone { id: u32, reply: Json },
     NotificationAction { id: u32, action: String },
     NotificationClosed { id: u32 },
+    /// The answer to an app asking for shortcuts: `[{id, keys, label}]`
+    /// (`null`: not now).
+    ShortcutsDone { id: u32, reply: Json },
+    /// An app's shortcut pressed or let go.
+    Shortcut { app: String, id: String, pressed: bool },
+    /// New keys for an app's shortcut (Settings); `keys` "": none.
+    ShortcutSet { app: String, id: String, keys: String, label: String },
+    /// Forget an app's shortcuts: it asks again next time.
+    ShortcutsForget { app: String },
 }
 
 /// Events for the session loop.
@@ -219,6 +242,12 @@ struct Shared {
     dialogs: HashMap<u32, (Json, Arc<Slot<Json>>)>,
     inhibits: u32,
     notifs: HashMap<u32, Notif>,
+    /// Apps' shortcut sessions, by their handle.
+    shortcut_sessions: HashMap<OwnedObjectPath, ShortcutSession>,
+    /// Every app's keys, as kept on disk.
+    shortcuts: Store,
+    /// Shortcuts held down (app, id): let go when the page goes.
+    held: HashSet<(String, String)>,
 }
 
 pub struct Portal {
@@ -227,7 +256,7 @@ pub struct Portal {
 
 impl Portal {
     pub fn start(address: &str, to_page: LoopSender<Json>, events: LoopSender<Event>) -> Option<Portal> {
-        let shared = Arc::new(Mutex::new(Shared { appearance: Appearance::saved(), next: 1, ..Default::default() }));
+        let shared = Arc::new(Mutex::new(Shared { appearance: Appearance::saved(), next: 1, shortcuts: load_store(), ..Default::default() }));
         let ctx = Ctx { shared: shared.clone(), to_page: to_page.clone(), events };
         let conn = zbus::blocking::connection::Builder::address(address)
             .and_then(|b| b.name(NAME))
@@ -235,6 +264,7 @@ impl Portal {
             .and_then(|b| b.serve_at(PATH, FileChooser { ctx: ctx.clone() }))
             .and_then(|b| b.serve_at(PATH, Inhibit { ctx: ctx.clone() }))
             .and_then(|b| b.serve_at(PATH, Notification { ctx: ctx.clone() }))
+            .and_then(|b| b.serve_at(PATH, GlobalShortcuts { ctx: ctx.clone() }))
             .and_then(|b| b.build());
         let conn = match conn {
             Ok(c) => c,
@@ -274,6 +304,14 @@ fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
             for m in msgs {
                 let _ = ctx.to_page.send(m);
             }
+            // The page that held shortcuts is gone; another session may
+            // have changed the keys meanwhile.
+            let held: Vec<(String, String)> = ctx.shared.lock().unwrap().held.drain().collect();
+            for (app, id) in held {
+                shortcut_signal(conn, ctx, &app, &id, false);
+            }
+            let fresh = load_store();
+            change_shortcuts(conn, ctx, |s| *s = fresh, false);
         }
         Cmd::Appearance(a) => {
             let old = {
@@ -306,6 +344,38 @@ fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
         }
         Cmd::NotificationClosed { id } => {
             ctx.shared.lock().unwrap().notifs.remove(&id);
+        }
+        Cmd::ShortcutsDone { id, reply } => {
+            if let Some((_, slot)) = ctx.shared.lock().unwrap().dialogs.remove(&id) {
+                slot.put(reply);
+            }
+        }
+        Cmd::Shortcut { app, id, pressed } => {
+            let fresh = {
+                let mut g = ctx.shared.lock().unwrap();
+                let key = (app.clone(), id.clone());
+                if pressed { g.held.insert(key) } else { g.held.remove(&key) }
+            };
+            if fresh {
+                shortcut_signal(conn, ctx, &app, &id, pressed);
+            }
+        }
+        Cmd::ShortcutSet { app, id, keys, label } => {
+            let fresh = load_store();
+            change_shortcuts(conn, ctx, |s| {
+                *s = fresh;
+                if let Some(b) = s.get_mut(&app).and_then(|a| a.iter_mut().find(|k| k.id == id)) {
+                    b.keys = clip(&keys);
+                    b.label = if b.keys.is_empty() { String::new() } else { clip(&label) };
+                }
+            }, true);
+        }
+        Cmd::ShortcutsForget { app } => {
+            let fresh = load_store();
+            change_shortcuts(conn, ctx, |s| {
+                *s = fresh;
+                s.remove(&app);
+            }, true);
         }
     }
 }
@@ -359,6 +429,8 @@ impl Settings {
 enum ReqKind {
     Dialog(u32),
     Inhibit,
+    /// An app asking for shortcuts.
+    Shortcuts(u32),
 }
 
 /// A request object at the handle the frontend gave: closing it cancels a
@@ -378,6 +450,13 @@ impl Request {
                     s.put(Json::Null);
                 }
                 let _ = self.ctx.to_page.send(json!({"t": "file_chooser_close", "id": id}));
+            }
+            ReqKind::Shortcuts(id) => {
+                let slot = self.ctx.shared.lock().unwrap().dialogs.remove(&id).map(|(_, s)| s);
+                if let Some(s) = slot {
+                    s.put(Json::Null);
+                }
+                let _ = self.ctx.to_page.send(json!({"t": "app_shortcuts_request_close", "id": id}));
             }
             ReqKind::Inhibit => {
                 let on = {
@@ -707,6 +786,325 @@ impl Notification {
     #[zbus(property)]
     fn supported_options(&self) -> HashMap<String, OwnedValue> {
         HashMap::new()
+    }
+}
+
+// ------------------------------------------------------------ GlobalShortcuts
+
+/// An app's shortcut as kept: its id, its keys (as the page writes them,
+/// "Ctrl+Alt+KeyT"; "" for none), how they read ("Ctrl+Alt+T"), and what
+/// it does (the app's words).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Kept {
+    id: String,
+    #[serde(default)]
+    keys: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    description: String,
+}
+
+/// App id → its shortcuts, in the order it gave them.
+type Store = BTreeMap<String, Vec<Kept>>;
+
+fn kept<'a>(list: &'a [Kept], id: &str) -> Option<&'a Kept> {
+    list.iter().find(|k| k.id == id)
+}
+
+/// At most this many shortcuts per app, and this long an id, keys or text.
+const MAX_SHORTCUTS: usize = 64;
+const MAX_TEXT: usize = 200;
+
+fn clip(s: &str) -> String {
+    s.chars().take(MAX_TEXT).collect()
+}
+
+fn store_path() -> PathBuf {
+    beside_config("app-shortcuts.json")
+}
+
+fn load_store() -> Store {
+    std::fs::read_to_string(store_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_store(s: &Store) {
+    let path = store_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).or_warn("app shortcuts: creating the config folder");
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(s).unwrap_or_default();
+    if std::fs::write(&tmp, text).or_warn("app shortcuts: saving").is_some() {
+        std::fs::rename(&tmp, &path).or_warn("app shortcuts: saving");
+    }
+}
+
+/// An app's shortcuts session: its app, and the shortcuts it bound.
+struct ShortcutSession {
+    app: String,
+    ids: Vec<String>,
+}
+
+type ShortcutList = Vec<(String, HashMap<String, Value<'static>>)>;
+
+/// A session's shortcuts as the portal gives them: id, description, and
+/// how the keys read.
+fn session_list(store: &Store, ss: &ShortcutSession) -> ShortcutList {
+    let app = store.get(&ss.app);
+    ss.ids
+        .iter()
+        .map(|id| {
+            let k = app.and_then(|a| kept(a, id)).cloned().unwrap_or_default();
+            let mut m: HashMap<String, Value<'static>> = HashMap::new();
+            m.insert("description".into(), Value::from(k.description));
+            m.insert("trigger_description".into(), Value::from(k.label));
+            (id.clone(), m)
+        })
+        .collect()
+}
+
+/// Every app's shortcuts for the page; `active`: a running app has bound
+/// it (only those are caught).
+fn page_list(g: &Shared) -> Json {
+    let apps: Vec<Json> = g
+        .shortcuts
+        .iter()
+        .map(|(app, list)| {
+            let active = |id: &String| g.shortcut_sessions.values().any(|ss| &ss.app == app && ss.ids.contains(id));
+            let items: Vec<Json> = list
+                .iter()
+                .map(|k| json!({"id": k.id, "keys": k.keys, "label": k.label, "description": k.description, "active": active(&k.id)}))
+                .collect();
+            json!({"app": app, "shortcuts": items})
+        })
+        .collect();
+    json!({"t": "app_shortcuts", "apps": apps})
+}
+
+fn send_list(ctx: &Ctx) {
+    let msg = page_list(&ctx.shared.lock().unwrap());
+    let _ = ctx.to_page.send(msg);
+}
+
+/// Change the kept shortcuts (and save them, with `save`); tell the apps
+/// whose keys changed, and the page.
+fn change_shortcuts(conn: &zbus::blocking::Connection, ctx: &Ctx, f: impl FnOnce(&mut Store), save: bool) {
+    let changed: Vec<(OwnedObjectPath, ShortcutList)> = {
+        let mut g = ctx.shared.lock().unwrap();
+        let before: HashMap<OwnedObjectPath, ShortcutList> = g.shortcut_sessions.iter().map(|(h, ss)| (h.clone(), session_list(&g.shortcuts, ss))).collect();
+        f(&mut g.shortcuts);
+        if save {
+            save_store(&g.shortcuts);
+        }
+        g.shortcut_sessions
+            .iter()
+            .map(|(h, ss)| (h.clone(), session_list(&g.shortcuts, ss)))
+            .filter(|(h, list)| before.get(h) != Some(list))
+            .collect()
+    };
+    if !changed.is_empty()
+        && let Ok(iface) = conn.object_server().interface::<_, GlobalShortcuts>(PATH) {
+        for (handle, list) in changed {
+            let _ = zbus::block_on(GlobalShortcuts::shortcuts_changed(iface.signal_emitter(), handle.as_ref(), list));
+        }
+    }
+    send_list(ctx);
+}
+
+/// Tell the app's sessions that bound it that a shortcut went down or up.
+fn shortcut_signal(conn: &zbus::blocking::Connection, ctx: &Ctx, app: &str, id: &str, pressed: bool) {
+    let handles: Vec<OwnedObjectPath> = {
+        let g = ctx.shared.lock().unwrap();
+        let bound = g.shortcuts.get(app).and_then(|a| kept(a, id)).is_some_and(|k| !k.keys.is_empty());
+        if !bound && pressed {
+            return;
+        }
+        g.shortcut_sessions.iter().filter(|(_, ss)| ss.app == app && ss.ids.iter().any(|i| i == id)).map(|(h, _)| h.clone()).collect()
+    };
+    let Ok(iface) = conn.object_server().interface::<_, GlobalShortcuts>(PATH) else { return };
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    for h in handles {
+        let options: HashMap<&str, Value> = HashMap::new();
+        let r = if pressed {
+            zbus::block_on(GlobalShortcuts::activated(iface.signal_emitter(), h.as_ref(), id, ms, options))
+        } else {
+            zbus::block_on(GlobalShortcuts::deactivated(iface.signal_emitter(), h.as_ref(), id, ms, options))
+        };
+        r.or_warn("app shortcuts: signalling");
+    }
+}
+
+struct GlobalShortcuts {
+    ctx: Ctx,
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.GlobalShortcuts")]
+impl GlobalShortcuts {
+    async fn create_session(
+        &self,
+        #[zbus(object_server)] server: &ObjectServer,
+        _handle: OwnedObjectPath,
+        session_handle: OwnedObjectPath,
+        app_id: String,
+        _options: HashMap<String, OwnedValue>,
+    ) -> (u32, HashMap<String, OwnedValue>) {
+        {
+            self.ctx.shared.lock().unwrap().shortcut_sessions.insert(session_handle.clone(), ShortcutSession { app: app_id, ids: Vec::new() });
+        }
+        let _ = server.at(&session_handle, ShortcutsSession { ctx: self.ctx.clone() }).await;
+        (0, HashMap::new())
+    }
+
+    /// Shortcuts this app has keys for (or was told none) are bound at
+    /// once; otherwise the page asks the user which keys to use.
+    async fn bind_shortcuts(
+        &self,
+        #[zbus(object_server)] server: &ObjectServer,
+        handle: OwnedObjectPath,
+        session_handle: OwnedObjectPath,
+        shortcuts: Vec<(String, HashMap<String, OwnedValue>)>,
+        _parent_window: String,
+        _options: HashMap<String, OwnedValue>,
+    ) -> (u32, HashMap<String, OwnedValue>) {
+        let asked: Vec<(String, String, String)> = shortcuts
+            .iter()
+            .take(MAX_SHORTCUTS)
+            .filter(|(id, _)| !id.is_empty() && id.len() <= MAX_TEXT)
+            .map(|(id, o)| (id.clone(), clip(&opt::<String>(o, "description").unwrap_or_default()), clip(&opt::<String>(o, "preferred_trigger").unwrap_or_default())))
+            .collect();
+        let (app, before) = {
+            let mut g = self.ctx.shared.lock().unwrap();
+            // Another session may have changed them.
+            g.shortcuts = load_store();
+            let Some(app) = g.shortcut_sessions.get(&session_handle).map(|ss| ss.app.clone()) else { return (2, HashMap::new()) };
+            let before = g.shortcuts.get(&app).cloned().unwrap_or_default();
+            (app, before)
+        };
+        let mut answer: BTreeMap<String, (String, String)> = BTreeMap::new();
+        if asked.iter().all(|(id, _, _)| kept(&before, id).is_some()) {
+            for (id, _, _) in &asked {
+                if let Some(k) = kept(&before, id) {
+                    answer.insert(id.clone(), (k.keys.clone(), k.label.clone()));
+                }
+            }
+        } else {
+            let slot = Arc::new(Slot::new());
+            let list: Vec<Json> = asked
+                .iter()
+                .map(|(id, d, p)| json!({"id": id, "description": d, "preferred": p, "keys": kept(&before, id).map(|k| k.keys.clone())}))
+                .collect();
+            let id = {
+                let mut g = self.ctx.shared.lock().unwrap();
+                let id = g.next;
+                g.next += 1;
+                let msg = json!({"t": "app_shortcuts_request", "id": id, "app": app, "shortcuts": list});
+                g.dialogs.insert(id, (msg, slot.clone()));
+                id
+            };
+            let _ = server.at(&handle, Request { ctx: self.ctx.clone(), kind: ReqKind::Shortcuts(id) }).await;
+            let msg = self.ctx.shared.lock().unwrap().dialogs.get(&id).map(|(m, _)| m.clone());
+            if let Some(m) = msg {
+                let _ = self.ctx.to_page.send(m);
+            }
+            let reply = Wait(slot).await;
+            let _ = server.remove::<Request, _>(&handle).await;
+            let Some(given) = reply.as_array() else { return (1, HashMap::new()) };
+            for (sid, _, _) in &asked {
+                let g = given.iter().find(|x| x["id"].as_str() == Some(sid.as_str()));
+                let keys = clip(g.and_then(|x| x["keys"].as_str()).unwrap_or(""));
+                let label = if keys.is_empty() { String::new() } else { clip(g.and_then(|x| x["label"].as_str()).unwrap_or("")) };
+                answer.insert(sid.clone(), (keys, label));
+            }
+        }
+        let list = {
+            let mut g = self.ctx.shared.lock().unwrap();
+            if !g.shortcut_sessions.contains_key(&session_handle) {
+                return (2, HashMap::new());
+            }
+            let was = g.shortcuts.clone();
+            let entry = g.shortcuts.entry(app.clone()).or_default();
+            for (id, description, _) in &asked {
+                let (keys, label) = answer.remove(id).unwrap_or_default();
+                let k = Kept { id: id.clone(), keys, label, description: description.clone() };
+                match entry.iter_mut().find(|x| x.id == *id) {
+                    Some(x) => *x = k,
+                    None => entry.push(k),
+                }
+            }
+            if g.shortcuts != was {
+                save_store(&g.shortcuts);
+            }
+            let ss = g.shortcut_sessions.get_mut(&session_handle).expect("checked above");
+            ss.ids = asked.iter().map(|(id, _, _)| id.clone()).collect();
+            let ss = &g.shortcut_sessions[&session_handle];
+            session_list(&g.shortcuts, ss)
+        };
+        send_list(&self.ctx);
+        let mut results: HashMap<String, OwnedValue> = HashMap::new();
+        if let Ok(v) = OwnedValue::try_from(Value::from(list)) {
+            results.insert("shortcuts".into(), v);
+        }
+        (0, results)
+    }
+
+    async fn list_shortcuts(&self, _handle: OwnedObjectPath, session_handle: OwnedObjectPath) -> (u32, HashMap<String, OwnedValue>) {
+        let list = {
+            let g = self.ctx.shared.lock().unwrap();
+            let Some(ss) = g.shortcut_sessions.get(&session_handle) else { return (2, HashMap::new()) };
+            session_list(&g.shortcuts, ss)
+        };
+        let mut results: HashMap<String, OwnedValue> = HashMap::new();
+        if let Ok(v) = OwnedValue::try_from(Value::from(list)) {
+            results.insert("shortcuts".into(), v);
+        }
+        (0, results)
+    }
+
+    #[zbus(signal)]
+    async fn activated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn deactivated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn shortcuts_changed(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcuts: ShortcutList) -> zbus::Result<()>;
+
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        1
+    }
+}
+
+/// An app's shortcuts session; closing it (or the app going) ends it.
+struct ShortcutsSession {
+    ctx: Ctx,
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Session")]
+impl ShortcutsSession {
+    async fn close(&self, #[zbus(object_server)] server: &ObjectServer, #[zbus(header)] hdr: zbus::message::Header<'_>) {
+        let Some(path) = hdr.path() else { return };
+        let path = OwnedObjectPath::from(path.to_owned());
+        {
+            let mut g = self.ctx.shared.lock().unwrap();
+            // Keys it held count as let go once none of its app's sessions
+            // is left (nobody to tell).
+            if let Some(ss) = g.shortcut_sessions.remove(&path)
+                && !g.shortcut_sessions.values().any(|o| o.app == ss.app) {
+                g.held.retain(|(a, _)| *a != ss.app);
+            }
+        }
+        let _ = server.remove::<ShortcutsSession, _>(&path).await;
+        send_list(&self.ctx);
+    }
+
+    #[zbus(signal)]
+    async fn closed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        1
     }
 }
 

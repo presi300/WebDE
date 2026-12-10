@@ -7,6 +7,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, Icon } from '../kit';
 import { NoticeCard } from './Notice';
 import { LayerSurface, Override, WindowFrame } from './Windows';
+import { AppShortcutsRequests } from './AppShortcuts';
 import { FileDialogs } from './FileDialog';
 
 export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
@@ -24,6 +25,7 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
       {wins.filter((w) => w.kind === 'override').map((w) => <Override key={w.id} s={s} w={w} />)}
       <SessionNotice s={s} />
       {shown && <FileDialogs s={s} />}
+      {shown && <AppShortcutsRequests s={s} />}
     </div>
   );
 }

@@ -76,6 +76,15 @@ enum In {
     Appearance(Json),
     /// A file dialog's answer: `uris` (none: cancelled), `choices`, `filter`.
     FileChooserDone { id: u32, #[serde(default)] paths: Option<Vec<String>>, #[serde(default)] choices: Json, #[serde(default)] filter: Option<u32> },
+    /// The keys the user gave an app that asked for shortcuts (the
+    /// GlobalShortcuts portal): `[{id, keys, label}]`; `null`: not now.
+    AppShortcutsDone { id: u32, #[serde(default)] shortcuts: Json },
+    /// An app's shortcut pressed or let go.
+    AppShortcut { app: String, id: String, pressed: bool },
+    /// New keys for an app's shortcut ("": none).
+    AppShortcutSet { app: String, id: String, keys: String, #[serde(default)] label: String },
+    /// Forget an app's shortcuts (it asks again next time).
+    AppShortcutsForget { app: String },
     /// File dialog: list a directory; the places to start from.
     FsList { req: u32, path: String, #[serde(default)] hidden: bool },
     FsPlaces { req: u32 },
@@ -433,6 +442,27 @@ fn handle_msg(state: &mut State, msg: In) {
             if let Some(p) = &state.portal {
                 let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::portal::file_uri(p)).collect());
                 p.send(crate::portal::Cmd::FileChooserDone { id, reply: json!({"uris": uris, "choices": choices, "filter": filter}) });
+            }
+        }
+        In::AppShortcutsDone { id, shortcuts } => {
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::ShortcutsDone { id, reply: shortcuts });
+            }
+        }
+        In::AppShortcut { app, id, pressed } => {
+            state.user_activity();
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::Shortcut { app, id, pressed });
+            }
+        }
+        In::AppShortcutSet { app, id, keys, label } => {
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::ShortcutSet { app, id, keys, label });
+            }
+        }
+        In::AppShortcutsForget { app } => {
+            if let Some(p) = &state.portal {
+                p.send(crate::portal::Cmd::ShortcutsForget { app });
             }
         }
         In::FsList { req, path, hidden } => {

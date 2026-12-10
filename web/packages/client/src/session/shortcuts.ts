@@ -1,5 +1,6 @@
-// Keyboard shortcuts: one registry for the shell's own actions (and, later,
-// apps' global shortcuts). Keys that match are caught before the session
+// Keyboard shortcuts: one registry for the shell's own actions and apps'
+// global shortcuts (the GlobalShortcuts portal: the session keeps their
+// keys, `Session.appShortcuts`; the shell's come first). Keys that match are caught before the session
 // sends them to the focused app; the app gets back any keys it already had
 // (Alt, for Alt+Tab), so nothing stays held there.
 //
@@ -12,7 +13,7 @@
 // which keys this browser uses is kept here, per browser, as each browser
 // lets different keys through.
 
-import { activeSession } from './Session';
+import { activeSession, type Session } from './Session';
 import { Emitter } from '../store';
 import { isMac } from './keys';
 
@@ -155,6 +156,40 @@ export function keyNames(keys: string): string[] {
   });
 }
 
+const XDG_MODS: Record<string, Mod> = { CTRL: 'Ctrl', CONTROL: 'Ctrl', ALT: 'Alt', SHIFT: 'Shift', LOGO: 'Super', SUPER: 'Super', META: 'Super' };
+const XDG_KEYS: Record<string, string> = {
+  Return: 'Enter', KP_Enter: 'NumpadEnter', space: 'Space', Escape: 'Escape', Tab: 'Tab', BackSpace: 'Backspace', Delete: 'Delete', Insert: 'Insert',
+  Home: 'Home', End: 'End', Page_Up: 'PageUp', Prior: 'PageUp', Page_Down: 'PageDown', Next: 'PageDown', Left: 'ArrowLeft', Right: 'ArrowRight',
+  Up: 'ArrowUp', Down: 'ArrowDown', Print: 'PrintScreen', Pause: 'Pause', Menu: 'ContextMenu', minus: 'Minus', equal: 'Equal', comma: 'Comma',
+  period: 'Period', slash: 'Slash', backslash: 'Backslash', semicolon: 'Semicolon', apostrophe: 'Quote', grave: 'Backquote',
+  bracketleft: 'BracketLeft', bracketright: 'BracketRight',
+};
+
+/** An app's suggested keys, as the XDG shortcuts spec writes them
+ * ("CTRL+ALT+t", "LOGO+F1"), in the shell's terms ("Ctrl+Alt+KeyT");
+ * "" when they can't be (an unknown key, or no key at all). */
+export function fromXdgTrigger(t: string): string {
+  const parts = t.split('+').map((p) => p.trim()).filter(Boolean);
+  const key = parts.pop();
+  if (!key) return '';
+  const mods = new Set<Mod>();
+  for (const p of parts) {
+    const m = XDG_MODS[p.toUpperCase()];
+    if (m) mods.add(m);
+    else if (p.toUpperCase() !== 'NUM') return '';
+  }
+  let code = XDG_KEYS[key] ?? '';
+  if (!code && /^[a-z]$/i.test(key)) code = `Key${key.toUpperCase()}`;
+  else if (!code && /^[0-9]$/.test(key)) code = `Digit${key}`;
+  else if (!code && /^F([1-9]|1[0-9]|2[0-4])$/.test(key)) code = key;
+  if (!code) return '';
+  return [...MODS.filter((m) => mods.has(m)), code].join('+');
+}
+
+/** Whether these keys can start an app's shortcut: a key, not modifiers
+ * alone (they'd go off whenever the modifier is pressed for anything). */
+export const canBeAppShortcut = (keys: string) => !!keys && !isModsOnly(keys);
+
 const modsOf = (keys: string) => keys.split('+').filter((k) => MODS.includes(k as Mod)) as Mod[];
 const isModsOnly = (keys: string) => !!keys && keys.split('+').every((k) => MODS.includes(k as Mod));
 
@@ -175,6 +210,28 @@ function find(combo: string, shift: boolean): [Binding, ShellAction, boolean] | 
   return null;
 }
 
+/** The app's shortcut for these keys, in the session in front. */
+function findApp(combo: string): { s: Session; app: string; id: string } | null {
+  const s = activeSession();
+  if (!s || !canBeAppShortcut(combo)) return null;
+  for (const a of s.appShortcuts) {
+    for (const x of a.shortcuts) if (x.active && x.keys === combo) return { s, app: a.app, id: x.id };
+  }
+  return null;
+}
+
+/** An app's shortcut held down: it's let go with its key. */
+let appHeld: { s: Session; app: string; id: string; code: string } | null = null;
+
+function letGoApp() {
+  if (!appHeld) return;
+  const h = appHeld;
+  appHeld = null;
+  h.s.appShortcutPressed(h.app, h.id, false);
+}
+
+const swallow = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
+
 /** Inside a field that records keys (marked `data-key-capture`): its keys
  * are its own. */
 const capturing = (e: Event) => !!(e.target as Element | null)?.closest?.('[data-key-capture]');
@@ -190,8 +247,19 @@ export function installShortcuts() {
     const combo = comboOf(e);
     if (MOD_CODES[e.code]) { if (!e.repeat) lone = combo; return; }
     lone = null;
+    // An app's shortcut held: its key repeating.
+    if (appHeld && e.code === appHeld.code) { swallow(e); return; }
     const hit = find(combo, e.shiftKey);
-    if (!hit) return;
+    if (!hit) {
+      const app = findApp(combo);
+      if (!app) return;
+      swallow(e);
+      app.s.releaseKeys();
+      letGoApp();
+      appHeld = { ...app, code: e.code };
+      app.s.appShortcutPressed(app.app, app.id, true);
+      return;
+    }
     const [b, a, reverse] = hit;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -200,6 +268,7 @@ export function installShortcuts() {
   }, true);
   window.addEventListener('keyup', (e) => {
     if (toGrab(e)) { lone = null; return; }
+    if (appHeld && e.code === appHeld.code) { swallow(e); lone = null; letGoApp(); return; }
     if (!MOD_CODES[e.code] || lone === null) { lone = null; return; }
     const keys = lone;
     lone = null;
@@ -208,5 +277,5 @@ export function installShortcuts() {
     if (hit) hit[1].run({ reverse: false, held: [], command: hit[0].command });
   }, true);
   window.addEventListener('pointerdown', () => { lone = null; }, true);
-  window.addEventListener('blur', () => { lone = null; });
+  window.addEventListener('blur', () => { lone = null; letGoApp(); });
 }
