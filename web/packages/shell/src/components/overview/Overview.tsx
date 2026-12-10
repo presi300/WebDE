@@ -70,6 +70,20 @@ export default function Overview({ s }: { s: Session }) {
     return () => ro.disconnect();
   }, []);
   useEffect(() => { search.current?.focus(); }, []);
+  const refocus = () => search.current?.focus();
+  // Escape closes it wherever the focus is (a dragged card's gone with its
+  // window, say), and doesn't reach the app; the search's own Escape
+  // clears it first.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.target === search.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      overview.set(false);
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
 
   const words = q.trim().toLowerCase();
   const wins = useMemo(() => s.deskWindows.filter((w) => !words || `${w.title} ${appName(w, apps)}`.toLowerCase().includes(words)),
@@ -113,7 +127,7 @@ export default function Overview({ s }: { s: Session }) {
             if (dir && !(q && (dir === 'left' || dir === 'right'))) { e.preventDefault(); step(dir); }
           }} />
       </div>
-      {!s.mobile && <DeskStrip s={s} />}
+      {!s.mobile && <DeskStrip s={s} dropped={refocus} />}
       <div ref={body} className="overview-body">
       {flat.length ? (
         <div className="overview-rows" role="listbox" aria-label="Windows">
@@ -122,6 +136,8 @@ export default function Overview({ s }: { s: Session }) {
               {row.map(({ w, width, height }) => (
                 <div key={w.id} className="overview-item" data-id={w.id} style={{ '--wcard-w': `${width + CARD_PAD}px`, '--ov-still-h': `${height}px` } as React.CSSProperties}
                   draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, String(w.id)); e.dataTransfer.effectAllowed = 'move'; }}
+                  // The keys go back to the search after a drag.
+                  onDragEnd={refocus}
                   onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); s.close(w); } }}
                   onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}>
                   <WindowCard title={w.title} option active={w === picked} minimized={w.minimized}
@@ -148,7 +164,7 @@ const DESK_W = 148;
 
 /** The desktops, as small pictures of their windows: click one to show it,
  * drop a window on one to move it there, + for another. */
-function DeskStrip({ s }: { s: Session }) {
+function DeskStrip({ s, dropped }: { s: Session; dropped: () => void }) {
   const [over, setOver] = useState<number | null>(null);
   const { count, current } = s.desks;
   const k = DESK_W / Math.max(1, s.width), h = Math.round(s.height * k);
@@ -157,9 +173,18 @@ function DeskStrip({ s }: { s: Session }) {
     setOver(null);
     const w = s.wins.get(Number(e.dataTransfer.getData(DRAG_TYPE)));
     if (w) s.moveToDesk(w, i);
+    dropped();
+  };
+  // Taken on enter as well as over, so a quick drop lands too.
+  const take = (i: number) => (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setOver(i);
   };
   const target = (i: number) => ({
-    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(i); } },
+    onDragEnter: take(i),
+    onDragOver: take(i),
     onDragLeave: () => setOver((o) => (o === i ? null : o)),
     onDrop: drop(i),
   });

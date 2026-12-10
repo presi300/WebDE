@@ -56,8 +56,11 @@ export function installGlobalInput() {
   });
 
   // Over anything but a window, dropping does nothing (and the browser
-  // mustn't open dropped files itself).
+  // mustn't open dropped files itself), unless something in the shell
+  // took the drag (cancelled its dragover), e.g. a window dropped on a
+  // desktop in the overview.
   document.addEventListener('dragover', (e) => {
+    if (e.defaultPrevented) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
     s()?.onDocDragOver();

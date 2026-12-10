@@ -775,19 +775,23 @@ def main():
             ids = tab.js(f"{S}.deskWindows.filter(w => w.kind === 'toplevel').map(w => w.id)")
             check(len(ids) >= 2, f"two app windows to work with: {ids}")
             a, b = ids[0], ids[1]
-            # The overview's strip: + adds one.
+            # The overview's strip: a window dragged onto + (with the mouse,
+            # as a person would) goes to a new desktop.
             press("w", "KeyW", 87, modifiers=4)
             tab.until("document.querySelectorAll('.ov-desks .ov-desk').length === 2", 10, "a desktop and + in the overview")
-            tab.js("document.querySelector('.ov-desk.add .ov-desk-pic').click()")
-            tab.until(f"{S}.desks.count === 2 && document.querySelectorAll('.ov-desks .ov-desk').length === 3", 5, "+ to add a desktop")
+            r = tab.js(f"""(() => {{ const a = document.querySelector('.overview-item[data-id="{b}"] .k-wcard-main').getBoundingClientRect(),
+              b = document.querySelector('.ov-desk.add .ov-desk-pic').getBoundingClientRect();
+              return [a.x + a.width / 2, a.y + a.height / 2, b.x + b.width / 2, b.y + b.height / 2]; }})()""")
+            tab.call("Input.dispatchMouseEvent", type="mousePressed", x=r[0], y=r[1], button="left", buttons=1, clickCount=1)
+            for k in range(1, 11):
+                tab.call("Input.dispatchMouseEvent", type="mouseMoved", x=r[0] + (r[2] - r[0]) * k / 10, y=r[1] + (r[3] - r[1]) * k / 10, button="left", buttons=1)
+                time.sleep(0.03)
+            tab.call("Input.dispatchMouseEvent", type="mouseReleased", x=r[2], y=r[3], button="left", buttons=0, clickCount=1)
+            tab.until(f"{S}.desks.count === 2 && {S}.wins.get({b}).desk === 1 && !document.querySelector('.overview-item[data-id=\"{b}\"]')",
+                      5, "a window dragged onto + to go to a new Desktop 2")
+            tab.until("document.querySelectorAll('.ov-desks .ov-desk').length === 3", 5, "Desktop 2 in the strip")
+            check(tab.js("document.activeElement?.closest('.overview-search') !== null"), "the keys back in the search after the drop")
             tab.until("document.querySelectorAll('.bar .desks .desk-btn').length === 2", 5, "the pager in the bar, with two")
-            # A window dropped on a desktop moves there.
-            tab.js(f"""(() => {{ const dt = new DataTransfer(), item = document.querySelector('.overview-item[data-id="{b}"]'),
-              to = document.querySelectorAll('.ov-desk')[1];
-              item.dispatchEvent(new DragEvent('dragstart', {{bubbles: true, dataTransfer: dt}}));
-              to.dispatchEvent(new DragEvent('dragover', {{bubbles: true, cancelable: true, dataTransfer: dt}}));
-              to.dispatchEvent(new DragEvent('drop', {{bubbles: true, cancelable: true, dataTransfer: dt}})); }})()""")
-            tab.until(f"{S}.wins.get({b}).desk === 1 && !document.querySelector('.overview-item[data-id=\"{b}\"]')", 5, "a window dropped on Desktop 2 to move there")
             tab.until("document.querySelectorAll('.ov-desk')[1].querySelectorAll('.ov-desk-win').length === 1", 5, "and show in its picture")
             shot("overview-desks")
             press("Escape", "Escape", 27)
