@@ -755,7 +755,8 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
 - **Shell shortcuts** (Settings → Keyboard shortcuts): one list of every shortcut, each
-  with its keys, what it does and its kind; chips show one kind, **Add a shortcut** lists
+  with its keys, what it does and its kind, grouped by app (WebDE's own first, then each
+  app's: its own and keys sent to it); chips show one kind, **Add a shortcut** lists
   them all, and clicking one opens it to change or delete. The kinds, all kept per browser
   except apps' own:
   - **Shell**: something the shell does: switch windows, open Apps, close, maximize or

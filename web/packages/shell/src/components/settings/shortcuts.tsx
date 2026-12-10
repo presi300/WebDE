@@ -4,13 +4,14 @@
 // machine's own keyboard handles.
 
 import { useState } from 'react';
-import { shortcuts, type Binding } from '@webde/client';
+import { shortcuts, type App, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { AppWindow, ArrowRightToLine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button, Chip, Icon, Menu, Popover, SearchField, usePopover } from '../../kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../AppShortcuts';
 import { appLabel } from '../bar/apps';
+import { AppIcon } from '../ui';
 import { kioskShortcuts } from '../Kiosk';
 import { AppShortcutEditor, bindingNote, blank, detailOf, KeysOrNone, KIND_NAMES, ShortcutEditor, titleOf } from './shortcutEditor';
 import { useLoaded } from './state';
@@ -45,7 +46,32 @@ interface Row {
   title: string;
   detail: string;
   note: { tone: 'error' | 'weak'; text: string } | null;
+  /** The app it's for (sent keys, an app's own), by id. */
+  app?: string;
   open: () => void;
+}
+
+/** Rows under a heading: WebDE's own (no app), then each app's. */
+interface Group {
+  key: string;
+  name: string;
+  icon?: string;
+  rows: Row[];
+}
+
+function grouped(rows: Row[], apps: App[]): Group[] {
+  const mine: Group = { key: '', name: 'WebDE', rows: [] };
+  const byApp = new Map<string, Group>();
+  for (const r of rows) {
+    if (!r.app) { mine.rows.push(r); continue; }
+    const a = apps.find((x) => x.id.toLowerCase() === r.app!.toLowerCase());
+    const key = (a?.id ?? r.app).toLowerCase();
+    let g = byApp.get(key);
+    if (!g) byApp.set(key, g = { key, name: appLabel(r.app, apps), icon: a?.icon || r.app, rows: [] });
+    g.rows.push(r);
+  }
+  const others = [...byApp.values()].sort((x, y) => x.name.localeCompare(y.name));
+  return [...(mine.rows.length ? [mine] : []), ...others];
 }
 
 type Editing = { binding: Binding; index: number | null } | { app: string; id: string } | null;
@@ -66,11 +92,13 @@ function AllShortcuts() {
     ...list.map((b, i): Row => ({
       id: `b${i}`, kind: kindOf(b.action), keys: b.keys, title: titleOf(b, apps), detail: detailOf(b, apps),
       note: b.keys ? bindingNote(b.keys, i, list) : bindingNote('', i, list),
+      app: b.action === 'send' ? b.app : undefined,
       open: () => setEditing({ binding: b, index: i }),
     })),
     ...own.map((x, i): Row => ({
       id: `a${x.app}/${x.id}`, kind: 'app', keys: x.keys, title: x.what, detail: `${appLabel(x.app, apps)} asked for this. Held down, it stays held.`,
       note: x.keys ? keysNote(x.keys, own.slice(0, i), apps) : null,
+      app: x.app,
       open: () => setEditing({ app: x.app, id: x.id }),
     })),
   ];
@@ -107,9 +135,16 @@ function AllShortcuts() {
       {s?.appShortcutsProblem && (show === 'all' || show === 'app') && (
         <p className="sc-warning" role="status"><Icon icon={TriangleAlert} size="sm" />{PROBLEMS[s.appShortcutsProblem]}</p>
       )}
-      {shown.length ? (
-        <div className="sc-list" role="list" aria-label="Keyboard shortcuts">
-          {shown.map((r) => (
+      {shown.length ? grouped(shown, apps).map((g, _, all) => (
+        <section key={g.key} className="sc-group" aria-label={g.name}>
+          {all.length > 1 && (
+            <h4 className="sc-group-head">
+              {g.key ? <AppIcon name={g.icon} label={g.name} size={20} /> : <Icon icon={LayoutGrid} size="sm" />}
+              {g.name}
+            </h4>
+          )}
+        <div className="sc-list" role="list" aria-label={`${g.name}: shortcuts`}>
+          {g.rows.map((r) => (
             <button key={r.id} type="button" role="listitem" className="sc-row" onClick={r.open}>
               <span className="sc-keys"><KeysOrNone keys={r.keys} /></span>
               <span className="sc-text">
@@ -121,7 +156,8 @@ function AllShortcuts() {
             </button>
           ))}
         </div>
-      ) : (
+        </section>
+      )) : (
         <p className="sc-empty k-weak">
           {q ? 'No shortcut matches.' : show === 'app'
             ? (s ? 'No app has asked for shortcuts yet. Apps that use them (voice chat’s push to talk, screenshot tools) ask the first time.' : 'Open a session to see apps’ own shortcuts.')

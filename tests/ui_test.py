@@ -57,6 +57,7 @@ default shell in headless Chromium through the DevTools protocol:
   appkeys    an app's global shortcuts (the GlobalShortcuts portal, through
              xdg-desktop-portal): the page asks, the keys reach the app as
              press and release, Settings changes them and the app hears,
+             keys sent to the app are listed under its heading with its own,
              a known app isn't asked again, Forget (skipped without the
              portal frontend)
   widgets    the desktop's menu adds a clock and a note; each widget's
@@ -455,6 +456,21 @@ def main():
                 tab.call("Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=0)
             time.sleep(0.15)
 
+        def chord(*keys):
+            """Presses keys in turn as a keyboard does (each held: its modifier
+            set on the next), then lets go backwards. keys: (key, code, vk)."""
+            bits = {"Alt": 1, "Control": 2, "Meta": 4, "Shift": 8}
+            mods = 0
+            for k, code, vk in keys:
+                mods |= bits.get(k, 0)
+                tab.call("Input.dispatchKeyEvent", type="rawKeyDown", key=k, code=code, windowsVirtualKeyCode=vk, modifiers=mods)
+            for k, code, vk in reversed(keys):
+                mods &= ~bits.get(k, 0)
+                tab.call("Input.dispatchKeyEvent", type="keyUp", key=k, code=code, windowsVirtualKeyCode=vk, modifiers=mods)
+            time.sleep(0.15)
+
+        CTRL, SHIFT, SUPER, ALT = ("Control", "ControlLeft", 17), ("Shift", "ShiftLeft", 16), ("Meta", "MetaLeft", 91), ("Alt", "AltLeft", 18)
+
         def launcher_open():
             return tab.js("!!document.querySelector('.app-menu')")
 
@@ -573,6 +589,12 @@ def main():
             tab.until(f"!document.querySelector('{SC} .sc-warning')", 5, "the warning gone")
             add_shortcut("Shell action")
             check(tab.js("document.querySelector('.sc-editor .k-dialog-actions .k-btn-primary').disabled"), "nothing to add without keys")
+            # Every modifier at once, pressed in turn.
+            record_chord = lambda *k: (tab.js("document.querySelectorAll('.sc-editor .k-keyfield')[0].focus()"),
+                                       tab.js("document.querySelectorAll('.sc-editor .k-keyfield')[0].click()"), chord(*k))
+            record_chord(CTRL, SHIFT, SUPER, ("r", "KeyR", 82))
+            got = tab.js("document.querySelector('.sc-editor .k-keyfield').innerText.replace(/\\s+/g, ' ').trim()")
+            check(got == "Ctrl Shift Super R", f"Ctrl+Shift+Super+R recorded ({got})")
             record(0, "m", "KeyM", 77, 1)
             tab.until("document.querySelector('.sc-editor .k-keyfield').innerText.replace(/\\s+/g, ' ').trim() === 'Alt M'", 5, "Alt+M recorded")
             check(not launcher_open(), "recording keys runs no shortcut")
@@ -619,6 +641,12 @@ def main():
             tab.js(f"webde.manager.active.focus({wid})")
             press("m", "KeyM", 77, modifiers=1)
             tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Alt+M to minimize the window in front")
+            tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false); webde.manager.active.focus({wid})")
+            tab.until(f"!webde.manager.active.wins.get({wid}).minimized", 5, "the window back")
+            tab.js("localStorage.setItem('webde.shortcuts', JSON.stringify([...JSON.parse(localStorage.getItem('webde.shortcuts')), {keys: 'Ctrl+Alt+Shift+Super+KeyR', action: 'minimize'}]))")
+            chord(CTRL, ALT, SHIFT, SUPER, ("r", "KeyR", 82))
+            tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Ctrl+Alt+Shift+Super+R to work too")
+            tab.js("localStorage.setItem('webde.shortcuts', JSON.stringify(JSON.parse(localStorage.getItem('webde.shortcuts')).filter(b => b.keys !== 'Ctrl+Alt+Shift+Super+KeyR')))")
             tab.js(f"webde.manager.active.minimize(webde.manager.active.wins.get({wid}), false); webde.manager.active.focus({wid})")
             tab.until(f"!webde.manager.active.wins.get({wid}).minimized", 5, "the window back")
             press("n", "KeyN", 78, modifiers=1)
@@ -783,6 +811,26 @@ def main():
             own = [r for r in sc_rows() if r[2] == "App’s own"]
             check([r[:2] for r in own] == [["Ctrl Alt T", "Push to talk"], ["None", "Mute the microphone"]], f"with their keys ({own})")
             check("Foot asked for this" in tab.js(f"[...document.querySelectorAll('{SC} .sc-row')].find(r => r.textContent.includes('Push to talk')).textContent"), "saying which app asked")
+            # Keys sent to the same app go under its heading too.
+            add_shortcut("Send keys to an app")
+            record(0, "k", "KeyK", 75, 3)
+            record(1, "l", "KeyL", 76, 2)
+            tab.js("""(() => { const sel = document.querySelector('.sc-editor select');
+              const o = [...sel.options].find(o => o.textContent.startsWith('Foot'));
+              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, o.value);
+              sel.dispatchEvent(new Event('change', {bubbles: true})); })()""")
+            time.sleep(0.2)
+            click_text(".sc-editor button", "Add")
+            tab.until("!document.querySelector('.sc-editor')", 5, "the editor to close")
+            groups = tab.js(f"""[...document.querySelectorAll('{SC} .sc-group')].map(g => [g.querySelector('.sc-group-head')?.textContent,
+              [...g.querySelectorAll('.sc-row .sc-title')].map(t => t.textContent)])""")
+            check([g[0] for g in groups] == ["WebDE", "Foot"], f"WebDE's, then the app's ({groups})")
+            check(groups[1][1] == ["Keys to Foot", "Push to talk", "Mute the microphone"], f"the app's own and the keys sent to it together ({groups[1][1]})")
+            shot("shortcuts-by-app")
+            tab.js(f"[...document.querySelectorAll('{SC} .sc-row')].find(r => r.textContent.includes('Keys to Foot')).click()")
+            tab.until("document.querySelector('.sc-editor')", 5, "its editor")
+            click_text(".sc-editor button", "Delete")
+            tab.until(f"![...document.querySelectorAll('{SC} .sc-row')].some(r => r.textContent.includes('Keys to Foot'))", 5, "it gone")
             click_text(f"{SC} .sc-filters button", "Apps’ own2")
             tab.until(f"document.querySelectorAll('{SC} .sc-row').length === 2", 5, "only apps' own")
             tab.js(f"document.querySelectorAll('{SC} .sc-row')[0].click()")
