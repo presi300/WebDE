@@ -202,7 +202,8 @@ Then add the screen or the new control to the gallery if it isn't there.
 
 From the second round of mockups, on the design canvas
 (https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG, page "Round 2: polish the current
-shell").
+shell"; the reusable components are on its "Components" page). Check both pages, and use
+the frontend-design skill, before writing UI.
 
 **The mockups are a reference, not a spec.** They show the direction: the look, how a
 screen is laid out, and how settings become more visual. Their wording, options, numbers
