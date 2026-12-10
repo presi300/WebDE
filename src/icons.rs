@@ -177,6 +177,16 @@ pub struct App {
     pub keywords: Vec<String>,
     pub categories: Vec<String>,
     pub terminal: bool,
+    /// Its own actions (`[Desktop Action …]`: "New private window"…).
+    pub actions: Vec<AppAction>,
+}
+
+/// One of an app's own actions, from its desktop file.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AppAction {
+    pub name: String,
+    /// Shell command (field codes removed).
+    pub exec: String,
 }
 
 /// `Exec=` value without field codes (`%f`, `%U`, ...).
@@ -191,6 +201,68 @@ fn strip_field_codes(exec: &str) -> String {
         }
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A desktop file's app, if it's one for a launcher (Hidden and NoDisplay
+/// ones are None, but still shadow same-named ones further down).
+fn parse_entry(id: &str, text: &str) -> Option<App> {
+    let mut app = App {
+        id: id.into(),
+        name: String::new(),
+        exec: String::new(),
+        icon: String::new(),
+        comment: String::new(),
+        generic_name: String::new(),
+        keywords: Vec::new(),
+        categories: Vec::new(),
+        terminal: false,
+        actions: Vec::new(),
+    };
+    let (mut hidden, mut is_app) = (false, false);
+    // The actions it lists, in order, and what their sections say.
+    let mut listed: Vec<String> = Vec::new();
+    let mut found: HashMap<String, AppAction> = HashMap::new();
+    // None: some other section; Some(None): the entry; Some(Some(a)): action a.
+    let mut section: Option<Option<String>> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            section = if line == "[Desktop Entry]" {
+                Some(None)
+            } else {
+                line.strip_prefix("[Desktop Action ").and_then(|r| r.strip_suffix(']')).map(|a| Some(a.to_string()))
+            };
+            continue;
+        }
+        let Some(sec) = &section else { continue };
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim());
+        if let Some(action) = sec {
+            let a = found.entry(action.clone()).or_insert(AppAction { name: String::new(), exec: String::new() });
+            match k {
+                "Name" => a.name = v.into(),
+                "Exec" => a.exec = strip_field_codes(v),
+                _ => {}
+            }
+            continue;
+        }
+        match k {
+            "Name" => app.name = v.into(),
+            "Exec" => app.exec = strip_field_codes(v),
+            "Icon" => app.icon = v.into(),
+            "Comment" => app.comment = v.into(),
+            "GenericName" => app.generic_name = v.into(),
+            "Keywords" => app.keywords = v.split(';').filter(|k| !k.is_empty()).map(String::from).collect(),
+            "Categories" => app.categories = v.split(';').filter(|c| !c.is_empty()).map(String::from).collect(),
+            "Actions" => listed = v.split(';').filter(|a| !a.is_empty()).map(String::from).collect(),
+            "Terminal" => app.terminal = v == "true",
+            "Type" => is_app = v == "Application",
+            "NoDisplay" | "Hidden" if v == "true" => hidden = true,
+            _ => {}
+        }
+    }
+    app.actions = listed.iter().filter_map(|a| found.remove(a)).filter(|a| !a.name.is_empty() && !a.exec.is_empty()).collect();
+    (is_app && !hidden && !app.name.is_empty() && !app.exec.is_empty()).then_some(app)
 }
 
 /// Installed apps that belong in a launcher, sorted by name.
@@ -209,49 +281,31 @@ pub fn apps() -> Vec<App> {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            let mut app = App {
-                id: id.clone(),
-                name: String::new(),
-                exec: String::new(),
-                icon: String::new(),
-                comment: String::new(),
-                generic_name: String::new(),
-                keywords: Vec::new(),
-                categories: Vec::new(),
-                terminal: false,
-            };
-            let (mut in_entry, mut hidden, mut is_app) = (false, false, false);
-            for line in text.lines() {
-                let line = line.trim();
-                if line.starts_with('[') {
-                    in_entry = line == "[Desktop Entry]";
-                    continue;
-                }
-                if !in_entry {
-                    continue;
-                }
-                let Some((k, v)) = line.split_once('=') else { continue };
-                let v = v.trim();
-                match k.trim() {
-                    "Name" => app.name = v.into(),
-                    "Exec" => app.exec = strip_field_codes(v),
-                    "Icon" => app.icon = v.into(),
-                    "Comment" => app.comment = v.into(),
-                    "GenericName" => app.generic_name = v.into(),
-                    "Keywords" => app.keywords = v.split(';').filter(|k| !k.is_empty()).map(String::from).collect(),
-                    "Categories" => app.categories = v.split(';').filter(|c| !c.is_empty()).map(String::from).collect(),
-                    "Terminal" => app.terminal = v == "true",
-                    "Type" => is_app = v == "Application",
-                    "NoDisplay" | "Hidden" if v == "true" => hidden = true,
-                    _ => {}
-                }
-            }
-            // Hidden entries still shadow same-named ones further down.
-            let ok = is_app && !hidden && !app.name.is_empty() && !app.exec.is_empty();
-            by_id.insert(id, ok.then_some(app));
+            let app = parse_entry(&id, &text);
+            by_id.insert(id, app);
         }
     }
     let mut list: Vec<App> = by_id.into_values().flatten().collect();
     list.sort_by_key(|a| a.name.to_lowercase());
     list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_entry_with_actions() {
+        let text = "[Desktop Entry]\nType=Application\nName=Browser\nExec=browser %U\nActions=new-window;private;missing;\n\n\
+                    [Desktop Action private]\nName=New private window\nExec=browser --private %U\n\n\
+                    [Desktop Action new-window]\nName=New window\nExec=browser --new-window\n\n\
+                    [Other Section]\nName=Not this\n";
+        let app = parse_entry("browser", text).expect("an app");
+        assert_eq!(app.name, "Browser");
+        assert_eq!(app.exec, "browser");
+        // In the order the entry lists them; one without a section is left out.
+        let names: Vec<(&str, &str)> = app.actions.iter().map(|a| (a.name.as_str(), a.exec.as_str())).collect();
+        assert_eq!(names, [("New window", "browser --new-window"), ("New private window", "browser --private")]);
+        assert!(parse_entry("hidden", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n").is_none());
+    }
 }

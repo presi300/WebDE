@@ -40,6 +40,8 @@ default shell in headless Chromium through the DevTools protocol:
              icons) moves by the arrows and closes with Escape
   dialogs    renaming a session asks in a dialog with the name in its
              field: Enter renames, Escape cancels
+  menus      an app's own actions in the launcher's and task bar's menus; the
+             desktop's and a title bar's menus
   notify     an app's notification shows with its actions, and Dismiss; one
              that goes by itself waits in the clock's menu (after a reload
              too); Do not disturb, Clear all
@@ -160,6 +162,12 @@ def main():
     tmp = f"/tmp/webdeuitest{os.getpid()}"
     os.mkdir(tmp)
     w = smoke.WebDE(args.binary, tmp, smoke.free_port(), False)
+    # An app with actions of its own (for their menus), in a folder of its own.
+    os.makedirs(f"{tmp}/data/applications")
+    with open(f"{tmp}/data/applications/webde-test-actions.desktop", "w") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Test actions\nExec=true\nActions=note;\n\n"
+                f"[Desktop Action note]\nName=Write a note\nExec=touch {tmp}/action-ran\n")
+    w.env["XDG_DATA_DIRS"] = f"{tmp}/data:" + os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
     if args.dark:
         w.env["WEBDE__SHELL__THEME__MODE"] = "dark"
     browser, failed = None, []
@@ -613,6 +621,52 @@ def main():
             tab.until("document.querySelector('.app-menu')", 5, "Super to open it")
             press("Meta", "MetaLeft", 91, modifiers=4)
             tab.until("!document.querySelector('.app-menu')", 5, "Super to close it")
+
+        def menu_labels():
+            return tab.js("[...document.querySelectorAll('.k-menu-item .k-menu-label')].map(l => l.textContent)")
+
+        def right_click(sel):
+            tab.js(f"""(() => {{ const e = document.querySelector({json.dumps(sel)}), r = e.getBoundingClientRect();
+              e.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2}})); }})()""")
+
+        def menus():
+            # An app's own actions, in the launcher's menu and the task bar's.
+            press("F1", "F1", 112, modifiers=1)
+            tab.until("document.querySelector('.app-menu')", 10, "the launcher")
+            tab.type("test actions")
+            tab.until("document.querySelector('.launcher-apps [data-selected] b')?.textContent === 'Test actions'", 10, "the test app")
+            right_click(".launcher-apps [data-selected]")
+            tab.until("document.querySelector('.k-menu-item')", 5, "its menu")
+            labels = menu_labels()
+            check(labels[:2] == ["Open", "Write a note"], f"its own action after Open: {labels}")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent === 'Write a note').click()")
+            end = time.time() + 15
+            while time.time() < end and not os.path.exists(f"{tmp}/action-ran"):
+                time.sleep(0.2)
+            check(os.path.exists(f"{tmp}/action-ran"), "the action ran in the session")
+            check(not launcher_open(), "and the launcher closed")
+            os.remove(f"{tmp}/action-ran")
+            tab.js("webde.shell.update(c => { c.pinned.push({id: 't-act', name: 'Test actions', cmd: 'true', icon: ''}); return c; })")
+            tab.until("document.querySelector('.task-icon[aria-label=\"Test actions\"]')", 5, "the app pinned")
+            right_click('.task-icon[aria-label="Test actions"]')
+            tab.until("document.querySelector('.k-menu-item')", 5, "the task's menu")
+            labels = menu_labels()
+            check("Write a note" in labels and "Unpin from the bar" in labels, f"the task's menu: {labels}")
+            shot("task-menu")
+            tab.js("[...document.querySelectorAll('.k-menu-item')].find(b => b.textContent === 'Unpin from the bar').click()")
+            tab.until("!document.querySelector('.task-icon[aria-label=\"Test actions\"]')", 5, "it unpinned")
+            # The desktop's menu, and a title bar's.
+            right_click(".desktop-bg")
+            tab.until("document.querySelector('.k-menu-item')", 5, "the desktop's menu")
+            check("Change wallpaper…" in menu_labels(), f"the desktop's menu: {menu_labels()}")
+            press("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.k-menu-item')", 5, "Escape to close it")
+            right_click(".window .k-titlebar")
+            tab.until("document.querySelector('.k-menu-item')", 5, "a title bar's menu")
+            labels = menu_labels()
+            check(all(x in labels for x in ("Minimize", "Close")), f"a title bar's menu: {labels}")
+            press("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.k-menu-item')", 5, "Escape to close it")
 
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
@@ -1386,7 +1440,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

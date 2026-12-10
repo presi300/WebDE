@@ -12,7 +12,7 @@ import { useShell } from '../../shell/config';
 import { WindowIcon, WindowStill } from '../thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { windowMenu } from '../Windows';
-import { appGroups, Elsewhere, loadApps, pin, unpin, type AppGroup } from './apps';
+import { appActions, appGroups, Elsewhere, loadApps, pin, unpin, type AppGroup } from './apps';
 import type { ModuleProps } from './modules';
 
 /** Hovering this long over an app shows its windows. */
@@ -99,6 +99,8 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
   const menu = (): MenuItem[] => {
     const items: MenuItem[] = [];
     if (g.cmd) items.push({ label: n ? 'New window' : 'Open', icon: PlusIcon, action: start });
+    const own = appActions(s, g.app);
+    if (own.length) items.push({ separator: true }, ...own, { separator: true });
     if (g.pinned) items.push({ label: 'Unpin from the bar', icon: PinOffIcon, action: () => unpin(g.pinned!.id) });
     else if (g.cmd) items.push({ label: 'Pin to the bar', icon: PinIcon, action: () => pin({ id: '', name: g.name, cmd: g.cmd!, icon: g.iconName || '' }) });
     if (n === 1 && s) items.push({ separator: true }, ...windowMenu(s, g.windows[0]));

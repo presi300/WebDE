@@ -11,7 +11,7 @@ import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchFi
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { openMonitor, openSettings } from '../WebApps';
-import { addToDesktop, Elsewhere, launcherOf, loadApps, pin } from './apps';
+import { addToDesktop, appActions, Elsewhere, launcherOf, loadApps, pin } from './apps';
 import { CATEGORIES, categoryOf, frequentApps, onLauncherKey, recordLaunch, searchApps } from './launcher';
 import type { ModuleProps } from './modules';
 
@@ -103,6 +103,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   };
   const itemMenu = (a: App): MenuItem[] => [
     { label: 'Open', icon: PlayIcon, action: () => start(a) },
+    ...(a.actions?.length ? [{ separator: true as const }, ...appActions(s, a, close), { separator: true as const }] : []),
     { label: 'Pin to the bar', icon: PinIcon, action: () => pin(launcherOf(a)) },
     { label: 'Add to the desktop', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
   ];

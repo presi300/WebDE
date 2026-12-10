@@ -13,7 +13,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
 import { WEB_ICONS } from './Windows';
 import { shell, timeFormat, useShell } from '../shell/config';
-import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './bar';
+import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, appActions, launcherOf, loadApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
 import { drawThumbnail } from './thumb';
 import { QuickPanel } from './QuickSettings';
@@ -115,6 +115,7 @@ export function HomeScreen({ s }: { s: Session }) {
   };
   const appMenu = (a: App): MenuItem[] => [
     { label: 'Open', icon: PlayIcon, action: () => launch(a.name, launcherOf(a).cmd, a.icon || a.id) },
+    ...(a.actions?.length ? [{ separator: true as const }, ...appActions(s, a), { separator: true as const }] : []),
     { label: 'Add to favourites', icon: StarIcon, action: () => pin(launcherOf(a)) },
     { label: 'Add to the desktop', icon: MonitorIcon, action: () => addToDesktop(launcherOf(a)) },
   ];

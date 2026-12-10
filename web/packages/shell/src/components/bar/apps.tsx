@@ -1,7 +1,7 @@
 // Apps in the bar: the installed apps, pinning, and which windows belong
 // to which app (the task manager groups them).
 
-import { api, elsewhere, manager, type App, type Session, type Win } from '@webde/client';
+import { api, elsewhere, launch, manager, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { shell, uid, type Launcher } from '../../shell/config';
 
@@ -14,6 +14,15 @@ export function loadApps(refresh = false) {
 
 export function launcherOf(a: App): Launcher {
   return { id: uid(), name: a.name, cmd: a.terminal ? `foot ${a.exec}` : a.exec, icon: a.icon || a.id };
+}
+
+/** An app's own actions as menu items ("New private window"), each
+ * started in the session like the app. */
+export function appActions(s: Session | null, a: App | undefined, done?: () => void): { label: string; action: () => void }[] {
+  return (a?.actions ?? []).map((x) => ({
+    label: x.name,
+    action: () => { launch(s, a!.terminal ? `foot ${x.exec}` : x.exec, a!.name, a!.icon || a!.id); done?.(); },
+  }));
 }
 
 export function pin(l: Launcher) {
@@ -78,6 +87,8 @@ export interface AppGroup {
   pinned?: Launcher;
   /** What starts another one (unknown for apps not installed). */
   cmd?: string;
+  /** The installed app, if known (for its own actions). */
+  app?: App;
   windows: Win[];
 }
 
@@ -119,7 +130,8 @@ export function appGroups(s: Session | null, pinned: Launcher[], apps: App[]): A
     const keys = launcherKeys(p.cmd, p.icon);
     const windows = wins.filter((w) => !claimed.has(w.id) && w.kind !== 'web' && belongs(windowKey(w), keys));
     for (const w of windows) claimed.add(w.id);
-    return { key: `pin:${p.id}`, name: p.name, iconName: p.icon, pinned: p, cmd: p.cmd, windows };
+    const app = apps.find((a) => launcherOf(a).cmd === p.cmd) ?? appOf(keys[0] ?? '', apps);
+    return { key: `pin:${p.id}`, name: p.name, iconName: p.icon, pinned: p, cmd: p.cmd, app, windows };
   });
   const byKey = new Map<string, AppGroup>();
   for (const w of wins) {
@@ -135,6 +147,7 @@ export function appGroups(s: Session | null, pinned: Launcher[], apps: App[]): A
         iconSrc: w.icon,
         iconName: known?.[1] || app?.icon || app?.id || w.appId,
         cmd: app ? launcherOf(app).cmd : undefined,
+        app,
         windows: [],
       };
       byKey.set(key, g);

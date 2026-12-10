@@ -696,15 +696,16 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   `Keywords`, descriptions and commands, marks the words, finds WebDE's own Settings and
   System monitor too, and always offers to run what was typed as a command. Keys: typing
   searches; the arrows move through the Frequent row and the list (PageUp/PageDown,
-  Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (pin, add to
-  the desktop); Tab goes to the categories (the arrows pick one, typing searches again);
+  Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (its own actions
+  from its desktop file, such as "New private window"; pin; add to the desktop); Tab goes to the categories (the arrows pick one, typing searches again);
   Escape clears the search, then closes.
 - **Task manager**: an icon per app, pinned and running together, with a mark for each
   open window (a count past three). Hovering over an icon shows the app's windows, each
   with a still of it, its title and a close button; clicking starts the app, brings its
   window forward (or minimizes it, if it's in front), or with several lists them to choose
-  from. Middle-click opens another window; right-click pins or unpins the app, opens a new
-  window, or closes its windows. Its option **A button per window** shows a button per
+  from. Middle-click opens another window; right-click offers the app's own actions (from its
+  desktop file), pins or unpins it, opens a new window, and has the window's menu (or
+  closes all its windows). Its option **A button per window** shows a button per
   window instead (with **Window titles** on or off). A Pinned apps widget on the same bar
   hides while the icons are shown, as they include the pinned apps.
 - **Quick settings** (in the default bar, in place of Sound and Status): the connection's
@@ -1085,7 +1086,7 @@ loopback host names are accepted (against DNS rebinding).
   use `/api/shell/<id>` the same way (`[shells.<id>]`, `shell-<id>.json`); an id is small
   letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise).
 - `GET /api/apps`: installed apps (`id`, `name`, `exec`, `icon`, `comment`,
-  `generic_name`, `keywords`, `categories`, `terminal`); `GET /api/icon/<name or app id>`: an icon.
+  `generic_name`, `keywords`, `categories`, `terminal`, `actions`: its own, each `name` and `exec`); `GET /api/icon/<name or app id>`: an icon.
 - `GET /api/monitor`: the system monitor's numbers (rates since the last call): the machine
   (CPU, memory, GPU, network, temperatures, each disk with its activity and filesystems),
   WebDE's server, each session (traffic, compositor, apps), and every process (`pid`,

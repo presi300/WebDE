@@ -102,6 +102,8 @@ export interface App {
   /** freedesktop.org categories ("AudioVideo", "Game"…). */
   categories: string[];
   terminal: boolean;
+  /** Its own actions ("New private window"), in its order. */
+  actions?: { name: string; exec: string }[];
 }
 
 export type Quality = 'auto' | 'lossless' | 'balanced' | 'low';
