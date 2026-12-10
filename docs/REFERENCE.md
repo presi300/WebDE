@@ -327,7 +327,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
-| | | `stream.resolution` | `device` (apps render at the screen's own pixels; `standard`: 1×) |
+| | | `stream.resolution` | `1.0` (the share of the screen's pixels apps draw at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
 | | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
 | | | `browser.sound` | `true` (play the session's sound) |
 | | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
@@ -349,8 +349,8 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
 
 Settings apply to sessions started afterwards (`listen` after a restart). The streaming
-and `[browser]` settings are defaults: each browser can choose its own (Settings → Sound
-and Displays & input), which apply at once and win over them. The defaults themselves are
+and `[browser]` settings are defaults: each browser can choose its own (Settings → Sound,
+Displays & input and Streaming), which apply at once and win over them. The defaults themselves are
 under Advanced in those sections.
 
 ## Other devices (HTTPS)
@@ -648,7 +648,7 @@ suits a desktop used from other devices.
 The shell is a React app. Everything is customizable, from Settings (a window like any
 other) or by right-clicking bars, the desktop, icons and title bars:
 
-- **Settings**: sections for Appearance, Desktop & bars, Sound, Displays & input, Apps,
+- **Settings**: sections for Appearance, Desktop & bars, Sound, Displays & input, Streaming, Apps,
   Sessions, Devices & sign-in, System and About, each with its rarely needed settings
   folded under Advanced. The search above the sections (Ctrl+F) looks through every
   setting by its name, description, other words for it and its choices, and shows the
@@ -829,13 +829,13 @@ the link:
   their changes add up and go out when they show again. Their apps are told to draw at most
   once a second and, with xdg-shell 6, that they're suspended, so a music player in the
   background doesn't keep redrawing at 60 fps.
-- **Motion** (Settings → Displays & input; the default for every browser under Advanced): *Prefer
+- **Motion** (Settings → Streaming; the default for every browser under Advanced): *Prefer
   smoothness* switches to video after two quick big changes, sends big windows (over about
   1.6 MP) at half resolution while they move, and waits a little longer before
   sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
   motion, at a higher bitrate, and sharpens sooner. Fullscreen windows (games) aren't
   affected.
-- **Window resizing** (Settings → Displays & input; the default for every browser under Advanced): each new size
+- **Window resizing** (Settings → Streaming; the default for every browser under Advanced): each new size
   means a redraw and a full frame at that size, so resizing live trails the pointer on a
   slow link. *Live* tells the app every size as you drag. *When paused* tells it
   once the pointer has stood still for 250 ms, and on release. *On release* tells it only

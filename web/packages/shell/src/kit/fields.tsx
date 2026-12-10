@@ -187,3 +187,39 @@ export function Tabs<T extends string>({ value, options, onChange, label }: {
     </div>
   );
 }
+
+/** One of a few choices, as cards with a line about each (a radio group).
+ * Arrow keys move between them. */
+export function OptionCards<T extends string>({ value, options, onChange, label, columns }: {
+  value: T;
+  options: readonly { value: T; label: string; description?: string; icon?: LucideIcon }[];
+  onChange: (v: T) => void;
+  label: string;
+  /** Cards side by side (otherwise as many as fit). */
+  columns?: number;
+}) {
+  const move = (e: KeyboardEvent, by: number) => {
+    e.preventDefault();
+    const i = Math.max(0, options.findIndex((o) => o.value === value));
+    const next = options[(i + by + options.length) % options.length];
+    onChange(next.value);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
+  };
+  const chosen = options.some((o) => o.value === value);
+  return (
+    <div className="k-cards" role="radiogroup" aria-label={label} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={o.value === value}
+          tabIndex={o.value === value || (!chosen && i === 0) ? 0 : -1}
+          className={cls('k-card', o.value === value && 'k-on')} onClick={() => onChange(o.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+          }}>
+          <span className="k-card-head">{o.icon && <Icon icon={o.icon} size="sm" />}<b>{o.label}</b><span className="k-card-dot" /></span>
+          {o.description && <span className="k-card-text">{o.description}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}

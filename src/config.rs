@@ -214,17 +214,27 @@ pub struct Stream {
     /// When a window being resized is told its new size (the page does
     /// this; the session only keeps the default).
     pub resize: Resize,
-    /// The pixels apps render at: the browser's screen's, or 1× (a quarter
-    /// of the data on a 2× screen, a little softer). The page applies it.
-    pub resolution: Resolution,
+    /// The share of the browser's screen pixels apps render at, 0.25 to 1
+    /// (1: every pixel; 0.5 on a 2× screen is 1×, a quarter of the data).
+    /// The page applies it. The old words still read: "device" is 1,
+    /// "standard" 0.5.
+    #[serde(deserialize_with = "resolution")]
+    pub resolution: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Resolution {
-    #[default]
-    Device,
-    Standard,
+fn resolution<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum R {
+        Share(f64),
+        Word(String),
+    }
+    Ok(match R::deserialize(d)? {
+        R::Share(v) => v,
+        R::Word(w) if w == "standard" => 0.5,
+        R::Word(w) if w == "device" => 1.0,
+        R::Word(w) => return Err(serde::de::Error::custom(format!("resolution: a share from 0.25 to 1, not \"{w}\""))),
+    })
 }
 
 /// Defaults for the settings each browser keeps for itself (Settings on
@@ -386,7 +396,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: Resolution::Device }
+        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0 }
     }
 }
 

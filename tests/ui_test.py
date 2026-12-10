@@ -19,6 +19,8 @@ default shell in headless Chromium through the DevTools protocol:
   shell      a shell setting changed in the results applies at once
   link       Settings opened at one setting (the desktop's "Change
              wallpaper…") shows it marked in its section
+  streaming  Streaming's quality cards choose and keep a quality; its
+             resolution slider at 25 % makes an app draw at a quarter of the width
   kiosk      with this machine's screen in use (faked: the page's answers
              for it are replaced), its settings show, and a change is sent
   tasks      the task manager: a pinned app's icon starts it; its icon
@@ -81,7 +83,7 @@ import smoke  # noqa: E402
 from smoke import Failed, check  # noqa: E402
 from shell_test import DevTools  # noqa: E402
 
-SECTIONS = ["Appearance", "Desktop & bars", "Sound", "Displays & input", "Apps", "Sessions", "Devices & sign-in", "System", "About"]
+SECTIONS = ["Appearance", "Desktop & bars", "Sound", "Displays & input", "Streaming", "Apps", "Sessions", "Devices & sign-in", "System", "About"]
 
 # The kiosk's answers, for the page only (sway isn't running here).
 FAKE_KIOSK = """(() => {
@@ -314,6 +316,34 @@ def main():
             tab.js("[...document.querySelectorAll('button, [role=menuitem]')].find(b => b.textContent.includes('Change wallpaper')).click()")
             tab.until("document.querySelector('.k-target')?.dataset.setting === 'theme.wallpaper'", 15, "the wallpaper setting, marked")
             check(tab.js("document.querySelector('.settings-section.k-on')?.textContent.trim()") == "Appearance", "in Appearance")
+
+        def streaming():
+            open_section("Streaming")
+            tab.until("document.querySelector('[data-setting=\"stream.own.quality\"] .k-card')", 5, "the quality cards")
+            check(tab.js("document.querySelectorAll('.set-live-tile').length") == 4, "the live numbers")
+            tab.js("[...document.querySelectorAll('.k-card')].find(c => c.textContent.startsWith('Low bandwidth')).click()")
+            tab.until("document.querySelector('.k-card[aria-checked=true]')?.textContent.startsWith('Low bandwidth')", 5, "a card chosen")
+            check(json.loads(tab.js("localStorage.getItem('webde.stream')") or "{}").get("quality") == "low", "and kept")
+            shot("streaming")
+            tab.js("document.querySelector('[data-setting=\"stream.own.reset\"]').scrollIntoView()")
+            shot("streaming-more")
+            tab.js("[...document.querySelectorAll('.k-card')].find(c => c.textContent.startsWith('Automatic')).click()")
+            tab.js("webde.manager.active.spawn('foot')")
+            tab.until("document.querySelector('.window:not(.web) canvas')?.width > 100", 20, "an app's window")
+            ratio = "(() => { const c = document.querySelector('.window:not(.web) canvas'); return c.width / c.getBoundingClientRect().width; })()"
+            check(abs(tab.js(ratio) - 1) < 0.05, f"drawn at full resolution ({tab.js(ratio)})")
+            def resolution(pct):
+                tab.js(f"""(() => {{ const i = document.querySelector('[data-setting="stream.own.resolution"] input[type=range]');
+                  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '{pct}');
+                  i.dispatchEvent(new Event('input', {{bubbles: true}}));
+                  i.dispatchEvent(new PointerEvent('pointerup', {{bubbles: true}})); }})()""")
+            resolution(25)
+            tab.until(f"Math.abs({ratio} - 0.25) < 0.03", 15, "the app drawn at a quarter of the pixels")
+            check(tab.js("document.querySelector('.set-resolution .k-weak').textContent").startswith("320 × "), "the size shown")
+            resolution(100)
+            tab.until(f"Math.abs({ratio} - 1) < 0.05", 15, "back at full resolution")
+            tab.js("document.querySelector('.window:not(.web)').querySelector('.wbtn.close').click()")
+            tab.until("!document.querySelector('.window:not(.web)')", 10, "the app closed")
 
         def kiosk():
             close_settings()
@@ -660,7 +690,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

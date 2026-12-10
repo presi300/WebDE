@@ -276,7 +276,9 @@ fn handle_msg(state: &mut State, msg: In) {
     let time = state.time();
     match msg {
         In::Output { w, h, scale } => {
-            let scale = scale.clamp(0.5, 4.0);
+            // Down to a quarter of a 1× screen's pixels (Settings → Streaming →
+            // Resolution).
+            let scale = if scale.is_finite() { scale.clamp(0.25, 4.0) } else { 1.0 };
             let size = ((w.max(1) as f64 * scale).round() as i32, (h.max(1) as f64 * scale).round() as i32);
             let mode = Mode { size: size.into(), refresh: 60_000 };
             state.output.change_current_state(Some(mode), None, Some(Scale::Fractional(scale)), None);

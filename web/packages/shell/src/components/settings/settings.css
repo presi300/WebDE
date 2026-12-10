@@ -118,3 +118,21 @@
   .k-setting-control { max-width: none; }
 }
 .set-bar .k-item-text { min-width: 9em; }
+
+/* Streaming: the live numbers, the resolution and bandwidth sliders. */
+.set-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2); }
+.set-live-tile {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-sunken);
+  font-variant-numeric: tabular-nums;
+}
+.set-live-tile small { color: var(--text-weak); font-size: var(--text-sm); }
+.set-live-tile b { font-size: var(--text-lg); font-weight: var(--weight-strong); }
+.set-live-tile span { font-size: var(--text-sm); }
+.set-resolution { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); min-width: 280px; }
+.set-resolution .k-slider, .set-bandwidth .k-slider { width: 100%; }
+.set-resolution > .k-weak { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.set-bandwidth { display: flex; align-items: center; gap: var(--space-3); }
+.set-bandwidth .k-slider { flex: 1; }
+.set-bandwidth .set-number { width: 110px; }
+.set-bandwidth .k-slider-value { min-width: 6em; }

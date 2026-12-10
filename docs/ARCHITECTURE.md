@@ -263,7 +263,7 @@ The components (`web/packages/shell/src/components/`):
 - `Windows.tsx`: window frames and popups
 - `Mobile.tsx`: the mobile shell
 - `WebApps.tsx`: opens Settings (loaded on first use) and the system monitor
-- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
+- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
 - `Devices.tsx`: devices, and the login and lock screens
 - `Kiosk.tsx`: the kiosk's settings (in Displays & input)
 - `Sound.tsx`, `Media.tsx`: sound and media
@@ -356,7 +356,9 @@ folders; none touches a running WebDE or anything user-wide.
   state, clears with Escape and shows the first result with Enter; Advanced unfolds; a
   system setting changed in the results is saved to config.toml with the Save bar and
   reset; a shell setting applies at once; the desktop's "Change wallpaper…" opens at that
-  setting; the kiosk's settings (with its answers faked in the page) show and send changes;
+  setting; the kiosk's settings (with its answers faked in the page) show and send changes; the
+  Streaming section shows live numbers, keeps a quality picked on its cards, and its
+  resolution slider makes an app draw at a quarter of the pixels and back;
   the task manager starts a pinned app, marks its windows, opens another on a middle-click,
   shows the windows with stills on hover (without taking the keyboard) and lists them on a
   click, closes one from its preview, and switches to a button per window; window buttons

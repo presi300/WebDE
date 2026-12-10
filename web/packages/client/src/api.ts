@@ -61,11 +61,13 @@ export interface StreamSettings {
   prefer: Prefer;
   /** When a window being resized is told its new size. */
   resize: Resize;
-  /** The pixels apps render at (applied by the page, see prefs.ts). */
+  /** The share of the screen's pixels apps render at, 0.25 to 1 (applied
+   * by the page, see prefs.ts). */
   resolution?: Resolution;
 }
 
-export type Resolution = 'device' | 'standard';
+/** A share of the screen's pixels, 0.25 to 1. */
+export type Resolution = number;
 
 export type Resize = 'auto' | 'live' | 'pause' | 'release';
 

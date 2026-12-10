@@ -18,7 +18,7 @@ export {
   api, iconUrl, LoginNeeded, PasswordError,
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
-  type PasswordSource, type Prefer, type Resize, type ServerConfig, type SettingSource, type StreamSettings,
+  type PasswordSource, type Prefer, type Quality, type Resize, type ServerConfig, type SettingSource, type StreamSettings, type VideoEncoder,
 } from './api';
 
 // Sessions and their windows.
@@ -35,7 +35,7 @@ export { launch, elsewhere } from './session/apps';
 export { playerPosition } from './session/media';
 
 // Settings this browser keeps for itself.
-export { loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
+export { clampResolution, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
 export { isMac, keyPrefs, type CmdKey } from './session/keys';
 export { audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
 export { EVDEV } from './session/evdev';

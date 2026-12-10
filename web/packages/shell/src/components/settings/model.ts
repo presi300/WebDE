@@ -6,7 +6,7 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type SectionId = 'appearance' | 'desktop' | 'sound' | 'input' | 'apps' | 'sessions' | 'devices' | 'system' | 'about';
+export type SectionId = 'appearance' | 'desktop' | 'sound' | 'input' | 'streaming' | 'apps' | 'sessions' | 'devices' | 'system' | 'about';
 
 /** Where a setting's value is kept.
  * - shell: the shell's settings (shell.json), the same in every browser
@@ -69,7 +69,7 @@ export interface SectionDef {
 
 /** Old section names (links from before the regrouping). */
 export const OLD_SECTIONS: Record<string, SectionId> = {
-  bars: 'desktop', keyboard: 'input', streaming: 'input', kiosk: 'input',
+  bars: 'desktop', keyboard: 'input', kiosk: 'input',
 };
 
 export interface Match {

@@ -36,23 +36,28 @@ export function saveStreamPrefs(p: Partial<StreamSettings> | null) {
   else localStorage.removeItem(KEY);
 }
 
-/** Resolution apps render at in this browser: the screen's device pixels,
- * or 1× (a quarter of the pixels on a 2× screen: much lighter to stream
- * over Wi-Fi, a little soft). This browser's choice, or the server's. */
+/** The share of this screen's pixels apps render at, 0.25 to 1 (1: every
+ * device pixel; 0.5 on a 2× screen is 1×, a quarter of the data, a little
+ * softer). This browser's choice, or the server's. */
 const RES_KEY = 'webde.resolution';
+export const clampResolution = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0.25, v)) : 1);
 export function loadResolution(): Resolution {
   const own = localStorage.getItem(RES_KEY);
-  if (own === 'standard' || own === 'device') return own;
-  return server?.stream.resolution === 'standard' ? 'standard' : 'device';
+  // Before it was a share: "standard" was 1×.
+  if (own === 'standard') return clampResolution(1 / devicePixelRatio);
+  if (own === 'device') return 1;
+  if (own !== null && own !== '') return clampResolution(Number(own));
+  const r = server?.stream.resolution as unknown;
+  return typeof r === 'number' ? clampResolution(r) : 1;
 }
 /** This browser has a resolution of its own. */
 export const ownResolution = () => localStorage.getItem(RES_KEY) !== null;
 /** null: follow the server's. */
 export function saveResolution(r: Resolution | null) {
-  if (r) localStorage.setItem(RES_KEY, r);
+  if (r !== null) localStorage.setItem(RES_KEY, String(clampResolution(r)));
   else localStorage.removeItem(RES_KEY);
 }
 /** The scale sessions render at for this browser. */
 export function outputScale() {
-  return loadResolution() === 'standard' ? 1 : devicePixelRatio;
+  return Math.max(0.25, loadResolution() * devicePixelRatio);
 }

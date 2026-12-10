@@ -1,119 +1,14 @@
-// Settings → Displays & input: how windows are streamed to this browser,
-// the keyboard, tests for keys and the mouse, and (in the kiosk) this
-// machine's own screen.
+// Settings → Displays & input: the keyboard, tests for keys and the mouse,
+// and (in the kiosk) this machine's own screen. Streaming is its own
+// section (streaming.tsx).
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  Emitter, EVDEV, keyPrefs, loadResolution, loadStreamPrefs, manager, ownResolution, saveResolution, saveStreamPrefs,
-  type CmdKey, type Prefer, type Resize, type Resolution, type StreamSettings,
-} from '@webde/client';
+import { EVDEV, keyPrefs, manager, type CmdKey } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Panel, Select, Tabs, TextField } from '../../kit';
-import { StreamMonitor } from '../Desktop';
+import { Panel, Select } from '../../kit';
 import { kiosk } from '../Kiosk';
-import { serverNumber, serverSelect, serverText, useLabel, type Options } from './controls';
+import { serverSelect, serverText, useLabel } from './controls';
 import type { SettingDef } from './model';
-import { useLoaded, useSession } from './state';
-
-export const QUALITY: Options<StreamSettings['quality']> = [
-  ['auto', 'Automatic (lossless when possible)'],
-  ['lossless', 'Lossless (exact, but fewer frames in games)'],
-  ['balanced', 'Balanced (lossy while changing, then sharp)'],
-  ['low', 'Low bandwidth (strong compression)'],
-];
-const VIDEO: Options<StreamSettings['video']> = [
-  ['auto', 'Automatic (hardware if available)'],
-  ['vaapi', 'Hardware (VAAPI)'],
-  ['x264', 'Software (x264)'],
-  ['off', 'Off'],
-];
-const PREFER: Options<Prefer> = [['smoothness', 'Prefer smoothness'], ['balanced', 'Balanced'], ['sharpness', 'Prefer sharpness']];
-const RESIZE: Options<Resize> = [['auto', 'Automatic'], ['live', 'Live'], ['pause', 'When paused'], ['release', 'On release']];
-const RESOLUTION: Options<Resolution> = [['device', 'Full (every screen pixel)'], ['standard', 'Standard (1×, lighter)']];
-const FPS: Options<string> = [['15', '15 fps'], ['24', '24 fps'], ['30', '30 fps'], ['60', '60 fps'], ['90', '90 fps'], ['120', '120 fps'], ['144', '144 fps']];
-const KBPS: [string, number][] = [['1 Mbit', 1000], ['5 Mbit', 5000], ['20 Mbit', 20000], ['None', 0]];
-
-const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
-const RESIZE_HINT = 'Automatic is live on this machine and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto' };
-
-/** This browser's streaming choices (over the server's defaults). */
-const own = new (class extends Emitter {
-  prefs = loadStreamPrefs();
-  resolution = loadResolution();
-  update(p: Partial<StreamSettings>) {
-    this.prefs = { ...(this.prefs || {}), ...p };
-    saveStreamPrefs(this.prefs);
-    for (const x of manager.sessions.values()) x.sendStreamPrefs();
-    this.changed();
-  }
-  setResolution(r: Resolution) {
-    saveResolution(r);
-    this.resolution = r;
-    for (const x of manager.sessions.values()) x.sendOutput();
-    this.changed();
-  }
-  reset() {
-    this.prefs = null;
-    saveStreamPrefs(null);
-    saveResolution(null);
-    this.resolution = loadResolution();
-    // The host keeps a viewer's settings until told otherwise.
-    for (const x of manager.sessions.values()) { x.sendStreamPrefs(); x.sendOutput(); }
-    this.changed();
-  }
-})();
-
-/** What this browser streams with: what the session says it uses, the
- * server's defaults, this browser's choices on top. */
-function useStream(): StreamSettings {
-  const s = useSession();
-  const server = useLoaded().server;
-  useEmitter(s);
-  useEmitter(own);
-  return { ...(s.net?.prefs || server?.info.effective.stream || DEFAULT_STREAM), ...(own.prefs || {}) };
-}
-
-function streamSelect<K extends 'quality' | 'video' | 'prefer' | 'resize'>(key: K, options: Options<NonNullable<StreamSettings[K]> & string>, fallback: NonNullable<StreamSettings[K]> & string): Pick<SettingDef, 'Control' | 'choices'> {
-  return {
-    choices: options.map(([, l]) => l),
-    Control: () => {
-      const eff = useStream();
-      return <Select value={(eff[key] as typeof fallback) || fallback} options={options} label={useLabel()} onChange={(v) => own.update({ [key]: v })} />;
-    },
-  };
-}
-
-function Fps() {
-  const eff = useStream();
-  return <Select value={String(eff.max_fps)} options={FPS} label={useLabel()} onChange={(v) => own.update({ max_fps: Number(v) })} />;
-}
-
-function Bandwidth() {
-  const eff = useStream();
-  return (
-    <span className="set-inline">
-      <TextField className="set-number" type="number" min={0} value={String(eff.max_kbps)} aria-label={useLabel()}
-        onCommit={(v) => own.update({ max_kbps: Math.max(0, Number(v) || 0) })} />
-      <span className="k-weak">kbit/s</span>
-      <Tabs label="Presets" value={String(eff.max_kbps)} options={KBPS.map(([l, v]) => ({ value: String(v), label: l }))} onChange={(v) => own.update({ max_kbps: Number(v) })} />
-    </span>
-  );
-}
-
-function OwnResolution() {
-  useEmitter(own);
-  return <Select value={own.resolution} options={RESOLUTION} label={useLabel()} disabled={devicePixelRatio <= 1} onChange={(v) => own.setResolution(v)} />;
-}
-
-function UseDefaults() {
-  useEmitter(own);
-  return <Button disabled={!own.prefs && !ownResolution()} onClick={() => own.reset()}>Use the server defaults</Button>;
-}
-
-function Live() {
-  return <Panel><StreamMonitor /></Panel>;
-}
 
 function CommandKey() {
   useEmitter(keyPrefs);
@@ -215,51 +110,9 @@ function CaptureTest() {
   );
 }
 
-const STREAM = 'Streaming to this browser';
-const DEFAULTS = 'Streaming defaults for other browsers';
+const DEFAULTS = 'Defaults for other browsers';
 
 export const input: SettingDef[] = [
-  {
-    id: 'stream.own.quality', section: 'input', group: STREAM, scope: 'browser', label: 'Quality', words: 'image compression lossless lossy sharp blurry',
-    ...streamSelect('quality', QUALITY, 'auto'),
-  },
-  {
-    id: 'stream.own.video', section: 'input', group: STREAM, scope: 'browser', label: 'Video encoder',
-    description: 'Games and videos are sent as H.264 video.', words: 'h264 encoder hardware vaapi gpu x264 games',
-    ...streamSelect('video', VIDEO, 'auto'),
-  },
-  {
-    id: 'stream.own.resolution', section: 'input', group: STREAM, scope: 'browser', label: 'Resolution',
-    description: 'For high-DPI screens. Standard is slightly softer, but sends far less.',
-    words: 'hidpi retina scale pixels dpi', choices: RESOLUTION.map(([, l]) => l), Control: OwnResolution,
-  },
-  {
-    id: 'stream.own.prefer', section: 'input', group: STREAM, scope: 'browser', label: 'Motion', description: PREFER_HINT,
-    words: 'scrolling animation motion smooth sharp',
-    ...streamSelect('prefer', PREFER, 'balanced'),
-  },
-  {
-    id: 'stream.own.resize', section: 'input', group: STREAM, scope: 'browser', label: 'Window resizing', description: RESIZE_HINT,
-    words: 'resize drag live',
-    ...streamSelect('resize', RESIZE, 'auto'),
-  },
-  {
-    id: 'stream.own.max_fps', section: 'input', group: STREAM, scope: 'browser', label: 'Maximum frame rate', description: 'Per window.',
-    words: 'fps frames per second refresh hz', choices: FPS.map(([, l]) => l), Control: Fps,
-  },
-  {
-    id: 'stream.own.max_kbps', section: 'input', group: STREAM, scope: 'browser', label: 'Bandwidth limit',
-    words: 'bitrate data limit network speed kbps mbit', Control: Bandwidth,
-  },
-  {
-    id: 'stream.own.reset', section: 'input', group: STREAM, scope: 'browser', label: 'This browser’s streaming settings',
-    description: 'Use the server’s defaults again.', words: 'reset defaults', Control: UseDefaults,
-  },
-  {
-    id: 'stream.live', section: 'input', group: STREAM, scope: 'none', advanced: true, layout: 'stacked', label: 'Live statistics',
-    description: 'Frame rate, bandwidth and latency of the session shown.',
-    words: 'monitor fps latency ping bandwidth debug', Control: Live,
-  },
   {
     id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'On Mac keyboards.',
     words: 'mac macos apple meta super shortcuts', choices: ['Ctrl, Mac-style', 'Super'], Control: CommandKey,
@@ -289,34 +142,6 @@ export const input: SettingDef[] = [
     id: 'mouse.capture', section: 'input', group: 'Tests', scope: 'none', advanced: true, layout: 'stacked', label: 'Mouse capture test',
     description: 'Games capture the mouse. Click the box to check that this browser allows it and to see the movement it reports. Esc releases it.',
     words: 'pointer lock games debug raw input', Control: CaptureTest,
-  },
-  {
-    id: 'stream.quality', section: 'input', group: DEFAULTS, advanced: true, label: 'Quality', words: 'default compression',
-    ...serverSelect('stream.quality', QUALITY, 'auto'),
-  },
-  {
-    id: 'stream.video', section: 'input', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 vaapi x264',
-    ...serverSelect('stream.video', VIDEO, 'auto'),
-  },
-  {
-    id: 'stream.resolution', section: 'input', group: DEFAULTS, advanced: true, label: 'Resolution', words: 'default hidpi',
-    ...serverSelect('stream.resolution', RESOLUTION, 'device'),
-  },
-  {
-    id: 'stream.prefer', section: 'input', group: DEFAULTS, advanced: true, label: 'Motion', words: 'default',
-    ...serverSelect('stream.prefer', PREFER, 'balanced'),
-  },
-  {
-    id: 'stream.resize', section: 'input', group: DEFAULTS, advanced: true, label: 'Window resizing', words: 'default',
-    ...serverSelect('stream.resize', RESIZE, 'auto'),
-  },
-  {
-    id: 'stream.max_fps', section: 'input', group: DEFAULTS, advanced: true, label: 'Maximum frame rate', words: 'default fps',
-    ...serverNumber('stream.max_fps', 1, 240, 60),
-  },
-  {
-    id: 'stream.max_kbps', section: 'input', group: DEFAULTS, advanced: true, label: 'Bandwidth limit (kbit/s)', description: '0 for no limit.',
-    words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0),
   },
   {
     id: 'browser.command_key', section: 'input', group: DEFAULTS, advanced: true, label: 'Command (⌘) key', words: 'default mac',

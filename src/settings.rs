@@ -496,6 +496,7 @@ fn normalise(c: &mut Config) {
     c.session.render_node = c.session.render_node.take().map(expand);
     c.session.single_instance_apps = c.session.single_instance_apps.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
     c.stream.max_fps = c.stream.max_fps.clamp(1, 240);
+    c.stream.resolution = if c.stream.resolution.is_finite() { c.stream.resolution.clamp(0.25, 1.0) } else { 1.0 };
     c.ticket_hours = c.ticket_hours.clamp(1, 24 * 30);
     c.lock_after_days = c.lock_after_days.clamp(1, 90);
     c.kiosk_lock_minutes = c.kiosk_lock_minutes.clamp(1, 24 * 60);

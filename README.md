@@ -116,8 +116,8 @@ the app menu; its search finds any setting):
 
 | If… | Try |
 |---|---|
-| it's choppy or blurry over Wi-Fi | **Displays & input → Motion: Prefer smoothness**, or a lower **Quality** |
-| your screen is high-DPI and the link is slow | **Displays & input → Resolution: Standard (1×)** (a quarter of the data) |
+| it's choppy or blurry over Wi-Fi | **Streaming → Motion: Smoothness**, or a lower **Quality** |
+| your screen is high-DPI and the link is slow | **Streaming → Resolution**: a lower share, such as 50 % (a quarter of the data) |
 | you're on a Mac | **Displays & input → Command key** (Ctrl, Mac-style, is the default) |
 | keys or the mouse misbehave | the **key tester** and **mouse capture test** in Displays & input (under Advanced) |
 | you want to see what's using the CPU or network | the **System monitor** (Apps menu, or click the connection status) |
