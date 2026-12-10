@@ -176,7 +176,7 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/FileDialog.tsx` |
 | Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |
-| Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them | `shell/shortcuts.ts`, `components/settings/input.tsx` |
+| Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them | `shell/shortcuts.ts`, `components/settings/shortcuts.tsx` |
 | Phones and tablets | `session.mobile`, `setOverlay`, `appWindows` | `components/Mobile.tsx` |
 | Settings | `api.config`, `api.patchConfig` | `components/settings/` |
 

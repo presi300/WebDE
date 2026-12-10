@@ -1,14 +1,11 @@
-// Settings → Displays & input: the keyboard, the shell's shortcuts, tests
-// for keys and the mouse,
-// and (in the kiosk) this machine's own screen. Streaming is its own
-// section (streaming.tsx).
+// Settings → Displays & input: the keyboard, tests for keys and the mouse,
+// and (in the kiosk) this machine's own screen. Shortcuts (shortcuts.tsx)
+// and streaming (streaming.tsx) are sections of their own.
 
 import { useEffect, useRef, useState } from 'react';
-import { EVDEV, keyPrefs, manager, shortcuts, type Binding, type CmdKey } from '@webde/client';
+import { EVDEV, keyPrefs, manager, type CmdKey } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { X, Plus } from 'lucide-react';
-import { Button, IconButton, Kbd, KeyField, Panel, Select, TextField } from '../../kit';
-import { KEPT_BY_BROWSER } from '../../shell/shortcuts';
+import { Kbd, Panel, Select } from '../../kit';
 import { kiosk } from '../Kiosk';
 import { serverSelect, serverText, useLabel } from './controls';
 import type { SettingDef } from './model';
@@ -113,50 +110,12 @@ function CaptureTest() {
   );
 }
 
-/** The shell's shortcuts in this browser: keys, what they do, a command
- * for "Run a command". */
-function ShellShortcuts() {
-  useEmitter(shortcuts);
-  const list = shortcuts.bindings;
-  const actions = [...shortcuts.actions.values()].map((a) => [a.id, a.label] as const);
-  const update = (i: number, b: Partial<Binding>) => shortcuts.set(list.map((x, j) => (j === i ? { ...x, ...b } : x)));
-  return (
-    <div className="set-stack">
-      {list.map((b, i) => {
-        const a = shortcuts.actions.get(b.action);
-        const clash = !!b.keys && list.findIndex((x) => x.keys === b.keys) !== i;
-        return (
-          <div key={i} className="set-shortcut">
-            <div className="set-shortcut-row">
-              <KeyField value={b.keys} label="Keys" onChange={(keys) => update(i, { keys })} />
-              <Select value={b.action} label="Action" options={actions} onChange={(action) => update(i, { action })} />
-              {a?.takesCommand && <TextField className="set-grow" value={b.command || ''} placeholder="Command" aria-label="Command" onCommit={(command) => update(i, { command })} />}
-              <IconButton icon={X} size="sm" label="Remove" onClick={() => shortcuts.set(list.filter((_, j) => j !== i))} />
-            </div>
-            {clash && <p className="set-shortcut-note k-error">These keys are used above: only the first one works.</p>}
-            {!clash && KEPT_BY_BROWSER.has(b.keys) && <p className="set-shortcut-note k-weak">Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or on this machine’s own screen.</p>}
-          </div>
-        );
-      })}
-      <div className="set-actions">
-        <Button size="sm" icon={Plus} onClick={() => shortcuts.set([...list, { keys: '', action: 'apps' }])}>Add a shortcut</Button>
-        {shortcuts.changedHere && <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the defaults</Button>}
-      </div>
-    </div>
-  );
-}
-
 const DEFAULTS = 'Defaults for other browsers';
 
 export const input: SettingDef[] = [
   {
     id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'On Mac keyboards.',
     words: 'mac macos apple meta super shortcuts', choices: ['Ctrl, Mac-style', 'Super'], Control: CommandKey,
-  },
-  {
-    id: 'keys.shortcuts', section: 'input', group: 'Keyboard', scope: 'browser', layout: 'stacked', label: 'Shell shortcuts',
-    description: 'Keys the shell handles itself. Any other key goes to the app, so removing a shortcut gives its keys back to apps.',
-    words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command', Control: ShellShortcuts,
   },
   {
     id: 'keys.mac', section: 'input', group: 'Keyboard', scope: 'none', layout: 'bare', label: 'macOS shortcuts in apps',

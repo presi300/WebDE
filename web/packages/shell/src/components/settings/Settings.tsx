@@ -4,7 +4,7 @@
 // use (its own chunk).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Info, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Badge, Button, cls, Icon, scrollToShow, SearchField, Section, SettingRow } from '../../kit';
@@ -13,6 +13,7 @@ import { apps } from './apps';
 import { LabelContext } from './controls';
 import { desktop } from './desktop';
 import { input } from './input';
+import { shortcutSettings } from './shortcuts';
 import { streaming, STREAMING_GROUPS } from './streaming';
 import { bySection, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SectionId, type SettingDef } from './model';
 import { sound } from './sound';
@@ -32,6 +33,7 @@ export const SECTIONS: SectionDef[] = [
       'Defaults for other browsers': 'What each browser starts with, until it chooses for itself',
     },
   },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard, words: 'keybindings hotkeys keys' },
   { id: 'streaming', label: 'Streaming', icon: MonitorPlay, words: 'stream quality video network bandwidth fps frame rate resolution latency', groups: STREAMING_GROUPS },
   { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
   { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
@@ -40,7 +42,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'about', label: 'About', icon: Info, words: 'help version' },
 ];
 
-export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...streaming, ...apps, ...system];
+export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system];
 
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
   browser: ['this browser', 'Kept by this browser only'],

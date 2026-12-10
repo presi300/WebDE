@@ -86,7 +86,7 @@ import smoke  # noqa: E402
 from smoke import Failed, check  # noqa: E402
 from shell_test import DevTools  # noqa: E402
 
-SECTIONS = ["Appearance", "Desktop & bars", "Sound", "Displays & input", "Streaming", "Apps", "Sessions", "Devices & sign-in", "System", "About"]
+SECTIONS = ["Appearance", "Desktop & bars", "Sound", "Displays & input", "Keyboard shortcuts", "Streaming", "Apps", "Sessions", "Devices & sign-in", "System", "About"]
 
 # The kiosk's answers, for the page only (sway isn't running here).
 FAKE_KIOSK = """(() => {
@@ -384,6 +384,13 @@ def main():
             check(tab.js("window.__kioskPuts.at(-1).touchpad.tap") is False, "tap to click turned off")
             search("refresh rate")
             check("kiosk.screens" in shown(), f"“refresh rate” finds the screens: {shown()}")
+            search("")
+            open_section("Keyboard shortcuts")
+            tab.until("document.querySelector('[data-setting=\"kiosk.shortcuts\"]')", 10, "the kiosk's shortcuts")
+            heads = tab.js("[...document.querySelectorAll('.settings-body h3')].map(h => h.textContent)")
+            check(heads[:2] == ["Shell", "This screen"], f"the shell's shortcuts, then this screen's, on one page ({heads})")
+            check(tab.js("!!document.querySelector('[data-setting=\"keys.shortcuts\"]')"), "the shell's shortcuts there")
+            shot("keyboard-shortcuts")
 
         icon = ".task-icon[aria-label^='foot']"
 
@@ -496,7 +503,7 @@ def main():
             # recorded by pressing its keys, and works on the window in front.
             tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
             tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
-            tab.js("webde.openSettings('input', 'keys.shortcuts')")
+            tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
             tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 4", 15, "the four default shortcuts")
             names = tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')].map(f => f.innerText.replace(/\\s+/g, ' ').trim())")
             check(names == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({names})")
@@ -519,7 +526,7 @@ def main():
             tab.js(f"webde.manager.active.focus({wid})")
             press("m", "KeyM", 77, modifiers=1)
             tab.until(f"webde.manager.active.wins.get({wid}).minimized", 5, "Alt+M to minimize the window in front")
-            tab.js("webde.openSettings('input', 'keys.shortcuts')")
+            tab.js("webde.openSettings('shortcuts', 'keys.shortcuts')")
             tab.until("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].some(b => b.textContent === 'Back to the defaults')", 15, "Back to the defaults")
             tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Back to the defaults').click()")
             tab.until("localStorage.getItem('webde.shortcuts') === null", 5, "the defaults back")

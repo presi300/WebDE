@@ -268,9 +268,9 @@ The components (`web/packages/shell/src/components/`):
 - `Windows.tsx`: window frames and popups
 - `Mobile.tsx`: the mobile shell
 - `WebApps.tsx`: opens Settings and the system monitor (each loaded on first use)
-- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
+- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
 - `Devices.tsx`: devices, and the login and lock screens
-- `Kiosk.tsx`: the kiosk's settings (in Displays & input)
+- `Kiosk.tsx`: the kiosk's settings (in Displays & input; its shortcuts in Keyboard shortcuts)
 - `Sound.tsx`, `Media.tsx`: sound and media
 - `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history; `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
 - `FileDialog.tsx`: apps' file dialogs

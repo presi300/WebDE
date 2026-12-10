@@ -233,8 +233,12 @@ export const kiosk: SettingDef[] = [
     words: 'monitor screen resolution refresh rate hz scale scaling hidpi freesync vrr adaptive sync output turn off',
     Control: Screens,
   },
+];
+
+/** On the Keyboard shortcuts page, after the shell's. */
+export const kioskShortcuts: SettingDef[] = [
   {
-    id: 'kiosk.shortcuts', section: 'input', group: 'This screen: shortcuts', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts',
+    id: 'kiosk.shortcuts', section: 'shortcuts', group: 'This screen', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Shortcuts on this screen',
     description: 'Keys this screen’s keyboard handles itself, before WebDE and its apps see them (even in full screen)',
     words: 'keybindings hotkeys log out screen off command', Control: Shortcuts,
   },

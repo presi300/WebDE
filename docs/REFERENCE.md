@@ -214,8 +214,9 @@ the keyboard (browser shortcuts like Ctrl+W go to apps), and controllers aren't 
 **Settings → Displays & input → This screen** (shown when the kiosk runs) configures it, live: the mouse and
 touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard (layout for
 the shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh
-rate, on/off) and shortcuts the machine's keyboard handles before WebDE (log out, screen
-off/on, run a command; Ctrl+Alt+BackSpace logs out by default). They're kept in the config
+rate, on/off). Shortcuts the machine's keyboard handles before WebDE (log out, screen
+off/on, run a command; Ctrl+Alt+BackSpace logs out by default) are under **Settings →
+Keyboard shortcuts → This screen**, after the shell's own. They're kept in the config
 file's `[kiosk]` section. The login's WebDE (`WEBDE_LOGIN_SESSION`) writes them as a sway
 snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which the kiosk's sway includes, and reloads
 sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`.
@@ -738,7 +739,7 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   movement it reports. When a game locks the pointer and the browser won't capture the
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
-- **Shell shortcuts** (Settings → Displays & input → Keyboard, per browser): keys the shell
+- **Shell shortcuts** (Settings → Keyboard shortcuts → Shell, per browser): keys the shell
   handles itself, each with what it does: switch windows, open Apps, close, maximize or
   restore, minimize the window in front or make it full screen, run a command, log out. The
   defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**
