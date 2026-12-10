@@ -176,6 +176,9 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Closing the tab removes the output: the window goes back to the main screen as an ordinary window (an unfullscreen, which apps handle).
     - Not solved by this: games that change the screen resolution (old games, some Wine titles) need resolution emulation in Xwayland either way.
     - Makes most of bug 10 moot for games that ask for fullscreen: look at 10 again after this.
+31. Global hotkeys for every app, and one shortcuts page (added 2026-12-10, after 30). Apps without the GlobalShortcuts portal get global keys too: the user sets keys that send other keys to a running app, which the session delivers by giving the app the keyboard for a moment and handing it straight back (nothing moves on screen). Press-and-release only: holding doesn't work, as the app in front loses focus while the keys go (push to talk needs the portal or the app's toggle key). The app in front sees a moment's focus loss; some games pause on it. "It doesn't need to be perfect, just a way."
+    - The Keyboard shortcuts page becomes one list of every shortcut, each labelled by its type and by what it does, with one button to see every type WebDE has: shell actions, apps' own (the portal), keys sent to an app (needs a better name), commands (run a shell command), and sequences (one shortcut that runs several in turn). This screen's (the kiosk's) stay separate, on the same page.
+    - Design it with the frontend-design skill; mockup first, for approval.
 
 ## Basic functionality
 
