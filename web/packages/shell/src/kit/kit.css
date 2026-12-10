@@ -46,22 +46,58 @@
 .k-btn-danger:hover:not(:disabled) { background: var(--critical); color: #fff; }
 .k-btn-danger:active:not(:disabled) { background: color-mix(in srgb, var(--critical) 80%, #000); color: #fff; }
 
-/* Option cards: one of a few choices, each with a line about it. */
+/* Option cards: one of a few choices. A card has its picture (or icon)
+   over its words; a compact one its icon and words in a row. */
 .k-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-2); }
 .k-card {
-  display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-3);
+  display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 0; padding: var(--space-3);
   border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: transparent; color: var(--text);
   font: inherit; text-align: left; cursor: var(--cur-pointer, pointer); outline: none;
   transition: background var(--ease), border-color var(--ease);
 }
-.k-card:hover { background: var(--hover); }
+.k-card:hover:not(:disabled) { background: var(--hover); }
 .k-card.k-on { border-color: var(--accent); background: var(--accent-weak); box-shadow: inset 0 0 0 1px var(--accent); }
 .k-card:focus-visible { box-shadow: var(--focus-ring); }
-.k-card-head { display: flex; align-items: center; gap: var(--space-2); }
-.k-card-head b { flex: 1; font-weight: var(--weight-strong); }
-.k-card-dot { width: 14px; height: 14px; flex: none; border: 2px solid var(--border-strong); border-radius: 50%; box-sizing: border-box; }
-.k-card.k-on .k-card-dot { border: 4px solid var(--accent); }
+.k-card.k-on:focus-visible { box-shadow: inset 0 0 0 1px var(--accent), var(--focus-ring); }
+.k-card:disabled { opacity: 0.5; cursor: default; }
+.k-card.k-has-preview { padding: var(--space-2); }
+.k-card-preview {
+  display: grid; place-items: center; min-height: 0; overflow: hidden;
+  border-radius: var(--radius-sm); background: var(--surface-sunken);
+}
+.k-card-head { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.k-card-head > .k-icon { margin-top: 2px; color: var(--text-weak); }
+.k-card.k-on .k-card-head > .k-icon { color: var(--accent-text); }
+.k-card.k-has-preview .k-card-head { padding: 0 var(--space-1); }
+.k-card-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.k-card-words b { font-weight: var(--weight-strong); }
 .k-card-text { font-size: var(--text-sm); color: var(--text-weak); line-height: 1.35; }
+.k-card-check { flex: none; display: inline-flex; width: var(--icon-sm); height: calc(var(--font-size) * var(--line)); align-items: center; color: var(--accent-text); }
+.k-cards.k-compact .k-card { padding: var(--space-2) var(--space-3); }
+.k-cards.k-compact .k-card-head { align-items: center; gap: var(--space-3); }
+.k-cards.k-compact .k-card-head > .k-icon { margin-top: 0; }
+
+/* Swatches: round colours, a ring round the chosen one; "Other…" opens
+   the colour picker. */
+.k-swatches { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.k-swatch {
+  width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); cursor: var(--cur-pointer, pointer); outline: none;
+}
+.k-swatch.k-on { box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--text); }
+.k-swatch:focus-visible { box-shadow: var(--focus-ring); }
+.k-swatch-other {
+  position: relative; display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); padding: 0 var(--space-3) 0 var(--space-2);
+  border: 0; border-radius: var(--radius-control); background: var(--hover); color: var(--text); font: inherit; cursor: var(--cur-pointer, pointer); outline: none;
+}
+.k-swatch-other:hover { background: var(--pressed); }
+.k-swatch-other:focus-visible { box-shadow: var(--focus-ring); }
+.k-swatch-other.k-on { box-shadow: inset 0 0 0 1px var(--text); }
+.k-swatch-dot {
+  width: 14px; height: 14px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  background: conic-gradient(#f55, #fd5, #5f8, #5df, #66f, #e5f, #f55);
+}
+.k-swatch-other input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
 /* A choice that's on or off, shown as a framed chip with a check when on
    (a widget's options, filters). */
@@ -377,6 +413,41 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 .k-sort-sub { font-size: var(--text-lg); color: var(--text); }
 [aria-sort='ascending'] .k-sort-label, [aria-sort='descending'] .k-sort-label { color: var(--accent-text); }
 
+/* TitleBar. The circles show their symbols while the pointer is over
+   them, and go grey on windows in the back. */
+.k-titlebar {
+  display: flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 6px 0 10px; flex: none;
+  border-radius: var(--radius) var(--radius) 0 0; background: var(--titlebar); color: var(--text-weak);
+}
+.k-titlebar.k-left { padding: 0 10px 0 8px; }
+.k-titlebar.k-focused { background: var(--titlebar-focused); color: var(--text); }
+.k-titlebar.k-maximized { border-radius: 0; }
+.k-titlebar-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.k-titlebar.k-center .k-titlebar-title { text-align: center; }
+.k-wicon { display: inline-flex; color: var(--text-weak); }
+.k-wbtns { display: flex; gap: 4px; }
+.k-wbtn {
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: inherit; cursor: var(--cur-pointer, pointer);
+}
+.k-wbtn:hover { background: var(--pressed); color: var(--text); }
+.k-wbtn.k-close:hover { background: var(--critical); color: #fff; }
+.k-wbtn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.k-wbtns.k-circles { gap: var(--space-2); padding: 0 var(--space-1); }
+.k-wbtns.k-circles .k-wbtn { width: 14px; height: 14px; color: rgba(0, 0, 0, 0.6); background: var(--light); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25); }
+.k-wbtns.k-circles .k-wbtn .k-icon { width: 10px; height: 10px; opacity: 0; transition: opacity var(--ease); }
+.k-wbtns.k-circles:hover .k-wbtn .k-icon, .k-wbtns.k-circles .k-wbtn:focus-visible .k-icon { opacity: 1; }
+.k-wbtns.k-circles .k-close { --light: #ff5f57; }
+.k-wbtns.k-circles .k-max { --light: #28c840; }
+.k-wbtns.k-circles .k-min { --light: #febc2e; }
+.k-titlebar:not(.k-focused) .k-wbtns.k-circles:not(:hover) .k-wbtn { --light: var(--border-strong); }
+.k-wbtns.k-circles .k-wbtn:hover { background: color-mix(in srgb, var(--light), #000 12%); color: rgba(0, 0, 0, 0.7); }
+@media (pointer: coarse) {
+  .k-wbtn { width: 28px; height: 28px; }
+  .k-wbtns.k-circles { gap: var(--space-3); }
+  .k-wbtns.k-circles .k-wbtn { width: 20px; height: 20px; }
+}
+
 /* WindowCard: --wcard-w sets its width; the still keeps 16:10. */
 .k-wcard { position: relative; flex: none; width: var(--wcard-w, 236px); border-radius: var(--radius); }
 .k-wcard-main {
@@ -463,3 +534,24 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 .k-group-count::before { content: "("; }
 .k-group-count::after { content: ")"; }
 .k-group-body { display: flex; flex-direction: column; gap: 2px; }
+
+/* Miniature: the inner box at full size, scaled down from its corner. */
+.k-mini { display: block; position: relative; flex: none; overflow: hidden; pointer-events: none; }
+.k-mini-inner { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; }
+
+/* SliderRow: name and value, the slider (and mute button) under them. */
+.k-slider-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.k-slider-row-media { display: inline-flex; flex: none; }
+.k-slider-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.k-slider-row-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.k-slider-row-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.k-slider-row-detail { margin-left: var(--space-1); color: var(--text-weak); font-size: var(--text-sm); }
+.k-slider-row-detail::before { content: "· "; }
+.k-slider-row-value { flex: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--text-weak); }
+.k-slider-row-value.k-warn { color: var(--warning); }
+.k-slider-row-controls { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.k-slider-row-track { flex: 1; min-width: 0; display: flex; }
+.k-slider-row-track .k-slider { flex: 1; }
+.k-slider-row-track .k-slider input { flex: 1; min-width: 60px; }
+.k-slider-row.k-muted .k-slider-row-track { opacity: 0.45; }
+.k-slider-row.k-muted .k-slider-row-controls .k-btn { color: var(--critical); }

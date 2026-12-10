@@ -16,7 +16,8 @@ default shell in headless Chromium through the DevTools protocol:
   advanced   a section's advanced settings are folded away until opened
   save       a system setting changed from the search's results is saved
              to config.toml with the Save bar, and can be reset
-  shell      a shell setting changed in the results applies at once
+  shell      the theme, picked from its pictures in Appearance, applies at
+             once; the window buttons' style and placement apply apart
   link       Settings opened at one setting (the desktop's "Change
              wallpaper…") shows it marked in its section
   streaming  Streaming's quality cards choose and keep a quality; its
@@ -29,7 +30,7 @@ default shell in headless Chromium through the DevTools protocol:
              clicking lists them to choose from; a preview's close button
              closes its window; Escape hides them
   pills      the option "A button per window" shows the old window list
-  frames     window buttons are on the left (close, maximize, minimize)
+  frames     window buttons are icons on the left (close, maximize, minimize)
              and the icon on the right; pressing one
              leaves the keyboard with the app; the title bar's menu (kit
              icons) moves by the arrows and closes with Escape
@@ -232,7 +233,7 @@ def main():
             time.sleep(0.2)
 
         def close_settings():
-            tab.js("document.querySelector('.settings').closest('[data-id]').querySelector('.wbtn.close').click()")
+            tab.js("document.querySelector('.settings').closest('[data-id]').querySelector('.k-wbtn.k-close').click()")
             tab.until("!document.querySelector('.settings')", 10, "Settings to close")
 
         def desktop():
@@ -322,13 +323,32 @@ def main():
             tab.js("[...document.querySelectorAll('.settings-save button')].find(b => b.textContent === 'Discard').click()")
             tab.until("!document.querySelector('.settings-save')", 5, "Discard")
 
+        def card(setting, value):
+            tab.js(f"""document.querySelector('[data-setting="{setting}"] [role=radio][data-value="{value}"]').click()""")
+            time.sleep(0.3)
+
         def shell():
             search("theme")
-            was = tab.js("document.querySelector('[data-setting=\"theme.mode\"] select').value")
+            check(tab.js("!!document.querySelector('[data-setting=\"theme.mode\"]')"), "the theme is found")
+            search("")
+            open_section("Appearance")
+            check(tab.js("document.querySelectorAll('[data-setting=\"theme.mode\"] .k-card .k-mini .k-titlebar').length") == 2, "the themes as pictures, with a title bar")
+            was = tab.js("document.querySelector('[data-setting=\"theme.mode\"] [role=radio][aria-checked=true]').dataset.value")
             other = "dark" if was == "light" else "light"
-            choose("theme.mode", other)
+            card("theme.mode", other)
             tab.until(f"document.documentElement.classList.contains('light') === {json.dumps(other == 'light')}", 5, f"the {other} theme")
-            choose("theme.mode", was)
+            card("theme.mode", was)
+            # The window buttons' style and placement apply apart.
+            card("theme.buttonStyle", "circles")
+            tab.until("document.querySelector('.window .k-titlebar.k-left .k-wbtns.k-circles')", 5, "circles, still on the left")
+            card("theme.buttons", "right")
+            tab.until("document.querySelector('.window .k-titlebar.k-right .k-wbtns.k-circles')", 5, "circles on the right")
+            check(tab.js("document.querySelectorAll('[data-setting=\"theme.buttons\"] .k-mini .k-circles').length") == 2, "the placement's pictures show the circles")
+            shot("settings-window-buttons")
+            card("theme.buttonStyle", "icons")
+            tab.until("document.querySelector('.window .k-titlebar.k-right .k-wbtns:not(.k-circles)')", 5, "icons, still on the right")
+            card("theme.buttons", "left")
+            tab.until("document.querySelector('.window .k-titlebar.k-left .k-wbtns:not(.k-circles)')", 5, "back on the left")
 
         def link_():
             close_settings()
@@ -355,7 +375,7 @@ def main():
         def streaming():
             open_section("Streaming")
             tab.until("document.querySelector('[data-setting=\"stream.own.quality\"] .k-card')", 5, "the quality cards")
-            check(tab.js("document.querySelectorAll('.set-live-tile').length") == 4, "the live numbers")
+            check(tab.js("document.querySelectorAll('.set-live .k-stat').length") == 4, "the live numbers")
             tab.js("[...document.querySelectorAll('.k-card')].find(c => c.textContent.startsWith('Low bandwidth')).click()")
             tab.until("document.querySelector('.k-card[aria-checked=true]')?.textContent.startsWith('Low bandwidth')", 5, "a card chosen")
             check(json.loads(tab.js("localStorage.getItem('webde.stream')") or "{}").get("quality") == "low", "and kept")
@@ -383,7 +403,7 @@ def main():
             check(tab.js("document.querySelector('.set-resolution .k-weak').textContent").startswith("320 × "), "the size shown")
             resolution(100)
             tab.until(f"Math.abs({ratio} - 1) < 0.05", 15, "back at full resolution")
-            tab.js("document.querySelector('.window:not(.web)').querySelector('.wbtn.close').click()")
+            tab.js("document.querySelector('.window:not(.web)').querySelector('.k-wbtn.k-close').click()")
             tab.until("!document.querySelector('.window:not(.web)')", 10, "the app closed")
 
         def kiosk():
@@ -941,10 +961,11 @@ def main():
             stop(log)
 
         def frames():
-            order = tab.js("[...document.querySelector('.window .titlebar.buttons-left .wbtns').children].map(b => b.classList[1])")
-            check(order == ["close", "max", "min"], f"buttons on the left: close, maximize, minimize ({order})")
-            check(tab.js("document.querySelector('.window .titlebar').lastElementChild.classList.contains('wicon')"), "the icon on the right")
-            tab.js("""document.querySelector('.window .titlebar .title').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 400, clientY: 80}))""")
+            order = tab.js("[...document.querySelector('.window .k-titlebar.k-left .k-wbtns').children].map(b => b.classList[1])")
+            check(order == ["k-close", "k-max", "k-min"], f"buttons on the left: close, maximize, minimize ({order})")
+            check(not tab.js("document.querySelector('.window .k-wbtns.k-circles')"), "as icons (the default style)")
+            check(tab.js("document.querySelector('.window .k-titlebar').lastElementChild.classList.contains('k-wicon')"), "the icon on the right")
+            tab.js("""document.querySelector('.window .k-titlebar .k-titlebar-title').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 400, clientY: 80}))""")
             tab.until("document.querySelector('.k-context-menu')", 5, "the title bar's menu")
             check(tab.js("document.querySelectorAll('.k-context-menu .k-menu-item svg').length") >= 4, "its items have icons")
             check(tab.js("document.querySelector('.k-context-menu').contains(document.activeElement)"), "the menu has the keyboard")
@@ -954,12 +975,12 @@ def main():
             shot("window-menu")
             press("Escape", "Escape", 27)
             tab.until("!document.querySelector('.k-context-menu')", 5, "Escape to close it")
-            x, y = center(".window .wbtn.min")
+            x, y = center(".window .k-wbtn.k-min")
             before = tab.js("document.querySelectorAll('.window.minimized').length")
             tab.mouse("mousePressed", x, y, 1)
             tab.mouse("mouseReleased", x, y)
             tab.until(f"document.querySelectorAll('.window.minimized').length === {before + 1}", 5, "Minimize")
-            check(not tab.js("document.activeElement?.classList.contains('wbtn')"), "the button didn't take the keyboard")
+            check(not tab.js("document.activeElement?.classList.contains('k-wbtn')"), "the button didn't take the keyboard")
 
         def session_name():
             return tab.js("document.querySelector('.sessions-btn span')?.textContent")
@@ -1121,7 +1142,7 @@ def main():
             tab.until("document.querySelector('.mon-sessions tbody tr .k-badge')", 10, "this tab's session")
             check("Open in this tab" not in tab.js("document.querySelector('.mon-session .mon-detail-head').innerText"), "it's shown as open here")
             shot("monitor-sessions")
-            tab.js("document.querySelector('.sysmon').closest('[data-id]').querySelector('.wbtn.close').click()")
+            tab.js("document.querySelector('.sysmon').closest('[data-id]').querySelector('.k-wbtn.k-close').click()")
             tab.until("!document.querySelector('.sysmon')", 5, "the monitor to close")
             subprocess.run(["pkill", "-f", "^sleep 734[12]"])
 

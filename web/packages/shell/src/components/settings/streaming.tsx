@@ -9,7 +9,7 @@ import {
   type Prefer, type Quality, type Resize, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, OptionCards, Slider, Tabs, TextField, type LucideIcon } from '../../kit';
+import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
 import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
@@ -91,22 +91,12 @@ function Live() {
     ['Connection', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'congested' : undefined],
     ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…'],
   ];
-  return (
-    <div className="set-live" aria-live="off">
-      {tiles.map(([label, value, note]) => (
-        <div key={label} className="set-live-tile">
-          <small>{label}</small>
-          <b>{value}</b>
-          {note && <span className="k-weak">{note}</span>}
-        </div>
-      ))}
-    </div>
-  );
+  return <Stats className="set-live" look="plain" items={tiles.map(([label, value, note]) => ({ label, value: <>{value}{note && <span className="set-live-note">{note}</span>}</> }))} />;
 }
 
 function QualityCards() {
   const eff = useStream();
-  return <OptionCards value={eff.quality} options={QUALITY} columns={2} label={useLabel()} onChange={(v) => own.update({ quality: v })} />;
+  return <OptionCards value={eff.quality} options={QUALITY} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ quality: v })} />;
 }
 
 function segmented<K extends 'video' | 'prefer' | 'resize'>(key: K, options: readonly { value: NonNullable<StreamSettings[K]> & string; label: string }[]) {

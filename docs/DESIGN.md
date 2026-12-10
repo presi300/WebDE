@@ -109,8 +109,8 @@ What the round 2 mockups need from the kit:
 
 | In the mockups | Kit today | Needed |
 |---|---|---|
-| Pictures for theme, wallpaper, window buttons, icon size | `OptionCards` (icon and text) | A `preview` slot on `OptionCards` |
-| Accent colour circles | Markup in `settings/appearance.tsx` | A kit colour swatch picker |
+| Pictures for theme, wallpaper, window buttons, icon size | `OptionCards` with `preview`, `Miniature`, `TitleBar` | Icon size's pictures |
+| Accent colour circles | `Swatches` | Nothing new |
 | A bar's edge | `Tabs` | Nothing new |
 | A bar's widgets as a draggable strip | `List` with up and down buttons | A reorderable list (drag and keyboard) |
 | The screen with its bars | Nothing | Composed from the real bar and window frame, scaled down |
@@ -225,9 +225,9 @@ What was decided:
   the app list on the right, a footer with System monitor, Sessions, Settings and Log out.
   Polish it (an app's description, not its command line, under its name), don't rethink it.
 - **Window buttons**: two separate settings, "Window button style" (icons, or coloured
-  circles) and "Window button placement" (left or right). Today's single setting ties the
-  circles to the left and the icons to the right. Icons are the default style, and round
-  GNOME-style buttons aren't offered.
+  circles) and "Window button placement" (left or right). Icons are the default style
+  (left, chosen before there was a style, keeps the circles it had), and round GNOME-style
+  buttons aren't offered.
 - **Separate settings stay separate.** One setting is never shown as a choice of
   another, even when they look related (Streaming's Quality, how much the picture is
   compressed, and Motion, when moving things are sent as video, are two settings).

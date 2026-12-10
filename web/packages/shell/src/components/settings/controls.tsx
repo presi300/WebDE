@@ -1,9 +1,9 @@
 // Controls for the common kinds of setting, made from where the value is
 // kept: each gives the setting its Control (and its choices, for search).
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { getPath } from '@webde/client';
-import { Select, Slider, TextArea, TextField, Toggle } from '../../kit';
+import { OptionCards, Select, Slider, TextArea, TextField, Toggle, type CardOption } from '../../kit';
 import { shell, useShell, type ShellConfig } from '../../shell/config';
 import { useServer } from './state';
 import type { SettingDef } from './model';
@@ -26,6 +26,20 @@ export function shellSelect<T extends string>(get: (c: ShellConfig) => T, put: (
   return {
     choices: labels(options),
     Control: () => <Select value={get(useShell())} options={options} label={useLabel()} onChange={(v) => setShell((c) => put(c, v))} />,
+  };
+}
+
+/** One of a few choices as cards, each with a picture made from the
+ * shell's settings as they are (`preview`). */
+export function shellCards<T extends string>(get: (c: ShellConfig) => T, put: (c: ShellConfig, v: T) => void, options: readonly CardOption<T>[],
+  { preview, columns, minWidth }: { preview?: (v: T, c: ShellConfig) => ReactNode; columns?: number; minWidth?: number } = {}): Made {
+  return {
+    choices: options.map((o) => o.label),
+    Control: () => {
+      const c = useShell();
+      const shown = preview ? options.map((o) => ({ ...o, preview: preview(o.value, c) })) : options;
+      return <OptionCards value={get(c)} options={shown} columns={columns} minWidth={minWidth} label={useLabel()} onChange={(v) => setShell((x) => put(x, v))} />;
+    },
   };
 }
 

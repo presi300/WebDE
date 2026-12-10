@@ -4,7 +4,8 @@
 import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioPref } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Mic, MicOff, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
-import { Icon, Popover, usePopover } from '../kit';
+import type { ReactNode } from 'react';
+import { Icon, Popover, SliderRow, usePopover } from '../kit';
 import { AppIcon } from './ui';
 import { openSettings } from './WebApps';
 
@@ -16,40 +17,25 @@ export function SpeakerIcon({ level, muted, size = 16 }: { level: number; muted:
   return <Icon icon={I} size={size} />;
 }
 
-function MicIcon({ muted, size = 16 }: { muted?: boolean; size?: number }) {
-  return <Icon icon={muted ? MicOff : Mic} size={size} />;
-}
+const pct = (v: number) => `${Math.round(v)}%`;
 
-/** Mute button + slider + percentage. */
-function Level({ level, onChange, icon, label, disabled }: {
-  level: MixerLevel; onChange: (c: Partial<MixerLevel>) => void; icon: 'speaker' | 'mic'; label: string; disabled?: boolean;
+/** A level (the session's, or an app's): its name, mute and volume. A
+ * change of volume unmutes it. */
+function Level({ level, onChange, mic, label, media, detail, disabled, className }: {
+  level: MixerLevel; onChange: (c: Partial<MixerLevel>) => void; mic?: boolean; label: string; media?: ReactNode; detail?: ReactNode; disabled?: boolean; className?: string;
 }) {
-  const muted = level.mute || level.volume === 0;
+  const speaker = level.volume <= 0 ? Volume : level.volume <= 50 ? Volume1 : Volume2;
   return (
-    <div className={`mix-level${level.mute ? ' muted' : ''}`}>
-      <button className="mix-mute" disabled={disabled} title={level.mute ? `Unmute ${label}` : `Mute ${label}`}
-        onClick={() => onChange({ mute: !level.mute })}>
-        {icon === 'mic' ? <MicIcon muted={muted} /> : <SpeakerIcon level={level.volume} muted={muted} />}
-      </button>
-      <input type="range" min={0} max={MAX} step={1} value={Math.min(MAX, level.volume)} disabled={disabled} aria-label={`${label} volume`}
-        style={{ '--fill': `${(Math.min(MAX, level.volume) / MAX) * 100}%` } as React.CSSProperties}
-        onChange={(e) => onChange({ volume: Number(e.target.value), ...(level.mute ? { mute: false } : {}) })} />
-      <span className={`mix-pct${level.volume > 100 ? ' loud' : ''}`}>{Math.round(level.volume)}%</span>
-    </div>
+    <SliderRow className={className} media={media} label={label} detail={detail} value={level.volume} min={0} max={MAX} format={pct} warnAbove={100}
+      muted={level.mute} onMute={(m) => onChange({ mute: m })} muteIcon={mic ? Mic : speaker} mutedIcon={mic ? MicOff : VolumeX} disabled={disabled}
+      onChange={(v) => onChange({ volume: v, ...(level.mute ? { mute: false } : {}) })} />
   );
 }
 
 function Stream({ s, x, target }: { s: Session; x: MixerStream; target: MixerTarget }) {
   return (
-    <div className={`mix-app${x.corked ? ' idle' : ''}`}>
-      <AppIcon name={x.icon || x.name.toLowerCase()} label={x.name} size={28} />
-      <div className="mix-app-body">
-        <div className="mix-app-name" title={x.title ? `${x.name} — ${x.title}` : x.name}>
-          {x.name}{x.title && <span className="k-weak"> · {x.title}</span>}
-        </div>
-        <Level level={x} label={x.name} icon={target === 'source_output' ? 'mic' : 'speaker'} onChange={(c) => s.setVolume(target, c, x.id)} />
-      </div>
-    </div>
+    <Level className={x.corked ? 'mix-idle' : undefined} level={x} label={x.name} detail={x.title || undefined} mic={target === 'source_output'}
+      media={<AppIcon name={x.icon || x.name.toLowerCase()} label={x.name} size={28} />} onChange={(c) => s.setVolume(target, c, x.id)} />
   );
 }
 
@@ -68,7 +54,7 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
           <button type="button" role="switch" aria-checked={audioPref.on} className={`toggle${audioPref.on ? ' on' : ''}`} onClick={() => s.toggleAudio()}><span /></button>
         </label>
       </div>
-      {m?.output && <Level level={m.output} label="sound" icon="speaker" onChange={(c) => s.setVolume('sink', c)} />}
+      {m?.output && <Level level={m.output} label="All apps" onChange={(c) => s.setVolume('sink', c)} />}
       <div className="mix-list">
         {m?.apps.length ? m.apps.map((x) => <Stream key={x.id} s={s} x={x} target="sink_input" />)
           : <div className="mix-empty k-weak">No app is playing sound.</div>}
@@ -81,7 +67,7 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
           <button type="button" role="switch" aria-checked={s.mic.on} disabled={!canMic} className={`toggle${s.mic.on ? ' on' : ''}`} onClick={() => s.toggleMic()}><span /></button>
         </label>
       </div>
-      {m?.input && <Level level={m.input} label="the microphone" icon="mic" onChange={(c) => s.setVolume('source', c)} />}
+      {m?.input && <Level level={m.input} label="All apps" mic onChange={(c) => s.setVolume('source', c)} />}
       <div className="mix-list">
         {m?.recording.length ? m.recording.map((x) => <Stream key={x.id} s={s} x={x} target="source_output" />)
           : <div className="mix-empty k-weak">No app is listening.</div>}

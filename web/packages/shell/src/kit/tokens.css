@@ -44,11 +44,18 @@
   /* Motion: short and plain (Appearance → Animations turns it off). */
   --ease: 0.12s ease-out;
 
-  /* Colours: dark. The accent's companions are set by theme.ts. */
+  /* The accent and its companions (set by theme.ts). */
   --accent: #8ca0ff;
   --on-accent: #000;
   --accent-text: #8ca0ff;
   --accent-weak: rgba(140, 160, 255, 0.2);
+}
+
+/* Colours: dark. .k-dark and .k-light give a part of the page a palette
+   of its own (the theme's previews in Settings); they set the colours and
+   the names made from them again there, so nothing inherited from the
+   page's palette is left. */
+:root, .k-dark, .k-light {
   --bg: #121218;
   --surface: rgba(28, 28, 36, 0.86);
   --surface-solid: #1d1d26;
@@ -89,7 +96,7 @@
   --frame: var(--window-bg);
 }
 
-:root.light {
+:root.light, .k-light {
   --bg: #e6e6ec;
   --surface: rgba(251, 251, 253, 0.86);
   --surface-solid: #fafafc;

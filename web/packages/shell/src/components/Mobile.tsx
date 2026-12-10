@@ -10,10 +10,10 @@ import {
 } from 'lucide-react';
 import { type App, type Session, type Win, audioPref, Emitter, toasts, manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, IconButton, SearchField, Slider } from '../kit';
+import { Button, cls, Icon, IconButton, SearchField, SliderRow } from '../kit';
 import { WEB_ICONS } from './Windows';
 import { logOut } from '../shell/logout';
-import { Mixer, SpeakerIcon } from './Sound';
+import { Mixer } from './Sound';
 import { shell, timeFormat, useShell } from '../shell/config';
 import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToDesktop, launcherOf, loadApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
@@ -240,11 +240,9 @@ export function QuickSettings({ s }: { s: Session }) {
           {manager.canLogout && tile(false, Power, 'Log out', () => { close(); logOut(); })}
         </div>
         {s.audioAvailable && s.mixer?.output && (
-          <div className="m-volume">
-            <SpeakerIcon level={s.mixer.output.volume} muted={!audioPref.on || s.mixer.output.mute} size={20} />
-            <Slider value={Math.min(100, s.mixer.output.volume)} label="Volume"
-              onChange={(v) => s.setVolume('sink', { volume: v, mute: false })} />
-          </div>
+          <SliderRow className="m-volume" label="Volume" value={Math.min(100, s.mixer.output.volume)} format={(v) => `${Math.round(v)}%`}
+            muted={s.mixer.output.mute} onMute={(m) => s.setVolume('sink', { mute: m })}
+            onChange={(v) => s.setVolume('sink', { volume: v, mute: false })} />
         )}
         <div className="m-sheet-row">
           {s.audioAvailable && <Button active={part === 'sound'} onClick={() => setPart(part === 'sound' ? null : 'sound')}>Sound</Button>}

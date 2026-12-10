@@ -58,8 +58,10 @@ export interface Theme {
   /** CSS background: a preset name, a color, or an image URL. */
   wallpaper: string;
   radius: number;
-  /** Window buttons on the right (Windows/GNOME-style) or left (macOS-style). */
+  /** Which end of the title bar the window buttons are at. */
   buttons: 'right' | 'left';
+  /** How they look: symbols, or coloured circles. */
+  buttonStyle: 'icons' | 'circles';
   /** Frosted, translucent bars and menus. */
   blur: boolean;
   /** Windows, menus and panels animate. */
@@ -109,7 +111,11 @@ export const WALLPAPERS: Record<string, string> = {
   paper: 'linear-gradient(160deg, #f1efe9, #dcd8ce)',
 };
 
-export const ACCENTS = ['#8ca0ff', '#5ec4ff', '#4fd1a5', '#f2c94c', '#ff8a65', '#ff6b9a', '#b18cff'];
+/** The accent colours offered, with their names. */
+export const ACCENTS: readonly { color: string; name: string }[] = [
+  { color: '#8ca0ff', name: 'Periwinkle' }, { color: '#5ec4ff', name: 'Sky' }, { color: '#4fd1a5', name: 'Mint' }, { color: '#f2c94c', name: 'Yellow' },
+  { color: '#ff8a65', name: 'Orange' }, { color: '#ff6b9a', name: 'Pink' }, { color: '#b18cff', name: 'Lavender' },
+];
 
 export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; description: string }> = {
   clock: { name: 'Clock', description: 'A large clock and the date' },
@@ -119,7 +125,7 @@ export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; desc
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', radius: 8, buttons: 'left', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   bars: [
     {
       id: 'main',
@@ -192,6 +198,15 @@ function normalize(raw: unknown): ShellConfig {
   };
 }
 
+/** Window buttons on the left used to be circles, always: a choice of the
+ * left (by someone, or by the system's defaults) made before there was a
+ * style keeps them. */
+function keepCircles(c: unknown): unknown {
+  const t = (c as { theme?: Partial<Theme> } | null)?.theme;
+  if (t?.buttons !== 'left' || t.buttonStyle !== undefined) return c;
+  return merge(c, { theme: { buttonStyle: 'circles' } });
+}
+
 const LOCAL_KEY = 'webde.shell';
 
 class ShellStore {
@@ -211,9 +226,9 @@ class ShellStore {
   async load() {
     try {
       const { defaults, user } = await api.shell();
-      this.defaults = merge(structuredClone(DEFAULT_CONFIG), defaults);
+      this.defaults = merge(structuredClone(DEFAULT_CONFIG), keepCircles(defaults));
       // (A copy: upgrading an old layout edits its lists in place.)
-      const config = normalize(structuredClone(merge(this.defaults, user)));
+      const config = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
       // Older versions stored every setting, which would hide the
       // system's defaults: keep only the changes.
       const save = !equal(diff(config, this.defaults) ?? {}, user);
@@ -230,7 +245,10 @@ class ShellStore {
     if (save) {
       clearTimeout(this.saveTimer);
       this.saveTimer = window.setTimeout(() => {
-        const changes = (diff(this.config, this.defaults) ?? {}) as Record<string, unknown>;
+        const changes = (diff(this.config, this.defaults) ?? {}) as { theme?: Partial<Theme> };
+        // Saved with the left, the style is saved too, even the default:
+        // keepCircles would read the left alone as circles.
+        if (changes.theme?.buttons === 'left') changes.theme.buttonStyle = this.config.theme.buttonStyle;
         api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000, 'critical'); });
       }, 400);
     }

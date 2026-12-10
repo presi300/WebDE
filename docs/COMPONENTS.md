@@ -48,8 +48,8 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Toggle | keep | settings, menus |
 | Slider | keep | settings, sound |
 | Tabs | extend | monitor, edge choice, small choices |
-| OptionCards | extend | theme, wallpaper, window buttons, quality, motion, icon size |
-| Swatches | new | accent colour |
+| OptionCards | built | theme, wallpaper, window buttons, quality; motion, icon size |
+| Swatches | built | accent colour |
 | Combobox | new | file dialog path, anything with suggestions |
 | PathField | new | file dialog |
 | ReorderList | new | bar widgets, pinned apps, desktop icons |
@@ -59,7 +59,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | SidebarLayout, Toolbar | built | settings, monitor, file dialog, shortcuts |
 | List, ListItem | extend | menus, launcher, devices, running apps |
 | ListGroup | built | shortcuts; launcher, processes, running apps |
-| SliderRow | new | sound menu, sound settings, quick settings |
+| SliderRow | built | sound menu, sound settings, quick settings |
 | Stats | new | status menu, streaming "Right now", performance |
 | EmptyState | new | lists with nothing in them |
 | DataTable | new (from `k-table`) | processes, sessions, file dialog, devices |
@@ -73,11 +73,11 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | NotificationCard | new | app notifications |
 | ActionBar | new | the Save bar, selection actions |
 | MessageCard | promote (`NoticeCard`) | log in, unlock, session states |
-| TitleBar | new (from `Windows.tsx`) | windows, previews |
+| TitleBar | built | windows, previews |
 | Tile | new | launcher, mobile home screen, desktop icons |
 | WindowCard | built | window previews, the window switcher, mobile app switcher |
 | ToggleTile | new | mobile quick settings |
-| Miniature | new | previews in settings |
+| Miniature | built | previews in settings |
 
 ## Small pieces
 
@@ -98,7 +98,7 @@ still the tooltip and what screen readers say, because state is never colour alo
 It's the segmented control: one choice among two to five short options, shown at once.
 Keys: arrows move and choose, Home and End.
 
-**OptionCards** (extend). The visual chooser. Add:
+**OptionCards** (built, in `kit/fields.tsx`). The visual chooser.
 
 ```ts
 options: readonly {
@@ -109,15 +109,18 @@ options: readonly {
   disabled?: boolean;
 }[];
 columns?: number;
-/** 'card' (default): preview on top, words under it. 'compact': icon and words in a row. */
+/** Without columns: as many as fit, this wide or more. */
+minWidth?: number;
+/** 'card' (default): the picture (or icon) over the words. 'compact': icon and words in a row. */
 look?: 'card' | 'compact';
 ```
 
 The selected card gets the accent ring and a check. Keys stay as they are (radiogroup,
-arrows). One OptionCards is one setting. Two settings are never shown as choices of one
-(see DESIGN.md).
+arrows), and skip disabled cards. One OptionCards is one setting. Two settings are never
+shown as choices of one (see DESIGN.md). In Settings, `shellCards` (`settings/controls.tsx`)
+makes one for a shell setting, with pictures made from the settings as they are.
 
-**Swatches** (new). Colours to pick from, plus your own.
+**Swatches** (built). Colours to pick from, plus your own.
 
 ```ts
 { value: string; colors: readonly { color: string; name: string }[];
@@ -125,7 +128,8 @@ arrows). One OptionCards is one setting. Two settings are never shown as choices
 ```
 
 Round swatches with a ring when chosen. `custom` adds an "Other…" button that opens the
-browser's colour picker. A radiogroup: arrows move, and the name is each swatch's label.
+browser's colour picker; a colour that isn't one of them shows on it. A radiogroup: arrows
+move, and the name is each swatch's label.
 
 **Combobox** (new). A text field with suggestions under it.
 
@@ -218,16 +222,19 @@ the heading doesn't fold (the shortcuts page's groups by app, with the app's ico
 the launcher, "With windows" and "Running in the background", and inside DataTable for
 "Apps" and "Background processes".
 
-**SliderRow** (new). A volume or level.
+**SliderRow** (built). A volume or level.
 
 ```ts
-{ media?: ReactNode; label: string; detail?: string; value: number; onChange: (v: number) => void;
-  muted?: boolean; onMute?: (m: boolean) => void; format?: (v: number) => string }
+{ media?: ReactNode; label: string; detail?: ReactNode; value: number; onChange: (v: number) => void;
+  min?; max?; step?; muted?: boolean; onMute?: (m: boolean) => void; muteIcon?; mutedIcon?;
+  format?: (v: number) => string; warnAbove?: number; wheelStep?: number }
 ```
 
 The name and value on one line with the slider under it, and an optional mute button
-(IconButton, "Mute Firefox" and "Unmute Firefox"). Scrolling over it changes the value,
-as the bar's sound button already does.
+(IconButton, "Mute Firefox" and "Unmute Firefox"). Scrolling over the slider changes the
+value by `wheelStep`, as the bar's sound button does, and doesn't scroll the page.
+`warnAbove` marks values past it (sound louder than 100 %). The mixer (bar, Settings,
+mobile) and the quick settings' volume use it.
 
 **Stats** (new). Facts as name and value pairs, aligned, with tabular numbers.
 
@@ -316,11 +323,13 @@ session shown, a session in another tab, and a session that stopped.
 
 ## Shell pieces
 
-**TitleBar** (new, taken out of `Windows.tsx`). `{ title: string; icon?: ReactNode;
-focused: boolean; buttons: { style: 'icons' | 'circles'; placement: 'left' | 'right' };
-maximized?: boolean; onMinimize, onMaximize, onClose, onMenu? }`. The real windows use it,
-and so do the pictures of window buttons in Settings, through Miniature. The two button
-settings apply independently, and the app's icon takes the other end.
+**TitleBar** (built, in `kit/shell.tsx`, taken out of `Windows.tsx`). `{ title: string;
+icon?: ReactNode; focused: boolean; buttons: { style: 'icons' | 'circles'; placement:
+'left' | 'right' }; maximized?: boolean; align?: 'start' | 'center'; onMinimize,
+onMaximize, onClose }`, and the bar's own events (dragging, double clicks, its menu). The
+real windows use it, and so do the pictures of window buttons and themes in Settings,
+through Miniature. The two button settings apply independently, and the app's icon takes
+the other end. Pressing a button doesn't take the keyboard from the app.
 
 **Tile** (new). An app or a place as an icon over its name.
 
@@ -344,20 +353,22 @@ switcher; the mobile app switcher is next (it needs swiping to close).
 string; on: boolean; onChange; onMore?: () => void }`. It's used in the mobile quick
 settings. `aria-pressed`, and the state line always in words ("On", "Off").
 
-**Miniature** (new). Draws real components small, for previews.
+**Miniature** (built, in `kit/layout.tsx`). Draws real components small, for previews.
 
 ```ts
-{ width: number; height: number; scale: number; children: ReactNode; label: string }
+{ width: number; height: number; scale?: number; fit?: boolean; children: ReactNode; label: string }
 ```
 
-It renders its children at full size, scales them down with `transform`, and makes them
-`inert` so nothing inside can be clicked or focused. To the screen reader it's an image
-with `label`. The theme cards, the window-button pictures and the screen with its bars
-(Desktop & bars) are built from it, so a preview can't drift from the real thing.
+It renders its children at full size, scales them down with `transform` (by `scale`, or
+with `fit` to the width it's given), and makes them `inert` so nothing inside can be
+clicked or focused. To the screen reader it's an image with `label`. The theme cards and
+the window-button pictures are built from it, so a preview can't drift from the real
+thing; `.k-dark` and `.k-light` (tokens.css) give a preview a palette of its own. The
+screen with its bars (Desktop & bars) is next.
 
 ## Building them
 
-Order, so each step builds on what's there (steps 1 and 2 are done):
+Order, so each step builds on what's there (steps 1 to 3 are done):
 
 1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
    SettingRow, Stats, EmptyState.

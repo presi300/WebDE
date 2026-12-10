@@ -227,38 +227,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .window.focused { box-shadow: 0 14px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 .window.maximized { border-radius: 0; }
 
-.titlebar {
-  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 10px; flex: none;
-  border-radius: var(--radius) var(--radius) 0 0; background: var(--titlebar);
-}
-.titlebar.buttons-left { padding: 0 10px 0 8px; }
-.window.focused .titlebar { background: var(--titlebar-focused); }
-.window.maximized .titlebar { border-radius: 0; }
-.titlebar .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
-.titlebar.buttons-left .title { text-align: center; }
-/* Traffic lights (buttons on the left): coloured circles, their symbols
-   shown while the pointer is over them; grey on windows in the back. */
-.wbtns.lights { gap: var(--space-2); padding: 0 var(--space-1); }
-.wbtns.lights .wbtn { width: 14px; height: 14px; color: rgba(0, 0, 0, 0.6); background: var(--light); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25); }
-.wbtns.lights .wbtn .k-icon { width: 10px; height: 10px; opacity: 0; transition: opacity var(--ease); }
-.wbtns.lights:hover .wbtn .k-icon, .wbtns.lights .wbtn:focus-visible .k-icon { opacity: 1; }
-.wbtns.lights .wbtn.close { --light: #ff5f57; }
-.wbtns.lights .wbtn.max { --light: #28c840; }
-.wbtns.lights .wbtn.min { --light: #febc2e; }
-.window:not(.focused) .wbtns.lights:not(:hover) .wbtn { --light: var(--border-strong); }
-.wbtns.lights .wbtn:hover, .wbtns.lights .wbtn.close:hover { background: color-mix(in srgb, var(--light), #000 12%) !important; color: rgba(0, 0, 0, 0.7); }
-.wicon { display: inline-flex; }
-.wicon { color: var(--text-weak); }
-.wbtns { display: flex; gap: 4px; }
-.wbtn {
-  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--text-weak);
-}
-.window.focused .wbtn { color: var(--text); }
-.wbtn:hover { background: var(--hover-strong); color: var(--text); }
-.wbtn.close:hover { background: var(--critical) !important; color: #fff; }
-.titlebar .title { color: var(--text-weak); }
-.window.focused .titlebar .title { color: var(--text); }
+.window.maximized .k-titlebar { border-radius: 0; }
 
 /* The content box is exactly the client's window geometry. The canvas is
    the whole buffer, offset so the geometry lines up (CSD shadows clipped). */
@@ -297,9 +266,6 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
   .resize.bl { left: -16px; bottom: -16px; }
   .resize.tr { right: -16px; top: -16px; }
   .resize.tl { left: -16px; top: -16px; }
-  .wbtn { width: 28px; height: 28px; }
-  .wbtns.lights { gap: var(--space-3); }
-  .wbtns.lights .wbtn { width: 20px; height: 20px; }
 }
 
 /* Popups (menus, tooltips) live inside their parent's content box. */
@@ -448,9 +414,7 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .m-sheet-foot { text-align: center; padding: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); }
 .m-sheet-grip { height: 18px; position: relative; }
 .m-sheet-grip::after { content: ''; position: absolute; left: 50%; top: 7px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border-strong); }
-.m-volume { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-2) 2px; }
-.m-volume .k-slider { flex: 1; }
-.m-volume .k-slider input { flex: 1; }
+.m-volume { padding: var(--space-3) var(--space-2) 2px; }
 
 /* Notifications and toasts fit a phone. */
 :root.mobile .notifications { top: calc(30px + 6px); left: 8px; right: 8px; width: auto; }
@@ -615,7 +579,6 @@ html { cursor: var(--cur-default, default); }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea { cursor: var(--cur-text, text); }
 a, .clickable { cursor: var(--cur-pointer, pointer); }
 
-.window.title-center .titlebar .title { text-align: center; justify-content: center; }
 
 /* ------------------------------------------------------------ sound */
 .speaker-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -626,24 +589,14 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .mixer { display: flex; flex-direction: column; gap: 6px; }
 .mixer.full { max-width: 560px; margin-bottom: 10px; }
 .mix-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
-.mix-head + .mix-level { margin-bottom: 2px; }
+.mix-head + .k-slider-row { margin-bottom: 2px; }
 .mixer .mix-head:not(:first-child) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hover-strong); }
 .mix-title { font-weight: 600; }
 .mix-switch { display: flex; align-items: center; gap: 8px; font-size: .92em; cursor: pointer; }
 .mix-live { color: #e5484d; }
-.mix-level { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mix-mute { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; flex: none; }
-.mix-mute:hover:not(:disabled) { background: var(--hover); }
-.mix-level.muted .mix-mute { color: #e5484d; }
-.mix-level input[type=range] { flex: 1; min-width: 60px; }
-.mix-level.muted input[type=range] { opacity: .45; }
-.mix-pct { width: 38px; text-align: right; font-variant-numeric: tabular-nums; font-size: .9em; opacity: .8; flex: none; }
-.mix-pct.loud { color: #e5a00d; opacity: 1; }
 .mix-list { display: flex; flex-direction: column; gap: 4px; padding-left: 4px; }
-.mix-app { display: flex; gap: 8px; align-items: center; padding: 4px 4px 2px; border-radius: 8px; }
-.mix-app.idle { opacity: .65; }
-.mix-app-body { flex: 1; min-width: 0; }
-.mix-app-name { font-size: .92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; }
+.mix-list .k-slider-row { padding: 4px 4px 2px; }
+.mix-idle { opacity: .65; }
 .mix-empty { font-size: .9em; padding: 4px 6px; }
 .mix-more { margin-top: 10px; align-self: flex-end; }
 .mixer input[type=range] {

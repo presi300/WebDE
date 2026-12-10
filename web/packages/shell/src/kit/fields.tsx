@@ -1,9 +1,10 @@
-// Inputs: text, search, choices, switches, sliders, tabs, keys.
+// Inputs: text, search, choices (cards, colours), switches, sliders and
+// slider rows, tabs, keys.
 
-import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
-import { ChevronDown, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { Check, ChevronDown, Search, Volume2, VolumeX, X } from 'lucide-react';
 import { comboOf, keyNames } from '@webde/client';
-import { cls, Icon, Kbd, type LucideIcon } from './Button';
+import { cls, Icon, IconButton, Kbd, type LucideIcon } from './Button';
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'size'>;
 
@@ -197,38 +198,173 @@ export function Tabs<T extends string>({ value, options, onChange, label, size =
   );
 }
 
-/** One of a few choices, as cards with a line about each (a radio group).
- * Arrow keys move between them. */
-export function OptionCards<T extends string>({ value, options, onChange, label, columns }: {
+export interface CardOption<T extends string> {
   value: T;
-  options: readonly { value: T; label: string; description?: string; icon?: LucideIcon }[];
+  label: string;
+  description?: string;
+  icon?: LucideIcon;
+  /** A picture of the choice: real components drawn small (Miniature), a
+   * wallpaper, a sample of text. */
+  preview?: ReactNode;
+  disabled?: boolean;
+}
+
+/** One of a few choices, as cards (a radio group): 'card' puts each one's
+ * picture (or its icon) over its name and a line about it; 'compact' its
+ * icon and words in a row. The chosen one has the accent's ring and a
+ * check. The arrows move between them, past disabled ones. */
+export function OptionCards<T extends string>({ value, options, onChange, label, columns, minWidth, look = 'card' }: {
+  value: T;
+  options: readonly CardOption<T>[];
   onChange: (v: T) => void;
   label: string;
-  /** Cards side by side (otherwise as many as fit). */
+  /** Cards side by side (otherwise as many as fit, `minWidth` wide or more). */
   columns?: number;
+  minWidth?: number;
+  look?: 'card' | 'compact';
 }) {
+  const open = options.filter((o) => !o.disabled);
   const move = (e: KeyboardEvent, by: number) => {
     e.preventDefault();
-    const i = Math.max(0, options.findIndex((o) => o.value === value));
-    const next = options[(i + by + options.length) % options.length];
+    if (!open.length) return;
+    const i = open.findIndex((o) => o.value === value);
+    const next = open[i < 0 ? 0 : (i + by + open.length) % open.length];
     onChange(next.value);
     (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
   };
-  const chosen = options.some((o) => o.value === value);
+  const chosen = open.some((o) => o.value === value);
+  const grid = columns ? `repeat(${columns}, minmax(0, 1fr))` : minWidth ? `repeat(auto-fill, minmax(${minWidth}px, 1fr))` : undefined;
   return (
-    <div className="k-cards" role="radiogroup" aria-label={label} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
-      {options.map((o, i) => (
-        <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={o.value === value}
-          tabIndex={o.value === value || (!chosen && i === 0) ? 0 : -1}
-          className={cls('k-card', o.value === value && 'k-on')} onClick={() => onChange(o.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
-            else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
-          }}>
-          <span className="k-card-head">{o.icon && <Icon icon={o.icon} size="sm" />}<b>{o.label}</b><span className="k-card-dot" /></span>
-          {o.description && <span className="k-card-text">{o.description}</span>}
+    <div className={cls('k-cards', look === 'compact' && 'k-compact')} role="radiogroup" aria-label={label} style={grid ? { gridTemplateColumns: grid } : undefined}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={on} disabled={o.disabled}
+            tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
+            className={cls('k-card', on && 'k-on', o.preview !== undefined && 'k-has-preview')} onClick={() => onChange(o.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
+              else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+            }}>
+            {o.preview !== undefined && <span className="k-card-preview">{o.preview}</span>}
+            <span className="k-card-head">
+              {o.icon && o.preview === undefined && <Icon icon={o.icon} size={look === 'compact' ? 'md' : 'sm'} />}
+              <span className="k-card-words">
+                <b>{o.label}</b>
+                {o.description && <span className="k-card-text">{o.description}</span>}
+              </span>
+              <span className="k-card-check">{on && <Icon icon={Check} size="sm" />}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Colours to pick from, each with its name, and with `custom` one more,
+ * "Other…", that opens the browser's colour picker (a colour that isn't
+ * one of them shows there). A radio group: the arrows move and choose. */
+export function Swatches({ value, colors, onChange, label, custom }: {
+  value: string;
+  colors: readonly { color: string; name: string }[];
+  onChange: (color: string) => void;
+  label: string;
+  custom?: boolean;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const known = colors.some((c) => same(c.color, value));
+  const move = (e: KeyboardEvent, by: number) => {
+    e.preventDefault();
+    const i = colors.findIndex((c) => same(c.color, value));
+    const next = colors[i < 0 ? (by > 0 ? 0 : colors.length - 1) : (i + by + colors.length) % colors.length];
+    onChange(next.color);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.color)}"]`) as HTMLElement | null)?.focus();
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+  };
+  const pick = () => { const p = picker.current; if (!p) return; try { p.showPicker(); } catch { p.click(); } };
+  return (
+    <span className="k-swatches" role="radiogroup" aria-label={label}>
+      {colors.map((c, i) => {
+        const on = same(c.color, value);
+        return (
+          <button key={c.color} type="button" role="radio" data-value={c.color} aria-checked={on} aria-label={c.name} title={c.name}
+            tabIndex={on || (!known && !custom && i === 0) ? 0 : -1}
+            className={cls('k-swatch', on && 'k-on')} style={{ background: c.color }} onClick={() => onChange(c.color)} onKeyDown={keys} />
+        );
+      })}
+      {custom && (
+        <button type="button" role="radio" aria-checked={!known} tabIndex={known ? -1 : 0} className={cls('k-swatch-other', !known && 'k-on')}
+          title={known ? 'Another colour' : `Another colour: ${value}`} onClick={pick} onKeyDown={keys}>
+          <span className="k-swatch-dot" style={known ? undefined : { background: value }} />Other…
+          <input ref={picker} type="color" tabIndex={-1} aria-hidden value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'}
+            onChange={(e) => onChange(e.target.value)} />
         </button>
-      ))}
+      )}
+    </span>
+  );
+}
+
+/** A volume or a level: its name and value on one line, the slider under
+ * it, and with `onMute` a mute button at the start ("Mute Firefox").
+ * Scrolling over the slider changes the value by `wheelStep`. `warnAbove`
+ * marks values past it (sound louder than 100 %). */
+export function SliderRow({ media, label, detail, value, onChange, min = 0, max = 100, step = 1, wheelStep = 5, muted, onMute, muteIcon = Volume2, mutedIcon = VolumeX, format = String, warnAbove, disabled, className }: {
+  media?: ReactNode;
+  label: string;
+  detail?: ReactNode;
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  wheelStep?: number;
+  muted?: boolean;
+  onMute?: (muted: boolean) => void;
+  muteIcon?: LucideIcon;
+  mutedIcon?: LucideIcon;
+  format?: (v: number) => string;
+  warnAbove?: number;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const track = useRef<HTMLSpanElement>(null);
+  const now = useRef({ value, onChange, min, max, wheelStep, disabled });
+  now.current = { value, onChange, min, max, wheelStep, disabled };
+  // A listener of its own: React's wheel listeners can't keep the page
+  // from scrolling.
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      const n = now.current;
+      if (n.disabled || !e.deltaY) return;
+      e.preventDefault();
+      const v = Math.max(n.min, Math.min(n.max, Math.round((n.value + (e.deltaY < 0 ? n.wheelStep : -n.wheelStep)) / n.wheelStep) * n.wheelStep));
+      if (v !== n.value) n.onChange(v);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  const clamped = Math.max(min, Math.min(max, value));
+  return (
+    <div className={cls('k-slider-row', muted && 'k-muted', className)}>
+      {media && <span className="k-slider-row-media">{media}</span>}
+      <div className="k-slider-row-main">
+        <div className="k-slider-row-head">
+          <span className="k-slider-row-label">{label}{detail && <span className="k-slider-row-detail">{detail}</span>}</span>
+          <span className={cls('k-slider-row-value', warnAbove !== undefined && value > warnAbove && 'k-warn')}>{muted ? 'Muted' : format(value)}</span>
+        </div>
+        <div className="k-slider-row-controls">
+          {onMute && <IconButton icon={muted ? mutedIcon : muteIcon} size="sm" label={muted ? `Unmute ${label}` : `Mute ${label}`} disabled={disabled}
+            onClick={() => onMute(!muted)} />}
+          <span ref={track} className="k-slider-row-track"><Slider value={clamped} min={min} max={max} step={step} label={label} disabled={disabled} onChange={onChange} /></span>
+        </div>
+      </div>
     </div>
   );
 }

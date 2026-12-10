@@ -1,8 +1,9 @@
 // Containers and rows: panels, sections, setting rows, lists, groups of
 // rows, facts (Stats), empty states, toasts; and a window's layout: side
-// navigation beside the content, toolbars.
+// navigation beside the content, toolbars; real components drawn small
+// (Miniature).
 
-import { useId, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Button, cls, Icon, IconButton, type LucideIcon, type Tone } from './Button';
 import { arrowNav } from './overlays';
 import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
@@ -305,5 +306,38 @@ export function ListGroup({ title, count, open = true, onToggle, media, level = 
       </H>
       {shown && <div className="k-group-body">{children}</div>}
     </section>
+  );
+}
+
+/** Real components drawn small, for a picture of a choice: `children` are
+ * laid out at `width` × `height` and scaled by `scale`, or with `fit` to
+ * the width there is. Nothing inside can be clicked or focused; to a
+ * screen reader it's a picture, `label`. */
+export function Miniature({ width, height, scale = 0.5, fit, label, children, className }: {
+  width: number;
+  height: number;
+  scale?: number;
+  fit?: boolean;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fitted, setFitted] = useState(scale);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!fit || !el) return;
+    const measure = () => { if (el.clientWidth) setFitted(el.clientWidth / width); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit, width]);
+  const k = fit ? fitted : scale;
+  return (
+    <span ref={ref} className={cls('k-mini', className)} role="img" aria-label={label}
+      style={fit ? { width: '100%', height: height * k } : { width: width * k, height: height * k }}>
+      <span className="k-mini-inner" inert aria-hidden style={{ width, height, transform: `scale(${k})` }}>{children}</span>
+    </span>
   );
 }

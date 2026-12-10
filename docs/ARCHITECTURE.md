@@ -256,7 +256,7 @@ In `packages/shell/src/`:
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, lists, menus, popovers, dialogs, setting rows, the sidebar layout (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
+| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, choosers (cards with pictures, colours, levels), lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars and window cards (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 
 The components (`web/packages/shell/src/components/`):
@@ -276,7 +276,7 @@ The components (`web/packages/shell/src/components/`):
 - `Windows.tsx`: window frames and popups
 - `Mobile.tsx`: the mobile shell
 - `WebApps.tsx`: opens Settings and the system monitor (each loaded on first use)
-- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
+- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the pictures of choices (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
 - `Devices.tsx`: devices, and the login and lock screens
 - `Kiosk.tsx`: the kiosk's settings (in Displays & input; its shortcuts in Keyboard shortcuts)
 - `Sound.tsx`, `Media.tsx`: sound and media

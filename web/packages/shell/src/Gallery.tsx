@@ -7,8 +7,8 @@ import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, NavList, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, usePopover, WindowCard, type MenuItem,
+  accentColors, applyTheme, Badge, Button, Chip, cls, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Miniature, NavList, OptionCards, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, SortHeader, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -30,7 +30,7 @@ const MENU: MenuItem[] = [
 
 export function Gallery() {
   const [dark, setDark] = useState(true);
-  const [accent, setAccent] = useState(ACCENTS[0]);
+  const [accent, setAccent] = useState(ACCENTS[0].color);
   const [radius, setRadius] = useState(DEFAULT_THEME.radius);
   const [chips, setChips] = useState({ seconds: true, date: false });
   const [text, setText] = useState('Hello');
@@ -47,6 +47,10 @@ export function Gallery() {
   const [keys, setKeys] = useState('Alt+Backquote');
   const [place, setPlace] = useState('apps');
   const [groups, setGroups] = useState({ windows: true, background: false });
+  const [btnStyle, setBtnStyle] = useState<'icons' | 'circles'>('icons');
+  const [placement, setPlacement] = useState<'left' | 'right'>('left');
+  const [mode, setMode] = useState<'dark' | 'light'>('dark');
+  const [levels, setLevels] = useState({ firefox: 80, music: 130, muted: true });
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
   return (
     <div className="gallery">
@@ -54,9 +58,7 @@ export function Gallery() {
         <h1>Components</h1>
         <Tabs label="Mode" value={dark ? 'dark' : 'light'} onChange={(v) => setDark(v === 'dark')}
           options={[{ value: 'dark', label: 'Dark', icon: Moon }, { value: 'light', label: 'Light', icon: Sun }]} />
-        <div className="gallery-accents">
-          {ACCENTS.map((a) => <button key={a} type="button" className={a === accent ? 'on' : ''} style={{ background: a }} title={a} aria-label={`Accent ${a}`} onClick={() => setAccent(a)} />)}
-        </div>
+        <Swatches label="Accent" value={accent} colors={ACCENTS} onChange={setAccent} custom />
         <Slider label="Corner radius" value={radius} min={0} max={16} onChange={setRadius} format={(v) => `${v} px`} />
       </header>
 
@@ -201,6 +203,56 @@ export function Gallery() {
           </Section>
         </Panel>
 
+        <Panel className="gallery-wide">
+          <Section title="Choosers" description="Cards with pictures drawn from real components (OptionCards with Miniature), cards with words, compact ones; colours (Swatches); levels (SliderRow); title bars (TitleBar), in front and behind.">
+            <div className="gallery-choosers">
+              <OptionCards label="Theme" value={mode} onChange={setMode} columns={2}
+                options={(['dark', 'light'] as const).map((m) => ({ value: m, label: m === 'dark' ? 'Dark' : 'Light', preview: (
+                  <Miniature width={240} height={120} fit label={`The ${m} theme`}>
+                    <div className={cls('gallery-mini', m === 'dark' ? 'k-dark' : 'k-light')}>
+                      <TitleBar title="Files" icon={<Icon icon={FolderOpen} size={14} />} focused buttons={{ style: btnStyle, placement }} />
+                      <div className="gallery-mini-body"><Toggle label="On" value onChange={() => {}} /><Button size="sm" variant="primary">Save</Button></div>
+                    </div>
+                  </Miniature>
+                ) }))} />
+              <OptionCards label="Window button style" value={btnStyle} onChange={setBtnStyle} columns={2}
+                options={(['icons', 'circles'] as const).map((v) => ({ value: v, label: v === 'icons' ? 'Icons' : 'Coloured circles', preview: (
+                  <Miniature width={232} height={32} scale={0.75} label={`Window buttons as ${v}`}>
+                    <TitleBar title="Files" icon={<Icon icon={FolderOpen} size={14} />} focused buttons={{ style: v, placement }} />
+                  </Miniature>
+                ) }))} />
+              <OptionCards label="Window button placement" value={placement} onChange={setPlacement} columns={2}
+                options={(['left', 'right'] as const).map((v) => ({ value: v, label: v === 'left' ? 'Left' : 'Right', preview: (
+                  <Miniature width={232} height={32} scale={0.75} label={`Window buttons on the ${v}`}>
+                    <TitleBar title="Files" icon={<Icon icon={FolderOpen} size={14} />} focused buttons={{ style: btnStyle, placement: v }} />
+                  </Miniature>
+                ) }))} />
+              <OptionCards label="Quality" value={choice} onChange={setChoice}
+                options={[{ value: 'auto', label: 'Automatic', description: 'Lossless when the connection allows.', icon: Monitor },
+                  { value: 'lossless', label: 'Lossless', description: 'Every pixel exact.', icon: Check },
+                  { value: 'low', label: 'Low bandwidth', description: 'Not on this connection.', icon: Wifi, disabled: true }]} />
+              <OptionCards label="Quality (compact)" look="compact" columns={2} value={choice} onChange={setChoice}
+                options={[{ value: 'auto', label: 'Automatic', description: 'Lossless when it can be', icon: Monitor }, { value: 'lossless', label: 'Lossless', description: 'Every pixel exact', icon: Check }]} />
+              <Swatches label="Accent" value={accent} colors={ACCENTS} onChange={setAccent} custom />
+              <div className="gallery-levels">
+                <SliderRow label="All apps" value={vol} onChange={setVol} format={(v) => `${v}%`} max={150} warnAbove={100} muted={false} onMute={() => {}} />
+                <SliderRow media={<Icon icon={AppWindow} size={24} />} label="Firefox" detail="A video" value={levels.firefox} max={150} warnAbove={100} format={(v) => `${v}%`}
+                  onChange={(v) => setLevels({ ...levels, firefox: v })} muted={false} onMute={() => {}} />
+                <SliderRow media={<Icon icon={Volume2} size={24} />} label="Music, louder than 100 %" value={levels.music} max={150} warnAbove={100} format={(v) => `${v}%`}
+                  onChange={(v) => setLevels({ ...levels, music: v })} muted={false} onMute={() => {}} />
+                <SliderRow media={<Icon icon={Terminal} size={24} />} label="Terminal, muted" value={40} format={(v) => `${v}%`} onChange={() => {}}
+                  muted={levels.muted} onMute={(m) => setLevels({ ...levels, muted: m })} />
+              </div>
+              <div className="gallery-col gallery-titlebars">
+                {(['icons', 'circles'] as const).flatMap((st) => (['left', 'right'] as const).map((pl) => (
+                  <TitleBar key={st + pl} title={`${st === 'icons' ? 'Icons' : 'Circles'} on the ${pl}${pl === 'right' ? ', behind' : ''}`} icon={<Icon icon={Terminal} size={14} />}
+                    focused={pl === 'left'} buttons={{ style: st, placement: pl }} />
+                )))}
+              </div>
+            </div>
+          </Section>
+        </Panel>
+
         <Panel>
           <Section title="Data" description="A graph over time (one series, or a pair), and a sortable table with shaded cells.">
             <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms · congested' }]} />
@@ -260,12 +312,12 @@ export function Gallery() {
             <table className="gallery-table">
               <thead><tr><th>Accent</th><th>On it (dark)</th><th>As text, dark</th><th>As text, light</th></tr></thead>
               <tbody>
-                {ACCENTS.map((a) => {
+                {ACCENTS.map(({ color: a, name }) => {
                   const d = accentColors(a, true), l = accentColors(a, false);
                   const ratio = (fg: string, bg: string) => contrast(parseHex(fg)!, parseHex(bg)!).toFixed(1);
                   return (
                     <tr key={a}>
-                      <td><span className="gallery-swatch" style={{ background: a }} />{a}</td>
+                      <td><span className="gallery-swatch" style={{ background: a }} />{name} <span className="k-weak">{a}</span></td>
                       <td><span className="gallery-chip" style={{ background: a, color: d.onAccent }}>Save</span> {ratio(d.onAccent, a)}:1</td>
                       <td><span className="gallery-chip" style={{ background: '#1d1d26', color: d.accentText }}>Link</span> {ratio(d.accentText, '#1d1d26')}:1</td>
                       <td><span className="gallery-chip" style={{ background: '#fafafc', color: l.accentText }}>Link</span> {ratio(l.accentText, '#fafafc')}:1</td>
