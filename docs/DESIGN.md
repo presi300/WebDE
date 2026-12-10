@@ -89,11 +89,40 @@ motion set `--ease` to 0, so never put a state change in an animation that only 
 it plays. Spring physics, glass, shaders, the island bar and the zoomable canvas are pinned
 in `future_work.md`: don't add them.
 
+## Build from reusable components
+
+Every part of the shell is built from the kit's components (backlog items 11 and 12), so
+that apps and new modules are easy to write. In practice:
+
+- A screen is a composition of kit components. If a design needs something the kit
+  doesn't have, the new component (or a new option on an existing one) goes into the kit
+  and the gallery first, written generally, and then the screen uses it. No one-off
+  controls inside a screen's own files.
+- Components take data and callbacks. They don't call the server or the session
+  themselves unless there's no other way, so a module or another shell can reuse them.
+- Previews (of a theme, a bar's position, window buttons) are drawn with the real
+  components at a small size, not hand-drawn look-alikes, so they can't drift from what
+  they show.
+
+What the round 2 mockups need from the kit:
+
+| In the mockups | Kit today | Needed |
+|---|---|---|
+| Pictures for theme, wallpaper, window buttons, icon size | `OptionCards` (icon and text) | A `preview` slot on `OptionCards` |
+| Accent colour circles | Markup in `settings/appearance.tsx` | A kit colour swatch picker |
+| A bar's edge | `Tabs` | Nothing new |
+| A bar's widgets as a draggable strip | `List` with up and down buttons | A reorderable list (drag and keyboard) |
+| The screen with its bars | Nothing | Composed from the real bar and window frame, scaled down |
+| Rows, groups, switches in Settings | `SettingRow` (with `stacked`), `Section`, `Toggle` | Nothing new |
+| Launcher tiles and rows | `ListItem`, launcher CSS | A `Tile`, shared with the mobile home screen and desktop icons |
+| Process table with groups | `SortHeader` | A table with group rows, if other screens need one |
+
 ## Patterns
 
 **Windows.** The title bar shows the app's title and takes the accent tint only when
-focused. A window's controls sit in one corner: traffic lights on the left or
-Windows-style icons on the right, as the theme sets. Unfocused windows lose colour from their controls, not from their content.
+focused. Its buttons have two settings of their own: their style (icons, or coloured
+circles) and their placement (left or right end); the app's icon takes the other end.
+Any style works at either end. Unfocused windows lose colour from their controls, not from their content.
 
 **The bar.** From the start: the Apps button (accent), the running apps, then on the far
 side the tray, status and clock. The focused app has `--accent-weak` behind it and a mark
@@ -179,8 +208,10 @@ shell"):
 - **Keep how the launcher works**: search on top, categories down the left, Frequent then
   the app list on the right, a footer with System monitor, Sessions, Settings and Log out.
   Polish it (an app's description, not its command line, under its name), don't rethink it.
-- **Window buttons**: plain minimize, maximize and close icons, no round GNOME-style
-  buttons.
+- **Window buttons**: two separate settings, "Window button style" (icons, or coloured
+  circles) and "Window button placement" (left or right). Today's single setting ties the
+  circles to the left and the icons to the right. Icons are the default style, and round
+  GNOME-style buttons aren't offered.
 - **Settings should be more visual**: choices people judge by eye are pictures (theme,
   wallpaper, window buttons, icon size, which edge a bar is on), and every section uses
   the same two row kinds: a row with its control on the right, and a wide row with a
