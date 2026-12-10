@@ -614,42 +614,8 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0 5px; border: 1px solid
   .fd-search { width: 140px; }
 }
 
-/* System monitor */
+/* The connection status (opens the system monitor) */
 .status.clickable { cursor: var(--cur-pointer, pointer); }
-.sysmon { padding: var(--space-5); overflow-y: auto; height: 100%; box-sizing: border-box; touch-action: pan-y; background: var(--surface-solid); }
-.sysmon h2 { margin: 0 0 var(--space-4); font-size: var(--text-xl); font-weight: var(--weight-strong); }
-.sysmon h2 small { font-weight: 400; font-size: var(--text-sm); margin-left: var(--space-2); }
-.sysmon h3 { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-lg); font-weight: var(--weight-strong); }
-.sysmon .k-panel { background: var(--surface-raised); box-shadow: none; }
-.mon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-3); }
-.mon-card { display: flex; flex-direction: column; gap: var(--space-2); }
-.mon-head { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; font-variant-numeric: tabular-nums; }
-.mon-name, .mon-net { display: inline-flex; align-items: center; gap: var(--space-1); }
-.mon-net .k-icon { color: var(--accent-text); }
-.mon-net .k-icon.b { color: var(--warning); margin-left: var(--space-2); }
-.spark { width: 100%; display: block; border-radius: var(--radius-sm); background: var(--surface-sunken); }
-.spark-fill { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
-.spark-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-.spark-line.b { stroke: var(--warning); }
-.mon-cores { display: flex; gap: 2px; height: 26px; align-items: flex-end; }
-.mon-cores div { flex: 1; min-width: 2px; background: var(--accent); opacity: .75; border-radius: 2px 2px 0 0; transition: height .4s; }
-.mon-sub { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); margin-top: var(--space-1); }
-.mon-bar { height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
-.mon-bar div { height: 100%; background: var(--accent); transition: width .4s; }
-.mon-bar div.hot { background: var(--critical); }
-.mon-sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-3); }
-.mon-session { display: flex; flex-direction: column; gap: var(--space-2); }
-.mon-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
-.mon-stat { display: flex; flex-direction: column; min-width: 90px; font-variant-numeric: tabular-nums; }
-.mon-stat small { color: var(--text-weak); font-size: var(--text-sm); }
-.mon-detail { font-size: var(--text-sm); }
-.mon-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.mon-table td, .mon-table th { padding: 3px var(--space-2); text-align: right; }
-.mon-table td:first-child, .mon-table th:first-child { text-align: left; }
-.mon-table.wide th { color: var(--text-weak); font-weight: 500; }
-.sysmon .mon-sub + .mon-sub { margin-top: var(--space-2); }
-.mon-session .mon-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: var(--space-3); }
-.mon-session .mon-stat { min-width: 0; }
 .capture-box { height: 90px; display: grid; place-items: center; border-radius: 8px; background: var(--input); cursor: var(--cur-crosshair, crosshair); user-select: none; font-variant-numeric: tabular-nums; }
 
 /* Cursor theme (Settings → Appearance) */

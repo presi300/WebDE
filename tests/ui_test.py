@@ -595,16 +595,58 @@ def main():
                 tab.until(f"document.querySelectorAll('.desk-widget.kind-{kind}').length === {had[kind]}", 5, f"the {kind} widget removed")
 
         def monitor():
+            # A test app of two processes, ended one at a time from the monitor.
+            mark = "^sleep 7341"
+            def gone(m):
+                return subprocess.run(["pgrep", "-f", m], capture_output=True).returncode != 0
+
+            def wait(m, what):
+                deadline = time.time() + 10
+                while not gone(m):
+                    if time.time() > deadline:
+                        raise Failed(f"timed out waiting for {what}")
+                    time.sleep(0.2)
+            tab.js("webde.manager.active.spawn(\"sh -c 'sleep 7341 & sleep 7342; true'\")")
             tab.js("document.querySelector('.menu-btn').click()")
             tab.until("document.querySelector('.app-menu input[type=search]')", 10, "the launcher")
             tab.type("monitor")
             tab.until("[...document.querySelectorAll('.app-menu .app-item')].some(b => b.innerText.includes('System monitor'))", 5, "the monitor found")
             tab.js("[...document.querySelectorAll('.app-menu .app-item')].find(b => b.innerText.includes('System monitor')).click()")
-            tab.until("document.querySelectorAll('.sysmon .mon-card').length >= 3", 15, "the monitor, measuring")
-            tab.until("document.querySelector('.sysmon .mon-session')", 10, "with the session")
+            tab.until("document.querySelector('.sysmon .mon-processes tbody tr[data-key]')", 20, "the processes")
+            groups = tab.js("[...document.querySelectorAll('.mon-processes .k-table-group')].map(g => g.innerText)")
+            check(any(g.startswith("WebDE (") for g in groups), f"WebDE's own processes in a group ({groups})")
             shot("monitor")
+            # One process of the app: found by its command line, ended with Delete.
+            tab.js("document.querySelector('.mon-search input').focus()")
+            tab.type("7341")
+            sel = "[...document.querySelectorAll('.mon-processes tr[data-key^=\"p:\"]')].find(r => (r.title || '') === 'sleep 7341')"
+            tab.until(sel, 10, "the test process, found by its command line")
+            tab.js(f"{sel}.click(); document.querySelector('.mon-table-wrap').focus()")
+            tab.until(f"{sel}.classList.contains('k-on')", 5, "it selected")
+            press("Delete", "Delete", 46)
+            wait(mark, "the process to end")
+            check(not gone("^sleep 7342"), "the app's other process still runs")
+            # The rest of the app, from its right-click menu.
+            tab.js("document.querySelector('.mon-search input').select()")
+            tab.type("7342")
+            tab.until("document.querySelector('.mon-processes tr[data-key^=\"a:\"]')", 10, "the app")
+            context_menu(".mon-processes tr[data-key^='a:']", "End task")
+            wait("^sleep 7342", "the app to end")
+            # Performance: resources listed, one picked.
+            tab.js("[...document.querySelectorAll('.mon-nav-item')].find(b => b.innerText === 'Performance').click()")
+            tab.until("document.querySelectorAll('.mon-resource').length >= 4", 10, "CPU, memory, network and WebDE")
+            tab.js("[...document.querySelectorAll('.mon-resource')].find(b => b.innerText.startsWith('Memory')).click()")
+            tab.until("document.querySelector('.mon-detail h2')?.innerText === 'Memory'", 5, "memory in detail")
+            time.sleep(2)
+            shot("monitor-performance")
+            # Sessions: this one, marked as this tab's, with its apps.
+            tab.js("[...document.querySelectorAll('.mon-nav-item')].find(b => b.innerText === 'Sessions').click()")
+            tab.until("document.querySelector('.mon-sessions tbody tr .k-badge')", 10, "this tab's session")
+            check("Open in this tab" not in tab.js("document.querySelector('.mon-session .mon-detail-head').innerText"), "it's shown as open here")
+            shot("monitor-sessions")
             tab.js("document.querySelector('.sysmon').closest('[data-id]').querySelector('.wbtn.close').click()")
             tab.until("!document.querySelector('.sysmon')", 5, "the monitor to close")
+            subprocess.run(["pkill", "-f", "^sleep 734[12]"])
 
         def auth():
             tab.call("Page.enable")

@@ -18,6 +18,7 @@ export {
   api, iconUrl, LoginNeeded, PasswordError,
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
+  type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
   type PasswordSource, type Prefer, type Quality, type Resize, type ServerConfig, type SettingSource, type StreamSettings, type VideoEncoder,
 } from './api';
 

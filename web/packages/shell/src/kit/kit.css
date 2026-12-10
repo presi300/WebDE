@@ -285,3 +285,33 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 .k-toast { display: flex; align-items: center; gap: var(--space-3); max-width: 420px; padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }
 .k-toast-text { flex: 1; }
 .k-toast.k-critical { border-color: var(--critical); }
+
+/* ------------------------------------------------------------ data: graphs and tables */
+
+.k-graph { width: 100%; display: block; border-radius: var(--radius-sm); background: var(--surface-sunken); }
+.k-graph-grid { stroke: var(--border); stroke-width: 1; }
+.k-graph-fill { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.k-graph-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.k-graph .k-second .k-graph-fill { fill: color-mix(in srgb, var(--warning) 14%, transparent); }
+.k-graph .k-second .k-graph-line { stroke: var(--warning); }
+
+.k-table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.k-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--surface-solid); border-bottom: 1px solid var(--border); font-weight: var(--weight-normal); text-align: start; }
+.k-table th.k-end, .k-table td.k-end { text-align: end; }
+.k-table td { padding: var(--space-1) var(--space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid transparent; }
+.k-table tbody tr { cursor: default; }
+.k-table tbody tr:hover td { background-color: var(--hover); }
+.k-table tbody tr.k-on td { background-color: var(--accent-weak); }
+.k-table tbody tr:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.k-table-group td { padding-top: var(--space-3); color: var(--text-weak); font-size: var(--text-sm); font-weight: var(--weight-strong); }
+/* A cell shaded by how big its value is (--heat, 0 to 1). */
+.k-heat { background-color: color-mix(in srgb, var(--warning) calc(var(--heat, 0) * 45%), transparent); }
+.k-sort { display: flex; width: 100%; padding: var(--space-2) var(--space-3); border: 0; background: none; color: var(--text-weak); font: inherit; text-align: inherit; cursor: pointer; border-radius: var(--radius-control); }
+.k-end .k-sort { justify-content: flex-end; }
+.k-sort:hover { background: var(--hover); color: var(--text); }
+.k-sort:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.k-sort-text { display: flex; flex-direction: column; gap: 2px; }
+.k-end .k-sort-text { align-items: flex-end; }
+.k-sort-label { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.k-sort-sub { font-size: var(--text-lg); color: var(--text); }
+[aria-sort='ascending'] .k-sort-label, [aria-sort='descending'] .k-sort-label { color: var(--accent-text); }

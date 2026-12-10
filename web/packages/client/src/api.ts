@@ -22,6 +22,61 @@ export interface SessionInfo {
   app_groups?: { pid: number; names: string[]; windows: number }[];
 }
 
+/** One process, as the system monitor shows it (GET /api/monitor). */
+export interface ProcessStat {
+  pid: number; ppid: number; name: string;
+  /** Its command line (WebDE's user's processes only). */
+  cmd: string;
+  /** When it started: with the pid, which process this is. */
+  start: number;
+  /** WebDE's user's (others' can't be ended). */
+  mine: boolean;
+  /** % of the whole machine. */
+  cpu: number; rss_kb: number;
+  /** Disk bytes read and written a second (WebDE's user's processes only). */
+  io_bps: number; threads: number;
+  /** The session it runs in, and its app there (the app's root pid). */
+  session: string | null; app: number | null;
+  role: 'server' | 'compositor' | null;
+}
+
+/** An app of a session, for the system monitor. */
+export interface MonitorApp {
+  pid: number; label: string | null; icon: string | null; names: string[]; windows: number; cpu: number; rss_kb: number;
+}
+
+export interface MonitorSession {
+  id: string; name: string; state: string; responding?: boolean; mobile?: boolean; attached: number;
+  down_bps: number; up_bps: number; down_total: number; up_total: number;
+  compositor: { pid: number; cpu: number; rss_kb: number } | null;
+  apps: { cpu: number; rss_kb: number; processes: number };
+  groups: MonitorApp[];
+}
+
+export interface MonitorDisk {
+  name: string; model: string; size: number; ssd?: boolean; removable?: boolean;
+  read_bps: number; write_bps: number; busy: number | null;
+  mounts: { mount: string; fs: string; total: number; used: number }[];
+}
+
+/** The system monitor's numbers (rates over `interval` seconds; 0 the first time). */
+export interface MonitorStats {
+  interval: number;
+  system: {
+    cpu: number; cores: number[]; ncpu: number; cpu_model: string; mhz: number;
+    processes: number; threads: number; load: number[]; uptime: number;
+    mem_total_kb: number; mem_available_kb: number; mem_cached_kb: number; swap_total_kb: number; swap_free_kb: number;
+    net_rx_bps: number; net_tx_bps: number;
+    gpu: { busy: number; vram_used: number | null; vram_total: number | null; driver: string | null } | null;
+    temps: { cpu?: number; gpu?: number; disk?: number };
+    disks: MonitorDisk[];
+    hostname: string;
+  };
+  webde: { pid: number; cpu: number; rss_kb: number; uptime: number; version: string; build: string; tabs: number };
+  sessions: MonitorSession[];
+  processes: ProcessStat[];
+}
+
 /** A session that stopped (it crashed, or the computer restarted) and
  * can be started again with its apps and windows. */
 export interface RestorableSession {
@@ -295,6 +350,10 @@ export const api = {
   forgetLayout: (id: string) => call('DELETE', `sessions/${id}/layout`),
   /** Close apps in a session (by `SessionInfo.apps` names). */
   closeApps: (id: string, body: { names?: string[]; pids?: number[]; mode?: 'close' | 'term' | 'kill' }) => call('POST', `sessions/${id}/close-apps`, body),
+  /** The system monitor's numbers. */
+  monitor: () => call<MonitorStats>('GET', 'monitor'),
+  /** End one of WebDE's user's processes (`kill`: at once, unsaved work lost). */
+  endProcess: (pid: number, start: number, kill = false) => call('POST', 'monitor/end', { pid, start, kill }),
   /** Ask single-instance apps running outside WebDE to quit. */
   closeHostApps: (names: string[]) => call('POST', 'host-apps/close', { names }),
   /** End the login WebDE is the desktop of. */

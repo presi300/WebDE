@@ -2,16 +2,20 @@
 // for checking the look (and for shell developers to see what there is).
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import { AppWindow, Bell, Copy, FolderOpen, Monitor, Moon, Pencil, Plus, Settings, Sun, Trash2, Volume2 } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, Slider, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
+  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, Graph, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
+
+const WAVE = Array.from({ length: 40 }, (_, i) => 50 + 35 * Math.sin(i / 4));
+const WAVE2 = Array.from({ length: 40 }, (_, i) => 30 + 20 * Math.cos(i / 3));
+const ROWS = [{ n: 'Terminal', c: 2.4 }, { n: 'Files', c: 0.3 }, { n: 'Web browser', c: 18.2 }];
 
 const MENU: MenuItem[] = [
   { label: 'Open', icon: FolderOpen, shortcut: 'Enter', action: () => {} },
@@ -28,6 +32,7 @@ export function Gallery() {
   const [radius, setRadius] = useState(DEFAULT_THEME.radius);
   const [chips, setChips] = useState({ seconds: true, date: false });
   const [text, setText] = useState('Hello');
+  const [sortBy, setSortBy] = useState<'n' | 'c'>('c');
   const [search, setSearch] = useState('');
   const [on, setOn] = useState(true);
   const [vol, setVol] = useState(64);
@@ -128,6 +133,25 @@ export function Gallery() {
                   trailing={n === 0 ? <Badge tone="ok">2</Badge> : undefined} />
               ))}
             </List>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Data" description="A graph over time (one series, or a pair), and a sortable table with shaded cells.">
+            <Graph series={[{ values: WAVE }]} length={40} max={100} grid label="Example graph" />
+            <Graph series={[{ values: WAVE }, { values: WAVE2, tone: 'second' }]} length={40} height={40} label="Example pair" />
+            <table className="k-table">
+              <thead><tr>
+                <SortHeader label="Name" sorted={sortBy === 'n' ? 'asc' : null} onSort={() => setSortBy('n')} />
+                <SortHeader label="CPU" sub="21%" align="end" sorted={sortBy === 'c' ? 'desc' : null} onSort={() => setSortBy('c')} />
+              </tr></thead>
+              <tbody>
+                <tr className="k-table-group"><td colSpan={2}>Apps (3)</td></tr>
+                {[...ROWS].sort((a, b) => (sortBy === 'n' ? a.n.localeCompare(b.n) : b.c - a.c)).map((r, n) => (
+                  <tr key={r.n} className={n === 0 ? 'k-on' : undefined}><td>{r.n}</td><td className="k-end k-heat" style={{ '--heat': r.c / 25 } as CSSProperties}>{r.c}%</td></tr>
+                ))}
+              </tbody>
+            </table>
           </Section>
         </Panel>
 

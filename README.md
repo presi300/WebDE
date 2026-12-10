@@ -120,7 +120,7 @@ the app menu; its search finds any setting):
 | your screen is high-DPI and the link is slow | **Streaming → Resolution**: a lower share, such as 50 % (a quarter of the data) |
 | you're on a Mac | **Displays & input → Command key** (Ctrl, Mac-style, is the default) |
 | keys or the mouse misbehave | the **key tester** and **mouse capture test** in Displays & input (under Advanced) |
-| you want to see what's using the CPU or network | the **System monitor** (Apps menu, or click the connection status) |
+| you want to see what's using the CPU or network, or end an app that hangs | the **System monitor** (Apps menu, or click the connection status): Processes, Performance and Sessions, like Task Manager |
 | an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers and microphone |
 | you use the machine's own screen (the login session) | **Displays & input → This screen**: mouse acceleration, keyboard, resolution and scale, shortcuts |
 | WebDE was updated | **System → Restart WebDE** (your apps keep running) |

@@ -135,8 +135,25 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["monitor"]) => {
             let v = crate::monitor::sample(&server.dir, &server.traffic, server.started);
             let mut v = v;
-            v["webde"]["tabs"] = server.attached.lock().unwrap().values().sum::<usize>().into();
+            let attached = server.attached.lock().unwrap().clone();
+            v["webde"]["tabs"] = attached.values().sum::<usize>().into();
+            for s in v["sessions"].as_array_mut().into_iter().flatten() {
+                s["attached"] = s["id"].as_str().and_then(|id| attached.get(id)).copied().unwrap_or(0).into();
+            }
             json_response(stream, "200 OK", &v)
+        }
+        // End (or force) a process the monitor showed: see monitor::end.
+        ("POST", ["monitor", "end"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let (Some(pid), Some(start)) = (args["pid"].as_i64(), args["start"].as_u64()) else {
+                return bad(stream, "a pid and its start time are needed".into());
+            };
+            let mut protected: Vec<i32> = sessions::list(&server.dir).iter().filter_map(|s| s.run.as_ref().map(|r| r.pid as i32)).collect();
+            protected.push(std::process::id() as i32);
+            match crate::monitor::end(pid as i32, start, args["kill"].as_bool() == Some(true), &protected) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => bad(stream, e.into()),
+            }
         }
         // Authentication prompts: wait for news after `version` (long poll).
         ("GET", ["auth", "wait", version]) => {

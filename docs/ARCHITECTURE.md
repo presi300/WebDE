@@ -206,7 +206,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `access.rs`, `password.rs`, `trust.rs` | logging in (see above) |
 | `tls.rs` | HTTPS: the certificate, and the TLS relay |
 | `kiosk.rs` | the kiosk's sway settings |
-| `monitor.rs` | the system monitor's numbers |
+| `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `icons.rs` | app icons (the session's window icons, the server's app list) |
 | `cursors.rs` | cursor themes, served to the page as images |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
@@ -262,12 +262,12 @@ The components (`web/packages/shell/src/components/`):
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups
 - `Mobile.tsx`: the mobile shell
-- `WebApps.tsx`: opens Settings (loaded on first use) and the system monitor
+- `WebApps.tsx`: opens Settings and the system monitor (each loaded on first use)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
 - `Devices.tsx`: devices, and the login and lock screens
 - `Kiosk.tsx`: the kiosk's settings (in Displays & input)
 - `Sound.tsx`, `Media.tsx`: sound and media
-- `Monitor.tsx`: the system monitor
+- `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history; `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
 - `FileDialog.tsx`: apps' file dialogs
 - `Auth.tsx`: password prompts
 - `ui.tsx`: shared pieces (icons, popovers, menus, dialogs, toasts)
@@ -366,7 +366,9 @@ folders; none touches a running WebDE or anything user-wide.
   keyboard; a rename dialog takes Enter and Escape; an app's file dialog lists, selects by
   keyboard, finds a folder below by searching, opens it, goes up and returns the file; an
   app's notification shows its actions and can be dismissed; desktop widgets are added and
-  removed from their menus; the launcher opens the system monitor; an authentication prompt
+  removed from their menus; the launcher opens the system monitor, which finds a process by its command
+  line and ends it with Delete, ends an app from its menu, shows a resource in detail and
+  marks this tab's session; an authentication prompt
   (faked in the page) takes the password with Enter; the session picker opens a session; a
   mobile session shows its home screen and quick settings; a password change elsewhere locks
   the browser, whose lock screen refuses a wrong password and takes the right one; without

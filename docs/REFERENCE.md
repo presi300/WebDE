@@ -738,10 +738,20 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   movement it reports. When a game locks the pointer and the browser won't capture the
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
-- **System monitor** (app menu, or the status menu): the machine's CPU (per
-  core), memory, GPU (busy, VRAM), network, disks, temperatures and busiest processes;
-  WebDE's server; and per session the bandwidth to and from its tabs, and the CPU and
-  memory of its compositor and apps (and the heaviest of them), with graphs.
+- **System monitor** (app menu, or the status menu), laid out like Windows' Task Manager:
+  - *Processes*: every app and process in one table, in groups (apps with windows,
+    background processes, WebDE's own, and other users' with *Other users*), with CPU,
+    memory and disk use, sortable by any column and searchable by name, command line or
+    PID. An app opens to show its processes. **End task** (the button, Delete, or the
+    right-click menu) closes an app's windows or ends a process; *Force quit* (Shift+Delete)
+    stops it at once. Only WebDE's user's processes can be ended, and not WebDE itself or a
+    session's compositor (end the session instead).
+  - *Performance*: CPU (per core), memory, each disk (activity, read and write, and its
+    filesystems), network, GPU and WebDE's streaming, each with a graph of the last minute;
+    the one picked is shown in large with its details.
+  - *Sessions*: each session with its status, what it sends to and receives from browsers,
+    and its CPU and memory; the one picked with a graph, its apps (each can be ended), and
+    *Open in this tab* and *End session*.
 - **Desktop**: app shortcuts (from the app menu, "Add to desktop", or any command),
   arranged by dragging; widgets (clock, sticky note, stream monitor).
 - **Appearance**: dark/light theme, accent colour, wallpaper (presets, a colour or an image
@@ -999,7 +1009,13 @@ loopback host names are accepted (against DNS rebinding).
   letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise).
 - `GET /api/apps`: installed apps (`id`, `name`, `exec`, `icon`, `comment`,
   `generic_name`, `keywords`, `categories`, `terminal`); `GET /api/icon/<name or app id>`: an icon.
-- `GET /api/monitor`: system, WebDE and per-session load (rates since the last call).
+- `GET /api/monitor`: the system monitor's numbers (rates since the last call): the machine
+  (CPU, memory, GPU, network, temperatures, each disk with its activity and filesystems),
+  WebDE's server, each session (traffic, compositor, apps), and every process (`pid`,
+  `start`, `name`, `cmd`, `cpu`, `rss_kb`, `io_bps`, `mine`, `session`, `app`, `role`).
+- `POST /api/monitor/end` `{pid, start, kill?}`: end a process (SIGTERM; `kill`: SIGKILL).
+  Only WebDE's user's, the one started at `start`, and not the server or a session's
+  compositor.
 - `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.
 - `POST /api/upload` (headers `X-Dir`, `X-Name`, body: the file): save a file from the
   browser's device (an existing name gets a number); `{path}`.

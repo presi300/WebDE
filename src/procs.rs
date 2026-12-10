@@ -216,7 +216,8 @@ pub fn apps(state: &State) -> Vec<App> {
 }
 
 /// The session's running apps for other sessions' pages: each app's root
-/// pid and the names it goes by (app ids and program names, lowercase).
+/// pid, the names it goes by (app ids and program names, lowercase), and
+/// its name and icon as shown (for the system monitor).
 /// A move follows the pid: an app hidden in the tray keeps running under
 /// another name once its windows are gone.
 pub fn running_report(state: &State) -> Json {
@@ -226,7 +227,7 @@ pub fn running_report(state: &State) -> Json {
             let mut names: Vec<String> = ["icon", "exe", "name"].iter().filter_map(|k| a[*k].as_str()).filter(|n| !n.is_empty()).map(str::to_lowercase).collect();
             names.sort();
             names.dedup();
-            out.push(json!({"pid": a["pid"], "names": names, "windows": a["windows"].as_array().map_or(0, Vec::len)}));
+            out.push(json!({"pid": a["pid"], "names": names, "label": a["name"], "icon": a["icon"], "windows": a["windows"].as_array().map_or(0, Vec::len)}));
         }
     }
     out.sort_by_key(|a| a["pid"].as_i64());

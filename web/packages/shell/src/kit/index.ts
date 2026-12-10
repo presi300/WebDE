@@ -9,4 +9,5 @@ export { Badge, Button, Chip, cls, Icon, IconButton, type ButtonProps, type Butt
 export { OptionCards, SearchField, Select, Slider, Tabs, TextArea, TextField, Toggle, type SearchFieldProps, type TextFieldProps } from './fields';
 export { anchorOf, arrowNav, ContextMenu, Dialog, Menu, placeNear, Popover, Tooltip, usePopover, type Anchor, type MenuItem } from './overlays';
 export { Highlight, List, ListItem, Panel, Section, SettingRow, Toast } from './layout';
+export { Graph, SortHeader, type Series } from './data';
 export { accentColors, applyTheme, contrast, parseHex } from './theme';
