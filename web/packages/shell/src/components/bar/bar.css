@@ -108,10 +108,6 @@
 .calendar { padding: 0; width: 252px; }
 .cal-today { display: flex; flex-direction: column; padding: 0 var(--space-1) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .cal-today b { font-size: var(--text-lg); }
-.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
-.cal-month { border: 0; background: transparent; color: inherit; font-weight: var(--weight-strong); padding: 4px 8px; border-radius: var(--radius-sm); }
-.cal-month:not(:disabled):hover { background: var(--hover); }
-.cal-month:disabled { opacity: 1; cursor: default; }
 
 .sessions-menu { width: 360px; }
 .session-actions { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-1); margin-top: var(--space-1); border-top: 1px solid var(--border); }

@@ -1,0 +1,151 @@
+// Choosing by eye: cards (with pictures), colours, and real components
+// drawn small for the pictures (Miniature). Apart from fields.tsx, so the
+// main script doesn't carry them (Settings does).
+
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
+import { cls, Icon, type LucideIcon } from './Button';
+
+export interface CardOption<T extends string> {
+  value: T;
+  label: string;
+  description?: string;
+  icon?: LucideIcon;
+  /** A picture of the choice: real components drawn small (Miniature), a
+   * wallpaper, a sample of text. */
+  preview?: ReactNode;
+  disabled?: boolean;
+}
+
+/** One of a few choices, as cards (a radio group): 'card' puts each one's
+ * picture (or its icon) over its name and a line about it; 'compact' its
+ * icon and words in a row. The chosen one has the accent's ring and a
+ * check. The arrows move between them, past disabled ones. */
+export function OptionCards<T extends string>({ value, options, onChange, label, columns, minWidth, look = 'card' }: {
+  value: T;
+  options: readonly CardOption<T>[];
+  onChange: (v: T) => void;
+  label: string;
+  /** Cards side by side (otherwise as many as fit, `minWidth` wide or more). */
+  columns?: number;
+  minWidth?: number;
+  look?: 'card' | 'compact';
+}) {
+  const open = options.filter((o) => !o.disabled);
+  const move = (e: KeyboardEvent, by: number) => {
+    e.preventDefault();
+    if (!open.length) return;
+    const i = open.findIndex((o) => o.value === value);
+    const next = open[i < 0 ? 0 : (i + by + open.length) % open.length];
+    onChange(next.value);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
+  };
+  const chosen = open.some((o) => o.value === value);
+  const grid = columns ? `repeat(${columns}, minmax(0, 1fr))` : minWidth ? `repeat(auto-fill, minmax(${minWidth}px, 1fr))` : undefined;
+  return (
+    <div className={cls('k-cards', look === 'compact' && 'k-compact')} role="radiogroup" aria-label={label} style={grid ? { gridTemplateColumns: grid } : undefined}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={on} disabled={o.disabled}
+            tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
+            className={cls('k-card', on && 'k-on', o.preview !== undefined && 'k-has-preview')} onClick={() => onChange(o.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
+              else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+            }}>
+            {o.preview !== undefined && <span className="k-card-preview">{o.preview}</span>}
+            <span className="k-card-head">
+              {o.icon && o.preview === undefined && <Icon icon={o.icon} size={look === 'compact' ? 'md' : 'sm'} />}
+              <span className="k-card-words">
+                <b>{o.label}</b>
+                {o.description && <span className="k-card-text">{o.description}</span>}
+              </span>
+              <span className="k-card-check">{on && <Icon icon={Check} size="sm" />}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Colours to pick from, each with its name, and with `custom` one more,
+ * "Other…", that opens the browser's colour picker (a colour that isn't
+ * one of them shows there). A radio group: the arrows move and choose. */
+export function Swatches({ value, colors, onChange, label, custom }: {
+  value: string;
+  colors: readonly { color: string; name: string }[];
+  onChange: (color: string) => void;
+  label: string;
+  custom?: boolean;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const known = colors.some((c) => same(c.color, value));
+  const move = (e: KeyboardEvent, by: number) => {
+    e.preventDefault();
+    const i = colors.findIndex((c) => same(c.color, value));
+    const next = colors[i < 0 ? (by > 0 ? 0 : colors.length - 1) : (i + by + colors.length) % colors.length];
+    onChange(next.color);
+    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.color)}"]`) as HTMLElement | null)?.focus();
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+  };
+  const pick = () => { const p = picker.current; if (!p) return; try { p.showPicker(); } catch { p.click(); } };
+  return (
+    <span className="k-swatches" role="radiogroup" aria-label={label}>
+      {colors.map((c, i) => {
+        const on = same(c.color, value);
+        return (
+          <button key={c.color} type="button" role="radio" data-value={c.color} aria-checked={on} aria-label={c.name} title={c.name}
+            tabIndex={on || (!known && !custom && i === 0) ? 0 : -1}
+            className={cls('k-swatch', on && 'k-on')} style={{ background: c.color }} onClick={() => onChange(c.color)} onKeyDown={keys} />
+        );
+      })}
+      {custom && (
+        <button type="button" role="radio" aria-checked={!known} tabIndex={known ? -1 : 0} className={cls('k-swatch-other', !known && 'k-on')}
+          title={known ? 'Another colour' : `Another colour: ${value}`} onClick={pick} onKeyDown={keys}>
+          <span className="k-swatch-dot" style={known ? undefined : { background: value }} />Other…
+          <input ref={picker} type="color" tabIndex={-1} aria-hidden value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'}
+            onChange={(e) => onChange(e.target.value)} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Real components drawn small, for a picture of a choice: `children` are
+ * laid out at `width` × `height` and scaled by `scale`, or with `fit` to
+ * the width there is. Nothing inside can be clicked or focused; to a
+ * screen reader it's a picture, `label`. */
+export function Miniature({ width, height, scale = 0.5, fit, label, children, className }: {
+  width: number;
+  height: number;
+  scale?: number;
+  fit?: boolean;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fitted, setFitted] = useState(scale);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!fit || !el) return;
+    const measure = () => { if (el.clientWidth) setFitted(el.clientWidth / width); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit, width]);
+  const k = fit ? fitted : scale;
+  return (
+    <span ref={ref} className={cls('k-mini', className)} role="img" aria-label={label}
+      style={fit ? { width: '100%', height: height * k } : { width: width * k, height: height * k }}>
+      <span className="k-mini-inner" inert aria-hidden style={{ width, height, transform: `scale(${k})` }}>{children}</span>
+    </span>
+  );
+}

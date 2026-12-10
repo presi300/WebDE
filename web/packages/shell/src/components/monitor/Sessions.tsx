@@ -2,11 +2,10 @@
 // what it sends to browsers and what it uses; the one picked below, with a
 // graph, its apps, and ways to open it, end it or end its apps.
 
-import type { CSSProperties } from 'react';
 import { CircleStop, ExternalLink, Power, Smartphone } from 'lucide-react';
 import { api, manager, toasts, type App, type MonitorSession, type MonitorStats } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, EmptyState, Graph, Icon, IconButton, Stats, type MenuItem } from '../../kit';
+import { Badge, Button, DataTable, EmptyState, Graph, Icon, IconButton, Stats, type Column, type MenuItem } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, bits, bytes, HISTORY, kib, pct, type History } from './data';
 
@@ -31,41 +30,22 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
     { label: 'End session…', icon: Power, danger: true, action: () => endSession(x) },
   ];
   if (!list.length) return <div className="mon-page"><EmptyState icon={Power} title="No sessions are running">Start one from the sessions button in the bar.</EmptyState></div>;
-  const heat = (v: number) => ({ '--heat': Math.min(1, v) } as CSSProperties);
+  const status = (x: MonitorSession) => (x.state !== 'running' ? 'Starting' : x.responding === false ? 'Not responding' : x.attached ? `Open in ${x.attached} tab${x.attached > 1 ? 's' : ''}` : 'Not open');
+  const columns: Column<MonitorSession>[] = [
+    { id: 'name', label: 'Session', cellClass: () => 'mon-name',
+      value: (x) => <>{x.mobile && <Icon icon={Smartphone} size="sm" />}<span className="mon-label">{x.name}</span>{manager.activeId === x.id && <Badge>This tab</Badge>}</> },
+    { id: 'status', label: 'Status', cellClass: (x) => (x.responding === false ? 'mon-bad' : 'k-weak'), value: status },
+    { id: 'down', label: 'To browsers', align: 'end', value: (x) => bits(x.down_bps) },
+    { id: 'up', label: 'From browsers', align: 'end', value: (x) => bits(x.up_bps) },
+    { id: 'cpu', label: 'CPU', align: 'end', heat: (x) => used(x).cpu / HEAT_CPU, value: (x) => pct(used(x).cpu) },
+    { id: 'mem', label: 'Memory', align: 'end', value: (x) => kib(used(x).mem) },
+  ];
   return (
     <div className="mon-page mon-sessions">
-      <div className="mon-table-wrap mon-sessions-table" tabIndex={0} aria-label="Sessions"
-        onKeyDown={(e) => {
-          const i = list.indexOf(cur);
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); onPick(list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].id); }
-          else if (e.key === 'Enter') openHere(cur);
-          else if (e.key === 'Delete') endSession(cur);
-        }}>
-        <table className="k-table mon-table">
-          <thead><tr>
-            <th><span className="mon-th">Session</span></th><th><span className="mon-th">Status</span></th>
-            <th className="k-end"><span className="mon-th">To browsers</span></th><th className="k-end"><span className="mon-th">From browsers</span></th>
-            <th className="k-end"><span className="mon-th">CPU</span></th><th className="k-end"><span className="mon-th">Memory</span></th>
-          </tr></thead>
-          <tbody>
-            {list.map((x) => {
-              const u = used(x);
-              const status = x.state !== 'running' ? 'Starting' : x.responding === false ? 'Not responding' : x.attached ? `Open in ${x.attached} tab${x.attached > 1 ? 's' : ''}` : 'Not open';
-              return (
-                <tr key={x.id} className={x === cur ? 'k-on' : undefined} data-id={x.id} onClick={() => onPick(x.id)} onDoubleClick={() => openHere(x)}
-                  onContextMenu={(e) => { onPick(x.id); openMenu(e, menu(x)); }}>
-                  <td className="mon-name">{x.mobile && <Icon icon={Smartphone} size="sm" />}<span className="mon-label">{x.name}</span>{manager.activeId === x.id && <Badge>This tab</Badge>}</td>
-                  <td className={x.responding === false ? 'mon-bad' : 'k-weak'}>{status}</td>
-                  <td className="k-end">{bits(x.down_bps)}</td>
-                  <td className="k-end">{bits(x.up_bps)}</td>
-                  <td className="k-end k-heat" style={heat(u.cpu / HEAT_CPU)}>{pct(u.cpu)}</td>
-                  <td className="k-end">{kib(u.mem)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable className="mon-table-wrap mon-sessions-table" label="Sessions" layout="auto" columns={columns} rows={list} rowKey={(x) => x.id}
+        selected={cur?.id} onSelect={onPick} onOpen={(id) => { const x = list.find((y) => y.id === id); if (x) openHere(x); }}
+        onContextMenu={(id, at) => { const x = list.find((y) => y.id === id); if (x) openMenu(at, menu(x)); }}
+        onKeyDown={(e) => { if (e.key === 'Delete' && cur) { e.preventDefault(); endSession(cur); } }} />
       {cur && (
         <div className="mon-session">
           <div className="mon-detail-head">

@@ -29,7 +29,8 @@ code shows a better one, but keep each component's job and its rules.
 - **In the gallery.** A new component, or a new prop, goes into `#gallery` with all its
   states in the same change.
 - **Small.** No new dependency without asking. Big, seldom-used parts load on demand. The
-  main script stays under 500 KB.
+  main script stays under 500 KB: a component only a lazily loaded screen uses gets a file
+  of its own (`table.tsx`, `meter.tsx`, `choosers.tsx`), so the main script doesn't carry it.
 
 ## At a glance
 
@@ -62,10 +63,10 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | SliderRow | built | sound menu, sound settings, quick settings |
 | Stats | new | status menu, streaming "Right now", performance |
 | EmptyState | new | lists with nothing in them |
-| DataTable | new (from `k-table`) | processes, sessions, file dialog, devices |
+| DataTable | built | processes, sessions; file dialog, devices |
 | Graph, SortHeader | keep (SortHeader goes into DataTable) | monitor, status |
-| Meter | new | monitor resources, status menu |
-| Calendar | new | clock |
+| Meter | built | monitor resources; status menu |
+| Calendar | built | clock |
 | Popover, ContextMenu, Tooltip | keep | everywhere |
 | Menu | extend | right-click menus, bar menus |
 | Dialog | keep | questions, renaming, passwords |
@@ -251,44 +252,52 @@ place of a list that's empty.
 
 ## Data
 
-**DataTable** (new, from `k-table` in the monitor).
+**DataTable** (built, in `kit/table.tsx`).
 
 ```ts
 interface Column<R> {
   id: string; label: string; align?: 'start' | 'end'; width?: string;
   /** A total or summary over the label (the monitor's "41%" over CPU). */
-  summary?: ReactNode;
-  value: (r: R) => ReactNode; sort?: (a: R, b: R) => number;
-  /** 0–1: tints the cell (busy values), as the monitor does today. */
+  summary?: string;
+  value: (r: R) => ReactNode; sortable?: boolean;
+  /** 0–1: tints the cell (busy values), as the monitor does. */
   heat?: (r: R) => number;
+  cellClass?: (r: R) => string | undefined;
 }
-{ columns: Column<R>[]; rows: readonly R[]; rowKey: (r: R) => string;
-  groups?: readonly { key: string; title: string; rows: readonly R[]; open?: boolean }[];
-  sort?: { column: string; dir: 'asc' | 'desc' }; onSort?: (s) => void;
-  selected?: string; onSelect?: (key: string) => void; onOpen?: (key: string) => void;
-  onContextMenu?: (key: string, e: React.MouseEvent) => void;
-  empty?: ReactNode; label: string }
+{ columns: Column<R>[]; rows?: readonly R[]; rowKey: (r: R) => string;
+  groups?: readonly { key: string; title: string; rows: readonly R[]; count?: number;
+    open?: boolean; onToggle?: (open: boolean) => void }[];
+  sort?: { column: string; dir: 'asc' | 'desc' }; onSort?: (column: string) => void;
+  selected?: string | null; onSelect?: (key: string) => void; onOpen?: (key: string) => void;
+  onContextMenu?: (key: string, at: MenuPoint) => void; onKeyDown?;
+  rowTitle?; rowClass?; empty?: ReactNode; label: string; layout?: 'fixed' | 'auto' }
 ```
 
-A real `<table>`. Headers are SortHeaders. Group rows are ListGroup headings across the
-table. ↑ and ↓ move the selection, Enter calls `onOpen`, and the menu key or Shift+F10
-calls `onContextMenu`. Long tables render only the rows in view. The header stays put while
-the rows scroll.
+A real `<table>`, a `<tbody>` to each group. Headers of sortable columns are SortHeaders;
+the caller sorts (so it can keep an app's processes under the app). Group headings run
+across the table, like ListGroup's, and fold with `onToggle`. ↑ and ↓ move the selection
+(Home, End), Enter calls `onOpen`, and the menu key or Shift+F10 calls `onContextMenu`
+under the row; other keys go to `onKeyDown` first. The header stays put while the rows
+scroll. It renders every row (fine for the few hundred processes a machine has); rendering
+only the rows in view is for when a table needs it.
 
-**Meter** (new). One resource: its name, its value, a detail line and its recent history.
+**Meter** (built, in `kit/meter.tsx`). One resource: its name, its value, a detail line and
+its recent history.
 
 ```ts
-{ label: string; value: string; detail?: string; series: Series[]; max?: number;
-  tone?: 'accent' | 'second'; selected?: boolean; onSelect?: () => void; size?: 'sm' | 'md' }
+{ label: string; value: string; detail?: string; series: Series[]; length: number; max?: number;
+  selected?: boolean; onSelect?: () => void; size?: 'sm' | 'md' }
 ```
 
-It draws a Graph. When it has `onSelect` it's an option in a listbox, as in the
-Performance tab's list.
+It draws a Graph: beside the words ('sm', the Performance tab's list) or under them
+('md'). When it has `onSelect` it's an option in a listbox; the list moves between them.
 
-**Calendar** (new). `{ value: Date; today: Date; onMonth?: (d: Date) => void; onPick?: (d:
-Date) => void; weekStart?: 0 | 1 }`. A month grid with today marked, previous and next
-buttons, and "Back to this month". A grid: arrows move by a day or a week, PageUp and
-PageDown by a month. Day and month names come from the browser's locale.
+**Calendar** (built, in `kit/data.tsx`). `{ month: Date; onMonth: (d: Date) => void; today:
+Date; selected?: Date; onPick?: (d: Date) => void; weekStart?: number }`. A month grid with
+today marked, previous and next buttons, and "Back to this month" away from it. A grid:
+arrows move by a day or a week, PageUp and PageDown by a month, Home and End to the week's
+ends, Enter picks. Day and month names come from the browser's language; weeks start on
+Monday (as the clock always did) unless `weekStart` says otherwise.
 
 ## Overlays and feedback
 
@@ -368,7 +377,7 @@ screen with its bars (Desktop & bars) is next.
 
 ## Building them
 
-Order, so each step builds on what's there (steps 1 to 3 are done):
+Order, so each step builds on what's there (steps 1 to 4 are done):
 
 1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
    SettingRow, Stats, EmptyState.

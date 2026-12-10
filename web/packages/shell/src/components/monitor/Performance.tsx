@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { MonitorStats } from '@webde/client';
-import { Graph, Stats, type Series } from '../../kit';
+import { Graph, Meter, Stats, type Series } from '../../kit';
 import { bits, bytes, dur, HISTORY, kib, pct, rate, type History } from './data';
 
 interface Resource {
@@ -127,14 +127,11 @@ export function Performance({ stats, hist, picked, onPick }: { stats: MonitorSta
           e.preventDefault();
           const next = list[Math.max(0, Math.min(list.length - 1, n))];
           onPick(next.id);
-          (e.currentTarget.querySelector(`[data-id="${CSS.escape(next.id)}"]`) as HTMLElement | null)?.focus();
+          (e.currentTarget.querySelectorAll('[role=option]')[list.indexOf(next)] as HTMLElement | undefined)?.focus();
         }}>
         {list.map((x) => (
-          <button key={x.id} type="button" role="option" data-id={x.id} aria-selected={x === r} tabIndex={x === r ? 0 : -1}
-            className={x === r ? 'mon-resource k-on' : 'mon-resource'} onClick={() => onPick(x.id)}>
-            <Graph series={x.series} length={HISTORY} max={x.max} height={34} label={x.name} className="mon-thumb" />
-            <span className="mon-resource-text"><b>{x.name}</b><small>{x.summary}</small></span>
-          </button>
+          <Meter key={x.id} className="mon-resource" label={x.name} value={x.summary} series={x.series} length={HISTORY} max={x.max}
+            selected={x === r} onSelect={() => onPick(x.id)} />
         ))}
       </div>
       <div className="mon-detail">

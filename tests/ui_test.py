@@ -65,9 +65,10 @@ default shell in headless Chromium through the DevTools protocol:
              a known app isn't asked again, Forget (skipped without the
              portal frontend)
   widgets    the desktop's menu adds a clock and a note; each widget's
-             menu removes it
+             menu removes it; the bar's clock shows the month, PageDown the
+             next, and back
   monitor    the launcher finds the system monitor, which shows the
-             machine and the sessions
+             machine and the sessions; a group of processes folds
   auth       an authentication prompt (the server's answers faked) asks
              for the password, with the field focused; Enter sends it
   picker     with no session shown, the picker lists them; one opens
@@ -1091,6 +1092,19 @@ def main():
             for kind in ("clock", "note"):
                 context_menu(f".desk-widget.kind-{kind}", "Remove widget")
                 tab.until(f"document.querySelectorAll('.desk-widget.kind-{kind}').length === {had[kind]}", 5, f"the {kind} widget removed")
+            # The bar's clock opens the month, today marked; PageDown goes to
+            # the next month, and "Back to this month" back.
+            tab.js("document.querySelector('.bar .clock').click()")
+            tab.until("document.querySelector('.calendar-popover .k-calendar-day.k-today')", 5, "the calendar, today marked")
+            month = tab.js("document.querySelector('.k-calendar-month').textContent")
+            tab.js("document.querySelector('.k-calendar-day.k-today').focus()")
+            press("PageDown", "PageDown", 34)
+            tab.until(f"document.querySelector('.k-calendar-month').textContent !== {json.dumps(month)}", 5, "PageDown to show the next month")
+            check(tab.js("document.activeElement?.classList.contains('k-calendar-day')"), "a day keeps the keyboard")
+            tab.js("document.querySelector('.k-calendar-back').click()")
+            tab.until(f"document.querySelector('.k-calendar-month').textContent === {json.dumps(month)}", 5, "back to this month")
+            press("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.calendar-popover')", 5, "Escape to close it")
 
         def monitor():
             # A test app of two processes, ended one at a time from the monitor.
@@ -1112,7 +1126,11 @@ def main():
             tab.js("[...document.querySelectorAll('.app-menu .app-item')].find(b => b.innerText.includes('System monitor')).click()")
             tab.until("document.querySelector('.sysmon .mon-processes tbody tr[data-key]')", 20, "the processes")
             groups = tab.js("[...document.querySelectorAll('.mon-processes .k-table-group')].map(g => g.innerText)")
-            check(any(g.startswith("WebDE (") for g in groups), f"WebDE's own processes in a group ({groups})")
+            check(any(g.startswith("WebDE") for g in groups), f"WebDE's own processes in a group ({groups})")
+            # A group folds from its heading.
+            tab.js("[...document.querySelectorAll('.mon-processes .k-table-group-toggle')].find(b => b.innerText.startsWith('WebDE')).click()")
+            tab.until("[...document.querySelectorAll('.mon-processes .k-table-group-toggle')].find(b => b.innerText.startsWith('WebDE')).getAttribute('aria-expanded') === 'false'", 5, "WebDE's group folded")
+            tab.js("[...document.querySelectorAll('.mon-processes .k-table-group-toggle')].find(b => b.innerText.startsWith('WebDE')).click()")
             shot("monitor")
             # One process of the app: found by its command line, ended with Delete.
             tab.js("document.querySelector('.mon-search input').focus()")

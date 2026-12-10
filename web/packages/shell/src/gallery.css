@@ -30,3 +30,5 @@
 .gallery-mini-body { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
 .gallery-titlebars .k-titlebar { border-radius: var(--radius-sm); }
 .gallery-levels { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.gallery-meters { display: flex; flex-direction: column; gap: 2px; }
+.gallery-table-box { max-height: 240px; border: 1px solid var(--border); border-radius: var(--radius-sm); }

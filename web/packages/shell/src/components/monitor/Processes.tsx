@@ -3,10 +3,10 @@
 // own, other users'), sortable, searchable, and ended from here: a button,
 // Delete, or the right-click menu.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight, CircleStop, Layers, SearchX, TriangleAlert } from 'lucide-react';
 import { api, toasts, type App, type MonitorApp, type MonitorStats, type ProcessStat } from '@webde/client';
-import { Button, Chip, EmptyState, Icon, scrollToShow, SearchField, SortHeader, type MenuItem } from '../../kit';
+import { Button, Chip, DataTable, EmptyState, Icon, SearchField, Toolbar, type Column, type MenuItem, type RowGroup } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, kib, pct, rate } from './data';
 
@@ -106,44 +106,40 @@ async function end(l: Line, kill: boolean) {
   }
 }
 
+interface Row { line: Line; child?: boolean }
+
 export function Processes({ stats, installed, onSession }: { stats: MonitorStats; installed: App[]; onSession: (id: string) => void }) {
   const [query, setQuery] = useState('');
   const [allUsers, setAllUsers] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
 
   // The rows as shown: groups, their lines sorted, an app's processes
   // under it when it's open (or the search finds them).
   const groups = useMemo(() => grouped(stats, installed, allUsers), [stats, installed, allUsers]);
-  const rows = useMemo(() => {
-    const out: ({ group: Group; count: number } | { line: Line; child?: boolean })[] = [];
+  const shown = useMemo(() => {
     const by = sorter(sort.key, sort.dir);
-    for (const g of groups) {
+    return groups.map((g) => {
       const lines = g.lines.filter((l) => matches(l, q)).sort(by);
-      if (!lines.length) continue;
-      out.push({ group: g, count: lines.length });
+      const rows: Row[] = [];
       for (const l of lines) {
-        out.push({ line: l });
+        rows.push({ line: l });
         if (l.app && (open.has(l.key) || (q && l.app.procs.length > 1))) {
-          for (const p of [...l.app.procs].sort((a, b) => a.pid - b.pid)) out.push({ line: procLine(p, l.session), child: true });
+          for (const p of [...l.app.procs].sort((a, b) => a.pid - b.pid)) rows.push({ line: procLine(p, l.session), child: true });
         }
       }
-    }
-    return out;
+      return { g, rows, count: lines.length };
+    });
   }, [groups, q, sort, open]);
-  const lines = rows.flatMap((r) => ('line' in r ? [r.line] : []));
+  const lines = shown.flatMap((x) => x.rows.map((r) => r.line));
   const current = lines.find((l) => l.key === selected) || null;
 
-  useEffect(() => {
-    scrollToShow(tableRef.current, tableRef.current?.querySelector('tr.k-on'));
-  }, [selected]);
-
   const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-  const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: NUMERIC.includes(key) ? -1 : 1 }));
-  const sorted = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? 'asc' : 'desc') : null);
+  const fold = (key: string, isOpen: boolean) => setFolded((f) => { const n = new Set(f); if (isOpen) n.delete(key); else n.add(key); return n; });
+  const sortBy = (key: string) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key: key as SortKey, dir: NUMERIC.includes(key as SortKey) ? -1 : 1 }));
 
   const menu = (l: Line): MenuItem[] => {
     const sid = l.app?.session || l.proc?.session;
@@ -154,74 +150,58 @@ export function Processes({ stats, installed, onSession }: { stats: MonitorStats
     ];
   };
 
+  // The table moves the selection and opens (Enter: an app's processes);
+  // here, → and ← open and close an app, Delete ends.
   const onKey = (e: KeyboardEvent) => {
-    const i = lines.findIndex((l) => l.key === selected);
-    const go = (n: number) => { e.preventDefault(); const l = lines[Math.max(0, Math.min(lines.length - 1, n))]; if (l) setSelected(l.key); };
-    if (e.key === 'ArrowDown') go(i + 1);
-    else if (e.key === 'ArrowUp') go(i < 0 ? 0 : i - 1);
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(lines.length - 1);
-    else if (current?.app && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Enter')) {
+    if (current?.app && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
-      if ((e.key === 'ArrowRight') !== open.has(current.key) || e.key === 'Enter') toggle(current.key);
+      if ((e.key === 'ArrowRight') !== open.has(current.key)) toggle(current.key);
     } else if (current && e.key === 'Delete') { e.preventDefault(); end(current, e.shiftKey); }
   };
 
   const sys = stats.system;
   const memUsed = (sys.mem_total_kb - sys.mem_available_kb) / Math.max(1, sys.mem_total_kb);
   const diskBusy = Math.max(0, ...sys.disks.map((d) => d.busy ?? 0));
-  const heat = (v: number): CSSProperties => ({ '--heat': Math.min(1, v) } as CSSProperties);
+  const isOpen = (l: Line) => open.has(l.key) || (!!q && !!l.app && l.app.procs.length > 1);
+  const columns: Column<Row>[] = [
+    {
+      id: 'name', label: 'Name', sortable: true, cellClass: (r) => (r.child ? 'mon-name mon-child' : 'mon-name'),
+      value: ({ line: l }) => (
+        <>
+          {l.app
+            ? <button type="button" className="mon-twist" tabIndex={-1} aria-label={isOpen(l) ? 'Hide its processes' : 'Show its processes'} onClick={(e) => { e.stopPropagation(); toggle(l.key); }}>
+                <Icon icon={isOpen(l) ? ChevronDown : ChevronRight} size="sm" />
+              </button>
+            : <span className="mon-twist" />}
+          {l.app && <AppIcon name={l.icon} label={l.name} size={16} />}
+          <span className="mon-label">{l.name}</span>
+          {l.app && l.app.procs.length > 1 && <span className="k-weak"> ({l.app.procs.length})</span>}
+        </>
+      ),
+    },
+    { id: 'pid', label: 'PID', align: 'end', width: '88px', sortable: true, cellClass: () => 'k-weak', value: (r) => r.line.pid ?? '' },
+    { id: 'session', label: 'Session', width: '120px', sortable: true, cellClass: () => 'k-weak', value: (r) => r.line.session },
+    { id: 'cpu', label: 'CPU', summary: pct(sys.cpu), align: 'end', width: '96px', sortable: true, heat: (r) => r.line.cpu / HEAT_CPU, value: (r) => pct(r.line.cpu) },
+    { id: 'mem', label: 'Memory', summary: pct(memUsed * 100), align: 'end', width: '96px', sortable: true, heat: (r) => (r.line.mem / Math.max(1, sys.mem_total_kb)) * 8, value: (r) => kib(r.line.mem) },
+    { id: 'io', label: 'Disk', summary: pct(diskBusy), align: 'end', width: '96px', sortable: true, heat: (r) => r.line.io / HEAT_IO, value: (r) => (r.line.proc && !r.line.proc.mine ? '' : rate(r.line.io)) },
+  ];
+  const tableGroups: RowGroup<Row>[] = shown.filter((x) => x.rows.length).map((x) => ({
+    key: x.g.key, title: x.g.label, rows: x.rows, count: x.count, open: !folded.has(x.g.key), onToggle: (o) => fold(x.g.key, o),
+  }));
 
   return (
     <div className="mon-page mon-processes">
-      <div className="mon-toolbar">
-        <SearchField value={query} onChange={setQuery} placeholder="Search by name or PID" className="mon-search" onEnter={() => { if (lines[0]) setSelected(lines[0].key); }} />
-        <Chip on={allUsers} onChange={setAllUsers}>Other users</Chip>
-        <span className="mon-grow" />
-        <Button disabled={!current || !!current.locked} title={current?.locked} onClick={() => current && end(current, false)}>End task</Button>
-      </div>
-      <div className="mon-table-wrap" ref={tableRef} tabIndex={0} onKeyDown={onKey} aria-label="Processes">
-        <table className="k-table mon-table">
-          <colgroup><col /><col className="mon-c-pid" /><col className="mon-c-session" /><col className="mon-c-num" /><col className="mon-c-num" /><col className="mon-c-num" /></colgroup>
-          <thead><tr>
-            <SortHeader label="Name" sorted={sorted('name')} onSort={() => sortBy('name')} />
-            <SortHeader label="PID" align="end" sorted={sorted('pid')} onSort={() => sortBy('pid')} />
-            <SortHeader label="Session" sorted={sorted('session')} onSort={() => sortBy('session')} />
-            <SortHeader label="CPU" sub={pct(sys.cpu)} align="end" sorted={sorted('cpu')} onSort={() => sortBy('cpu')} />
-            <SortHeader label="Memory" sub={pct(memUsed * 100)} align="end" sorted={sorted('mem')} onSort={() => sortBy('mem')} />
-            <SortHeader label="Disk" sub={pct(diskBusy)} align="end" sorted={sorted('io')} onSort={() => sortBy('io')} />
-          </tr></thead>
-          <tbody>
-            {rows.map((r) => {
-              if ('group' in r) return <tr key={`g:${r.group.key}`} className="k-table-group"><td colSpan={6}>{r.group.label} ({r.count})</td></tr>;
-              const l = r.line;
-              const isOpen = open.has(l.key) || (!!q && !!l.app && l.app.procs.length > 1);
-              return (
-                <tr key={l.key} className={l.key === selected ? 'k-on' : undefined} data-key={l.key} title={l.title}
-                  onClick={() => setSelected(l.key)} onDoubleClick={() => l.app && toggle(l.key)}
-                  onContextMenu={(e) => { setSelected(l.key); openMenu(e, menu(l)); }}>
-                  <td className={r.child ? 'mon-name mon-child' : 'mon-name'}>
-                    {l.app
-                      ? <button type="button" className="mon-twist" tabIndex={-1} aria-label={isOpen ? 'Hide its processes' : 'Show its processes'} onClick={(e) => { e.stopPropagation(); toggle(l.key); }}>
-                          <Icon icon={isOpen ? ChevronDown : ChevronRight} size="sm" />
-                        </button>
-                      : <span className="mon-twist" />}
-                    {l.app && <AppIcon name={l.icon} label={l.name} size={16} />}
-                    <span className="mon-label">{l.name}</span>
-                    {l.app && l.app.procs.length > 1 && <span className="k-weak"> ({l.app.procs.length})</span>}
-                  </td>
-                  <td className="k-end k-weak">{l.pid ?? ''}</td>
-                  <td className="k-weak">{l.session}</td>
-                  <td className="k-end k-heat" style={heat(l.cpu / HEAT_CPU)}>{pct(l.cpu)}</td>
-                  <td className="k-end k-heat" style={heat((l.mem / Math.max(1, sys.mem_total_kb)) * 8)}>{kib(l.mem)}</td>
-                  <td className="k-end k-heat" style={heat(l.io / HEAT_IO)}>{l.proc && !l.proc.mine ? '' : rate(l.io)}</td>
-                </tr>
-              );
-            })}
-            {!lines.length && <tr><td colSpan={6}>{q ? <EmptyState icon={SearchX} title={`Nothing is called “${query.trim()}”`}>Search matches names, command lines and process IDs.</EmptyState> : <span className="k-weak">Measuring…</span>}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <Toolbar className="mon-toolbar" label="Processes"
+        start={<>
+          <SearchField value={query} onChange={setQuery} placeholder="Search by name or PID" className="mon-search" onEnter={() => { if (lines[0]) setSelected(lines[0].key); }} />
+          <Chip on={allUsers} onChange={setAllUsers}>Other users</Chip>
+        </>}
+        end={<Button disabled={!current || !!current.locked} title={current?.locked} onClick={() => current && end(current, false)}>End task</Button>} />
+      <DataTable className="mon-table-wrap" label="Processes" columns={columns} groups={tableGroups} rowKey={(r) => r.line.key} rowTitle={(r) => r.line.title}
+        sort={{ column: sort.key, dir: sort.dir === 1 ? 'asc' : 'desc' }} onSort={sortBy}
+        selected={selected} onSelect={setSelected} onOpen={(k) => { const l = lines.find((x) => x.key === k); if (l?.app) toggle(k); }}
+        onContextMenu={(k, at) => { const l = lines.find((x) => x.key === k); if (l) openMenu(at, menu(l)); }} onKeyDown={onKey}
+        empty={q ? <EmptyState icon={SearchX} title={`Nothing is called “${query.trim()}”`}>Search matches names, command lines and process IDs.</EmptyState> : <span className="k-weak">Measuring…</span>} />
     </div>
   );
 }

@@ -2,13 +2,13 @@
 // for checking the look (and for shell developers to see what there is).
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
-import { useLayoutEffect, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, cls, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Miniature, NavList, OptionCards, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, SortHeader, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
+  accentColors, applyTheme, Badge, Button, Calendar, Chip, cls, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, Meter, Miniature, NavList, OptionCards, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Toast, Toggle, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -27,6 +27,8 @@ const MENU: MenuItem[] = [
   { separator: true },
   { label: 'Delete', icon: Trash2, danger: true, action: () => {} },
 ];
+
+const TODAY = new Date();
 
 export function Gallery() {
   const [dark, setDark] = useState(true);
@@ -50,6 +52,10 @@ export function Gallery() {
   const [btnStyle, setBtnStyle] = useState<'icons' | 'circles'>('icons');
   const [placement, setPlacement] = useState<'left' | 'right'>('left');
   const [mode, setMode] = useState<'dark' | 'light'>('dark');
+  const [meter, setMeter] = useState('cpu');
+  const [tableOpen, setTableOpen] = useState(true);
+  const [calMonth, setCalMonth] = useState(() => new Date(TODAY.getFullYear(), TODAY.getMonth(), 1));
+  const [calDay, setCalDay] = useState<Date | undefined>(undefined);
   const [levels, setLevels] = useState({ firefox: 80, music: 130, muted: true });
   useLayoutEffect(() => applyTheme({ ...DEFAULT_THEME, mode: dark ? 'dark' : 'light', accent, radius }), [dark, accent, radius]);
   return (
@@ -254,23 +260,27 @@ export function Gallery() {
         </Panel>
 
         <Panel>
-          <Section title="Data" description="A graph over time (one series, or a pair), and a sortable table with shaded cells.">
+          <Section title="Data" description="Facts (Stats), a graph over time (one series, or a pair), resources (Meter, as a list's options and wider), a sortable table with groups that fold and shaded cells (DataTable), a month (Calendar).">
             <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms · congested' }]} />
             <Stats look="plain" items={[{ label: 'Utilization', value: '21%' }, { label: 'Processes', value: 312 }, { label: 'Up for', value: '3 days' }, { label: 'Speed', value: '3.4 GHz' }]} />
             <Graph series={[{ values: WAVE }]} length={40} max={100} grid label="Example graph" />
             <Graph series={[{ values: WAVE }, { values: WAVE2, tone: 'second' }]} length={40} height={40} label="Example pair" />
-            <table className="k-table">
-              <thead><tr>
-                <SortHeader label="Name" sorted={sortBy === 'n' ? 'asc' : null} onSort={() => setSortBy('n')} />
-                <SortHeader label="CPU" sub="21%" align="end" sorted={sortBy === 'c' ? 'desc' : null} onSort={() => setSortBy('c')} />
-              </tr></thead>
-              <tbody>
-                <tr className="k-table-group"><td colSpan={2}>Apps (3)</td></tr>
-                {[...ROWS].sort((a, b) => (sortBy === 'n' ? a.n.localeCompare(b.n) : b.c - a.c)).map((r, n) => (
-                  <tr key={r.n} className={n === 0 ? 'k-on' : undefined}><td>{r.n}</td><td className="k-end k-heat" style={{ '--heat': r.c / 25 } as CSSProperties}>{r.c}%</td></tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="gallery-meters" role="listbox" aria-label="Resources">
+              <Meter label="CPU" value="21%  3.40 GHz" series={[{ values: WAVE }]} length={40} max={100} selected={meter === 'cpu'} onSelect={() => setMeter('cpu')} />
+              <Meter label="Network" value="↓ 1.2 Mbit/s  ↑ 80 kbit/s" series={[{ values: WAVE }, { values: WAVE2, tone: 'second' }]} length={40} selected={meter === 'net'} onSelect={() => setMeter('net')} />
+            </div>
+            <Meter size="md" label="Memory" value="6.1 GiB of 16 GiB" detail="38 % in use" series={[{ values: WAVE }]} length={40} max={100} />
+            <DataTable label="Example table" className="gallery-table-box" rowKey={(r) => r.n} selected={picked === 1 ? ROWS[0].n : null} onSelect={() => setPicked(1)}
+              columns={[
+                { id: 'n', label: 'Name', sortable: true, value: (r) => r.n },
+                { id: 'c', label: 'CPU', summary: '21%', align: 'end', width: '90px', sortable: true, heat: (r) => r.c / 25, value: (r) => `${r.c}%` },
+              ]}
+              sort={{ column: sortBy, dir: sortBy === 'n' ? 'asc' : 'desc' }} onSort={(c) => setSortBy(c as 'n' | 'c')}
+              groups={[
+                { key: 'apps', title: 'Apps', rows: [...ROWS].sort((a, b) => (sortBy === 'n' ? a.n.localeCompare(b.n) : b.c - a.c)), open: tableOpen, onToggle: setTableOpen },
+                { key: 'none', title: 'Background processes', rows: [{ n: 'pipewire', c: 1 }] },
+              ]} />
+            <Calendar month={calMonth} onMonth={setCalMonth} today={TODAY} selected={calDay} onPick={setCalDay} />
           </Section>
         </Panel>
 

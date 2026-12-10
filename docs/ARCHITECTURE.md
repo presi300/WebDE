@@ -256,7 +256,7 @@ In `packages/shell/src/`:
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, choosers (cards with pictures, colours, levels), lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars and window cards (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
+| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, choosers (cards with pictures, colours, levels), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars and window cards (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 
 The components (`web/packages/shell/src/components/`):

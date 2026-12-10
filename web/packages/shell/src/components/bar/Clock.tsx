@@ -1,8 +1,7 @@
 // The clock, and its calendar.
 
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { cls, IconButton, Popover, usePopover } from '../../kit';
+import { Calendar, cls, Popover, usePopover } from '../../kit';
 import { timeFormat, useShell } from '../../shell/config';
 import type { ModuleProps } from './modules';
 
@@ -30,37 +29,21 @@ export function ClockModule({ vertical, size, props }: ModuleProps) {
         <span className="time">{time}</span>
         {date && (vertical || size >= 40 ? <small>{day}</small> : <span className="date">{day}</span>)}
       </button>
-      {anchor && <Popover anchor={anchor} onClose={close} className="calendar-popover" label="Calendar"><Calendar now={now} /></Popover>}
+      {anchor && <Popover anchor={anchor} onClose={close} className="calendar-popover" label="Calendar"><DayAndMonth now={now} /></Popover>}
     </>
   );
 }
 
-function Calendar({ now }: { now: Date }) {
+/** Today, and the month's calendar (this month first). */
+function DayAndMonth({ now }: { now: Date }) {
   const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
-  const first = (month.getDay() + 6) % 7; // weeks start on Monday
-  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  const isToday = (d: number) => d === now.getDate() && month.getMonth() === now.getMonth() && month.getFullYear() === now.getFullYear();
-  const names = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString([], { weekday: 'narrow' }));
-  const thisMonth = month.getMonth() === now.getMonth() && month.getFullYear() === now.getFullYear();
   return (
     <div className="calendar">
       <div className="cal-today">
         <b>{now.toLocaleDateString([], { weekday: 'long' })}</b>
         <span className="k-weak">{now.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</span>
       </div>
-      <div className="cal-head">
-        <IconButton size="sm" icon={ChevronLeft} label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} />
-        <button type="button" className="cal-month" title={thisMonth ? undefined : 'Back to this month'} disabled={thisMonth}
-          onClick={() => setMonth(new Date(now.getFullYear(), now.getMonth(), 1))}>
-          {month.toLocaleDateString([], { month: 'long', year: 'numeric' })}
-        </button>
-        <IconButton size="sm" icon={ChevronRight} label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} />
-      </div>
-      <div className="cal-grid">
-        {names.map((n, i) => <span key={`h${i}`} className="cal-dow">{n}</span>)}
-        {cells.map((d, i) => <span key={i} className={d && isToday(d) ? 'today' : ''}>{d ?? ''}</span>)}
-      </div>
+      <Calendar month={month} onMonth={setMonth} today={now} />
     </div>
   );
 }
