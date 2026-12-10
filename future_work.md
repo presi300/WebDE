@@ -43,7 +43,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 *Reordered 2026-12-10: protocols, streaming and zero-copy video come before the rest of the shell work.*
 
-4. **Streaming and protocols:** measure first (with the log points bugs 12–14 need), then 15's frame timing protocols, 8 (zero-copy), the bugs pinned for this pass (10–14), 18, 7, 2, then 17 (needs 2's settings). The rest of 15 after 8, or as filler between larger items.
+4. **Streaming and protocols:** 15 (protocols) first, then measure (with the log points bugs 12–14 need), 8 (zero-copy), the bugs pinned for this pass (10–14), 18, 7, 2, then 17 (needs 2's settings).
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 5. **The shell, still open:** 26 (PWA), 3's UI, 16's settings.
@@ -120,16 +120,26 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - IME: give the browser's input method the app's surrounding text.
     - Notifications: send `ActivationToken` (an xdg-activation token) before `ActionInvoked`, as the spec says (found by 9's session test, 2026-12-09). Apps come to the front after a click on their notification anyway (the 5 s grace after a click in the shell), but with the token they don't depend on it.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
-15. Wayland protocols (all supported by smithay 0.7; mostly wiring):
-    - Worth doing:
+15. Wayland protocols (additions and order approved 2026-12-10; "ours": Smithay 0.7 has no usable code for it), one commit per step:
+    1. Frame timing, with log points to compare before and after (bugs 12–14):
         - content-type-v1: apps say "game", "video" or "photo"; choose video vs lossless from the first frame instead of guessing from update rate.
         - presentation-time: tell apps when each frame was shown (WebDE knows when it went out), for smooth pacing in mpv, Chromium/Electron and games.
-        - tablet-v2: pen pressure and tilt from the browser's Pointer Events (iPad + Apple Pencil, Surface pen, Wacom) for Krita, GIMP, Inkscape. Currently listed as excluded in docs/REFERENCE.md; update that.
-        - pointer-gestures: touchpad pinch and swipe reach apps as gestures (browser pinch arrives as Ctrl+wheel; Safari has gesture events).
-    - Smaller value:
-        - xdg-foreign (v2): portal dialogs (Flatpak file pickers, prompts) belong to the app's window: centred on it, kept with it.
-        - security-context: tell Flatpak-sandboxed clients apart and keep privileged globals (data-control, maybe layer-shell) from them. Decide per protocol: Discord's Flatpak may need layer-shell.
+        - fifo-v1 and commit-timing-v1: frame pacing for Vulkan (Mesa) without relying on frame callbacks alone; SDL3 picks Wayland by default only with fifo. May move SDL3 games from X11 to Wayland: try real games.
+    2. Drawing:
         - single-pixel-buffer: solid fills (GTK4, mpv's black bars); needs frame.rs to handle that buffer type.
+        - alpha-modifier-v1: apps fade a surface (Wine's Wayland driver uses it); needs blending in frame.rs.
+    3. Windows:
+        - xdg-foreign (v2): portal dialogs (Flatpak file pickers, prompts) belong to the app's window: centred on it, kept with it.
+        - xdg-toplevel-icon (ours: Smithay 0.7's kills Electron apps): icons for windows without a desktop file, in the task bar, switcher and overview.
+        - xdg-toplevel-drag (ours): a browser tab or dock dragged out becomes a window under the pointer, which can then snap.
+        - xdg-session-management (ours; was "later" under 21): apps name their windows, so restoring matches them exactly.
+    4. Input:
+        - pointer-gestures: touchpad pinch and swipe reach apps as gestures (browser pinch arrives as Ctrl+wheel; Safari has gesture events).
+        - tablet-v2: pen pressure and tilt from the browser's Pointer Events (iPad + Apple Pencil, Surface pen, Wacom) for Krita, GIMP, Inkscape. Currently listed as excluded in docs/REFERENCE.md; update that.
+        - xwayland-keyboard-grab: X11 virtual machines and remote desktops can ask for every key.
+    5. security-context: tell Flatpak-sandboxed clients apart and keep privileged globals (data-control, maybe layer-shell) from them. Decide per protocol: Discord's Flatpak may need layer-shell.
+    6. With zero-copy (8), not before: color-representation-v1 (ours): the right colours for video players' YUV buffers.
+    - Not planned: pointer-warp (a page can't move the pointer), color-management (the stream is 8-bit sRGB), ext-workspace and window lists (the shell does it, and they'd show every window to every app), background blur (effects are pinned).
 16. Add extra capabilities such as:
     - Every session:
         - Setting the icon theme
@@ -140,8 +150,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - Configure networking
 17. Add a "game overlay" that allows the user to configure streaming settings while running a game, without having to go to the settings. The overlay settings should only apply when a game is running, and the same (game-specific) settings should also be available in the Settings app.
 18. Look into further performance optimizations, especially for clients not on the local network... The desktop experience on those when I tried it was quite poor and there is probably a bit of room for improvement.
-21. Automatic failure recovery: done (see done_work.md), apart from:
-    - Later: Wayland's session-management protocol (apps name their windows, so matching is exact) once it's stable and Smithay and the toolkits support it; check its status first.
 23. We need to provide ample and simple-to-read documentation for both humans and agents that explains contributing and proper usage/setup of WebDE.
 26. Installable web app (PWA): a web app manifest and icons so Chromium/Edge (and Safari on macOS and iOS) can install WebDE as an app: its own window, no address bar or tabs, more shortcuts reach it than in a tab (Keyboard Lock in full screen). Window Controls Overlay so the shell's bar can sit in the title bar area. The kiosk then runs Chromium with `--app=` instead of a hidden-UI browser. A service worker only for caching the shell's files (never the stream or the API). Icons and manifest follow the new look (12).
 27. Proper Tailscale/VPN support (added 2026-12-09; the design is under 5's "VPN mode"). Doesn't need WebDE-auth:
