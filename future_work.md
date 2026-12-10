@@ -133,7 +133,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Notification centre: past notifications, not only pop-ups. *Done 2026-12-10: in the clock's menu beside the calendar (a dot on the clock), kept by the session for later viewers, with Clear all and Do not disturb; on a phone in the panel.*
     - One quick settings panel on the desktop (sound, microphone, session, streaming quality, log out), like the phone mode's. *Done 2026-12-10: the Quick settings bar widget (in the default bar instead of Sound and Status, which stay as widgets); one panel shared with the phone's sheet.*
     - Context menus where they're expected: desktop, taskbar items, title bars. *Done 2026-12-10: the three were there; added apps' own actions (`[Desktop Action]`, in the launcher's, the task bar's and the phone's menus) and a test of all of them. Snapping and desktops add their items to the window menu with their parts.*
-    - An overview effect that shows all windows (look at GNOME).
+    - An overview effect that shows all windows (look at GNOME). *Done 2026-12-10: All windows (Super+W as KDE's, the desktop's menu, a bar widget): every window side by side, search, keys, loaded on demand. The file dialog loads on demand too now, to keep the main script small.*
     - "Virtual desktops" per session. Sessions are entirely separate from virtual desktops, but we should support them per session (look at GNOME/KDE Plasma).
 15. Wayland protocols (all supported by smithay 0.7; mostly wiring):
     - Worth doing:

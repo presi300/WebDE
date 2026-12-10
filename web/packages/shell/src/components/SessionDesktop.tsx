@@ -1,17 +1,22 @@
 // One session's windows, with notices when the session isn't here.
 
-import { useCallback } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, Icon, MessageCard } from '../kit';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { AppShortcutsRequests } from './AppShortcuts';
-import { FileDialogs } from './FileDialog';
+import { overview } from './overview/state';
+
+// Seldom needed: loaded when first shown.
+const Overview = lazy(() => import('./overview/Overview'));
+const FileDialogs = lazy(() => import('./FileDialog').then((m) => ({ default: m.FileDialogs })));
 
 export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
   useEmitter(s);
   useEmitter(manager);
+  useEmitter(overview);
   // The session measures this element: it's the output the apps see.
   const ref = useCallback((el: HTMLDivElement | null) => s.setDesktop(el), [s]);
   const wins = [...s.wins.values()];
@@ -28,7 +33,8 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
       {wins.filter((w) => w.kind === 'layer').map((w) => <LayerSurface key={w.id} s={s} w={w} />)}
       {wins.filter((w) => w.kind === 'override').map((w) => <Override key={w.id} s={s} w={w} />)}
       <SessionNotice s={s} />
-      {shown && <FileDialogs s={s} />}
+      {shown && overview.open && <Suspense fallback={null}><Overview s={s} /></Suspense>}
+      {shown && s.fileDialogs.length > 0 && <Suspense fallback={null}><FileDialogs s={s} /></Suspense>}
       {shown && <AppShortcutsRequests s={s} />}
     </div>
   );

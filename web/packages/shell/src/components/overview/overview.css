@@ -1,0 +1,24 @@
+/* The overview: every window, side by side, over a dimmed desktop. */
+.overview {
+  position: absolute; inset: 0; z-index: 2000000; display: flex; flex-direction: column;
+  background: color-mix(in srgb, var(--bg, #111) 55%, transparent);
+  backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  animation: overview-in 0.16s ease-out;
+}
+@keyframes overview-in { from { opacity: 0; } }
+.overview-head { flex: none; display: flex; justify-content: center; align-items: center; height: 72px; }
+.overview-search { width: min(420px, calc(100% - 64px)); }
+.overview-search input { height: 38px; }
+.overview-rows {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: 16px; padding: 0 32px 32px;
+}
+.overview-row { display: flex; justify-content: center; align-items: flex-end; gap: 16px; }
+.overview-item { flex: none; animation: overview-card 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes overview-card { from { opacity: 0; transform: scale(0.94); } }
+.overview .k-wcard-main { background: color-mix(in srgb, var(--surface-solid) 70%, transparent); box-shadow: var(--shadow-lg); }
+.overview .k-wcard-main:hover { background: var(--surface-solid); }
+.overview .k-wcard.k-active .k-wcard-main { background: var(--surface-solid); box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-lg); }
+.overview .k-wcard-still { aspect-ratio: auto; height: var(--ov-still-h); }
+.overview .k-wcard-still > canvas { width: 100%; height: 100%; object-fit: contain; }
+.overview-empty { flex: 1; display: grid; place-items: center; color: var(--text-weak); padding-bottom: 72px; }

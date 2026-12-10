@@ -6,6 +6,7 @@ import { keyCodes, keyNames, launch, manager, shortcuts, toasts, type Binding, t
 import { appLabel, loadApps, windowsOf } from '../components/bar/apps';
 import { toggleLauncher } from '../components/bar/launcher';
 import { switchWindows } from '../components/WindowSwitcher';
+import { overview } from '../components/overview/state';
 import { logOut } from './logout';
 
 /** The window in front in this tab, if any. */
@@ -75,6 +76,7 @@ async function runSteps(steps: Step[] | undefined) {
 const ACTIONS: ShellAction[] = [
   { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
+  { id: 'overview', label: 'Show all windows', run: () => overview.toggle() },
   { id: 'close', label: 'Close the window', run: () => { const f = focused(); if (f) f.s.close(f.w); } },
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
   { id: 'tile-left', label: 'Snap the window to the left half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'left' ? null : 'left'); } },
@@ -100,7 +102,8 @@ export const kindOf = (action: string): Kind =>
 export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence' && id !== 'multi';
 
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, Super
- * and the arrows snap and maximize, as on other desktops; and Alt+` too, as
+ * and the arrows snap and maximize, Super+W shows all windows (as KDE's),
+ * as on other desktops; and Alt+` too, as
  * browsers keep Alt+Tab (where the browser or the system keeps a key, it
  * never gets here). */
 const DEFAULTS: Binding[] = [
@@ -111,6 +114,7 @@ const DEFAULTS: Binding[] = [
   { keys: 'Super+ArrowLeft', action: 'tile-left' },
   { keys: 'Super+ArrowRight', action: 'tile-right' },
   { keys: 'Super+ArrowUp', action: 'maximize' },
+  { keys: 'Super+KeyW', action: 'overview' },
 ];
 
 export function installShortcuts() {
@@ -122,5 +126,5 @@ export function installShortcuts() {
 export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
-  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp',
+  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW',
 ]);

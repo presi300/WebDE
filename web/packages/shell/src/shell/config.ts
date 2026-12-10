@@ -12,7 +12,7 @@ export type Edge = 'top' | 'bottom' | 'left' | 'right';
 
 export type BarWidgetType =
   | 'menu' | 'pinned' | 'tasks' | 'run' | 'spacer' | 'separator' | 'clock'
-  | 'sessions' | 'sound' | 'clipboard' | 'status' | 'tray' | 'settings' | 'keyboard' | 'media' | 'quick';
+  | 'sessions' | 'sound' | 'clipboard' | 'status' | 'tray' | 'settings' | 'keyboard' | 'media' | 'quick' | 'overview';
 
 export interface BarWidget {
   id: string;

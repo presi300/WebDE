@@ -808,13 +808,19 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   - **App's own**: see Portals, Global shortcuts; apps ask for these themselves.
 
   The defaults are **Super** on its own and **Alt+F1** for Apps, **Alt+`** and **Alt+Tab**
-  to switch windows (with Shift, backwards), and **Super+Left**, **Super+Right** and
-  **Super+Up** to snap a window to a half or maximize it. A key is recorded by pressing it (a modifier on its own
+  to switch windows (with Shift, backwards), **Super+Left**, **Super+Right** and
+  **Super+Up** to snap a window to a half or maximize it, and **Super+W** for all windows. A key is recorded by pressing it (a modifier on its own
   counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
   gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
   Ctrl+W…) are marked: they reach WebDE only in full screen in Chromium (keyboard lock) or
   on the machine's own screen. **Back to the defaults** undoes this browser's changes.
+- **All windows** (the overview; **Super+W**, **Show all windows** in the desktop's menu,
+  or the **All windows** bar widget): every window of the session side by side over the
+  dimmed desktop, each as large as fits and never larger than it is, minimized ones dimmed.
+  Typing finds windows by title or app; the arrows pick one and Enter brings it forward, as
+  does a click; middle-click closes one, right-click gives its menu. Escape clears the
+  search, then closes; so does a click on the empty space. (A phone shows its switcher.)
 - **Window switcher** (**Alt+`** or **Alt+Tab**; see **Shell shortcuts**): the session's
   windows, most recent first, minimized ones too (dimmed, marked "Minimized"), with the window
   before the one in front picked. Tab (or the shortcut again) moves on, Shift+Tab back, Q
