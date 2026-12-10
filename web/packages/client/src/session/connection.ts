@@ -141,7 +141,7 @@ export abstract class Connection extends Emitter {
         const kind = new Uint8Array(m.data, 0, 1)[0];
         if (kind === 2) this.onCursor(m.data);
         else if (kind === 3) this.onClipboardImage(m.data);
-        else if (kind === 4) { if (this.isActive && audioPref.on) this.player.push(m.data); }
+        else if (kind === 4 || kind === 8) { if (this.isActive && audioPref.on) this.player.push(m.data); }
         else if (kind === 5) this.onIcon(m.data);
         else if (kind === 6) this.onDragIcon(m.data);
         break;

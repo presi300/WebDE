@@ -96,8 +96,13 @@ icon buffer, which kills Chromium/Electron; icons come from `.desktop` files ins
 - **Audio** (needs PulseAudio or PipeWire with pipewire-pulse, and `pactl`/`parec`/`pacat`,
   all in the devshell): each instance creates a virtual sink "WebDE (<socket>)" and a
   virtual microphone. Apps launched from WebDE play into the sink (`PULSE_SINK`,
-  `PIPEWIRE_NODE`); its output is streamed to the page as 48 kHz stereo PCM (silence is
-  not sent) and played with a small jitter buffer. The browser's microphone feeds the
+  `PIPEWIRE_NODE`); its output is streamed to the page in 10 ms chunks of 48 kHz stereo
+  (silence is not sent) and played with a small jitter buffer. It's sent as Opus (encoded
+  with FFmpeg's libopus, decoded by the browser with WebCodecs) at the bitrate of the
+  browser's **Sound quality** setting (Settings → Streaming: high 160 kbit/s, the default;
+  standard 96; low 48), or uncompressed (about 1.5 Mbit/s while something plays) when that
+  setting says so or the browser can't decode Opus (WebCodecs needs a secure page). A
+  browser whose decoder keeps failing switches itself to uncompressed. The browser's microphone feeds the
   virtual source (`PULSE_SOURCE`). The devices start unmuted (the sound server would
   otherwise bring back a mute from another session), they don't become the server's
   default speaker or microphone, and WebDE's own streams stay on them (its capture never
@@ -328,6 +333,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
+| `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; see Audio) |
 | | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
 | | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
 | | | `browser.sound` | `true` (play the session's sound) |
@@ -1099,7 +1105,7 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
 `seq` shown), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
 browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
-this session), `spawn`, `set_clipboard`, `audio` (playback on/off), `mic_off`, `rel`
+this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
 `ime_preedit`, `ime_commit`, `text` (from a phone keyboard: committed to a text-input app,
 typed as keys otherwise), `drag_start`, `drag_cancel`, `drop_begin`, `drop_end`,
@@ -1152,7 +1158,10 @@ Session → browser (binary):
   region).
 - cursor image: `u8 2 | u32 w | u32 h | i32 hotspotX | i32 hotspotY | RGBA`
 - clipboard image: `u8 3 | PNG`
-- audio: `u8 4 | s16le stereo 48 kHz` (10 ms chunks)
+- audio: `u8 4 | s16le stereo 48 kHz` (10 ms chunks), or, when the page said it decodes
+  Opus and its settings ask for it, `u8 8 | u8 flags | Opus packet` (one per 10 ms; flags:
+  1 = the first packet of a new stream, for a new decoder). After sound stops, 100 ms of
+  silence is still encoded, then nothing until sound comes back.
 - window icon: `u8 5 | u32 id | u8 mimeLen | mime | data` (SVG or PNG)
 - drag icon: `u8 6 | u32 w | u32 h | i32 -offsetX | i32 -offsetY | RGBA` (0×0: none)
 
@@ -1168,8 +1177,8 @@ Session → browser (binary):
   slower than natively, and a 4K window costs more CPU than it should.
 - Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes
   through GBM/EGL, which NVIDIA supports on recent drivers.
-- Audio is uncompressed PCM (~1.5 Mbit/s while something plays): fine on a LAN, heavy
-  remotely. Apps that use PipeWire directly and *record* audio get the sink's monitor
+- The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app
+  sound is compressed (Opus). Apps that use PipeWire directly and *record* audio get the sink's monitor
   instead of the microphone (PipeWire has one target variable for both); PulseAudio apps
   are fine.
 - Drag and drop doesn't cross between X11 and Wayland apps (smithay's X window manager

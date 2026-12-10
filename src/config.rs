@@ -220,6 +220,9 @@ pub struct Stream {
     /// "standard" 0.5.
     #[serde(deserialize_with = "resolution")]
     pub resolution: f64,
+    /// How the session's sound is sent: Opus at a bitrate, or uncompressed
+    /// (also what browsers that can't decode Opus get).
+    pub sound: Sound,
 }
 
 fn resolution<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -313,6 +316,32 @@ pub enum Prefer {
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
+pub enum Sound {
+    /// 48 kHz stereo PCM, ~1.5 Mbit/s while something plays.
+    Uncompressed,
+    /// Opus at 160 kbit/s: hard to tell from uncompressed.
+    #[default]
+    High,
+    /// Opus at 96 kbit/s.
+    Standard,
+    /// Opus at 48 kbit/s, for slow connections.
+    Low,
+}
+
+impl Sound {
+    /// Opus's bitrate in kbit/s, or None for uncompressed.
+    pub fn opus_kbps(self) -> Option<u32> {
+        match self {
+            Sound::Uncompressed => None,
+            Sound::High => Some(160),
+            Sound::Standard => Some(96),
+            Sound::Low => Some(48),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
 pub enum Quality {
     /// Lossless while bandwidth allows, lossy and video when it's short
     /// or a window is busy.
@@ -396,7 +425,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0 }
+        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sound: Sound::High }
     }
 }
 
@@ -478,6 +507,9 @@ pub struct Cli {
     /// When a window being resized is told its new size [default: auto]
     #[arg(long, env = "WEBDE_RESIZE", value_enum)]
     pub resize: Option<Resize>,
+    /// How sound is sent: Opus at high/standard/low quality, or uncompressed [default: high]
+    #[arg(long, env = "WEBDE_SOUND", value_enum)]
+    pub sound: Option<Sound>,
     /// Debug: check partial frame updates against full copies
     #[arg(long, env = "WEBDE_CHECK_DAMAGE", action = ArgAction::SetTrue)]
     pub check_damage: bool,
@@ -610,6 +642,7 @@ impl Cli {
         add("max_fps", "stream.max_fps", val(&self.max_fps));
         add("max_kbps", "stream.max_kbps", val(&self.max_kbps));
         add("resize", "stream.resize", val(&self.resize));
+        add("sound", "stream.sound", val(&self.sound));
         add("log_level", "log_level", val(&self.log_level));
         add("device_links", "device_links", val(&self.device_links));
         add("password_file", "password_file", val(&self.password_file));

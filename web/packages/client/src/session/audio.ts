@@ -1,8 +1,9 @@
-// Audio: the host streams app audio as 48 kHz stereo s16le PCM in 10 ms
-// chunks (silence isn't sent). An AudioWorklet plays it from a small
-// jitter buffer. The microphone, when shared, goes the other way as 48 kHz
-// mono. One AudioContext serves all sessions of the tab; each session has
-// its own player.
+// Audio: the host streams app audio in 10 ms chunks of 48 kHz stereo
+// (silence isn't sent), as Opus where this browser decodes it (WebCodecs)
+// and its settings ask for compressed sound, otherwise as s16le PCM. An
+// AudioWorklet plays it from a small jitter buffer. The microphone, when
+// shared, goes the other way as 48 kHz mono PCM. One AudioContext serves
+// all sessions of the tab; each session has its own player.
 
 import { serverSettings } from './prefs';
 
@@ -13,18 +14,19 @@ class Player extends AudioWorkletProcessor {
     super();
     this.buf = new Float32Array(RATE * 2); // 1 s of interleaved stereo
     this.r = 0; this.n = 0; this.playing = false;
-    this.port.onmessage = (e) => this.push(new Int16Array(e.data));
+    // Int16Array (PCM) or Float32Array (decoded Opus), interleaved stereo.
+    this.port.onmessage = (e) => this.push(e.data, e.data instanceof Float32Array ? 1 : 1 / 32768);
   }
   drop(samples) { // whole frames only, to keep L/R aligned
     samples -= samples % 2;
     this.r = (this.r + samples) % this.buf.length;
     this.n -= samples;
   }
-  push(s) {
+  push(s, k) {
     const cap = this.buf.length;
     if (this.n + s.length > cap) this.drop(this.n + s.length - cap);
     let w = (this.r + this.n) % cap;
-    for (let i = 0; i < s.length; i++) { this.buf[w] = s[i] / 32768; w = (w + 1) % cap; }
+    for (let i = 0; i < s.length; i++) { this.buf[w] = s[i] * k; w = (w + 1) % cap; }
     this.n += s.length;
     // Fell behind (a network hiccup): skip ahead rather than lag forever.
     if (this.n > 0.25 * RATE * 2) this.drop(this.n - 0.06 * RATE * 2);
@@ -161,11 +163,40 @@ export const audioPref = {
   set on(v: boolean) { localStorage.setItem('webde-audio', v ? 'on' : 'off'); },
 };
 
+const OPUS: AudioDecoderConfig = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2 };
+let opusSupport: Promise<boolean> | null = null;
+
+/** Whether this browser decodes Opus (WebCodecs, on secure pages). */
+export function canDecodeOpus(): Promise<boolean> {
+  opusSupport ??= (async () => {
+    try {
+      return typeof AudioDecoder !== 'undefined' && (await AudioDecoder.isConfigSupported(OPUS)).supported === true;
+    } catch { return false; }
+  })();
+  return opusSupport;
+}
+
+/** Decoders that failed in a row before Opus is given up for PCM. */
+const OPUS_TRIES = 3;
+
 export class Player {
   node: AudioWorkletNode | null = null;
   private pending: Promise<void> | null = null;
   /** Without AudioWorklet: chunks are scheduled as buffers back to back. */
   private fallback: { ctx: AudioContext; at: number } | null = null;
+  private decoder: AudioDecoder | null = null;
+  /** Timestamps for the decoder's chunks (µs; only their order matters). */
+  private ts = 0;
+  private opusFailures = 0;
+  /** Opus failed here: the session is asked for PCM instead. */
+  opusBroken = false;
+  /** Called once Opus is given up. */
+  onOpusFailed: (() => void) | null = null;
+
+  /** Whether to ask for Opus. */
+  async opus(): Promise<boolean> {
+    return !this.opusBroken && await canDecodeOpus();
+  }
 
   async start(): Promise<boolean> {
     const c = await audioContext();
@@ -185,21 +216,85 @@ export class Player {
     return c.state === 'running';
   }
 
+  /** A sound message from the session: `u8 4 | s16le stereo PCM` or
+   * `u8 8 | u8 flags | Opus packet` (flags: 1 = a new stream). */
   push(buf: ArrayBuffer) {
-    if (this.fallback) { this.schedule(buf); return; }
-    if (!this.node) return;
-    const pcm = buf.slice(1); // own, aligned buffer
-    this.node.port.postMessage(pcm, [pcm]);
+    const kind = new Uint8Array(buf, 0, 1)[0];
+    if (kind === 8) this.decode(buf);
+    else this.play(new Int16Array(buf.slice(1))); // own, aligned buffer
   }
 
-  private schedule(buf: ArrayBuffer) {
+  /** Interleaved stereo samples to play. */
+  private play(s: Int16Array | Float32Array) {
+    if (this.fallback) this.schedule(s);
+    else this.node?.port.postMessage(s, [s.buffer]);
+  }
+
+  private decode(buf: ArrayBuffer) {
+    if (this.opusBroken) return;
+    const bytes = new Uint8Array(buf);
+    if (bytes.length < 3) return;
+    try {
+      if ((bytes[1] & 1) || !this.decoder || this.decoder.state === 'closed') this.newDecoder();
+      this.decoder!.decode(new EncodedAudioChunk({ type: 'key', timestamp: this.ts, data: bytes.subarray(2) }));
+      this.ts += 10_000;
+    } catch (e) {
+      this.decoderFailed(e);
+    }
+  }
+
+  private newDecoder() {
+    this.closeDecoder();
+    const d: AudioDecoder = new AudioDecoder({
+      output: (a) => {
+        if (this.decoder === d) this.decoded(a);
+        else a.close();
+      },
+      error: (e) => { if (this.decoder === d) this.decoderFailed(e); },
+    });
+    d.configure(OPUS);
+    this.decoder = d;
+  }
+
+  private decoded(a: AudioData) {
+    this.opusFailures = 0;
+    const n = a.numberOfFrames;
+    const l = new Float32Array(n), r = new Float32Array(n);
+    try {
+      a.copyTo(l, { planeIndex: 0, format: 'f32-planar' });
+      if (a.numberOfChannels > 1) a.copyTo(r, { planeIndex: 1, format: 'f32-planar' });
+      else r.set(l);
+    } finally {
+      a.close();
+    }
+    const s = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { s[2 * i] = l[i]; s[2 * i + 1] = r[i]; }
+    this.play(s);
+  }
+
+  private decoderFailed(e: unknown) {
+    console.error('sound: Opus decoding failed', e);
+    this.closeDecoder();
+    if (++this.opusFailures >= OPUS_TRIES && !this.opusBroken) {
+      this.opusBroken = true;
+      this.onOpusFailed?.();
+    }
+  }
+
+  private closeDecoder() {
+    const d = this.decoder;
+    this.decoder = null;
+    try { if (d && d.state !== 'closed') d.close(); } catch { /* already closed */ }
+  }
+
+  private schedule(s: Int16Array | Float32Array) {
     const f = this.fallback!;
-    const s = new Int16Array(buf.slice(1));
+    const k = s instanceof Float32Array ? 1 : 1 / 32768;
     const frames = s.length >> 1;
     if (!frames) return;
     const b = f.ctx.createBuffer(2, frames, 48000);
     const l = b.getChannelData(0), r = b.getChannelData(1);
-    for (let i = 0; i < frames; i++) { l[i] = s[2 * i] / 32768; r[i] = s[2 * i + 1] / 32768; }
+    for (let i = 0; i < frames; i++) { l[i] = s[2 * i] * k; r[i] = s[2 * i + 1] * k; }
     const now = f.ctx.currentTime;
     // Start 60 ms ahead after a gap (jitter room); skip ahead if far behind.
     if (f.at < now || f.at > now + 0.3) f.at = now + 0.06;
@@ -211,6 +306,7 @@ export class Player {
   }
 
   close() {
+    this.closeDecoder();
     this.node?.disconnect();
     this.node = null;
     this.pending = null;

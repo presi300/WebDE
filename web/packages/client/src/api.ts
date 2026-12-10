@@ -119,7 +119,12 @@ export interface StreamSettings {
   /** The share of the screen's pixels apps render at, 0.25 to 1 (applied
    * by the page, see prefs.ts). */
   resolution?: Resolution;
+  /** How sound is sent: Opus at high, standard or low quality, or
+   * uncompressed (also what browsers without Opus get). */
+  sound: Sound;
 }
+
+export type Sound = 'uncompressed' | 'high' | 'standard' | 'low';
 
 /** A share of the screen's pixels, 0.25 to 1. */
 export type Resolution = number;

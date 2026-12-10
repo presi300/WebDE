@@ -193,7 +193,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
 | `ime.rs` | text-input-v3 from the browser's input method |
 | `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
-| `audio.rs`, `mixer.rs` | the session's sound devices and streaming; volumes |
+| `audio.rs`, `opus.rs`, `mixer.rs` | the session's sound devices and streaming (Opus encoding through FFmpeg's libopus); volumes |
 | `dbus.rs` | the private session bus |
 | `tray.rs` | StatusNotifierItem host and notifications |
 | `media.rs` | MPRIS players, for the page's media controls |

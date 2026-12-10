@@ -1,12 +1,12 @@
-// Settings → Streaming: how windows are sent to this browser (live numbers,
-// quality, resolution, video, motion, resizing, frame rate, bandwidth),
-// and the defaults other browsers start with.
+// Settings → Streaming: how windows and sound are sent to this browser
+// (live numbers, quality, resolution, video, motion, resizing, frame rate,
+// bandwidth, sound quality), and the defaults other browsers start with.
 
 import { useEffect, useState } from 'react';
-import { Gauge, Image as ImageIcon, Sparkles, Wifi } from 'lucide-react';
+import { AudioWaveform, Gauge, Image as ImageIcon, Music, Sparkles, Volume1, Wifi } from 'lucide-react';
 import {
-  clampResolution, Emitter, getPath, loadResolution, loadStreamPrefs, manager, ownResolution, saveResolution, saveStreamPrefs,
-  type Prefer, type Quality, type Resize, type StreamSettings, type VideoEncoder,
+  canDecodeOpus, clampResolution, Emitter, getPath, loadResolution, loadStreamPrefs, manager, ownResolution, saveResolution, saveStreamPrefs,
+  type Prefer, type Quality, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
@@ -14,13 +14,19 @@ import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
 
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto' };
+const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
 
 export const QUALITY: readonly { value: Quality; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'auto', label: 'Automatic', description: 'Lossless when the connection allows, lighter when it doesn’t.', icon: Gauge },
   { value: 'lossless', label: 'Lossless', description: 'Every pixel exact. Games get far fewer frames.', icon: ImageIcon },
   { value: 'balanced', label: 'Balanced', description: 'Lossy while things change, then sharpened.', icon: Sparkles },
   { value: 'low', label: 'Low bandwidth', description: 'Strong compression, for slow connections.', icon: Wifi },
+];
+export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
+  { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
+  { value: 'standard', label: 'Standard', description: 'Opus at 96 kbit/s. Good for music and calls.', icon: Volume1 },
+  { value: 'low', label: 'Low bandwidth', description: 'Opus at 48 kbit/s, for slow connections.', icon: Wifi },
+  { value: 'uncompressed', label: 'Uncompressed', description: 'About 1.5 Mbit/s while something plays.', icon: AudioWaveform },
 ];
 const VIDEO: readonly { value: VideoEncoder; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'Hardware' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
@@ -99,6 +105,20 @@ function QualityCards() {
   return <OptionCards value={eff.quality} options={QUALITY} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ quality: v })} />;
 }
 
+/** How sound is sent. Browsers that can't decode Opus get it
+ * uncompressed whatever is chosen, and say so. */
+function SoundCards() {
+  const eff = useStream();
+  const [opus, setOpus] = useState<boolean | null>(null);
+  useEffect(() => { canDecodeOpus().then(setOpus); }, []);
+  return (
+    <>
+      <OptionCards value={eff.sound} options={SOUND} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ sound: v })} />
+      {opus === false && <p className="k-weak set-note">This browser can’t decode Opus, so sound comes uncompressed.</p>}
+    </>
+  );
+}
+
 function segmented<K extends 'video' | 'prefer' | 'resize'>(key: K, options: readonly { value: NonNullable<StreamSettings[K]> & string; label: string }[]) {
   return function Segmented() {
     const eff = useStream();
@@ -167,7 +187,7 @@ const HERE = 'This browser';
 const DEFAULTS = 'Defaults for other browsers';
 
 export const STREAMING_GROUPS = {
-  [HERE]: 'How windows are sent to this browser. Changes apply at once to every session in this tab.',
+  [HERE]: 'How windows and sound are sent to this browser. Changes apply at once to every session in this tab.',
   [DEFAULTS]: 'What each browser starts with, until it chooses for itself.',
 };
 
@@ -210,6 +230,11 @@ export const streaming: SettingDef[] = [
     words: 'resize drag live', choices: RESIZE.map((x) => x.label), Control: segmented('resize', RESIZE),
   },
   {
+    id: 'stream.own.sound', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Sound quality',
+    description: 'How much the session’s sound is compressed (Opus). Lower uses less of the connection.',
+    words: 'audio sound opus compression bitrate music uncompressed pcm', choices: SOUND.map((x) => x.label), Control: SoundCards,
+  },
+  {
     id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'This browser’s streaming settings',
     description: 'Use the server’s defaults again.', words: 'reset defaults', Control: UseDefaults,
   },
@@ -236,6 +261,10 @@ export const streaming: SettingDef[] = [
   {
     id: 'stream.prefer', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Motion', words: 'default',
     ...serverSelect('stream.prefer', pairs(PREFER), 'balanced'),
+  },
+  {
+    id: 'stream.sound', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Sound quality', words: 'default audio opus',
+    ...serverSelect('stream.sound', pairs(SOUND), 'high'),
   },
   {
     id: 'stream.resize', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Window resizing', words: 'default',

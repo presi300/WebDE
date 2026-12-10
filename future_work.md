@@ -42,7 +42,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Cookie rotation: renew the device cookie regularly so a stolen copy goes stale, instead of one bearer cookie for a year. Backend only.
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 4. **The shell:** the 11/12 pass continues as the components rework (docs/COMPONENTS.md's six steps, each moving its screens onto the new components; all six steps done 2026-12-10). With it, 30 (the window switcher, shortcuts and apps' global shortcuts: done 2026-12-10, see done_work.md). Then 14 (with 4), 26 (PWA), 3's UI, 16's settings.
-5. **Streaming:** 6 (Opus; independent and cheap, can go earlier), 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI).
+5. **Streaming:** 8 (zero-copy), 7, 2, 18, then 17 (needs 2's settings and the new UI). (6, Opus sound: done 2026-12-10, see done_work.md.)
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 6. **The rest:** 15 and 10 as filler between larger items; 1 and 3's app pinning (large, touch the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
@@ -109,7 +109,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
             - Fuzz the untrusted inputs (cargo-fuzz on the ticket parser and request handlers).
             - WebDE warns when it's listening on a public address.
         - Docs state the impact of a breach accurately: full access as the WebDE user (files, browser sessions, keys), not root unless that user has passwordless sudo.
-6. Compress sound: it's sent as raw PCM (~1.5 Mbit/s while playing). Encode Opus on the host and decode it in the browser (WebCodecs AudioDecoder, with the current path as fallback).
 7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
 8. Zero-copy video: client GPU buffers are copied to the CPU and composited there before encoding. Pass dmabufs straight to the VAAPI encoder for busy windows (games, 4K).
     - Encoder restarts at each new window size stay a cost (from 28); releasing once makes them rare.

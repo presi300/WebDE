@@ -5,6 +5,7 @@
 //! says how the parts fit.
 
 mod audio;
+mod opus;
 mod dbus;
 mod procs;
 mod tls;
@@ -453,6 +454,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         launched: Default::default(),
         restore: None,
         audio_wanted: false,
+        audio_opus: false,
         visible: true,
         bus: None,
         portal_events: None,
@@ -536,14 +538,14 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
 }
 
 /// The session's sound devices (a sink apps play into, a microphone), the
-/// mixer following them, and PCM captured from the sink going to the
+/// mixer following them, and sound captured from the sink going to the
 /// browser. False if there's no sound server (or no pactl). Run again if
 /// the devices go away (restart.rs).
 pub fn start_audio(state: &mut State) -> bool {
-    let Some((audio, pcm_rx)) = audio::Audio::new(&state.socket_name) else { return false };
-    let inserted = state.loop_handle.insert_source(pcm_rx, |ev, _, state| {
-        if let channel::Event::Msg(pcm) = ev {
-            browser::send_audio(state, pcm);
+    let Some((audio, sound_rx)) = audio::Audio::new(&state.socket_name) else { return false };
+    let inserted = state.loop_handle.insert_source(sound_rx, |ev, _, state| {
+        if let channel::Event::Msg(msg) = ev {
+            browser::send_audio(state, msg);
         }
     });
     if let Err(e) = inserted {
@@ -554,6 +556,7 @@ pub fn start_audio(state: &mut State) -> bool {
         state.mixer = Some(mixer::Mixer::start(audio.sink.clone(), audio.mic_source.clone(), tx, lost));
     }
     state.audio = Some(audio);
+    browser::sound_format(state);
     true
 }
 

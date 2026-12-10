@@ -157,3 +157,4 @@
 .sc-warning > svg { flex: none; margin-top: 2px; color: var(--warning); }
 
 .sc-members { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; }
+.set-note { margin: var(--space-2) 0 0; font-size: var(--text-sm); }

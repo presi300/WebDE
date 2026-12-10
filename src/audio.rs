@@ -4,8 +4,10 @@
 //! Uses the PulseAudio protocol (`pactl`, `parec`, `pacat`), which both
 //! PulseAudio and PipeWire (pipewire-pulse) speak. Per WebDE instance:
 //! - a null sink "WebDE (<socket>)"; apps launched from WebDE are pointed at
-//!   it (`PULSE_SINK`, `PIPEWIRE_NODE`), and its monitor is recorded and sent
-//!   to the browser as 48 kHz stereo s16le PCM in 10 ms chunks;
+//!   it (`PULSE_SINK`, `PIPEWIRE_NODE`), and its monitor is recorded in
+//!   10 ms chunks of 48 kHz stereo s16le and sent to the browser as Opus
+//!   (`opus.rs`), or as that PCM where the browser can't decode Opus or
+//!   chose uncompressed sound;
 //! - a null sink for the microphone plus a remap source on its monitor, so
 //!   apps see a normal input device (`PULSE_SOURCE`); PCM from the browser
 //!   is played into that sink.
@@ -16,6 +18,8 @@
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 
 use smithay::reexports::calloop::channel::{self, Channel, Sender};
@@ -23,6 +27,11 @@ use smithay::reexports::calloop::channel::{self, Channel, Sender};
 pub const RATE: u32 = 48_000;
 /// 10 ms of stereo s16le.
 const CHUNK: usize = (RATE as usize / 100) * 2 * 2;
+/// Silent chunks still encoded after sound stops (Opus), so the browser's
+/// decoder plays out what it holds back, and both sides go quiet together.
+const QUIET_TAIL: u32 = 10;
+/// Opus couldn't be used here (no libopus): PCM from then on.
+static OPUS_BROKEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Audio {
     pub sink: String,
@@ -33,7 +42,11 @@ pub struct Audio {
     /// pacat playing into the mic sink, fed by a writer thread (so a stalled
     /// sound server can't block the compositor).
     mic: Option<(Child, SyncSender<Vec<u8>>)>,
+    /// Messages for the browser (`u8 4 | PCM` or `u8 8 | flags | Opus`).
     tx: Sender<Vec<u8>>,
+    /// Opus's bitrate in kbit/s for the browser, 0 for PCM: set by the
+    /// session, read by the capture thread at each chunk.
+    opus_kbps: Arc<AtomicU32>,
 }
 
 /// Our own streams (the capture, the microphone feed) stay on the device
@@ -88,8 +101,9 @@ fn load_module(args: &[&str]) -> Option<u32> {
 
 impl Audio {
     /// Create the virtual devices. Returns `None` (audio disabled) if no
-    /// PulseAudio-compatible server or tools are available. PCM captured
-    /// from the sink arrives on the returned channel.
+    /// PulseAudio-compatible server or tools are available. Sound
+    /// captured from the sink arrives on the returned channel as messages
+    /// for the browser.
     pub fn new(tag: &str) -> Option<(Audio, Channel<Vec<u8>>)> {
         let Some(default_sink) = pactl(&["get-default-sink"]) else {
             tracing::warn!("audio disabled: `pactl` not found or no PulseAudio/PipeWire server");
@@ -138,7 +152,7 @@ impl Audio {
             &format!("source_properties=device.description=\"WebDE microphone ({label})\""),
         ]));
         let (tx, rx) = channel::channel();
-        let audio = Audio { sink, mic_sink, mic_source, modules, capture: None, mic: None, tx };
+        let audio = Audio { sink, mic_sink, mic_source, modules, capture: None, mic: None, tx, opus_kbps: Arc::new(AtomicU32::new(0)) };
         if audio.modules.len() < 3 {
             tracing::warn!("audio disabled: couldn't create the virtual devices");
             return None; // Drop unloads what was created
@@ -207,18 +221,26 @@ impl Audio {
         };
         let mut out = child.stdout.take().unwrap();
         let tx = self.tx.clone();
+        let opus_kbps = self.opus_kbps.clone();
         std::thread::spawn(move || {
             let mut buf = vec![0u8; CHUNK];
+            let mut chunks = Chunks::default();
             while out.read_exact(&mut buf).is_ok() {
-                // A null sink's monitor produces silence nonstop; don't
-                // send it.
-                if buf.iter().any(|&b| b != 0) && tx.send(buf.clone()).is_err() {
-                    break;
+                for msg in chunks.next(&buf, opus_kbps.load(Ordering::Relaxed)) {
+                    if tx.send(msg).is_err() {
+                        return;
+                    }
                 }
             }
         });
         tracing::debug!("audio: capture started");
         self.capture = Some(child);
+    }
+
+    /// Send Opus at this bitrate (kbit/s), or PCM (None). Applies from the
+    /// next chunk.
+    pub fn set_opus(&self, kbps: Option<u32>) {
+        self.opus_kbps.store(kbps.unwrap_or(0), Ordering::Relaxed);
     }
 
     pub fn stop_capture(&mut self) {
@@ -279,6 +301,77 @@ impl Audio {
     }
 }
 
+/// Captured chunks into messages for the browser, as PCM or Opus.
+struct Chunks {
+    opus: Option<crate::opus::Encoder>,
+    /// The next Opus packet starts a new stream (a new encoder): the
+    /// browser starts a new decoder for it.
+    fresh: bool,
+    /// Silent chunks in a row.
+    quiet: u32,
+}
+
+impl Default for Chunks {
+    fn default() -> Self {
+        // As after a silence: nothing is sent until there's sound.
+        Chunks { opus: None, fresh: true, quiet: QUIET_TAIL }
+    }
+}
+
+impl Chunks {
+    /// The messages for one chunk (none for silence). `kbps`: Opus's
+    /// bitrate, 0 for PCM.
+    fn next(&mut self, pcm: &[u8], kbps: u32) -> Vec<Vec<u8>> {
+        let silent = pcm.iter().all(|&b| b == 0);
+        self.quiet = if silent { self.quiet.saturating_add(1) } else { 0 };
+        if kbps == 0 || OPUS_BROKEN.load(Ordering::Relaxed) {
+            self.opus = None;
+            // A null sink's monitor produces silence nonstop; don't send it.
+            if silent {
+                return Vec::new();
+            }
+            let mut msg = Vec::with_capacity(pcm.len() + 1);
+            msg.push(4u8);
+            msg.extend_from_slice(pcm);
+            return vec![msg];
+        }
+        // Encoded through a short tail of silence, then nothing: encoder
+        // and decoder both last saw silence, so sound later carries on
+        // from there cleanly.
+        if self.quiet > QUIET_TAIL {
+            return Vec::new();
+        }
+        if self.opus.as_ref().is_none_or(|e| e.kbps != kbps) {
+            match crate::opus::Encoder::new(kbps) {
+                Ok(e) => {
+                    self.opus = Some(e);
+                    self.fresh = true;
+                }
+                Err(e) => {
+                    tracing::warn!("audio: can't encode Opus ({e}); sending uncompressed sound");
+                    OPUS_BROKEN.store(true, Ordering::Relaxed);
+                    return self.next(pcm, 0);
+                }
+            }
+        }
+        let packets = match self.opus.as_mut().unwrap().encode(pcm) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("audio: Opus: {e}");
+                self.opus = None;
+                return Vec::new();
+            }
+        };
+        packets.into_iter().map(|p| {
+            let mut msg = Vec::with_capacity(p.len() + 2);
+            msg.push(8u8);
+            msg.push(u8::from(std::mem::take(&mut self.fresh)));
+            msg.extend_from_slice(&p);
+            msg
+        }).collect()
+    }
+}
+
 impl Audio {
     /// The devices are gone (the sound server restarted): don't unload
     /// their modules on drop, as their numbers may now be someone else's.
@@ -294,5 +387,46 @@ impl Drop for Audio {
         for id in self.modules.iter().rev() {
             let _ = pactl(&["unload-module", &id.to_string()]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(n: usize) -> Vec<u8> {
+        (0..CHUNK / 4).flat_map(|i| {
+            let v = (((n * CHUNK / 4 + i) as f64 / RATE as f64 * 440.0 * std::f64::consts::TAU).sin() * 8000.0) as i16;
+            [v.to_le_bytes(), v.to_le_bytes()].concat()
+        }).collect()
+    }
+
+    #[test]
+    fn pcm_skips_silence() {
+        let mut c = Chunks::default();
+        assert!(c.next(&[0; CHUNK], 0).is_empty());
+        let m = c.next(&tone(0), 0);
+        assert_eq!((m.len(), m[0][0], m[0].len()), (1, 4, CHUNK + 1));
+    }
+
+    #[test]
+    fn opus_starts_fresh_and_goes_quiet_after_a_tail() {
+        let mut c = Chunks::default();
+        // Silence before any sound: nothing.
+        assert!(c.next(&[0; CHUNK], 96).is_empty());
+        let first = c.next(&tone(0), 96);
+        assert_eq!((first[0][0], first[0][1]), (8, 1), "the first packet starts a stream");
+        let second = c.next(&tone(1), 96);
+        assert_eq!((second[0][0], second[0][1]), (8, 0));
+        assert!(second[0].len() < CHUNK / 4, "compressed: {} bytes", second[0].len());
+        // Then silence: QUIET_TAIL chunks still sent, then none.
+        let sent = (0..QUIET_TAIL + 5).filter(|_| !c.next(&[0; CHUNK], 96).is_empty()).count();
+        assert_eq!(sent, QUIET_TAIL as usize);
+        // Sound again: the same stream carries on.
+        assert_eq!(c.next(&tone(2), 96)[0][1], 0);
+        // Another bitrate: a new stream; PCM in between, and after it a new one too.
+        assert_eq!(c.next(&tone(3), 48)[0][1], 1);
+        assert_eq!(c.next(&tone(4), 0)[0][0], 4);
+        assert_eq!(c.next(&tone(5), 48)[0][1], 1);
     }
 }

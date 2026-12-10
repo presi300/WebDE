@@ -125,8 +125,13 @@ enum In {
     Spawn { cmd: String },
     /// Text on the browser's clipboard (sent before a paste reaches the app).
     SetClipboard { text: String },
-    /// The page can (or can no longer) play audio.
-    Audio { on: bool },
+    /// The page can (or can no longer) play audio, and whether it decodes
+    /// Opus.
+    Audio {
+        on: bool,
+        #[serde(default)]
+        opus: bool,
+    },
     /// The microphone was switched off.
     MicOff,
     /// Mixer: volume or mute of the session's sound devices or app streams.
@@ -192,6 +197,9 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.visible = true;
             // A new viewer: fresh estimate; it sends its caps and settings.
             state.net = crate::stream::Net::new(state.config.stream.clone());
+            // Uncompressed until it says it decodes Opus.
+            state.audio_opus = false;
+            sound_format(state);
             state.send_json(json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
                 "app_shortcuts_problem": crate::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())}));
             tray(state, crate::tray::Cmd::Refresh);
@@ -238,6 +246,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 tracing::info!("browser disconnected");
                 state.web = None;
                 state.audio_wanted = false;
+                state.audio_opus = false;
                 // Its controllers went with it.
                 state.pads.clear();
                 state.browser_drag_cancel();
@@ -676,11 +685,14 @@ fn handle_msg(state: &mut State, msg: In) {
         In::Stream(prefs) => {
             tracing::info!("streaming settings: {prefs:?}");
             state.net.prefs = prefs;
+            sound_format(state);
         }
         In::Spawn { cmd } => spawn_app(state, &cmd),
         In::SetClipboard { text } => state.set_clipboard_from_browser(Some(text), None),
-        In::Audio { on } => {
+        In::Audio { on, opus } => {
             state.audio_wanted = on;
+            state.audio_opus = opus;
+            sound_format(state);
             if let Some(a) = state.audio.as_mut() {
                 if on { a.start_capture() } else { a.stop_capture() }
             }
@@ -888,16 +900,23 @@ fn set_hidden(state: &mut State, id: u32, on: bool) {
     }
 }
 
-/// Captured app audio for the browser: u8 kind=4 | s16le stereo PCM.
-pub fn send_audio(state: &mut State, pcm: Vec<u8>) {
+/// Captured app sound for the browser, a message ready to send: `u8 4 |
+/// s16le stereo PCM` or `u8 8 | u8 flags | Opus packet`.
+pub fn send_audio(state: &mut State, msg: Vec<u8>) {
     if !state.audio_wanted {
         return;
     }
     if let Some((_, tx)) = &state.web {
-        let mut msg = Vec::with_capacity(pcm.len() + 1);
-        msg.push(4u8);
-        msg.extend_from_slice(&pcm);
         let _ = tx.send(Message::Binary(msg.into()));
+    }
+}
+
+/// How sound goes to this browser: Opus at the bitrate its settings ask
+/// for, if it decodes Opus; PCM otherwise.
+pub fn sound_format(state: &mut State) {
+    let kbps = if state.audio_opus { state.net.prefs.sound.opus_kbps() } else { None };
+    if let Some(a) = &state.audio {
+        a.set_opus(kbps);
     }
 }
 

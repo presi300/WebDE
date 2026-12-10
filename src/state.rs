@@ -140,6 +140,8 @@ pub struct State {
     pub audio: Option<crate::audio::Audio>,
     /// The browser asked for audio (it can play it).
     pub audio_wanted: bool,
+    /// The browser decodes Opus (it said so with `audio`).
+    pub audio_opus: bool,
     /// The connected page shows this session.
     pub visible: bool,
     /// The session's private D-Bus session bus.

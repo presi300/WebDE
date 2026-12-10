@@ -19,7 +19,7 @@ export {
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
-  type PasswordSource, type Prefer, type Quality, type Resize, type ServerConfig, type SettingSource, type StreamSettings, type VideoEncoder,
+  type PasswordSource, type Prefer, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoEncoder,
 } from './api';
 
 // Sessions and their windows.
@@ -39,7 +39,7 @@ export { playerPosition } from './session/media';
 export { clampResolution, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
 export { isMac, keyPrefs, type CmdKey } from './session/keys';
 export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext, type Step } from './session/shortcuts';
-export { audioDevices, audioPref, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
+export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
 export { EVDEV } from './session/evdev';
 
 // What the shell supplies: its look (for apps), its dialogs.

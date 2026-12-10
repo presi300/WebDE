@@ -542,9 +542,19 @@ def check_sound(ws, hello):
     # Short, and never moved to another output when the session's sink
     # goes away (PipeWire would move it to the user's speakers). No
     # --volume: WirePlumber would remember it for every pacat.
-    ws.send({"t": "spawn", "cmd": "head -c 192000 /dev/urandom | timeout 3 pacat --rate=48000 --channels=2 --format=s16le "
+    ws.send({"t": "spawn", "cmd": "head -c 1152000 /dev/urandom | timeout 8 pacat --rate=48000 --channels=2 --format=s16le "
                                   "--property=node.dont-reconnect=true"})
+    # A page that doesn't decode Opus gets PCM.
     ws.wait(lambda k, m: k == "bin" and m[0] == 4 and any(m[1:200]), 15, "sound from an app")
+    # One that does gets Opus, a new stream first, far smaller.
+    ws.send({"t": "audio", "on": True, "opus": True})
+    first = ws.wait(lambda k, m: k == "bin" and m[0] == 8, 5, "the sound as Opus")[1]
+    check(first[1] == 1, "its first packet starts a stream")
+    later = ws.wait(lambda k, m: k == "bin" and m[0] == 8 and m[1] == 0, 5, "more Opus")[1]
+    check(len(later) < 1000, f"an Opus packet is small ({len(later)} bytes, PCM is 1921)")
+    # Uncompressed in its settings: PCM again.
+    ws.send({"t": "stream", "sound": "uncompressed"})
+    ws.wait(lambda k, m: k == "bin" and m[0] == 4, 5, "uncompressed sound when asked for")
     ws.send({"t": "audio", "on": False})
 
 

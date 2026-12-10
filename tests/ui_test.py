@@ -22,6 +22,8 @@ default shell in headless Chromium through the DevTools protocol:
              wallpaper…") shows it marked in its section
   streaming  Streaming's quality cards choose and keep a quality; its
              resolution slider at 25 % makes an app draw at a quarter of the width
+  sound      an app's sound is decoded here as Opus (WebCodecs), and comes
+             uncompressed once Sound quality asks for it
   kiosk      with the kiosk in use (faked: the page's answers
              for it are replaced), its settings show, and a change is sent
   tasks      the task manager: a pinned app's icon starts it; its icon
@@ -165,6 +167,7 @@ def main():
         check(w.post("/api/password", {"new": smoke.PASSWORD}, cookie=cookie)[0] == 200, "setting the password")
         dport = smoke.free_port()
         browser = subprocess.Popen(["chromium", "--headless=new", "--no-sandbox", "--ignore-certificate-errors", "--disable-gpu",
+                                    "--autoplay-policy=no-user-gesture-required",  # the sound step plays
                                     f"--user-data-dir={tmp}/chromium", f"--remote-debugging-port={dport}", "--window-size=1280,800", "about:blank"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         page = None
@@ -406,6 +409,29 @@ def main():
             tab.until(f"Math.abs({ratio} - 1) < 0.05", 15, "back at full resolution")
             tab.js("document.querySelector('.window:not(.web)').querySelector('.k-wbtn.k-close').click()")
             tab.until("!document.querySelector('.window:not(.web)')", 10, "the app closed")
+
+        def sound():
+            # The session's sound: decoded as Opus here, PCM when this
+            # browser's settings ask for uncompressed.
+            check(tab.js("webde.manager.active.audioAvailable"), "the session has sound (is PipeWire/PulseAudio running?)")
+            tab.js("""(() => { const p = webde.manager.active.player; window.__snd = { opus: 0, pcm: 0, out: 0 };
+              const push = p.push.bind(p); p.push = (b) => { __snd[new Uint8Array(b, 0, 1)[0] === 8 ? 'opus' : 'pcm']++; push(b); };
+              const dec = p.decoded.bind(p); p.decoded = (a) => { __snd.out++; dec(a); }; })()""")
+            tab.js("webde.manager.active.startAudio()")
+            # Short, never moved to another output (see the smoke test).
+            tab.js("webde.manager.active.spawn('head -c 1152000 /dev/urandom | timeout 8 pacat --rate=48000 --channels=2 --format=s16le --property=node.dont-reconnect=true')")
+            tab.until("__snd.out > 20", 15, "Opus decoded in the browser")
+            check(tab.js("__snd.pcm") == 0 and not tab.js("webde.manager.active.player.opusBroken"), f"only Opus: {tab.js('__snd')}")
+            card = "[...document.querySelectorAll('[data-setting=\"stream.own.sound\"] .k-card')].find(c => c.textContent.startsWith({}))"
+            tab.js(card.format("'Uncompressed'") + ".click()")
+            tab.until("__snd.pcm > 10", 5, "uncompressed sound once chosen")
+            check(json.loads(tab.js("localStorage.getItem('webde.stream')") or "{}").get("sound") == "uncompressed", "and kept")
+            tab.js("document.querySelector('[data-setting=\"stream.own.sound\"]').scrollIntoView()")
+            shot("streaming-sound")
+            tab.js(card.format("'High'") + ".click()")
+            opus = tab.js("__snd.opus")
+            tab.until(f"__snd.opus > {opus} + 10", 5, "Opus again")
+            tab.js("webde.manager.active.send({ t: 'audio', on: false })")
 
         def kiosk():
             close_settings()
@@ -1301,7 +1327,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

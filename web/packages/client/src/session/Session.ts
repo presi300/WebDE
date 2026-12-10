@@ -101,6 +101,8 @@ export class Session extends Keyboard {
     super(id, name);
     this.dnd.icon.className = 'dnd-icon hidden';
     document.body.append(this.dnd.icon);
+    // Opus didn't work in this browser after all: PCM instead.
+    this.player.onOpusFailed = () => { if (this.isActive && audioPref.on) this.send({ t: 'audio', on: true, opus: false }); };
     this.connect();
   }
 
@@ -309,7 +311,7 @@ export class Session extends Keyboard {
   async startAudio() {
     if (!this.audioAvailable || !audioPref.on || !this.isActive) return;
     try {
-      if (await this.player.start()) this.send({ t: 'audio', on: true });
+      if (await this.player.start()) this.send({ t: 'audio', on: true, opus: await this.player.opus() });
     } catch { /* needs a gesture first */ }
   }
 
