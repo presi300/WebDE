@@ -889,6 +889,8 @@ pub fn set_focus(state: &mut State, id: Option<u32>) {
     }
     let kb = state.seat.get_keyboard().unwrap();
     kb.set_focus(state, target, SERIAL_COUNTER.next_serial());
+    // The window in front may hold the pointer.
+    state.update_pointer_constraint();
     // Tell toplevels whether they're active (affects e.g. cursor blinking,
     // title colors in CSD apps).
     for w in &state.windows {

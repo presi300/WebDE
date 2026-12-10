@@ -67,6 +67,8 @@ export abstract class Windows extends Connection {
   /** A window's new geometry arrived (its app answered a size). */
   protected abstract resizeAnswered(w: Win): void;
   abstract releaseKeys(): void;
+  abstract freeMouse(): void;
+  protected abstract readonly lockWin: Win | null;
   abstract showKeyboard(on: boolean, auto?: boolean): void;
 
   // ------------------------------------------------------------ desktop
@@ -485,6 +487,7 @@ export abstract class Windows extends Connection {
     const newId = w ? w.id : null;
     if (this.focusedId !== newId) {
       this.releaseKeys();
+      if (this.lockWin?.id !== newId) this.freeMouse();
       this.focusedId = newId;
       // Web windows aren't the host's business: no app has focus then.
       if (notify) this.send({ t: 'focus', id: w && w.kind !== 'web' ? newId : null });
@@ -791,7 +794,8 @@ export abstract class Windows extends Connection {
 
   setFullscreen(w: Win, on: boolean) {
     if (on) {
-      if (!w.fullscreen) {
+      const already = w.fullscreen;
+      if (!already) {
         // A snapped window's place is its tile's; its own size is kept in
         // `restore`, so it goes back to the tile.
         w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized, tiled: w.tiled };
@@ -808,7 +812,10 @@ export abstract class Windows extends Connection {
       w.sizeOverride = { w: this.width, h: this.height };
       if (w.kind === 'web') w.geo = { x: 0, y: 0, ...w.sizeOverride };
       else this.send({ t: 'configure', id: w.id, ...w.sizeOverride, maximized: w.maximized, fullscreen: true });
-      if (this.focusedId !== w.id) this.focus(w.id);
+      // Only when it becomes full screen: its size is set anew each time
+      // the desktop's changes, as it does when a window opens over it (the
+      // bars come back), and that one has to stay in front.
+      if (!already && this.focusedId !== w.id) this.focus(w.id);
     } else if (w.fullscreen) {
       w.fullscreen = false;
       const r = w.fsRestore;

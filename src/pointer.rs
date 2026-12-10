@@ -22,7 +22,7 @@ use smithay::utils::{Logical, Point};
 use smithay::wayland::pointer_constraints::{PointerConstraint, PointerConstraintsHandler, with_pointer_constraint};
 use smithay::{delegate_pointer_constraints, delegate_relative_pointer};
 
-use crate::state::State;
+use crate::state::{State, WinKind};
 
 /// Pointer state the constraint logic needs.
 #[derive(Default)]
@@ -94,7 +94,8 @@ impl State {
         let ptr = self.seat.get_pointer().unwrap();
         let mut lock = None;
         if let Some((surface, offset)) = self.pointer.focus.clone()
-            && self.pointer.suppressed.as_ref() != Some(&surface) {
+            && self.pointer.suppressed.as_ref() != Some(&surface)
+            && self.may_lock(&surface) {
             let local = self.pointer.loc - offset;
             with_pointer_constraint(&surface, &ptr, |c| {
                 let Some(c) = c else { return };
@@ -136,6 +137,18 @@ impl State {
             });
             self.pointer.suppressed = Some(s);
         }
+    }
+
+    /// A window has to be in front to hold the pointer: a game behind
+    /// another window mustn't take it when the pointer passes over it.
+    fn may_lock(&self, surface: &WlSurface) -> bool {
+        let Some(w) = self.win_for_surface(surface).and_then(|id| self.win(id)) else { return true };
+        let ordinary = match &w.kind {
+            WinKind::Toplevel(_) => true,
+            WinKind::X11(x) => !x.is_override_redirect(),
+            _ => false,
+        };
+        !ordinary || self.focused == Some(w.id)
     }
 
     /// A click: the user may want the pointer captured again.

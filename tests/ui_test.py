@@ -71,6 +71,9 @@ default shell in headless Chromium through the DevTools protocol:
              window its app named comes back where it was
   pens       the browser's touchpad pinch reaches an app as one, and its pen
              with its pressure, tilt and turn
+  game       over a full-screen app that holds the mouse: a window that opens
+             stays in front and gets the mouse, and so does Super+W's list
+             of all windows
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
              a sequence (wait, minimize) runs its steps in turn; a
@@ -931,6 +934,60 @@ def main():
             tab.js(f"{S}.spawn('pkill -f {tmp}/input')")
             tab.until(f"!{win}", 5, "it to close")
 
+        def game():
+            S = "webde.manager.active"
+            apps = os.path.join(smoke.ROOT, "tests/apps/protocols.py")
+            def find(title):
+                return f"[...{S}.wins.values()].find(w => w.title === '{title}')"
+            def front():
+                return tab.js(f"({S}.deskWindows.filter(w => !w.minimized).sort((a, b) => b.z - a.z)[0] || {{}}).title + ', keyboard: ' + {S}.wins.get({S}.focusedId)?.title")
+            def mouse(kind, x, y, **more):
+                tab.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, **more)
+            def locked(asks=False):
+                # Browsers capture the mouse only on a click.
+                mouse("mouseMoved", 640, 400)
+                if asks:
+                    tab.until(f"{S}.softLock", 5, "the game to want the mouse")
+                for kind in ("mousePressed", "mouseReleased"):
+                    mouse(kind, 640, 400, button="left", buttons=1 if kind == "mousePressed" else 0, clickCount=1)
+                tab.until("document.pointerLockElement", 5, "the game to hold the mouse")
+                time.sleep(0.3)
+                with open(f"{tmp}/game/log") as f:
+                    said = f.read().split("\n")
+                check(said[-3:-1] == ["button 0x110 1", "button 0x110 0"], f"and to get the click that gave it the mouse: {said[-5:-1]}")
+            tab.js(f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/game game')})")
+            tab.until(f"{find('protocols game')}?.geo?.w === innerWidth", 15, "a game filling the screen, with no bars")
+            locked(asks=True)
+            # A window that opens comes in front of it, and stays there.
+            tab.js(f"{S}.spawn({json.dumps(f'python3 {apps} {tmp}/over named-launch')})")
+            tab.until(f"{find('protocols named')}?.geo", 15, "a window opened over the game")
+            time.sleep(1)
+            shot("over-game")
+            check(front() == "protocols named, keyboard: protocols named", f"the new window is in front of the game: {front()}")
+            check(tab.js("!document.pointerLockElement"), "and the game let go of the mouse")
+            # The game doesn't take the mouse as it passes over it.
+            mouse("mouseMoved", 1200, 700)
+            time.sleep(0.5)
+            check(tab.js(f"!document.pointerLockElement && !{S}.lockWin"), "nor takes it back from behind")
+            # Back to the game, then all windows over it.
+            tab.js(f"{S}.focus({find('protocols game')}.id)")
+            time.sleep(0.5)
+            locked()
+            press("w", "KeyW", 87, modifiers=4)
+            tab.until("document.querySelectorAll('.overview .k-wcard').length >= 2", 5, "Super+W to show all windows over the game")
+            time.sleep(1)
+            shot("overview-game")
+            check(tab.js("!!document.elementFromPoint(640, 400)?.closest('.overview')"), "on top of it")
+            check(tab.js("!document.pointerLockElement"), "with the mouse free to pick one")
+            x, y = center(f".overview-item[data-id=\"{tab.js(find('protocols named') + '.id')}\"] .k-wcard-still")
+            for kind in ("mousePressed", "mouseReleased"):
+                mouse(kind, x, y, button="left", buttons=1 if kind == "mousePressed" else 0, clickCount=1)
+            time.sleep(1)
+            check(front() == "protocols named, keyboard: protocols named", f"the one picked is in front: {front()}")
+            for what in ("over", "game"):
+                tab.js(f"{S}.spawn('pkill -f {tmp}/{what}')")
+            tab.until(f"!{find('protocols game')}", 5, "them to close")
+
         # The Keyboard shortcuts page: its rows, the add menu, the editor.
         SC = '[data-setting="keys.shortcuts"]'
 
@@ -1706,7 +1763,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("attached", attached), ("pens", pens), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("sound", sound), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("menus", menus), ("snap", snap), ("overview", overview), ("desks", desks), ("attached", attached), ("pens", pens), ("game", game), ("shortcuts", shortcuts_), ("switcher", switcher), ("appkeys", appkeys), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

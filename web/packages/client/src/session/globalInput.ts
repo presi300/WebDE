@@ -49,6 +49,9 @@ export function installGlobalInput() {
   document.addEventListener('pointerup', (e) => s()?.onPointerUpCapture(e), true);
 
   window.addEventListener('blur', () => s()?.onBlur());
+  // Something of the shell's took the keyboard (all windows, the launcher, a
+  // dialog): it needs the mouse too.
+  document.addEventListener('focusin', (e) => { if (e.target !== sink) s()?.freeMouse(); });
   document.addEventListener('pointerlockerror', () => s()?.onPointerLockError());
   document.addEventListener('pointerlockchange', () => s()?.onPointerLockChange());
   document.addEventListener('visibilitychange', () => {

@@ -136,7 +136,7 @@ export class Session extends Keyboard {
       if (active === this) active = null;
       this.releaseKeys();
       this.send({ t: 'audio', on: false });
-      if (this.lockWin) this.pointerLock(null);
+      this.freeMouse();
       this.send({ t: 'release_buttons' });
     }
     this.updateVisible();

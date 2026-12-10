@@ -33,6 +33,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
   input, no-pens
            logs the mouse's, the touchpad gestures' and the pen's events,
            each with its arguments; no-pens asks for no pens
+  game     full screen, and holds on to the mouse (pointer-constraints) like
+           a game; logs "locked", "unlocked" and "button <code> <0|1>"
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -401,6 +403,30 @@ def sandbox(c):
                 log("closed")
 
 
+def game(c):
+    w = Window(c, "protocols game")
+    seat = c.bind("wl_seat", 5)
+
+    def pointer(op, a):
+        if op == 3:
+            a.u(), a.u()
+            log(f"button {a.u():#x} {a.u()}")
+
+    mouse = make(c, seat, 0, handler=pointer)
+    lock = c.bind("zwp_pointer_constraints_v1")
+    make(c, lock, 1, w.surface, mouse, None, 2, handler=lambda op, a: log(("locked", "unlocked")[op]))
+    c.send(w.top, 11, None)
+
+    size = None
+    log("ready")
+    while True:
+        if w.size != size:
+            size = w.size
+            w.attach(w.buffer((20, 90, 60, 255), *(size if size[0] else (None, None))))
+            w.commit()
+        c.read(0.5)
+
+
 client = Client()
 try:
     if WHAT == "timing":
@@ -413,6 +439,8 @@ try:
         tab(client)
     elif WHAT in ("input", "no-pens"):
         input_events(client, WHAT == "input")
+    elif WHAT == "game":
+        game(client)
     elif WHAT == "sandbox":
         sandbox(client)
     elif WHAT.startswith("named-"):

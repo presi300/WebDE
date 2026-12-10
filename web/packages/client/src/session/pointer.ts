@@ -173,10 +173,13 @@ export abstract class Pointer extends Moving {
       if (w.kind === 'layer' && w.keyboard !== 'none') this.setKeyLayer(w.id);
       else if (w.kind !== 'layer' && w.kind !== 'popup') this.keyLayer = null;
       // A click is the gesture the browser wanted: capture now.
-      if (this.softLock && this.lockWin === w && !this.lockPending) this.pointerLock(w);
+      const locking = this.softLock && this.lockWin === w && !this.lockPending;
+      if (locking) this.pointerLock(w);
       // Implicit grab, like Wayland: the window keeps getting motion while
       // a button is held, even outside its bounds.
-      c.setPointerCapture(e.pointerId);
+      // (The browser refuses that while it captures the mouse, which does
+      // the same.)
+      if (!locking) c.setPointerCapture(e.pointerId);
       if (!onPen(e)) {
         this.send({ t: 'motion', id: w.id, ...local(e) });
         this.send({ t: 'button', button: BTN[e.button], pressed: true });
@@ -308,6 +311,20 @@ export abstract class Pointer extends Moving {
     this.send({ t: 'pinch', end: true });
   }
 
+  /** Let go of a mouse an app holds, as the user moves on to something
+   * else: the app gets it back on the next click in its window. */
+  freeMouse() {
+    if (!this.lockWin) return;
+    clearTimeout(this.unlockTimer);
+    this.unlockTimer = 0;
+    this.lockWin = null;
+    this.softLock = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.send({ t: 'pointer_lock_lost' });
+    // A button held when the lock ended will never see its release.
+    this.send({ t: 'release_buttons' });
+  }
+
   /** The host turns the lock off and straight back on whenever Xwayland
    * re-creates it (X11 games do this around pointer warps and grabs).
    * The browser won't re-lock without a fresh click, so the release is
@@ -359,6 +376,8 @@ export abstract class Pointer extends Moving {
       }
     } finally {
       this.lockPending = false;
+      // Let go of meanwhile (freeMouse).
+      if (!this.lockWin && document.pointerLockElement === hit) document.exitPointerLock();
     }
   }
 
@@ -372,12 +391,7 @@ export abstract class Pointer extends Moving {
   onPointerLockChange() {
     if (document.pointerLockElement) this.lockedAt = performance.now();
     if (!document.pointerLockElement && this.lockWin && !this.softLock) {
-      this.lockWin = null; // released by the user (Esc) or the browser
-      clearTimeout(this.unlockTimer);
-      this.unlockTimer = 0;
-      this.send({ t: 'pointer_lock_lost' });
-      // A button held when the lock ended will never see its release.
-      this.send({ t: 'release_buttons' });
+      this.freeMouse(); // released by the user (Esc) or the browser
     }
   }
 

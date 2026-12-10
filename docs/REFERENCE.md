@@ -177,8 +177,10 @@ protocols for desktop shells (the browser is the shell).
 - **Pointer lock**: when an app (typically a game) locks the pointer, the page requests the
   browser's Pointer Lock and sends raw movement as relative-pointer events (unaccelerated
   where the browser supports it). Browsers only grant this right after a click, always
-  release it on Esc, and may show a banner. When refused or released, the lock is paused
-  until the next click in the window. Confinement isn't enforced (the browser can't
+  release it on Esc, and may show a banner. Only the window in front can hold the mouse:
+  it's let go when another window comes forward or the shell opens something (all windows,
+  the launcher, a dialog). When refused or released, the lock is paused until the next click
+  in the window. Confinement isn't enforced (the browser can't
   confine the real cursor).
 - **Window extras**: taskbar/title-bar icons from the apps' `.desktop` files, or the one an
   app gives a window (`xdg-toplevel-icon`, by name or 128 px pixels); dialogs are
