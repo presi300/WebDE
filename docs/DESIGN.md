@@ -92,7 +92,8 @@ in `future_work.md`: don't add them.
 ## Build from reusable components
 
 Every part of the shell is built from the kit's components (backlog items 11 and 12), so
-that apps and new modules are easy to write. In practice:
+that apps and new modules are easy to write. [COMPONENTS.md](COMPONENTS.md) lists the
+components, their states and props, and the order to build the missing ones. In practice:
 
 - A screen is a composition of kit components. If a design needs something the kit
   doesn't have, the new component (or a new option on an existing one) goes into the kit

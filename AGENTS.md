@@ -10,6 +10,8 @@ Read before changing code:
 - [docs/REFERENCE.md](docs/REFERENCE.md): every option, the HTTP API and the wire protocol.
 - [docs/DESIGN.md](docs/DESIGN.md): how the default shell's UI should look, behave and
   read. Read it before designing or restyling a screen.
+- [docs/COMPONENTS.md](docs/COMPONENTS.md): the reusable components the shell is built
+  from: what the kit has, what it needs, and in what order to build it.
 - [docs/SHELLS.md](docs/SHELLS.md) and [docs/APPS.md](docs/APPS.md): building a shell on the
   client library; apps in WebDE.
 

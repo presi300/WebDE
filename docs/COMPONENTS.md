@@ -1,0 +1,366 @@
+# The shell's components: what to build
+
+The plan for the default shell's component kit (`web/packages/shell/src/kit/`): what's
+there, what each part should become, and what's still missing, so that every screen in the
+mockups can be put together from kit parts and nothing else. Read it with
+[DESIGN.md](DESIGN.md) (how things should look and behave) and the kit rules in
+[CONVENTIONS.md](CONVENTIONS.md).
+
+The components are drawn, with their states, on the design canvas's "Components" page
+(https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG). Like the mockups, those drawings and
+the props below are a **starting point, not a spec**. Change a name or a prop when the
+code shows a better one, but keep each component's job and its rules.
+
+## Rules for every component
+
+- **General, not tied to one screen.** A component takes data and callbacks. It doesn't
+  read the session, the server or the shell's config itself, so a module, an app or
+  another shell can use it. Wrappers that bind a component to a setting
+  (`settings/controls.tsx`) stay outside the kit.
+- **Tokens only.** Sizes, colours, corners and motion come from `tokens.css`. Every state
+  has its look: hover, pressed, focus (`--focus-ring`), selected, disabled, and invalid
+  where it applies. It works in dark and light, with any accent, at every text size and
+  corner radius.
+- **Keyboard and screen readers.** Every control works from the keyboard, with the usual
+  pattern for its role (listed for each component below). Real elements (`button`,
+  `input`, `table`) and ARIA roles, `aria-label` on anything without visible text.
+- **Controlled.** Values come in as `value` and go out through `onChange`. Components keep
+  only passing state (open or closed, hover, a drag in progress).
+- **In the gallery.** A new component, or a new prop, goes into `#gallery` with all its
+  states in the same change.
+- **Small.** No new dependency without asking. Big, seldom-used parts load on demand. The
+  main script stays under 500 KB.
+
+## At a glance
+
+Status: **keep** (fine as it is), **extend** (change it as described), **new** (add it),
+**promote** (exists outside the kit; move it in and make it general).
+
+| Component | Status | Used by |
+|---|---|---|
+| Icon, Button, IconButton | keep | everywhere |
+| Badge | extend | settings rows, sessions, devices |
+| Chip | keep | widget options, filters |
+| Kbd | new | launcher, menus, hints |
+| StatusDot | new | bar, sessions, status menu, devices |
+| TextField, TextArea, SearchField | keep | everywhere |
+| Select | keep | settings |
+| Toggle | keep | settings, menus |
+| Slider | keep | settings, sound |
+| Tabs | extend | monitor, edge choice, small choices |
+| OptionCards | extend | theme, wallpaper, window buttons, quality, motion, icon size |
+| Swatches | new | accent colour |
+| Combobox | new | file dialog path, anything with suggestions |
+| PathField | new | file dialog |
+| ReorderList | new | bar widgets, pinned apps, desktop icons |
+| Panel, Section | keep | everywhere |
+| SettingRow | extend | settings |
+| NavList | new | settings, monitor, file dialog places |
+| SidebarLayout, Toolbar | new | settings, monitor, file dialog |
+| List, ListItem | extend | menus, launcher, devices, running apps |
+| ListGroup | new | launcher, processes, running apps |
+| SliderRow | new | sound menu, sound settings, quick settings |
+| Stats | new | status menu, streaming "Right now", performance |
+| EmptyState | new | lists with nothing in them |
+| DataTable | new (from `k-table`) | processes, sessions, file dialog, devices |
+| Graph, SortHeader | keep (SortHeader goes into DataTable) | monitor, status |
+| Meter | new | monitor resources, status menu |
+| Calendar | new | clock |
+| Popover, ContextMenu, Tooltip | keep | everywhere |
+| Menu | extend | right-click menus, bar menus |
+| Dialog | keep | questions, renaming, passwords |
+| Toast | extend | confirmations, connection notices |
+| NotificationCard | new | app notifications |
+| ActionBar | new | the Save bar, selection actions |
+| MessageCard | promote (`NoticeCard`) | log in, unlock, session states |
+| TitleBar | new (from `Windows.tsx`) | windows, previews |
+| Tile | new | launcher, mobile home screen, desktop icons |
+| WindowCard | new | window previews, mobile app switcher |
+| ToggleTile | new | mobile quick settings |
+| Miniature | new | previews in settings |
+
+## Small pieces
+
+**Badge** (extend). Add `icon?: LucideIcon`. Tones stay neutral, accent, ok, warning,
+critical. For short facts ("this browser", "3 windows"), never for actions.
+
+**Kbd** (new). `<Kbd keys="Super" />`, `<Kbd keys={['Ctrl', 'F']} />`: keys as people
+see them. On a Mac it shows ⌘ for the Command key (use `isMac`). Used in menus (the
+`shortcut` of a MenuItem renders one), the launcher's search and hints.
+
+**StatusDot** (new). `{ tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label:
+string; showLabel?: boolean }`. A dot plus words. When `showLabel` is false the label is
+still the tooltip and what screen readers say, because state is never colour alone.
+
+## Fields and choices
+
+**Tabs** (extend). Add `size?: 'sm' | 'md'` and `full?: boolean` (stretch to the width).
+It's the segmented control: one choice among two to five short options, shown at once.
+Keys: arrows move and choose, Home and End.
+
+**OptionCards** (extend). The visual chooser. Add:
+
+```ts
+options: readonly {
+  value: T; label: string; description?: string; icon?: LucideIcon;
+  /** A picture of the choice: drawn with real components through Miniature,
+   * a wallpaper's image, a sample of text. */
+  preview?: ReactNode;
+  disabled?: boolean;
+}[];
+columns?: number;
+/** 'card' (default): preview on top, words under it. 'compact': icon and words in a row. */
+look?: 'card' | 'compact';
+```
+
+The selected card gets the accent ring and a check. Keys stay as they are (radiogroup,
+arrows). One OptionCards is one setting. Two settings are never shown as choices of one
+(see DESIGN.md).
+
+**Swatches** (new). Colours to pick from, plus your own.
+
+```ts
+{ value: string; colors: readonly { color: string; name: string }[];
+  onChange: (c: string) => void; label: string; custom?: boolean }
+```
+
+Round swatches with a ring when chosen. `custom` adds an "Other…" button that opens the
+browser's colour picker. A radiogroup: arrows move, and the name is each swatch's label.
+
+**Combobox** (new). A text field with suggestions under it.
+
+```ts
+{ value: string; onChange: (v: string) => void;
+  suggestions: readonly { value: string; label: ReactNode; detail?: string; icon?: LucideIcon }[];
+  onPick: (s) => void; onEnter?: () => void; loading?: boolean;
+  /** A line above the suggestions ("Folders in ~/Downloads starting with “we”"). */
+  heading?: string; footer?: ReactNode; label: string; icon?: LucideIcon }
+```
+
+The list opens as you type and closes on Escape or a click outside. ↑ and ↓ move
+(`aria-activedescendant`, so focus stays in the field), Enter takes the highlighted one,
+and Tab completes the common part. The list is a passive overlay that doesn't take the
+keyboard. The caller works out the suggestions, so the kit never reads files.
+
+**PathField** (new, built on Combobox). Typing or pasting a path. As you type, it lists the
+folders inside the folder typed so far that start with the rest, with what matched in bold.
+
+```ts
+{ value: string; onChange: (v: string) => void; onOpen: (path: string) => void;
+  list: (folder: string) => Promise<{ name: string; detail?: string }[]>; home?: string }
+```
+
+`/` after a suggestion goes into it, and `~` stands for `home`. Monospace text, because
+it's something you type. It sits in the file dialog's toolbar next to an "up a folder"
+button.
+
+**ReorderList** (new). Items you put in order: drag them, or use the keyboard.
+
+```ts
+{ items: readonly { id: string; label: string; icon?: LucideIcon; grow?: boolean }[];
+  onReorder: (ids: string[]) => void; selected?: string; onSelect?: (id: string) => void;
+  direction?: 'row' | 'column'; label: string;
+  /** Lists items can move between (a bar's widgets to another bar). */
+  group?: string; onMoveOut?: (id: string, toList: string, index: number) => void }
+```
+
+Keys: arrows select, Alt with an arrow moves the selected item, and Delete calls
+`onRemove` if it's given. While dragging, the item lifts (`--shadow-sm`) and a gap shows
+where it will land. Use pointer events, not the HTML drag API: it has to work with touch
+and inside WebDE's key capture. Its position after a move is announced
+(`aria-live`: "Clock moved to 5 of 7").
+
+## Rows, lists and layout
+
+**SettingRow** (extend). Two looks only: inline (control on the right) and `stacked`
+(control under the words, for pickers and lists). Add `aside?: ReactNode` (a link or a
+legend on the right of the label) and `disabledReason?: string`. The reason shows under
+the description, so it's never just greyed out without saying why.
+
+**Section** (keep). The group title above a framed set of rows. A whole section kept in
+one place says so once, in `description` or by the page title, not as a badge on every
+row.
+
+**NavList** (new). The list of sections down the left of Settings, the monitor and the
+file dialog.
+
+```ts
+{ items: readonly { id: string; label: string; icon: LucideIcon; badge?: ReactNode }[];
+  value: string; onChange: (id: string) => void; label: string;
+  header?: ReactNode; footer?: ReactNode }
+```
+
+`header` holds a SearchField, `footer` something like the host name. Arrows move, and
+Enter or Space opens.
+
+**SidebarLayout** (new). `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
+ReactNode }`: a NavList beside the content, with an optional toolbar on top and footer
+below. On a narrow window the sidebar becomes a Select or a back button. **Toolbar**
+(new): `{ start?: ReactNode; end?: ReactNode }`, a row that wraps on narrow windows.
+
+**ListItem** (extend). Add `description?: string` (a second line that isn't the subtitle
+style), `badge?: ReactNode` and `disabled`. Its `media` takes an AppIcon or any picture.
+
+**ListGroup** (new). A heading over a run of rows that can fold.
+
+```ts
+{ title: string; count?: number; open?: boolean; onToggle?: (open: boolean) => void; children }
+```
+
+The heading is a button with a chevron and `aria-expanded`. It's used for "Frequent" in
+the launcher, "With windows" and "Running in the background", and inside DataTable for
+"Apps" and "Background processes".
+
+**SliderRow** (new). A volume or level.
+
+```ts
+{ media?: ReactNode; label: string; detail?: string; value: number; onChange: (v: number) => void;
+  muted?: boolean; onMute?: (m: boolean) => void; format?: (v: number) => string }
+```
+
+The name and value on one line with the slider under it, and an optional mute button
+(IconButton, "Mute Firefox" and "Unmute Firefox"). Scrolling over it changes the value,
+as the bar's sound button already does.
+
+**Stats** (new). Facts as name and value pairs, aligned, with tabular numbers.
+
+```ts
+{ items: readonly { label: string; value: ReactNode; title?: string }[]; columns?: 1 | 2 | 3; look?: 'well' | 'plain' }
+```
+
+`well` sits on `--surface-sunken`, as in the status menu. `plain` is a grid of label over
+value, as on the Performance tab. It renders as a `<dl>`.
+
+**EmptyState** (new). `{ icon?: LucideIcon; title: string; children?; action?: ReactNode
+}`: what's missing and what to do next ("No sessions running", then "Start one"). Used in
+place of a list that's empty.
+
+## Data
+
+**DataTable** (new, from `k-table` in the monitor).
+
+```ts
+interface Column<R> {
+  id: string; label: string; align?: 'start' | 'end'; width?: string;
+  /** A total or summary over the label (the monitor's "41%" over CPU). */
+  summary?: ReactNode;
+  value: (r: R) => ReactNode; sort?: (a: R, b: R) => number;
+  /** 0–1: tints the cell (busy values), as the monitor does today. */
+  heat?: (r: R) => number;
+}
+{ columns: Column<R>[]; rows: readonly R[]; rowKey: (r: R) => string;
+  groups?: readonly { key: string; title: string; rows: readonly R[]; open?: boolean }[];
+  sort?: { column: string; dir: 'asc' | 'desc' }; onSort?: (s) => void;
+  selected?: string; onSelect?: (key: string) => void; onOpen?: (key: string) => void;
+  onContextMenu?: (key: string, e: React.MouseEvent) => void;
+  empty?: ReactNode; label: string }
+```
+
+A real `<table>`. Headers are SortHeaders. Group rows are ListGroup headings across the
+table. ↑ and ↓ move the selection, Enter calls `onOpen`, and the menu key or Shift+F10
+calls `onContextMenu`. Long tables render only the rows in view. The header stays put while
+the rows scroll.
+
+**Meter** (new). One resource: its name, its value, a detail line and its recent history.
+
+```ts
+{ label: string; value: string; detail?: string; series: Series[]; max?: number;
+  tone?: 'accent' | 'second'; selected?: boolean; onSelect?: () => void; size?: 'sm' | 'md' }
+```
+
+It draws a Graph. When it has `onSelect` it's an option in a listbox, as in the
+Performance tab's list.
+
+**Calendar** (new). `{ value: Date; today: Date; onMonth?: (d: Date) => void; onPick?: (d:
+Date) => void; weekStart?: 0 | 1 }`. A month grid with today marked, previous and next
+buttons, and "Back to this month". A grid: arrows move by a day or a week, PageUp and
+PageDown by a month. Day and month names come from the browser's locale.
+
+## Overlays and feedback
+
+**Menu** (extend). MenuItem gains `description?: string` (a second line, for the status
+menu's actions) and `heading?: string` (a group title in a menu). Destructive items go
+last, after a separator. `shortcut` renders as a Kbd.
+
+**Toast** (extend). Add `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
+`action?: { label: string; onClick: () => void }`. Short confirmations ("Session renamed")
+close by themselves. Ones with an action or a problem stay until they're dealt with. The
+connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
+the bottom centre.
+
+**NotificationCard** (new). An app's notification.
+
+```ts
+{ app: string; icon?: ReactNode; title: string; body?: string; time: string;
+  actions?: readonly { id: string; label: string }[]; onAction: (id: string) => void; onClose: () => void }
+```
+
+The first action is the secondary button, the rest are plain. It stacks in the corner.
+
+**ActionBar** (new). A bar along the bottom of a view while something is pending: `{
+message: ReactNode; actions: ReactNode; tone?: 'accent' | 'warning' }`. It's the Save bar
+for system settings ("1 system setting changed. It applies after Save." with Undo and
+Save), and actions on a selection. It's a `status` region, and it never covers the last row
+(the view adds room under its content).
+
+**MessageCard** (promote `NoticeCard` from `components/Notice.tsx`). A card in the middle
+of the screen: an icon, a title, words, then actions. It's used for log in, unlock, no
+session shown, a session in another tab, and a session that stopped.
+
+## Shell pieces
+
+**TitleBar** (new, taken out of `Windows.tsx`). `{ title: string; icon?: ReactNode;
+focused: boolean; buttons: { style: 'icons' | 'circles'; placement: 'left' | 'right' };
+maximized?: boolean; onMinimize, onMaximize, onClose, onMenu? }`. The real windows use it,
+and so do the pictures of window buttons in Settings, through Miniature. The two button
+settings apply independently, and the app's icon takes the other end.
+
+**Tile** (new). An app or a place as an icon over its name.
+
+```ts
+{ media: ReactNode; label: string; size?: 'sm' | 'md' | 'lg'; running?: number;
+  selected?: boolean; onOpen: () => void; onContextMenu?: (e) => void }
+```
+
+`running` draws the marks the bar uses (a dot per window). It's used for launcher
+Frequent, the mobile home screen and desktop icons. The name wraps to two lines, then
+ends in "…".
+
+**WindowCard** (new). A window's still with its title and a close button: `{ title:
+string; still: ReactNode; active?: boolean; minimized?: boolean; onOpen; onClose }`. It's
+used for task previews (hover) and the mobile app switcher.
+
+**ToggleTile** (new). A big on/off button with a state line: `{ icon; label; state:
+string; on: boolean; onChange; onMore?: () => void }`. It's used in the mobile quick
+settings. `aria-pressed`, and the state line always in words ("On", "Off").
+
+**Miniature** (new). Draws real components small, for previews.
+
+```ts
+{ width: number; height: number; scale: number; children: ReactNode; label: string }
+```
+
+It renders its children at full size, scales them down with `transform`, and makes them
+`inert` so nothing inside can be clicked or focused. To the screen reader it's an image
+with `label`. The theme cards, the window-button pictures and the screen with its bars
+(Desktop & bars) are built from it, so a preview can't drift from the real thing.
+
+## Building them
+
+Order, so each step builds on what's there:
+
+1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
+   SettingRow, Stats, EmptyState.
+2. Layout: NavList, SidebarLayout, Toolbar, ListGroup. Then move Settings, the monitor and
+   the file dialog onto them.
+3. Choosers: Miniature, TitleBar, then OptionCards with previews, Swatches, SliderRow.
+   Then Appearance, Sound and Streaming.
+4. Data: DataTable (with ListGroup), Meter, Calendar. Then the monitor and the clock.
+5. Input: Combobox, PathField, ReorderList. Then the file dialog and Desktop & bars.
+6. Shell pieces: Tile, WindowCard, ToggleTile, NotificationCard, ActionBar, MessageCard.
+   Then the launcher, task previews, the mobile shell, notifications and the session
+   screens.
+
+Each step updates the gallery, keeps the screens that already use a component working,
+and passes `tests/all.sh`. Screens move onto a component in the same change that adds it,
+or in the very next one, so nothing is left half on the old code.
