@@ -90,8 +90,11 @@ export class Session extends Keyboard {
   apps: RunningApp[] | null = null;
   private appsWatchers = 0;
   private appsTimer = 0;
-  /** App notifications being shown. */
+  /** App notifications popped up now. */
   notifications: AppNotification[] = [];
+  /** Every notification still open (newest first): those popped up, and
+   * those that went away on their own (the notification list). */
+  notificationList: AppNotification[] = [];
   private notifyTimers = new Map<number, number>();
   private trayMenuWaiters = new Map<string, (items: TrayMenuItem[]) => void>();
   private wakeSentinel: WakeLockSentinel | null = null;
@@ -239,6 +242,7 @@ export class Session extends Keyboard {
       case 'notify': this.addNotification(m); break;
       case 'error': toasts.show(String(m.msg), 8000); break;
       case 'notify_close': this.dropNotification(m.id); break;
+      case 'notifications': this.notificationList = [...m.list].reverse(); this.changed(); break;
       case 'pointer_lock': this.onHostPointerLock(m.on ? w || null : null); break;
       case 'dnd': this.setDnd(m.on); break;
       case 'ime': this.setIme(m); break;
@@ -430,10 +434,12 @@ export class Session extends Keyboard {
     const i = this.notifications.findIndex((x) => x.id === n.id);
     if (i >= 0) this.notifications[i] = n; // replaces an earlier one
     else this.notifications = [...this.notifications, n].slice(-5);
+    this.notificationList = [n, ...this.notificationList.filter((x) => x.id !== n.id)];
     clearTimeout(this.notifyTimers.get(n.id));
-    // -1: the server decides; critical ones stay until dismissed.
-    const ms = n.timeout > 0 ? n.timeout : n.timeout === 0 || n.urgency >= 2 ? 0 : NOTIFICATION_TIME;
-    if (ms) this.notifyTimers.set(n.id, window.setTimeout(() => this.closeNotification(n.id, 1), ms));
+    // An app's own timeout closes it; ours only takes it off the screen
+    // (it stays in the list). Critical ones stay until dismissed.
+    if (n.timeout > 0) this.notifyTimers.set(n.id, window.setTimeout(() => this.closeNotification(n.id, 1), n.timeout));
+    else if (n.timeout < 0 && n.urgency < 2) this.notifyTimers.set(n.id, window.setTimeout(() => this.hideNotification(n.id), NOTIFICATION_TIME));
     // In a background tab, the browser's own notifications (if allowed).
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       try { new Notification(n.summary || n.app, { body: n.body, icon: n.image || undefined, tag: `webde-${n.id}` }); } catch { /* not allowed here */ }
@@ -441,10 +447,18 @@ export class Session extends Keyboard {
     this.changed();
   }
 
-  private dropNotification(id: number) {
+  /** Takes a notification off the screen; it stays in the list. */
+  hideNotification(id: number) {
     clearTimeout(this.notifyTimers.get(id));
     this.notifyTimers.delete(id);
+    if (!this.notifications.some((x) => x.id === id)) return;
     this.notifications = this.notifications.filter((x) => x.id !== id);
+    this.changed();
+  }
+
+  private dropNotification(id: number) {
+    this.hideNotification(id);
+    this.notificationList = this.notificationList.filter((x) => x.id !== id);
     this.changed();
   }
 
@@ -452,6 +466,11 @@ export class Session extends Keyboard {
   closeNotification(id: number, reason: 1 | 2) {
     this.dropNotification(id);
     this.send({ t: 'notification_closed', id, reason });
+  }
+
+  /** Dismisses every notification in the list. */
+  clearNotifications() {
+    for (const n of this.notificationList) this.closeNotification(n.id, 2);
   }
 
   notificationAction(n: AppNotification, key: string) {

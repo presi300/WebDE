@@ -722,7 +722,12 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   lock screen, a phone's notification shade. Media keys pressed in the page go to the
   player in front as well.
 - **Notifications** from apps appear at the top right, with their actions; in a background
-  tab, also as browser notifications if the site may show them.
+  tab, also as browser notifications if the site may show them. One that goes away by
+  itself (after 6 s, unless the app set its own time, which closes it) waits in the clock's
+  menu, beside the calendar, until it's dismissed or its app closes it; a dot on the clock
+  shows there are some (on a phone: Notifications in the panel). The session keeps them (at
+  most 50), so they're still there after a reload or on another device. Do not disturb (in
+  that menu, per browser) lets only critical ones pop up; the rest go straight to the list.
 - **Windows**: drag by the title bar, or anywhere with Alt+drag; resize from the edges, or
   anywhere with Alt+right-drag (the nearest edge or corner moves; the browser's context
   menu and Alt menu bar stay out of it). Fullscreen (apps asking,
@@ -741,7 +746,8 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   Escape; Right and Left open and leave submenus, such as tray apps' own). Escape closes
   the innermost thing open: a search's text first, then a dialog, then the menu or panel
   under it. Short messages (toasts) appear at the bottom and can be dismissed. Apps'
-  notifications show at the top right with their actions and a Dismiss button.
+  notifications show at the top right with their actions and a Dismiss button, and wait
+  in the clock's menu after they go.
 - **A session that ends** shows why: stopped by the user, or crashed (with the reason and
   its crash report, and Restore, which starts it again with its apps and windows, when it
   was saved).
@@ -1135,7 +1141,8 @@ took the session), `pointer_lock`, `wake_lock`, `modal`, `bell`, `ime` (caret re
 `dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion;
 every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
-none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify`, `notify_close`, `file_chooser` / `file_chooser_close` (an app's
+none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify` (with `time`, when it came), `notify_close`,
+`notifications` (the open ones, oldest first, when a page attaches), `file_chooser` / `file_chooser_close` (an app's
 file dialog), `app_shortcuts` (every app's kept shortcuts: app, then id, keys, label,
 description, `active` while a running app has bound it; on every change and when a page
 attaches), `app_shortcuts_request` / `app_shortcuts_request_close` (an app asking for

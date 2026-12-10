@@ -203,6 +203,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.send_json(json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
                 "app_shortcuts_problem": crate::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())}));
             tray(state, crate::tray::Cmd::Refresh);
+            state.send_json(json!({"t": "notifications", "list": state.notifications}));
             if let Some(m) = &state.media {
                 m.send(crate::media::Cmd::Refresh);
             }
@@ -399,18 +400,13 @@ fn handle_msg(state: &mut State, msg: In) {
             state.shell_click = Some(std::time::Instant::now());
             tray(state, crate::tray::Cmd::MenuEvent { id, item })
         }
-        In::NotificationClosed { id, .. } if id >= crate::portal::NOTIFY_BASE => {
-            if let Some(p) = &state.portal {
-                p.send(crate::portal::Cmd::NotificationClosed { id });
-            }
-        }
+        In::NotificationClosed { id, reason } => notification_closed(state, id, reason),
         In::NotificationAction { id, action } if id >= crate::portal::NOTIFY_BASE => {
             state.shell_click = Some(std::time::Instant::now());
             if let Some(p) = &state.portal {
                 p.send(crate::portal::Cmd::NotificationAction { id, action });
             }
         }
-        In::NotificationClosed { id, reason } => tray(state, crate::tray::Cmd::NotificationClosed { id, reason }),
         In::NotificationAction { id, action } => {
             state.shell_click = Some(std::time::Instant::now());
             tray(state, crate::tray::Cmd::NotificationAction { id, action })
@@ -707,6 +703,50 @@ fn handle_msg(state: &mut State, msg: In) {
                 m.send(crate::mixer::Cmd::Set(set));
             }
         }
+    }
+}
+
+/// How many open notifications a session keeps for its list; past that,
+/// the oldest are closed (as expired).
+const KEEP_NOTIFICATIONS: usize = 50;
+
+/// A message for the page, on its way: notifications are kept (with the
+/// time they came) until they close, for the page's list.
+pub fn keep_notification(state: &mut State, mut m: Json) -> Json {
+    match m.get("t").and_then(Json::as_str) {
+        Some("notify") => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            m["time"] = json!(now);
+            let id = m["id"].clone();
+            state.notifications.retain(|n| n["id"] != id);
+            state.notifications.push(m.clone());
+            while state.notifications.len() > KEEP_NOTIFICATIONS {
+                let old = state.notifications.remove(0);
+                if let Some(id) = old["id"].as_u64() {
+                    let id = id as u32;
+                    state.send_json(json!({"t": "notify_close", "id": id}));
+                    notification_closed(state, id, 1);
+                }
+            }
+        }
+        Some("notify_close") => {
+            let id = m["id"].clone();
+            state.notifications.retain(|n| n["id"] != id);
+        }
+        _ => {}
+    }
+    m
+}
+
+/// The page closed a notification (1 expired, 2 dismissed): tell its app.
+fn notification_closed(state: &mut State, id: u32, reason: u32) {
+    state.notifications.retain(|n| n["id"] != json!(id));
+    if id >= crate::portal::NOTIFY_BASE {
+        if let Some(p) = &state.portal {
+            p.send(crate::portal::Cmd::NotificationClosed { id });
+        }
+    } else {
+        tray(state, crate::tray::Cmd::NotificationClosed { id, reason });
     }
 }
 

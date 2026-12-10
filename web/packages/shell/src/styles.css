@@ -122,7 +122,9 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .glyph { width: 16px; text-align: center; }
 
 .run input { width: 170px; height: 28px; }
-.clock { flex-direction: row; font-variant-numeric: tabular-nums; }
+.clock { flex-direction: row; font-variant-numeric: tabular-nums; position: relative; }
+/* Notifications are waiting (in the clock's menu). */
+.clock-dot { position: absolute; top: 4px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .clock.vertical, .clock:has(small) { flex-direction: column; gap: 0; line-height: 1.15; height: auto; padding: 3px 8px; }
 .clock small { font-size: 0.8em; opacity: 0.7; }
 .clock .date { opacity: 0.7; }
@@ -359,7 +361,7 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .m-sheet-backdrop { position: absolute; inset: 0; z-index: 85000; background: rgba(0, 0, 0, 0.3); }
 .m-sheet { background: var(--surface-solid); position: absolute; left: 0; right: 0; top: 0; max-height: 100%; overflow-y: auto; touch-action: pan-y; border-bottom-width: 1px; border-radius: 0 0 var(--radius) var(--radius); padding: var(--space-4) var(--space-3) var(--space-1); box-shadow: var(--shadow-lg); }
 .m-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--space-2); }
-.m-sheet-row { display: flex; gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); }
+.m-sheet-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); }
 .m-sheet-row .k-btn { flex: 1; justify-content: center; }
 .m-sheet-part { max-height: 50vh; overflow-y: auto; touch-action: pan-y; }
 .m-sheet-foot { text-align: center; padding: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); }

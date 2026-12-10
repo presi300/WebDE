@@ -142,6 +142,9 @@ pub struct State {
     pub audio_wanted: bool,
     /// The browser decodes Opus (it said so with `audio`).
     pub audio_opus: bool,
+    /// Apps' notifications still open (oldest first), for viewers that
+    /// come later: the page's notification list.
+    pub notifications: Vec<serde_json::Value>,
     /// The connected page shows this session.
     pub visible: bool,
     /// The session's private D-Bus session bus.

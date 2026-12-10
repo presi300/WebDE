@@ -38,7 +38,9 @@ default shell in headless Chromium through the DevTools protocol:
              icons) moves by the arrows and closes with Escape
   dialogs    renaming a session asks in a dialog with the name in its
              field: Enter renames, Escape cancels
-  notify     an app's notification shows with its actions, and Dismiss
+  notify     an app's notification shows with its actions, and Dismiss; one
+             that goes by itself waits in the clock's menu (after a reload
+             too); Do not disturb, Clear all
              takes it away
   files      an app's file dialog (the FileChooser portal, called by
              gdbus) lists the folder, folders first; the arrows select;
@@ -1055,15 +1057,50 @@ def main():
             tab.until("!document.querySelector('.sessions-menu')", 5, "the sessions to close")
 
         def notify():
-            cmd = ("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
-                   "--method org.freedesktop.Notifications.Notify Test 0 '' Hello 'A test notification' "
-                   "'[\"default\", \"Open\", \"reply\", \"Reply\"]' '{}' 0")
-            tab.js(f"webde.manager.active.spawn({json.dumps(cmd)})")
-            tab.until("document.querySelector('.k-notification .k-notification-title')?.textContent === 'Hello'", 15, "the notification")
+            def send(summary, body, timeout):
+                cmd = ("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
+                       f"--method org.freedesktop.Notifications.Notify Test 0 '' {summary} '{body}' "
+                       f"'[\"default\", \"Open\", \"reply\", \"Reply\"]' '{{}}' 'int32 {timeout}'")
+                tab.js(f"webde.manager.active.spawn({json.dumps(cmd)})")
+            titles = "[...document.querySelectorAll('.notifications .k-notification-title')].map(t => t.textContent)"
+            listed = "[...document.querySelectorAll('.notice-list .k-notification-title')].map(t => t.textContent)"
+            # One that stays until dismissed; dismissed, it's gone for good.
+            send("Hello", "A test notification", 0)
+            tab.until(f"{titles}.includes('Hello')", 15, "the notification")
             check(tab.js("[...document.querySelectorAll('.k-notification-actions button')].map(b => b.textContent)") == ["Reply"], "with its action")
             shot("notification")
             tab.js("document.querySelector('.k-notification-close').click()")
             tab.until("!document.querySelector('.k-notification')", 5, "Dismiss to take it away")
+            check(tab.js("webde.manager.active.notificationList.length") == 0, "and out of the list")
+            # One the app leaves to us: it pops up, goes away by itself, and
+            # waits in the clock's menu (a dot on the clock).
+            send("Later", "Read this later", -1)
+            tab.until(f"{titles}.includes('Later')", 15, "the second notification")
+            tab.until("!document.querySelector('.notifications')", 12, "it to go away by itself")
+            check(tab.js("!!document.querySelector('.bar .clock .clock-dot')"), "a dot on the clock")
+            tab.js("document.querySelector('.bar .clock').click()")
+            tab.until(f"JSON.stringify({listed}) === '[\"Later\"]'", 5, "it in the clock's menu")
+            check(tab.js("document.querySelector('.notice-list .k-notification-head').innerText").endswith("Now"), "with when it came")
+            shot("notification-list")
+            # The list outlives the page (the session keeps it).
+            tab.call("Page.reload")
+            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop again")
+            tab.until("document.querySelector('.bar .clock .clock-dot')", 5, "the dot after a reload")
+            tab.js("document.querySelector('.bar .clock').click()")
+            tab.until(f"JSON.stringify({listed}) === '[\"Later\"]'", 5, "the list after a reload")
+            # Do not disturb: new ones go straight to the list.
+            tab.js("document.querySelector('.notice-list-quiet [role=switch]').click()")
+            send("Quiet", "No pop-up", -1)
+            tab.until(f"{listed}.includes('Quiet')", 15, "the quiet one in the list")
+            check(not tab.js("document.querySelector('.notifications')"), "without popping up")
+            # Clear all empties it.
+            tab.js("[...document.querySelectorAll('.notice-list-head button')].find(b => b.textContent === 'Clear all').click()")
+            tab.until("document.querySelector('.notice-list .k-empty')", 5, "Clear all to empty the list")
+            check(tab.js("!document.querySelector('.bar .clock .clock-dot')"), "and the dot to go")
+            tab.js("document.querySelector('.notice-list-quiet [role=switch]').click()")
+            check(tab.js("localStorage.getItem('webde.quiet')") is None, "Do not disturb off again")
+            tab.js("document.querySelector('.bar .clock').click()")
+            tab.until("!document.querySelector('.notice-list')", 5, "the menu to close")
             if args.shots:
                 # The crash screen, faked (for the screenshot only).
                 tab.js("(() => { const s = webde.manager.active; window.__was = [s.crash, s.status]; s.crash = {name: 'x', reason: 'The compositor stopped (signal 11).'}; s.status = 'ended'; s.changed(); })()")

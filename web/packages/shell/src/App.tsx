@@ -12,7 +12,8 @@ import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
 import { WindowSwitcher } from './components/WindowSwitcher';
 import { Layers } from 'lucide-react';
-import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';
+import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
+import { Notifications } from './components/Notifications';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
 
 export function App() {

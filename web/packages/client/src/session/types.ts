@@ -222,4 +222,6 @@ export interface AppNotification {
   /** ms; -1 default, 0 never. */
   timeout: number;
   resident: boolean;
+  /** When it came (ms since 1970, the server's clock). */
+  time: number;
 }

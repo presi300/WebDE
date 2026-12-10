@@ -130,7 +130,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 14. Usability (standard desktop features):
     - Window snapping: drag to edges for halves and corners, to the top to maximize, with a preview outline (with 4).
     - Keyboard shortcuts for the shell: moved into 30 (2026-12-10).
-    - Notification centre: past notifications, not only pop-ups.
+    - Notification centre: past notifications, not only pop-ups. *Done 2026-12-10: in the clock's menu beside the calendar (a dot on the clock), kept by the session for later viewers, with Clear all and Do not disturb; on a phone in the panel.*
     - One quick settings panel on the desktop (sound, microphone, session, streaming quality, log out), like the phone mode's.
     - Context menus where they're expected: desktop, taskbar items, title bars.
     - An overview effect that shows all windows (look at GNOME).

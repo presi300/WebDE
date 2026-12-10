@@ -173,7 +173,7 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Media players | `session.media`, `mediaAction` | `components/Media.tsx` |
 | Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |
 | Connection and stream numbers | `session.status`, `stats`, `net` | `components/bar/Status.tsx` |
-| Notifications | `session.notifications`, `notificationAction` | `components/ui.tsx` |
+| Notifications | `session.notifications` (popped up now), `notificationList` (all still open, newest first), `notificationAction`, `hideNotification`, `closeNotification`, `clearNotifications` | `components/Notifications.tsx` |
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/FileDialog.tsx` |
 | Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |

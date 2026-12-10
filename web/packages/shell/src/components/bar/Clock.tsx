@@ -1,7 +1,10 @@
-// The clock, and its calendar.
+// The clock, and its menu: the notifications still open beside the
+// calendar (a dot on the clock while there are any).
 
 import { useEffect, useState } from 'react';
+import { useEmitter } from '@webde/client/react';
 import { Calendar, cls, Popover, usePopover } from '../../kit';
+import { NotificationList } from '../Notifications';
 import { timeFormat, useShell } from '../../shell/config';
 import type { ModuleProps } from './modules';
 
@@ -15,7 +18,9 @@ export function useNow(intervalMs: number) {
   return now;
 }
 
-export function ClockModule({ vertical, size, props }: ModuleProps) {
+export function ClockModule({ s, vertical, size, props }: ModuleProps) {
+  useEmitter(s);
+  const waiting = s?.notificationList.length ?? 0;
   const seconds = !!props.seconds, date = !!props.date;
   const now = useNow(seconds ? 1000 : 10_000);
   const fmt = timeFormat(useShell().theme);
@@ -25,11 +30,17 @@ export function ClockModule({ vertical, size, props }: ModuleProps) {
   return (
     <>
       <button className={cls('bar-btn', 'clock', vertical && 'vertical', anchor && 'open')} data-popover-anchor onClick={toggle}
-        title={now.toLocaleDateString([], { dateStyle: 'full' })}>
+        title={now.toLocaleDateString([], { dateStyle: 'full' }) + (waiting ? ` · ${waiting} notification${waiting > 1 ? 's' : ''}` : '')}>
+        {waiting > 0 && <span className="clock-dot" aria-label={`${waiting} notification${waiting > 1 ? 's' : ''}`} />}
         <span className="time">{time}</span>
         {date && (vertical || size >= 40 ? <small>{day}</small> : <span className="date">{day}</span>)}
       </button>
-      {anchor && <Popover anchor={anchor} onClose={close} className="calendar-popover" label="Calendar"><DayAndMonth now={now} /></Popover>}
+      {anchor && <Popover anchor={anchor} onClose={close} className="calendar-popover" label="Notifications and calendar">
+        <div className="clock-menu">
+          <NotificationList s={s} close={close} />
+          <DayAndMonth now={now} />
+        </div>
+      </Popover>}
     </>
   );
 }

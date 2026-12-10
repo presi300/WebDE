@@ -19,6 +19,7 @@ import { Elsewhere, KeyboardButton, RunningApps, SessionList, TrayWidget, addToD
 import { AppIcon, openMenu, type MenuItem } from './ui';
 import { openMonitor, openSettings } from './WebApps';
 import { drawThumbnail } from './thumb';
+import { NotificationList } from './Notifications';
 import { MediaCard } from './Media';
 
 /** The quick settings sheet (pulled down from the status bar). */
@@ -211,7 +212,7 @@ function Card({ s, w }: { s: Session; w: Win }) {
 
 export function QuickSettings({ s }: { s: Session }) {
   useEmitter(sheet);
-  const [part, setPart] = useState<'apps' | 'sessions' | 'sound' | null>(null);
+  const [part, setPart] = useState<'apps' | 'sessions' | 'sound' | 'notices' | null>(null);
   if (!sheet.open) return null;
   const close = () => sheet.set(false);
   const fs = !!document.fullscreenElement;
@@ -247,10 +248,14 @@ export function QuickSettings({ s }: { s: Session }) {
           {s.audioAvailable && <Button active={part === 'sound'} onClick={() => setPart(part === 'sound' ? null : 'sound')}>Sound</Button>}
           <Button active={part === 'apps'} onClick={() => setPart(part === 'apps' ? null : 'apps')}>Running apps</Button>
           <Button active={part === 'sessions'} onClick={() => setPart(part === 'sessions' ? null : 'sessions')}>Sessions</Button>
+          <Button active={part === 'notices'} onClick={() => setPart(part === 'notices' ? null : 'notices')}>
+            Notifications{s.notificationList.length > 0 && ` (${s.notificationList.length})`}
+          </Button>
         </div>
         {part === 'sound' && <div className="m-sheet-part"><Mixer s={s} /></div>}
         {part === 'apps' && <div className="m-sheet-part"><RunningApps s={s} /></div>}
         {part === 'sessions' && <div className="m-sheet-part"><SessionList close={close} /></div>}
+        {part === 'notices' && <div className="m-sheet-part"><NotificationList s={s} close={close} /></div>}
         <div className="m-sheet-foot k-weak">
           {s.name} · {s.status === 'open' ? `${s.stats.fps} fps · ${s.stats.kbps.toFixed(0)} KiB/s` : s.status}
         </div>

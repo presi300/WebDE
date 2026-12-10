@@ -455,6 +455,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         restore: None,
         audio_wanted: false,
         audio_opus: false,
+        notifications: Vec::new(),
         visible: true,
         bus: None,
         portal_events: None,
@@ -484,6 +485,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     let (tx, rx) = channel::channel::<serde_json::Value>();
     state.loop_handle.insert_source(rx, |ev, _, state| {
         if let channel::Event::Msg(m) = ev {
+            let m = browser::keep_notification(state, m);
             state.send_json(m);
         }
     })?;

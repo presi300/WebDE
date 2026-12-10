@@ -100,7 +100,23 @@
 .app-menu-footer { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
 .app-menu-footer .k-btn { padding-inline: var(--space-2); }
 
-.calendar-popover { padding: var(--space-3); }
+.calendar-popover { padding: var(--space-3); max-width: calc(100vw - 16px); }
+/* The clock's menu: the notifications beside the calendar (stacked when narrow). */
+.clock-menu { display: flex; gap: var(--space-4); align-items: stretch; }
+.clock-menu > .calendar { flex: none; }
+.notice-list { display: flex; flex-direction: column; width: 340px; min-width: 0; padding-right: var(--space-4); border-right: 1px solid var(--border); }
+.notice-list-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 var(--space-1) var(--space-2); }
+.notice-list-items { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.notice-list-items .k-notification { box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; background: var(--surface-sunken); }
+.notice-list-items .k-notification.k-critical { box-shadow: inset 3px 0 0 var(--critical); }
+.notice-list-items .k-empty { margin: auto; padding: var(--space-5) var(--space-3); }
+.notice-list-quiet { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-3) var(--space-1) 0; border-top: 1px solid var(--border); cursor: var(--cur-pointer, pointer); }
+.notice-list-quiet > span { display: flex; flex-direction: column; }
+@media (max-width: 680px) {
+  .clock-menu { flex-direction: column-reverse; }
+  .notice-list { width: auto; padding-right: 0; border-right: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+  .clock-menu > .calendar { width: auto; }
+}
 .calendar { padding: 0; width: 252px; }
 .cal-today { display: flex; flex-direction: column; padding: 0 var(--space-1) var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .cal-today b { font-size: var(--text-lg); }

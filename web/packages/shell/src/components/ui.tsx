@@ -1,11 +1,10 @@
 // Small shared pieces: app icons, and the hosts for right-click menus,
-// dialogs, toasts and apps' notifications (all built from the kit).
+// dialogs and toasts (all built from the kit).
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { iconUrl, manager, Emitter, returnFocusToApp, toasts, type Choice } from '@webde/client';
+import { iconUrl, Emitter, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, ContextMenu, Dialog, NotificationCard, TextField, Toast, type MenuItem } from '../kit';
+import { Button, ContextMenu, Dialog, TextField, Toast, type MenuItem } from '../kit';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
 export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {
@@ -148,27 +147,3 @@ export function Toasts() {
   );
 }
 
-// ------------------------------------------------------------ app notifications
-
-/** Notifications from the active session's apps (top right). */
-export function Notifications() {
-  useEmitter(manager);
-  const s = manager.active;
-  useEmitter(s);
-  if (!s || !s.notifications.length) return null;
-  return createPortal(
-    <div className="notifications" aria-live="polite">
-      {s.notifications.map((n) => {
-        const def = n.actions.find((a) => a.key === 'default');
-        return (
-          <NotificationCard key={n.id} app={n.app} title={n.summary} body={n.body || undefined} urgent={n.urgency >= 2}
-            icon={n.image ? <img src={n.image} alt="" /> : <AppIcon name={n.app.toLowerCase()} label={n.app} size={32} />}
-            actions={n.actions.filter((a) => a.key !== 'default' && a.label).map((a) => ({ id: a.key, label: a.label }))}
-            onAction={(id) => s.notificationAction(n, id)} onClose={() => s.closeNotification(n.id, 2)}
-            onOpen={def ? () => { s.notificationAction(n, def.key); returnFocusToApp(); } : undefined} />
-        );
-      })}
-    </div>,
-    document.body,
-  );
-}
