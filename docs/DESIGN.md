@@ -168,31 +168,25 @@ Before calling a UI change done, in a browser against your own WebDE:
 
 Then add the screen or the new control to the gallery if it isn't there.
 
-## Proposed direction (not adopted yet)
+## Direction (decided 2026-12-10)
 
-On 2026-12-10 we made mockups of a restyle, on a design canvas:
-https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG (the desktop with the launcher, Settings,
-the system monitor, the web login greeter, a project site). Nothing in it is decided. Ask
-before building any of it. What it proposes, mapped to tokens:
+From the second round of mockups, on the design canvas
+(https://claude.ai/artifact/SFRxSrEXvYi7kFD7CSnPFG, page "Round 2: polish the current
+shell"):
 
-- **Palette**, dark: ground `#1C1B29` (`--bg`), bar and menus `#262536` (`--surface-solid`),
-  windows `#24233A` (`--window-bg`), raised `#2B2A40`, sunken `#1C1B29`, text `#EEEDF7`,
-  weak text `#A9A6C4`; accent `#8E7CFF`. State and data colours: mint `#4FD1A1` (`--ok`),
-  amber `#FFB84D` (`--warning`), coral `#FF8A7A` (`--critical`), sky `#5AB8FF`. A light
-  palette wasn't drawn yet.
-- **Shape**: fully round controls (buttons, fields, search, nav rows, segmented tabs). This
-  conflicts with CONVENTIONS.md's `--radius-control` rule, so adopting it means changing
-  that rule and `--radius-control`, and deciding what Appearance → Corner radius then does.
-- **Type**: Schibsted Grotesk as the default family, heavy weights for large headings. It
-  would have to be bundled, since the shell can't load fonts from Google.
-- **Wallpaper**: a flat default of large overlapping circles in the accent and mint, shared
-  by the desktop and the greeter. No blur.
-- **Bar**: the Apps button as a filled accent pill with a label; the session button shows
-  the connection's latency.
-- **Monitor**: Processes, Performance and Sessions as a segmented control in the title bar;
-  heat-tinted table cells.
-- **Greeter**: still pinned (see `future_work.md`). The mockup shows the agreed flow: sign in
-  with a machine account, then go back to a running session or start a new one.
+- **Keep the shell's current look and feel**: its palette, its corners, its density, its
+  plainer, less "modern" style. The work is polish and consistency, not a restyle.
+- **Keep how the launcher works**: search on top, categories down the left, Frequent then
+  the app list on the right, a footer with System monitor, Sessions, Settings and Log out.
+  Polish it (an app's description, not its command line, under its name), don't rethink it.
+- **Window buttons**: plain minimize, maximize and close icons, no round GNOME-style
+  buttons.
+- **Settings should be more visual**: choices people judge by eye are pictures (theme,
+  wallpaper, window buttons, icon size, which edge a bar is on), and every section uses
+  the same two row kinds: a row with its control on the right, and a wide row with a
+  picker under its label. Where a whole section is kept by this browser, say so once by
+  its title, not as a badge on every row.
 
-When something here is adopted, move it into the sections above and delete it from this
-list.
+The first round (a bolder restyle: rounder controls, a new font, a geometric wallpaper,
+the greeter and a project site) is on the canvas's "Round 1" page. Its restyle was not
+taken up.
