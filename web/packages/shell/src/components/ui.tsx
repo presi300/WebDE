@@ -144,7 +144,7 @@ export function Toasts() {
   useEmitter(toasts);
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.items.map((t) => <Toast key={t.id} onClose={() => toasts.dismiss(t.id)}>{t.text}</Toast>)}
+      {toasts.items.map((t) => <Toast key={t.id} tone={t.tone} onClose={() => toasts.dismiss(t.id)}>{t.text}</Toast>)}
     </div>
   );
 }

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EVDEV, keyPrefs, manager, type CmdKey } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Panel, Select } from '../../kit';
+import { Kbd, Panel, Select } from '../../kit';
 import { kiosk } from '../Kiosk';
 import { serverSelect, serverText, useLabel } from './controls';
 import type { SettingDef } from './model';
@@ -20,12 +20,12 @@ function MacKeys() {
     <Panel className="set-prose">
       <p>Apps get macOS shortcuts in Linux terms:</p>
       <ul className="keys-list">
-        <li><kbd>⌘</kbd> + key → <kbd>Ctrl</kbd> + key (copy, paste, save…); in terminals <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + key</li>
-        <li><kbd>⌘</kbd><kbd>←</kbd> / <kbd>⌘</kbd><kbd>→</kbd> → <kbd>Home</kbd> / <kbd>End</kbd>; <kbd>⌘</kbd><kbd>↑</kbd> / <kbd>⌘</kbd><kbd>↓</kbd> → start / end of the document</li>
-        <li><kbd>⌥</kbd><kbd>←</kbd> / <kbd>⌥</kbd><kbd>→</kbd> → by word; <kbd>⌥</kbd><kbd>⌫</kbd> deletes a word, <kbd>⌘</kbd><kbd>⌫</kbd> to the start of the line</li>
-        <li><kbd>⌃</kbd> Control stays Ctrl (<kbd>⌃</kbd><kbd>C</kbd> interrupts in a terminal); <kbd>⌥</kbd> Option is Alt</li>
+        <li><Kbd mac keys={['⌘']} /> + key → <Kbd mac keys={['Ctrl']} /> + key (copy, paste, save…); in terminals <Kbd mac keys={['Ctrl', 'Shift']} /> + key</li>
+        <li><Kbd mac keys={['⌘', '←']} /> / <Kbd mac keys={['⌘', '→']} /> → <Kbd mac keys={['Home']} /> / <Kbd mac keys={['End']} />; <Kbd mac keys={['⌘', '↑']} /> / <Kbd mac keys={['⌘', '↓']} /> → start / end of the document</li>
+        <li><Kbd mac keys={['⌥', '←']} /> / <Kbd mac keys={['⌥', '→']} /> → by word; <Kbd mac keys={['⌥', '⌫']} /> deletes a word, <Kbd mac keys={['⌘', '⌫']} /> to the start of the line</li>
+        <li><Kbd mac keys={['⌃']} /> Control stays Ctrl (<Kbd mac keys={['⌃', 'C']} /> interrupts in a terminal); <Kbd mac keys={['⌥']} /> Option is Alt</li>
       </ul>
-      <p className="k-weak">macOS keeps <kbd>⌘</kbd><kbd>Q</kbd>, <kbd>⌘</kbd><kbd>Tab</kbd>, <kbd>⌘</kbd><kbd>Space</kbd>, and the browser <kbd>⌘</kbd><kbd>W</kbd>/<kbd>T</kbd>/<kbd>N</kbd>; in full screen Chromium browsers hand over more of them.</p>
+      <p className="k-weak">macOS keeps <Kbd mac keys={['⌘', 'Q']} />, <Kbd mac keys={['⌘', 'Tab']} />, <Kbd mac keys={['⌘', 'Space']} />, and the browser <Kbd mac keys={['⌘', 'W']} />/<Kbd mac keys={['T']} />/<Kbd mac keys={['N']} />; in full screen Chromium browsers hand over more of them.</p>
     </Panel>
   );
 }

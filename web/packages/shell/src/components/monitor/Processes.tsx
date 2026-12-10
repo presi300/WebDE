@@ -4,9 +4,9 @@
 // Delete, or the right-click menu.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { ChevronDown, ChevronRight, CircleStop, Layers, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleStop, Layers, SearchX, TriangleAlert } from 'lucide-react';
 import { api, toasts, type App, type MonitorApp, type MonitorStats, type ProcessStat } from '@webde/client';
-import { Button, Chip, Icon, SearchField, SortHeader, type MenuItem } from '../../kit';
+import { Button, Chip, EmptyState, Icon, SearchField, SortHeader, type MenuItem } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, kib, pct, rate } from './data';
 
@@ -102,7 +102,7 @@ async function end(l: Line, kill: boolean) {
     if (l.app) await api.closeApps(l.app.session, { pids: [l.app.pid], mode: kill ? 'kill' : 'close' });
     else if (l.proc) await api.endProcess(l.proc.pid, l.proc.start, kill);
   } catch (e: any) {
-    toasts.show(`Couldn’t end ${l.name}: ${e.message || e}`);
+    toasts.show(`Couldn’t end ${l.name}: ${e.message || e}`, 5000, 'critical');
   }
 }
 
@@ -218,7 +218,7 @@ export function Processes({ stats, installed, onSession }: { stats: MonitorStats
                 </tr>
               );
             })}
-            {!lines.length && <tr><td colSpan={6} className="k-weak mon-empty">{q ? `Nothing is called “${query.trim()}”.` : 'Measuring…'}</td></tr>}
+            {!lines.length && <tr><td colSpan={6}>{q ? <EmptyState icon={SearchX} title={`Nothing is called “${query.trim()}”`}>Search matches names, command lines and process IDs.</EmptyState> : <span className="k-weak">Measuring…</span>}</td></tr>}
           </tbody>
         </table>
       </div>

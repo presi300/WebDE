@@ -429,7 +429,7 @@ export abstract class Pointer extends Moving {
       await new Promise((r) => setTimeout(r, DROP_SETTLE));
     } catch (err) {
       reportError('file drop', err);
-      toasts.show(`Dropping the files failed: ${(err as Error)?.message || err}`, 6000);
+      toasts.show(`Dropping the files failed: ${(err as Error)?.message || err}`, 6000, 'critical');
       this.bdrag.uploading = false;
       this.cancelBrowserDrag();
       return;

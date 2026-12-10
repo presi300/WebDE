@@ -5,8 +5,8 @@
 // first opened.
 
 import { useState } from 'react';
-import { Activity, Layers, ListTree } from 'lucide-react';
-import { Icon, type LucideIcon } from '../../kit';
+import { Activity, Layers, ListTree, TriangleAlert } from 'lucide-react';
+import { EmptyState, Icon, type LucideIcon } from '../../kit';
 import { Processes } from './Processes';
 import { Performance } from './Performance';
 import { Sessions } from './Sessions';
@@ -38,7 +38,7 @@ export default function Monitor() {
         {stats && <small className="mon-host k-weak" title={`Up for ${dur(stats.system.uptime)}`}>{stats.system.hostname}</small>}
       </nav>
       <main className="mon-main">
-        {!stats ? <p className="k-weak mon-empty">{error || 'Measuring…'}</p>
+        {!stats ? (error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t read the system’s numbers">{error}</EmptyState> : <p className="k-weak mon-empty">Measuring…</p>)
           : page === 'processes' ? <Processes stats={stats} installed={installed} onSession={(id) => { setSession(id); setPage('sessions'); }} />
           : page === 'performance' ? <Performance stats={stats} hist={hist} picked={resource} onPick={setResource} />
           : <Sessions stats={stats} hist={hist} installed={installed} picked={session} onPick={setSession} />}

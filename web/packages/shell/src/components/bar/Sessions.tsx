@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, IconButton, Popover, usePopover } from '../../kit';
+import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
 import type { ModuleProps } from './modules';
 
@@ -69,7 +69,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
           </div>
         );
       })}
-      {!manager.list.length && <div className="k-weak pad">No sessions are running.</div>}
+      {!manager.list.length && <EmptyState icon={Layers} title="No sessions are running">Start one below{manager.restorable.length ? ', or restore a stopped one' : ''}.</EmptyState>}
       {manager.restorable.map((r) => {
         const menu: MenuItem[] = [
           { label: 'Restore', icon: RotateCcwIcon, action: () => { manager.restore(r.id); close?.(); } },

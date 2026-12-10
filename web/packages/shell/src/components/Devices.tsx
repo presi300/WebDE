@@ -84,7 +84,7 @@ export function DeviceList() {
   const rename = async (d: DeviceInfo) => {
     const name = await ask('Rename device', d.name, 'Rename');
     if (!name?.trim()) return;
-    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn't rename it: ${e.message || e}`));
+    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn't rename it: ${e.message || e}`, 5000, 'critical'));
     load();
   };
   const remove = async (d: DeviceInfo) => {
@@ -96,7 +96,7 @@ export function DeviceList() {
     try {
       await api.removeDevice(d.id);
     } catch (e: any) {
-      toasts.show(`Couldn't log it out: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't log it out: ${e.message || e}`, 5000, 'critical');
       return;
     }
     if (d.current) location.reload();
@@ -347,7 +347,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
       setCode(r);
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`Couldn't make a code: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't make a code: ${e.message || e}`, 5000, 'critical');
     }
   };
   const unpair = async (s: LoginService) => {
@@ -356,7 +356,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
     try {
       await api.unpair(s.id);
     } catch (e: any) {
-      toasts.show(`Couldn't unpair it: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't unpair it: ${e.message || e}`, 5000, 'critical');
       return;
     }
     // This browser may have been one of them.
@@ -408,7 +408,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       setLink(await api.addDevice(name.trim() || 'Device'));
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`Couldn't make a link: ${e.message || e}`, 5000);
+      toasts.show(`Couldn't make a link: ${e.message || e}`, 5000, 'critical');
     }
   };
   const left = link ? Math.max(0, Math.round(link.expires - now)) : 0;
@@ -431,7 +431,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
                 {link.urls.map((u) => (
                   <div key={u} className="link-row">
                     <code className="grow link-url">{u}</code>
-                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Copied.'), () => toasts.show("Couldn't copy it."))}>Copy</Button>
+                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Copied.'), () => toasts.show("Couldn't copy it.", 5000, 'critical'))}>Copy</Button>
                   </div>
                 ))}
                 <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>

@@ -9,7 +9,7 @@ import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { returnFocusToApp } from '@webde/client';
-import { cls, Icon, IconButton, type LucideIcon } from './Button';
+import { cls, Icon, IconButton, Kbd, type LucideIcon } from './Button';
 
 /** A screen rectangle an overlay is placed next to. */
 export interface Anchor { x: number; y: number; w: number; h: number }
@@ -122,8 +122,13 @@ export interface MenuItem {
   danger?: boolean;
   /** Shown with a check mark (an option that's on). */
   checked?: boolean;
-  /** A key that does the same, shown at the end. */
+  /** A key that does the same, shown at the end: one key, or keys pressed
+   * together ("Ctrl+W"). */
   shortcut?: string;
+  /** A second line under the label. */
+  description?: string;
+  /** A group title (not an action): the items under it belong together. */
+  heading?: string;
   separator?: boolean;
   /** Opens in place of this menu, with a way back. */
   submenu?: MenuItem[];
@@ -168,7 +173,9 @@ export function Menu({ items, onDone, label }: { items: MenuItem[]; onDone: () =
         </button>
         <div className="k-menu-sep" role="separator" />
       </>}
-      {shown.map((it, i) => it.separator ? <div key={i} className="k-menu-sep" role="separator" /> : (
+      {shown.map((it, i) => it.separator ? <div key={i} className="k-menu-sep" role="separator" /> : it.heading !== undefined ? (
+        <div key={i} className="k-menu-heading" role="presentation">{it.heading}</div>
+      ) : (
         <button key={i} type="button" data-menu-item role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={it.checked}
           className={cls('k-menu-item', it.danger && 'k-danger')} disabled={it.disabled}
           onKeyDown={(e) => { if (e.key === 'ArrowRight' && it.submenu) { e.preventDefault(); setStack([...stack, it.submenu]); } }}
@@ -178,8 +185,10 @@ export function Menu({ items, onDone, label }: { items: MenuItem[]; onDone: () =
             it.action?.();
           }}>
           <span className="k-menu-icon">{it.checked ? <Icon icon={Check} size="sm" /> : it.icon && <Icon icon={it.icon} size="sm" />}</span>
-          <span className="k-menu-label">{it.label}</span>
-          {it.shortcut && <kbd className="k-menu-shortcut">{it.shortcut}</kbd>}
+          {it.description
+            ? <span className="k-menu-text"><span className="k-menu-label">{it.label}</span><span className="k-menu-desc">{it.description}</span></span>
+            : <span className="k-menu-label">{it.label}</span>}
+          {it.shortcut && <span className="k-menu-shortcut"><Kbd keys={it.shortcut.split('+')} /></span>}
           {it.submenu && <Icon icon={ChevronRight} size="sm" className="k-menu-arrow" />}
         </button>
       ))}

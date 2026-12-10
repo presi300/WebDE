@@ -231,7 +231,7 @@ class ShellStore {
       clearTimeout(this.saveTimer);
       this.saveTimer = window.setTimeout(() => {
         const changes = (diff(this.config, this.defaults) ?? {}) as Record<string, unknown>;
-        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000); });
+        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000, 'critical'); });
       }, 400);
     }
   }

@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react';
 import { CircleStop, ExternalLink, Power, Smartphone } from 'lucide-react';
 import { api, manager, toasts, type App, type MonitorSession, type MonitorStats } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, Graph, Icon, IconButton, type MenuItem } from '../../kit';
+import { Badge, Button, EmptyState, Graph, Icon, IconButton, Stats, type MenuItem } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, bits, bytes, HISTORY, kib, pct, type History } from './data';
 
@@ -30,7 +30,7 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
     { separator: true },
     { label: 'End session…', icon: Power, danger: true, action: () => endSession(x) },
   ];
-  if (!list.length) return <div className="mon-page"><p className="k-weak mon-empty">No sessions are running.</p></div>;
+  if (!list.length) return <div className="mon-page"><EmptyState icon={Power} title="No sessions are running">Start one from the sessions button in the bar.</EmptyState></div>;
   const heat = (v: number) => ({ '--heat': Math.min(1, v) } as CSSProperties);
   return (
     <div className="mon-page mon-sessions">
@@ -77,11 +77,11 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
           <div className="mon-graph-head k-weak"><span>To and from browsers, peak of the last minute</span><span>sent {bytes(cur.down_total)} in all</span></div>
           <Graph series={[{ values: hist[`d:${cur.id}`] || [] }, { values: hist[`u:${cur.id}`] || [], tone: 'second' }]} length={HISTORY} height={90} grid label="To and from browsers" />
           <div className="mon-legend"><span className="mon-key" />To browsers <span className="mon-key second" />From browsers</div>
-          <dl className="mon-details">
-            <div><dt>Compositor</dt><dd>{pct(cur.compositor?.cpu || 0)} · {kib(cur.compositor?.rss_kb || 0)}</dd></div>
-            <div><dt>Apps</dt><dd>{pct(cur.apps.cpu)} · {kib(cur.apps.rss_kb)}</dd></div>
-            <div><dt>Processes</dt><dd>{cur.apps.processes + (cur.compositor ? 1 : 0)}</dd></div>
-          </dl>
+          <Stats look="plain" className="mon-details" items={[
+            { label: 'Compositor', value: `${pct(cur.compositor?.cpu || 0)} · ${kib(cur.compositor?.rss_kb || 0)}` },
+            { label: 'Apps', value: `${pct(cur.apps.cpu)} · ${kib(cur.apps.rss_kb)}` },
+            { label: 'Processes', value: cur.apps.processes + (cur.compositor ? 1 : 0) },
+          ]} />
           <h3>Apps</h3>
           {!cur.groups.length && <p className="k-weak">No apps are running.</p>}
           <div className="mon-apps">
@@ -89,7 +89,7 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
               const look = appLook(g, installed);
               const end = async (kill: boolean) => {
                 if (kill && !(await confirmDialog(`Force quit ${look.name}?`, 'It stops at once: unsaved work in it is lost.', 'Force quit', true))) return;
-                try { await api.closeApps(cur.id, { pids: [g.pid], mode: kill ? 'kill' : 'close' }); } catch (e: any) { toasts.show(`Couldn’t end ${look.name}: ${e.message || e}`); }
+                try { await api.closeApps(cur.id, { pids: [g.pid], mode: kill ? 'kill' : 'close' }); } catch (e: any) { toasts.show(`Couldn’t end ${look.name}: ${e.message || e}`, 5000, 'critical'); }
               };
               return (
                 <div key={g.pid} className="mon-app" onContextMenu={(e) => openMenu(e, [

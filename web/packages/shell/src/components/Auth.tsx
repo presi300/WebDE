@@ -58,7 +58,7 @@ export const auth = new (class extends Emitter {
   async answer(id: number, body: { response?: string; user?: string; cancel?: boolean }) {
     await fetch(`/api/auth/${id}`, { method: 'POST', headers: { 'X-WebDE': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); })
-      .catch((e) => toasts.show(`Couldn't send the answer: ${e.message || e}`, 6000));
+      .catch((e) => toasts.show(`Couldn't send the answer: ${e.message || e}`, 6000, 'critical'));
   }
 })();
 

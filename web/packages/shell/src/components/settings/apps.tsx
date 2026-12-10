@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, MonitorUp, Pin, X } from 'lucide-react';
-import { Button, IconButton, List, ListItem, SearchField } from '../../kit';
+import { Button, EmptyState, IconButton, List, ListItem, SearchField } from '../../kit';
 import { useShell } from '../../shell/config';
 import { addToDesktop, launcherOf, loadApps, pin } from '../bar';
 import { AppIcon } from '../ui';
@@ -31,7 +31,7 @@ function Pinned() {
               </>} />
           ))}
         </List>
-      ) : <p className="k-weak">Nothing pinned yet.</p>}
+      ) : <EmptyState icon={Pin} title="Nothing pinned yet">Find an app below to pin it to the bar.</EmptyState>}
       <SearchField value={q} onChange={setQ} placeholder="Find an app to pin" aria-label="Find an app to pin" />
       {found.length > 0 && (
         <List label="Apps found">

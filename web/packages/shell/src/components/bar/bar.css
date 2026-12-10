@@ -59,21 +59,12 @@
 
 .status-btn { gap: 8px; }
 .status-btn .stats { font-size: var(--text-sm); color: var(--text-weak); font-variant-numeric: tabular-nums; }
-.conn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-disabled); }
-.conn-dot.up { background: var(--ok); }
-.conn-dot.down { background: var(--critical); }
 .status-menu { width: 320px; padding: var(--space-2); }
 .status-inner { display: flex; flex-direction: column; gap: var(--space-2); }
 .status-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2); }
-.status-head .conn-dot { width: 10px; height: 10px; }
+.status-head-dot .k-dot { width: 10px; height: 10px; }
 .status-head-text, .status-action-text { display: flex; flex-direction: column; min-width: 0; }
 .status-head-text small, .status-action-text small { color: var(--text-weak); font-size: var(--text-sm); }
-.status-stats {
-  display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0; padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
-}
-.status-stats dt { color: var(--text-weak); }
-.status-stats dd { margin: 0; text-align: right; }
 .status-actions { display: flex; flex-direction: column; }
 .status-action {
   display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-sm);

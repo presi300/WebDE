@@ -4,11 +4,14 @@
 import { Activity, ClipboardPaste, Gauge, Settings as SettingsIcon } from 'lucide-react';
 import { type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { cls, Icon, Popover, usePopover, type LucideIcon } from '../../kit';
+import { cls, Icon, Popover, Stats, StatusDot, usePopover, type LucideIcon } from '../../kit';
 import { openMonitor, openSettings } from '../WebApps';
 import type { ModuleProps } from './modules';
 
-function state(s: Session | null): [string, 'up' | 'down' | 'off'] {
+type Conn = 'up' | 'down' | 'off';
+const TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
+
+function state(s: Session | null): [string, Conn] {
   if (!s) return ['No session', 'off'];
   if (s.status === 'open') return ['Connected', 'up'];
   if (s.status === 'replaced') return ['Shown in another tab', 'off'];
@@ -26,7 +29,7 @@ export function StatusModule({ s, vertical, props }: ModuleProps) {
     <>
       <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} data-popover-anchor onClick={toggle}
         title={`${text}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
-        <span className={`conn-dot ${conn}`} />
+        <StatusDot tone={TONE[conn]} label={text} showLabel={false} />
         {stats && <span className="stats">{s.stats.fps} fps · {kib(s.stats.kbps)}{s.stats.video ? ' · video' : ''}</span>}
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="status-menu" label="Connection"><StatusMenu s={s} close={close} /></Popover>}
@@ -47,19 +50,21 @@ function StatusMenu({ s, close }: { s: Session | null; close: () => void }) {
   return (
     <div className="status-inner">
       <div className="status-head">
-        <span className={`conn-dot ${conn}`} />
+        <StatusDot tone={TONE[conn]} label={text} showLabel={false} className="status-head-dot" />
         <span className="status-head-text">
           <b>{text}</b>
           {s && <small>{s.name}{s.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}</small>}
         </span>
       </div>
       {s && conn === 'up' && (
-        <dl className="status-stats">
-          <dt>Frames</dt><dd>{s.stats.fps} fps{s.stats.video ? ' (video)' : ''}</dd>
-          <dt>Received</dt><dd>{kib(s.stats.kbps)}</dd>
-          {n && <><dt>Link</dt><dd>{n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`}</dd></>}
-          {n && <><dt>Latency</dt><dd>{n.rtt_ms.toFixed(0)} ms{n.congested ? ' · congested' : ''}</dd></>}
-        </dl>
+        <Stats items={[
+          { label: 'Frames', value: `${s.stats.fps} fps${s.stats.video ? ' (video)' : ''}` },
+          { label: 'Received', value: kib(s.stats.kbps) },
+          ...(n ? [
+            { label: 'Link', value: n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s` },
+            { label: 'Latency', value: `${n.rtt_ms.toFixed(0)} ms${n.congested ? ' · congested' : ''}` },
+          ] : []),
+        ]} />
       )}
       <div className="status-actions">
         {action(ClipboardPaste, 'Send the clipboard to apps', 'It’s also sent whenever this tab comes back to the front', () => { s?.syncClipboardFromBrowser(true); close(); }, !s)}

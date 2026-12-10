@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { MonitorStats } from '@webde/client';
-import { Graph, type Series } from '../../kit';
+import { Graph, Stats, type Series } from '../../kit';
 import { bits, bytes, dur, HISTORY, kib, pct, rate, type History } from './data';
 
 interface Resource {
@@ -145,9 +145,7 @@ export function Performance({ stats, hist, picked, onPick }: { stats: MonitorSta
         <div className="mon-graph-head k-weak"><span>{r.scale}</span><span>last minute</span></div>
         <Graph series={r.series} length={HISTORY} max={r.max} height={180} grid label={`${r.title}, the last minute`} className="mon-big" />
         {r.extra}
-        <dl className="mon-details">
-          {r.details.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-        </dl>
+        <Stats look="plain" className="mon-details" items={r.details.map(([label, value]) => ({ label, value }))} />
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
-// Containers and rows: panels, sections, setting rows, lists, toasts.
+// Containers and rows: panels, sections, setting rows, lists, facts
+// (Stats), empty states, toasts.
 
 import { useRef, type HTMLAttributes, type ReactNode } from 'react';
-import { cls, Icon, IconButton, type LucideIcon } from './Button';
+import { Button, cls, Icon, IconButton, type LucideIcon, type Tone } from './Button';
 import { arrowNav } from './overlays';
-import { X } from 'lucide-react';
+import { CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
 
 /** A surface: bars' menus, cards, notices. */
 export function Panel({ className, children, padded = true, ...rest }: HTMLAttributes<HTMLDivElement> & { padded?: boolean }) {
@@ -49,24 +50,29 @@ export function Highlight({ text, query }: { text: string; query?: string }) {
 }
 
 /** One setting: its name and description on the left, its control on the
- * right. `badge` says where its value comes from; `highlight` marks a
- * search's words; `target` is shown briefly when a link leads here. */
-export function SettingRow({ id, label, description, children, badge, highlight, target, stacked }: {
+ * right (or under them, `stacked`: pickers, lists). `badge` says where its
+ * value comes from; `aside` sits at the end of the label (a link, a
+ * legend); `disabledReason` says why it can't be changed, so a setting is
+ * never just greyed out; `highlight` marks a search's words; `target` is
+ * shown briefly when a link leads here. */
+export function SettingRow({ id, label, description, children, badge, aside, disabledReason, highlight, target, stacked }: {
   id?: string;
   label: string;
   description?: string;
   children: ReactNode;
   badge?: ReactNode;
+  aside?: ReactNode;
+  disabledReason?: string;
   highlight?: string;
   target?: boolean;
-  /** The control under the text (wide ones: lists, text areas). */
   stacked?: boolean;
 }) {
   return (
-    <div className={cls('k-setting', stacked && 'k-stacked', target && 'k-target')} id={id} data-setting={id}>
+    <div className={cls('k-setting', stacked && 'k-stacked', target && 'k-target', disabledReason && 'k-disabled')} id={id} data-setting={id}>
       <div className="k-setting-text">
-        <div className="k-setting-label"><Highlight text={label} query={highlight} />{badge}</div>
+        <div className="k-setting-label"><span><Highlight text={label} query={highlight} />{badge}</span>{aside && <span className="k-setting-aside">{aside}</span>}</div>
         {description && <div className="k-setting-desc"><Highlight text={description} query={highlight} /></div>}
+        {disabledReason && <div className="k-setting-reason">{disabledReason}</div>}
       </div>
       <div className="k-setting-control">{children}</div>
     </div>
@@ -80,15 +86,20 @@ export function List({ children, label, className }: { children: ReactNode; labe
 }
 
 /** A row: an icon (or any picture), a title, a line under it, and things
- * at the end. Clickable when it has onClick. */
-export function ListItem({ icon, media, title, subtitle, trailing, selected, onClick, onContextMenu, highlight, tooltip }: {
+ * at the end. Clickable when it has onClick. `subtitle` is a short fact
+ * (weak, one line); `description` a sentence about it (it may wrap). */
+export function ListItem({ icon, media, title, subtitle, description, badge, trailing, selected, disabled, onClick, onContextMenu, highlight, tooltip }: {
   icon?: LucideIcon;
   /** Instead of an icon: an app icon, an avatar… */
   media?: ReactNode;
   title: string;
   subtitle?: ReactNode;
+  description?: string;
+  /** After the title (a Badge). */
+  badge?: ReactNode;
   trailing?: ReactNode;
   selected?: boolean;
+  disabled?: boolean;
   onClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   highlight?: string;
@@ -98,26 +109,70 @@ export function ListItem({ icon, media, title, subtitle, trailing, selected, onC
   const body = <>
     {(icon || media) && <span className="k-item-media">{icon ? <Icon icon={icon} /> : media}</span>}
     <span className="k-item-text">
-      <span className="k-item-title"><Highlight text={title} query={highlight} /></span>
+      <span className="k-item-title"><Highlight text={title} query={highlight} />{badge}</span>
       {subtitle && <span className="k-item-sub">{typeof subtitle === 'string' ? <Highlight text={subtitle} query={highlight} /> : subtitle}</span>}
+      {description && <span className="k-item-desc"><Highlight text={description} query={highlight} /></span>}
     </span>
   </>;
   return (
-    <div className={cls('k-item', selected && 'k-on', onClick && 'k-clickable')} role="listitem" onContextMenu={onContextMenu}>
+    <div className={cls('k-item', selected && 'k-on', onClick && !disabled && 'k-clickable', disabled && 'k-disabled')} role="listitem" onContextMenu={onContextMenu}>
       {onClick
-        ? <button type="button" data-menu-item className="k-item-main" title={tooltip} aria-current={selected || undefined} onClick={onClick}>{body}</button>
+        ? <button type="button" data-menu-item className="k-item-main" title={tooltip} aria-current={selected || undefined} disabled={disabled} onClick={onClick}>{body}</button>
         : <div className="k-item-main" title={tooltip}>{body}</div>}
       {trailing && <span className="k-item-end">{trailing}</span>}
     </div>
   );
 }
 
-/** A short message in the corner; `onClose` adds a close button. */
-export function Toast({ children, onClose, tone = 'neutral' }: { children: ReactNode; onClose?: () => void; tone?: 'neutral' | 'critical' }) {
+/** A short message: `tone` for how it went, an `action` to do something
+ * about it, `onClose` for a close button. */
+const TOAST_ICON: Record<string, LucideIcon | undefined> = { ok: CircleCheck, warning: TriangleAlert, critical: CircleAlert };
+
+export function Toast({ children, onClose, tone = 'neutral', icon, action }: {
+  children: ReactNode;
+  onClose?: () => void;
+  tone?: 'neutral' | 'ok' | 'warning' | 'critical';
+  icon?: LucideIcon;
+  action?: { label: string; onClick: () => void };
+}) {
+  // A tone always comes with its icon: never colour alone.
+  const shown = icon || TOAST_ICON[tone];
   return (
-    <div className={cls('k-toast', tone === 'critical' && 'k-critical')} role="status">
+    <div className={cls('k-toast', tone !== 'neutral' && `k-${tone}`)} role={tone === 'critical' ? 'alert' : 'status'}>
+      {shown && <Icon icon={shown} className="k-toast-icon" />}
       <span className="k-toast-text">{children}</span>
+      {action && <Button size="sm" onClick={action.onClick}>{action.label}</Button>}
       {onClose && <IconButton icon={X} label="Dismiss" size="sm" onClick={onClose} />}
+    </div>
+  );
+}
+
+/** Facts as names and values, aligned, numbers that don't jitter. `well`:
+ * on a sunken background, in rows (the status menu); `plain`: a grid of
+ * names over values (the monitor's details), as many to a row as fit
+ * unless `columns` says. */
+export function Stats({ items, columns, look = 'well', className }: {
+  items: readonly { label: string; value: ReactNode; title?: string }[];
+  columns?: 1 | 2 | 3 | 4;
+  look?: 'well' | 'plain';
+  className?: string;
+}) {
+  return (
+    <dl className={cls('k-stats', `k-stats-${look}`, className)} style={columns ? { '--k-cols': columns } as React.CSSProperties : undefined}>
+      {items.map((x) => <div key={x.label} className="k-stat" title={x.title}><dt>{x.label}</dt><dd>{x.value}</dd></div>)}
+    </dl>
+  );
+}
+
+/** In place of a list with nothing in it: what's missing, and what to do
+ * next (`action`: the button that does it). */
+export function EmptyState({ icon, title, children, action, tone }: { icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode; tone?: Tone }) {
+  return (
+    <div className={cls('k-empty', tone && `k-empty-${tone}`)}>
+      {icon && <Icon icon={icon} size="lg" className="k-empty-icon" />}
+      <div className="k-empty-title">{title}</div>
+      {children && <div className="k-empty-text">{children}</div>}
+      {action && <div className="k-empty-action">{action}</div>}
     </div>
   );
 }

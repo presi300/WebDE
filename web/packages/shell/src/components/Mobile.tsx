@@ -232,7 +232,7 @@ export function QuickSettings({ s }: { s: Session }) {
           {tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}
           {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
             if (fs) document.exitFullscreen().catch(() => {});
-            else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn\'t available here.'));
+            else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn\'t available here.', 5000, 'critical'));
             close();
           })}
           {tile(false, SettingsIcon, 'Settings', () => { openSettings(); close(); })}

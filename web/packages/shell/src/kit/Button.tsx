@@ -1,7 +1,8 @@
-// Icons and buttons.
+// Icons, buttons, and small pieces: badges, chips, keys, status dots.
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Check, type LucideIcon } from 'lucide-react';
+import { isMac } from '@webde/client';
 
 export type { LucideIcon };
 
@@ -47,9 +48,40 @@ export function IconButton({ icon, label, variant = 'plain', size = 'md', classN
   return <Button icon={icon} variant={variant} size={size} title={label} aria-label={label} className={className} {...rest} />;
 }
 
-/** Small text on a pill: a count, a state, where a setting comes from. */
-export function Badge({ tone = 'neutral', children, title }: { tone?: 'neutral' | 'accent' | 'ok' | 'warning' | 'critical'; children: ReactNode; title?: string }) {
-  return <span className={cls('k-badge', `k-badge-${tone}`)} title={title}>{children}</span>;
+export type Tone = 'neutral' | 'accent' | 'ok' | 'warning' | 'critical';
+
+/** Small text on a pill: a short fact (a count, a state, where a setting
+ * comes from), never an action. */
+export function Badge({ tone = 'neutral', icon, children, title }: { tone?: Tone; icon?: LucideIcon; children: ReactNode; title?: string }) {
+  return <span className={cls('k-badge', `k-badge-${tone}`)} title={title}>{icon && <Icon icon={icon} size={11} />}{children}</span>;
+}
+
+/** Keys on a Mac, as its keyboards label them. */
+const MAC_KEYS: Record<string, string> = { Cmd: '⌘', Command: '⌘', Option: '⌥' };
+/** Elsewhere. */
+const PC_KEYS: Record<string, string> = { Cmd: 'Super', Command: 'Super', Option: 'Alt' };
+
+/** Keys as people see them: one (`"Super"`), or keys pressed together
+ * (`["Ctrl", "F"]`). `Cmd` is ⌘ on a Mac and Super elsewhere. */
+export function Kbd({ keys, mac = isMac }: { keys: string | readonly string[]; mac?: boolean }) {
+  const list = (typeof keys === 'string' ? [keys] : keys).map((k) => (mac ? MAC_KEYS : PC_KEYS)[k] || k);
+  return (
+    <span className="k-kbds" aria-label={list.join(' + ')}>
+      {list.map((k, i) => <kbd key={i} className="k-kbd" aria-hidden>{k}</kbd>)}
+    </span>
+  );
+}
+
+/** A state as a coloured dot and words. The words always exist: hidden
+ * (`showLabel` false), they're the tooltip and what screen readers say,
+ * as a state is never shown by colour alone. */
+export function StatusDot({ tone, label, showLabel = true, className }: { tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label: string; showLabel?: boolean; className?: string }) {
+  return (
+    <span className={cls('k-status', className)} title={showLabel ? undefined : label} role="status" aria-label={showLabel ? undefined : label}>
+      <span className={cls('k-dot', `k-dot-${tone}`)} aria-hidden />
+      {showLabel && <span className="k-status-label">{label}</span>}
+    </span>
+  );
 }
 
 /** An option that's on or off, as a chip: framed, with a check when on. */

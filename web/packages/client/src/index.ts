@@ -52,6 +52,6 @@ export { PROTOCOL } from './protocol';
 export { kiosk, forwardControllers } from './kiosk';
 
 // Plumbing: change notifiers, toasts, errors, settings trees.
-export { Emitter, toasts } from './store';
+export { Emitter, toasts, type ToastTone } from './store';
 export { installErrorReporting, reportError } from './log';
 export { atPath, diff, equal, getPath, merge } from './tree';

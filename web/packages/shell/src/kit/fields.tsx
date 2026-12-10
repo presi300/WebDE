@@ -160,27 +160,35 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit
   );
 }
 
-/** A few views or modes side by side; one is chosen. Arrow keys move
- * between them. */
-export function Tabs<T extends string>({ value, options, onChange, label }: {
+/** The segmented control: one of two to five short choices, side by side.
+ * Arrow keys move and choose, Home and End go to the ends. `full`
+ * stretches it to the width. */
+export function Tabs<T extends string>({ value, options, onChange, label, size = 'md', full }: {
   value: T;
   options: readonly { value: T; label: string; icon?: LucideIcon }[];
   onChange: (v: T) => void;
   label: string;
+  size?: 'sm' | 'md';
+  full?: boolean;
 }) {
-  const move = (e: KeyboardEvent, by: number) => {
+  const move = (e: KeyboardEvent, by: number | 'first' | 'last') => {
     e.preventDefault();
     const i = options.findIndex((o) => o.value === value);
-    const next = options[(i + by + options.length) % options.length];
+    const next = by === 'first' ? options[0] : by === 'last' ? options[options.length - 1] : options[(i + by + options.length) % options.length];
     onChange(next.value);
     (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <div className="k-tabs" role="tablist" aria-label={label}>
+    <div className={cls('k-tabs', size === 'sm' && 'k-sm', full && 'k-full')} role="tablist" aria-label={label}>
       {options.map((o, i) => (
         <button key={o.value} type="button" role="tab" data-value={o.value} aria-selected={o.value === value} tabIndex={o.value === value || (i === 0 && !options.some((x) => x.value === value)) ? 0 : -1}
           className={cls('k-tab', o.value === value && 'k-on')} onClick={() => onChange(o.value)}
-          onKeyDown={(e) => { if (e.key === 'ArrowRight') move(e, 1); else if (e.key === 'ArrowLeft') move(e, -1); }}>
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') move(e, 1);
+            else if (e.key === 'ArrowLeft') move(e, -1);
+            else if (e.key === 'Home') move(e, 'first');
+            else if (e.key === 'End') move(e, 'last');
+          }}>
           {o.icon && <Icon icon={o.icon} size="sm" />}{o.label}
         </button>
       ))}

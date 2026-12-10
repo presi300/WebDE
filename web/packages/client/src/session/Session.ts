@@ -302,7 +302,7 @@ export class Session extends Keyboard {
     this.mic.stop();
     try { await this.mic.start((msg) => this.sendBinary(msg)); } catch (err: any) {
       this.send({ t: 'mic_off' });
-      toasts.show(`The microphone isn't available: ${err?.message || err}`);
+      toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
     }
     this.changed();
   }
@@ -315,7 +315,7 @@ export class Session extends Keyboard {
       try {
         await this.mic.start((msg) => this.sendBinary(msg));
       } catch (err: any) {
-        toasts.show(`The microphone isn't available: ${err?.message || err}`);
+        toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
       }
     }
     this.changed();

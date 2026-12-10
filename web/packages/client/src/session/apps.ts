@@ -143,7 +143,7 @@ async function onHost(s: Session, cmd: string, names: string[], what: string): P
   try {
     await api.closeHostApps(names);
   } catch (e: any) {
-    toasts.show(`Couldn't close ${what}: ${e.message || e}`, 5000);
+    toasts.show(`Couldn't close ${what}: ${e.message || e}`, 5000, 'critical');
     return false;
   }
   toasts.show(`Closing ${what} on the host…`, 3000);
@@ -214,7 +214,7 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
   try {
     await ask('close');
   } catch (e: any) {
-    toasts.show(`Couldn't close ${what} in “${other.name}”: ${e.message || e}`, 5000);
+    toasts.show(`Couldn't close ${what} in “${other.name}”: ${e.message || e}`, 5000, 'critical');
     return;
   }
   toasts.show(`Closing ${what} in “${other.name}”…`, 3000);
@@ -245,7 +245,7 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
     if (force !== 'kill') return;
     await ask('kill');
     gone = await waitGone(END_WAIT.kill);
-    if (!gone) { toasts.show(`Couldn't close ${what} in “${other.name}”.`, 6000); return; }
+    if (!gone) { toasts.show(`Couldn't close ${what} in “${other.name}”.`, 6000, 'critical'); return; }
   }
   // Single-instance apps' locks go a moment after the process.
   await new Promise((r) => setTimeout(r, LOCK_RELEASE));

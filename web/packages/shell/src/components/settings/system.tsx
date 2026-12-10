@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api, manager, toasts, type Logs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Panel, TextField } from '../../kit';
+import { Button, Kbd, Panel, TextField } from '../../kit';
 import { shell } from '../../shell/config';
 import { auth } from '../Auth';
 import { SessionList } from '../bar';
@@ -45,7 +45,7 @@ function Restart() {
         await api.sessions();
         break;
       } catch {
-        if (Date.now() - t0 > 30000) { setBusy(false); toasts.show('WebDE didn’t come back; check the server', 8000); return; }
+        if (Date.now() - t0 > 30000) { setBusy(false); toasts.show('WebDE didn’t come back; check the server', 8000, 'critical'); return; }
         await new Promise((r) => setTimeout(r, 700));
       }
     }
@@ -130,8 +130,8 @@ function AboutWebDE() {
 function Tips() {
   return (
     <ul className="set-prose">
-      <li><kbd>Alt</kbd> + drag moves any window.</li>
-      <li>Paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> sends the browser clipboard to the app.</li>
+      <li><Kbd keys={['Alt']} /> + drag moves any window.</li>
+      <li>Paste with <Kbd keys={['Ctrl', 'V']} /> sends the browser clipboard to the app.</li>
       <li>Drop files from your computer onto an app window to upload them.</li>
       <li>Right-click bars, the desktop, icons and window title bars for more options.</li>
       <li>Browsers keep some shortcuts (Ctrl+W, Ctrl+T); in full screen (F11) Chromium hands more of them to apps.</li>

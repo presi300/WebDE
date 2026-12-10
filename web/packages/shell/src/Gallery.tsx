@@ -3,12 +3,12 @@
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
-import { AppWindow, Bell, Copy, FolderOpen, Monitor, Moon, Pencil, Plus, Settings, Sun, Trash2, Volume2 } from 'lucide-react';
+import { AppWindow, Bell, Check, Copy, FolderOpen, Layers, Monitor, Moon, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, Graph, Icon, IconButton, List, ListItem, Menu, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
+  accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, List, ListItem, Menu, Panel, parseHex,
+  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -18,8 +18,10 @@ const WAVE2 = Array.from({ length: 40 }, (_, i) => 30 + 20 * Math.cos(i / 3));
 const ROWS = [{ n: 'Terminal', c: 2.4 }, { n: 'Files', c: 0.3 }, { n: 'Web browser', c: 18.2 }];
 
 const MENU: MenuItem[] = [
+  { heading: 'Window' },
   { label: 'Open', icon: FolderOpen, shortcut: 'Enter', action: () => {} },
-  { label: 'Copy', icon: Copy, action: () => {} },
+  { label: 'Copy', icon: Copy, shortcut: 'Ctrl+C', action: () => {} },
+  { label: 'Keep above others', icon: Layers, description: 'Stays on top of other windows', action: () => {} },
   { label: 'Show hidden files', checked: true, action: () => {} },
   { label: 'More', icon: Settings, submenu: [{ label: 'Rename…', icon: Pencil, action: () => {} }, { label: 'Disabled', disabled: true }] },
   { separator: true },
@@ -78,7 +80,17 @@ export function Gallery() {
               <Tooltip text="A tooltip: hover a moment, or focus with the keyboard"><Button>Hover me</Button></Tooltip>
             </div>
             <div className="gallery-row">
-              <Badge>3</Badge><Badge tone="accent">New</Badge><Badge tone="ok">Running</Badge><Badge tone="warning">Older version</Badge><Badge tone="critical">Not responding</Badge>
+              <Badge>3</Badge><Badge tone="accent">New</Badge><Badge tone="ok" icon={Check}>Saved</Badge><Badge tone="ok">Running</Badge><Badge tone="warning">Older version</Badge><Badge tone="critical">Not responding</Badge>
+            </div>
+            <div className="gallery-row">
+              <StatusDot tone="ok" label="Connected" />
+              <StatusDot tone="warning" label="Congested" />
+              <StatusDot tone="critical" label="Not responding" />
+              <StatusDot tone="idle" label="Stopped" />
+              <StatusDot tone="accent" label="Hidden label" showLabel={false} />
+            </div>
+            <div className="gallery-row">
+              <Kbd keys={['Ctrl', 'Shift', 'T']} /><Kbd keys={['Alt', 'Tab']} /><Kbd keys={['Cmd', 'Option', '←']} mac /><Kbd keys="Esc" />
             </div>
             <div className="gallery-row">
               <Chip on={chips.seconds} onChange={(v) => setChips({ ...chips, seconds: v })}>Seconds</Chip>
@@ -107,6 +119,8 @@ export function Gallery() {
               </div>
               <Slider label="Volume" value={vol} onChange={setVol} format={(v) => `${v}%`} />
               <Tabs label="Example" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Windows' }, { value: 'two', label: 'Apps' }, { value: 'three', label: 'Files' }]} />
+              <Tabs label="Small" size="sm" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Day' }, { value: 'two', label: 'Week' }, { value: 'three', label: 'Month' }]} />
+              <Tabs label="Full width" full value={tab} onChange={setTab} options={[{ value: 'one', label: 'Left' }, { value: 'two', label: 'Right' }]} />
             </div>
           </Section>
         </Panel>
@@ -122,6 +136,13 @@ export function Gallery() {
             <SettingRow label="Shown after following a link" description="A row a link led to" target>
               <Toggle label="Example" value={false} onChange={() => {}} />
             </SettingRow>
+            <SettingRow label="Port" description="Where WebDE listens" badge={<Badge>set by the system</Badge>}
+              disabledReason="The system sets this when WebDE is started: change it there">
+              <TextField value="8080" onChange={() => {}} disabled />
+            </SettingRow>
+            <SettingRow label="Wallpaper" description="With something at the end of its name" aside={<Button size="sm" variant="plain">Browse…</Button>}>
+              <Toggle label="Wallpaper" value onChange={() => {}} />
+            </SettingRow>
           </Section>
         </Panel>
 
@@ -132,12 +153,19 @@ export function Gallery() {
                 <ListItem key={x.t} icon={x.i} title={x.t} subtitle={x.s} selected={picked === n} onClick={() => setPicked(n)} highlight={search}
                   trailing={n === 0 ? <Badge tone="ok">2</Badge> : undefined} />
               ))}
+              <ListItem icon={Terminal} title="Terminal with a description" badge={<Badge tone="accent">New</Badge>}
+                description="A longer description that wraps onto a second line and then stops there, cut short with an ellipsis when it goes on for longer than that." onClick={() => {}} />
+              <ListItem icon={AppWindow} title="Disabled" subtitle="Can't be picked" disabled onClick={() => {}} />
             </List>
+            <EmptyState icon={SearchX} title="No apps match “qwerty”">Try another name, or a command line.</EmptyState>
+            <EmptyState icon={Layers} title="No sessions are running" action={<Button variant="primary" icon={Plus}>New session</Button>}>Start one to open apps.</EmptyState>
           </Section>
         </Panel>
 
         <Panel>
           <Section title="Data" description="A graph over time (one series, or a pair), and a sortable table with shaded cells.">
+            <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms · congested' }]} />
+            <Stats look="plain" items={[{ label: 'Utilization', value: '21%' }, { label: 'Processes', value: 312 }, { label: 'Up for', value: '3 days' }, { label: 'Speed', value: '3.4 GHz' }]} />
             <Graph series={[{ values: WAVE }]} length={40} max={100} grid label="Example graph" />
             <Graph series={[{ values: WAVE }, { values: WAVE2, tone: 'second' }]} length={40} height={40} label="Example pair" />
             <table className="k-table">
@@ -172,6 +200,8 @@ export function Gallery() {
               <Toast>Settings saved.</Toast>
               <Toast onClose={() => {}}>Couldn't start the session: no free display.</Toast>
               <Toast tone="critical" onClose={() => {}}>Xwayland stopped; starting it again.</Toast>
+              <Toast tone="ok">Password changed.</Toast>
+              <Toast tone="warning" icon={Wifi} action={{ label: 'Settings', onClick: () => {} }} onClose={() => {}}>The connection is slow: frames are sent at a lower quality.</Toast>
             </div>
           </Section>
         </Panel>

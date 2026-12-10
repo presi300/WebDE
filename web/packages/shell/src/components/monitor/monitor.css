@@ -53,9 +53,7 @@ span.mon-twist { cursor: default; }
 .mon-detail-head .k-weak { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mon-graph-head { display: flex; justify-content: space-between; font-size: var(--text-sm); margin-top: var(--space-2); }
 .mon-big { border: 1px solid var(--border); }
-.mon-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3) var(--space-4); margin: var(--space-3) 0 0; }
-.mon-details dt { color: var(--text-weak); font-size: var(--text-sm); }
-.mon-details dd { margin: 0; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.mon-details { margin-top: var(--space-3); }
 .mon-cores { display: grid; gap: var(--space-1); }
 .mon-composition { display: flex; height: 18px; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-sunken); border: 1px solid var(--border); }
 .mon-composition .mon-used { background: var(--accent); }

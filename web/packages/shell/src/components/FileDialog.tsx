@@ -5,12 +5,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderPlus,
-  HardDrive, House, Image as ImageIcon, Monitor, Music, Pencil, Upload, Video, X, type LucideIcon,
+  ArrowUp, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderOpen, FolderPlus,
+  HardDrive, House, SearchX, Image as ImageIcon, Monitor, Music, Pencil, TriangleAlert, Upload, Video, X, type LucideIcon,
 } from 'lucide-react';
 import { type FileDialogReq, type Session, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Highlight, Icon, IconButton, SearchField, Select, TextField, Toggle } from '../kit';
+import { Button, cls, EmptyState, Highlight, Icon, IconButton, SearchField, Select, TextField, Toggle } from '../kit';
 import { ask, confirmDialog } from './ui';
 
 /** A file or folder: in the folder shown (`path` is its name), or found
@@ -252,7 +252,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
       }
       finish(paths);
     } catch (e: any) {
-      toasts.show(`The upload failed: ${e.message || e}`, 5000);
+      toasts.show(`The upload failed: ${e.message || e}`, 5000, 'critical');
       load(dir);
     } finally {
       setBusy(false);
@@ -320,9 +320,9 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
             <div className="fd-cols" aria-hidden><span />
               <span>{searching ? `Found in ${here} and below` : 'Name'}</span><span>Size</span><span>Modified</span>
             </div>
-            {error && !searching && <div className="fd-empty fd-error">{error}</div>}
+            {error && !searching && <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t open this folder">{error}</EmptyState>}
             {((!searching && !entries && !error) || (searching && !found)) && <div className="fd-empty k-weak">{searching ? 'Searching…' : 'Loading…'}</div>}
-            {empty && !shown.length && (searching ? found : entries && !error) && <div className="fd-empty k-weak">{empty}</div>}
+            {empty && !shown.length && (searching ? found : entries && !error) && <EmptyState icon={searching ? SearchX : FolderOpen} title={empty} />}
             {shown.map((e) => {
               const where = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '';
               return (

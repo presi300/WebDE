@@ -244,6 +244,7 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
 
   let control: ReactNode;
   const badges: ReactNode[] = [];
+  let reason: string | undefined;
   if (asLink) {
     control = <Button size="sm" variant="plain" icon={ChevronRight} onClick={onShow}>Show</Button>;
   } else if (needsServer && !server) {
@@ -262,7 +263,7 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
       const source = keys.map((k) => info.sources[k]).find((s) => s === 'flag' || ((s === 'defaults' || s === 'env') && !changed));
       const [text, title] = locked ? ['set by the system', 'The system sets this when WebDE is started: change it there'] : (source && SOURCE_BADGE[source]) || [];
       if (text) badges.push(<Badge key="source" title={title}>{text}</Badge>);
-      if (fixed) control = <fieldset disabled className="set-fixed">{control}</fieldset>;
+      if (fixed) { control = <fieldset disabled className="set-fixed">{control}</fieldset>; reason = title; }
       else if (changed) control = <>{control}<Button size="sm" variant="plain" title="Back to the system’s default" onClick={() => server.reset(keys)}>Reset</Button></>;
     }
   }
@@ -280,7 +281,7 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
   return (
     <SettingRow id={def.id} label={def.label} description={description} highlight={highlight} target={target}
       stacked={!inResults ? def.layout === 'stacked' : def.layout === 'stacked' && !asLink}
-      badge={badges.length ? <span className="settings-badges">{badges}</span> : undefined}>
+      badge={badges.length ? <span className="settings-badges">{badges}</span> : undefined} disabledReason={reason}>
       {control}
     </SettingRow>
   );

@@ -222,7 +222,7 @@ def main():
         def desktop():
             _, link2, _ = w.cli("--login-link")
             tab.call("Page.navigate", url=link2.strip().replace("http:", "https:"))
-            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "the desktop, connected")
+            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop, connected")
             check(tab.js("document.querySelectorAll('.bar .task-icons').length") == 1, "the bar has the task manager (icons)")
             check(tab.js("document.querySelectorAll('.bar .task').length") == 0, "and no button per window")
             shot("desktop")
@@ -667,14 +667,14 @@ def main():
             tab.until("!document.querySelector('.auth-dialog')", 5, "the prompt to go")
             tab.call("Page.removeScriptToEvaluateOnNewDocument", identifier=sid)
             tab.call("Page.reload")
-            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "the desktop again")
+            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "the desktop again")
 
         def picker():
             tab.js("webde.manager.list.forEach(i => webde.manager.detach(i.id))")
             tab.until("document.querySelector('.notice-card.picker .session-row')", 10, "the session picker")
             shot("picker")
             tab.js("document.querySelector('.picker .session-main').click()")
-            tab.until("!document.querySelector('.picker') && document.querySelector('.bar .conn-dot.up')", 20, "the session opened")
+            tab.until("!document.querySelector('.picker') && document.querySelector('.bar .status-btn .k-dot-ok')", 20, "the session opened")
 
         def mobile():
             was = tab.js("webde.manager.activeId")
@@ -694,7 +694,7 @@ def main():
             check(mid != was, "a new session")
             tab.js(f"webde.manager.end({json.dumps(mid)})")
             tab.js(f"webde.manager.activate({json.dumps(was)})")
-            tab.until("!document.querySelector('.shell.mobile') && document.querySelector('.bar .conn-dot.up')", 20, "back on the desktop session")
+            tab.until("!document.querySelector('.shell.mobile') && document.querySelector('.bar .status-btn .k-dot-ok')", 20, "back on the desktop session")
 
         refused = []  # the events of the lock and login steps (requests answered 401/403 there)
 
@@ -708,7 +708,7 @@ def main():
             tab.until("document.querySelector('.login-card .k-error')", 10, "a wrong password refused")
             shot("lock")
             tab.type(smoke.NEW_PASSWORD + "\n")
-            tab.until("document.querySelector('.bar .conn-dot.up')", 30, "unlocked, the desktop")
+            tab.until("document.querySelector('.bar .status-btn .k-dot-ok')", 30, "unlocked, the desktop")
             refused.append((start, len(tab.events)))
 
         def login():

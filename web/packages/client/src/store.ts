@@ -19,13 +19,16 @@ export class Emitter {
   }
 }
 
-/** Short messages at the bottom of the screen. */
+export type ToastTone = 'neutral' | 'ok' | 'warning' | 'critical';
+
+/** Short messages at the bottom of the screen. `tone` 'critical' is for
+ * what went wrong. */
 export const toasts = new (class extends Emitter {
-  items: { id: number; text: string }[] = [];
+  items: { id: number; text: string; tone: ToastTone }[] = [];
   private next = 1;
-  show(text: string, ms = 2500) {
+  show(text: string, ms = 2500, tone: ToastTone = 'neutral') {
     const id = this.next++;
-    this.items = [...this.items.filter((t) => t.text !== text), { id, text }].slice(-4);
+    this.items = [...this.items.filter((t) => t.text !== text), { id, text, tone }].slice(-4);
     this.changed();
     setTimeout(() => {
       this.items = this.items.filter((t) => t.id !== id);
