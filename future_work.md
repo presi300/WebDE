@@ -107,6 +107,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
             - Fuzz the untrusted inputs (cargo-fuzz on the ticket parser and request handlers).
             - WebDE warns when it's listening on a public address.
         - Docs state the impact of a breach accurately: full access as the WebDE user (files, browser sessions, keys), not root unless that user has passwordless sudo.
+6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
 8. Zero-copy video: client GPU buffers are copied to the CPU and composited there before encoding. Pass dmabufs straight to the VAAPI encoder for busy windows (games, 4K).
     - Encoder restarts at each new window size stay a cost (from 28); releasing once makes them rare.
@@ -116,6 +117,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Pointer lock: get the game the pointer back after Esc without an extra click, where browsers allow it.
     - IME: give the browser's input method the app's surrounding text.
     - Notifications: send `ActivationToken` (an xdg-activation token) before `ActionInvoked`, as the spec says (found by 9's session test, 2026-12-09). Apps come to the front after a click on their notification anyway (the 5 s grace after a click in the shell), but with the token they don't depend on it.
+12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 15. Wayland protocols (all supported by smithay 0.7; mostly wiring):
     - Worth doing:
         - content-type-v1: apps say "game", "video" or "photo"; choose video vs lossless from the first frame instead of guessing from update rate.
