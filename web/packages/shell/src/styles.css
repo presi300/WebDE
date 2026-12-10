@@ -696,3 +696,20 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 /* The shell's own questions (ui.tsx: ask, confirmDialog, choose). */
 .ask-dialog .k-field { display: flex; width: 100%; }
 .ask-dialog p { margin: 0 0 var(--space-2); }
+
+/* ---------------------------------------------------------------- window switcher */
+
+.switcher-layer { position: fixed; inset: 0; z-index: 160000; display: flex; align-items: center; justify-content: center; padding: var(--space-4); }
+.switcher {
+  display: flex; flex-direction: column; gap: 14px; max-width: min(1400px, 90vw); padding: 16px; border-radius: calc(var(--radius) * 1.5);
+  background: var(--panel-solid); box-shadow: var(--shadow-lg); animation: pop-in 0.12s ease-out;
+}
+.switcher-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; overflow-y: auto; }
+.switcher-cards .k-wcard-head { padding-right: 0; }
+.switcher-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-5); padding: 2px 4px 0; }
+.switcher-sel { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.switcher-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--weight-strong); }
+.switcher-app, .switcher-hints { color: var(--text-weak); font-size: var(--text-sm); }
+.switcher-hints { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 14px; }
+.switcher-hints > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.switcher-empty { padding: var(--space-4) var(--space-5); color: var(--text-weak); }

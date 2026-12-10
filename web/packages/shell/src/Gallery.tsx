@@ -8,7 +8,7 @@ import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
   accentColors, applyTheme, Badge, Button, Chip, ContextMenu, contrast, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListItem, Menu, Panel, parseHex,
-  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, type MenuItem,
+  Popover, SearchField, Section, Select, SettingRow, Slider, SortHeader, Stats, StatusDot, Tabs, TextArea, TextField, Toast, Toggle, Tooltip, usePopover, WindowCard, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -204,6 +204,16 @@ export function Gallery() {
               <Toast tone="critical" onClose={() => {}}>Xwayland stopped; starting it again.</Toast>
               <Toast tone="ok">Password changed.</Toast>
               <Toast tone="warning" icon={Wifi} action={{ label: 'Settings', onClick: () => {} }} onClose={() => {}}>The connection is slow: frames are sent at a lower quality.</Toast>
+            </div>
+          </Section>
+        </Panel>
+
+        <Panel className="gallery-wide">
+          <Section title="Window cards" description="A window's still under its title: the one in front (or picked), another, and a minimized one.">
+            <div className="gallery-row">
+              <WindowCard title="~/Projects/WebDE — nix develop" icon={<Icon icon={Terminal} />} active still={<span className="gallery-still dark" />} onOpen={() => {}} onClose={() => {}} />
+              <WindowCard title="WebDE design guide — Mozilla Firefox" icon={<Icon icon={AppWindow} />} still={<span className="gallery-still light" />} onOpen={() => {}} onClose={() => {}} />
+              <WindowCard title="Downloads" icon={<Icon icon={FolderOpen} />} minimized still={<Icon icon={FolderOpen} size={40} />} onOpen={() => {}} onClose={() => {}} />
             </div>
           </Section>
         </Panel>

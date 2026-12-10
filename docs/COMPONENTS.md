@@ -75,7 +75,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | MessageCard | promote (`NoticeCard`) | log in, unlock, session states |
 | TitleBar | new (from `Windows.tsx`) | windows, previews |
 | Tile | new | launcher, mobile home screen, desktop icons |
-| WindowCard | new | window previews, mobile app switcher |
+| WindowCard | built | window previews, the window switcher, mobile app switcher |
 | ToggleTile | new | mobile quick settings |
 | Miniature | new | previews in settings |
 
@@ -326,9 +326,12 @@ settings apply independently, and the app's icon takes the other end.
 Frequent, the mobile home screen and desktop icons. The name wraps to two lines, then
 ends in "…".
 
-**WindowCard** (new). A window's still with its title and a close button: `{ title:
-string; still: ReactNode; active?: boolean; minimized?: boolean; onOpen; onClose }`. It's
-used for task previews (hover) and the mobile app switcher.
+**WindowCard** (built, in `kit/shell.tsx`). A window's still with its icon, title and a
+close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
+minimized?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
+windows are dimmed and marked "Minimized"; `option` makes it a listbox's option (the window
+switcher). `--wcard-w` sets its width. It's used for task previews (hover) and the window
+switcher; the mobile app switcher is next (it needs swiping to close).
 
 **ToggleTile** (new). A big on/off button with a state line: `{ icon; label; state:
 string; on: boolean; onChange; onMore?: () => void }`. It's used in the mobile quick

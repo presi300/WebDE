@@ -739,14 +739,22 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   mouse, the game still gets the movement (only its pointer stays put), so a camera doesn't
   jump when the game re-centres the pointer; clicking the window captures it.
 - **Shell shortcuts** (Settings → Displays & input → Keyboard, per browser): keys the shell
-  handles itself, each with what it does: open Apps, close, maximize or restore, minimize the
-  window in front or make it full screen, run a command, log out. The defaults are **Super**
-  on its own and **Alt+F1** for Apps. A key is recorded by pressing it (a modifier on its own
+  handles itself, each with what it does: switch windows, open Apps, close, maximize or
+  restore, minimize the window in front or make it full screen, run a command, log out. The
+  defaults are **Super** on its own and **Alt+F1** for Apps, and **Alt+`** and **Alt+Tab**
+  to switch windows (with Shift, backwards). A key is recorded by pressing it (a modifier on its own
   counts once it's let go; Escape cancels, Backspace clears); keys are the physical keys, so
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
   gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
   Ctrl+W…) are marked: they reach WebDE only in full screen in Chromium (keyboard lock) or
   on the machine's own screen. **Back to the defaults** undoes this browser's changes.
+- **Window switcher** (**Alt+`** or **Alt+Tab**; see **Shell shortcuts**): the session's
+  windows, most recent first, minimized ones too (dimmed, marked "Minimized"), with the window
+  before the one in front picked. Tab (or the shortcut again) moves on, Shift+Tab back, Q
+  closes the picked window, Esc closes the switcher; letting go of Alt switches, bringing a
+  minimized window back. Pressed and let go at once, it switches without showing anything.
+  Many windows make the cards smaller, in up to four rows, then the list scrolls. On phones
+  the shortcut opens the app switcher.
 - **System monitor** (app menu, or the status menu), laid out like Windows' Task Manager:
   - *Processes*: every app and process in one table, in groups (apps with windows,
     background processes, WebDE's own, and other users' with *Other users*), with CPU,

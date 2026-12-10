@@ -4,6 +4,7 @@
 
 import { launch, manager, shortcuts, type Binding, type ShellAction } from '@webde/client';
 import { toggleLauncher } from '../components/bar/launcher';
+import { switchWindows } from '../components/WindowSwitcher';
 import { logOut } from './logout';
 
 /** The window in front in this tab, if any. */
@@ -15,6 +16,7 @@ const focused = () => {
 
 const ACTIONS: ShellAction[] = [
   { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
+  { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
   { id: 'close', label: 'Close the window', run: () => { const f = focused(); if (f) f.s.close(f.w); } },
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
@@ -23,11 +25,14 @@ const ACTIONS: ShellAction[] = [
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
 ];
 
-/** Super on its own and Alt+F1 open Apps, as on other desktops. (Where the
- * browser or the system keeps a key, it never gets here.) */
+/** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, as on
+ * other desktops; and Alt+` too, as browsers keep Alt+Tab (where the
+ * browser or the system keeps a key, it never gets here). */
 const DEFAULTS: Binding[] = [
   { keys: 'Super', action: 'apps' },
   { keys: 'Alt+F1', action: 'apps' },
+  { keys: 'Alt+Backquote', action: 'switch' },
+  { keys: 'Alt+Tab', action: 'switch' },
 ];
 
 export function installShortcuts() {

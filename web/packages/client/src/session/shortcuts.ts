@@ -93,7 +93,32 @@ export const shortcuts = new (class extends Emitter {
   get changedHere() {
     return own() !== null;
   }
+
+  /** The action these keys run, if any (and whether backwards). */
+  match(e: KeyboardEvent): { action: string; reverse: boolean } | null {
+    const hit = find(comboOf(e), e.shiftKey);
+    return hit && { action: hit[1].id, reverse: hit[2] };
+  }
+
+  /** Every key press and release goes to `fn`, and nowhere else, until the
+   * returned function is called: a window switcher, open while its keys
+   * are held. */
+  grab(fn: (e: KeyboardEvent) => void): () => void {
+    grabbed = fn;
+    return () => { if (grabbed === fn) grabbed = null; };
+  }
 })();
+
+let grabbed: ((e: KeyboardEvent) => void) | null = null;
+
+/** While grabbed, the page and the apps see no keys. */
+function toGrab(e: KeyboardEvent): boolean {
+  if (!grabbed) return false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  grabbed(e);
+  return true;
+}
 
 /** The keys of a key press ("Ctrl+Shift+KeyT"); a modifier pressed on its
  * own gives the modifiers held ("Super"). */
@@ -160,6 +185,7 @@ export function installShortcuts() {
   // A modifier pressed on its own, waiting to be let go.
   let lone: string | null = null;
   window.addEventListener('keydown', (e) => {
+    if (toGrab(e)) { lone = null; return; }
     if (capturing(e) || e.isComposing || e.getModifierState?.('AltGraph')) { lone = null; return; }
     const combo = comboOf(e);
     if (MOD_CODES[e.code]) { if (!e.repeat) lone = combo; return; }
@@ -173,6 +199,7 @@ export function installShortcuts() {
     a.run({ reverse, held: modsOf(b.keys).filter((m) => !(reverse && m === 'Shift')), command: b.command });
   }, true);
   window.addEventListener('keyup', (e) => {
+    if (toGrab(e)) { lone = null; return; }
     if (!MOD_CODES[e.code] || lone === null) { lone = null; return; }
     const keys = lone;
     lone = null;

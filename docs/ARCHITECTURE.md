@@ -128,6 +128,7 @@ other binary kinds; REFERENCE.md lists them.
    (`web/packages/client/src/session/page.ts`).
 2. Shortcuts first (`web/packages/client/src/session/shortcuts.ts`): keys bound to a shell
    action run it and stop there; the app is sent key-ups for keys it already had (Alt).
+   While the window switcher is open, it has every key (`shortcuts.grab`).
 3. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
    (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
@@ -259,7 +260,9 @@ The components (`web/packages/shell/src/components/`):
   Frequent row and keys in `launcher.ts`), the task manager
   (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the status menu
   (`Status.tsx`), sessions, tray and running apps, clock and calendar
-- `thumb.ts`: a still of a window (task manager previews, the mobile app switcher)
+- `thumb.tsx`: a window's still and icon (task manager previews, the window switcher, the
+  mobile app switcher)
+- `WindowSwitcher.tsx`: the window switcher (Alt+Tab)
 - `Desktop.tsx`: wallpaper, icons, desktop widgets
 - `SessionDesktop.tsx`: one session's windows
 - `Windows.tsx`: window frames and popups

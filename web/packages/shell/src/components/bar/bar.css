@@ -36,24 +36,6 @@
 .task-previews-head { padding: 0 var(--space-1) var(--space-2); font-weight: var(--weight-strong); font-size: var(--text-sm); color: var(--text-weak); }
 .task-previews-list { display: flex; gap: var(--space-2); overflow-x: auto; }
 .task-previews-list.vertical { flex-direction: column; overflow: visible; }
-.task-preview { position: relative; flex: none; width: 236px; border-radius: var(--radius); }
-.task-preview-main {
-  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius);
-  background: transparent; color: inherit; text-align: left; cursor: var(--cur-pointer, pointer);
-}
-.task-preview-main:hover, .task-preview-main:focus-visible { background: var(--hover); }
-.task-preview-main:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.task-preview.active .task-preview-main { background: var(--accent-weak); }
-.task-preview-title { padding-right: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-sm); }
-.task-preview-still {
-  display: grid; place-items: center; height: 132px; border-radius: var(--radius-sm); overflow: hidden;
-  background: var(--surface-sunken);
-}
-.task-preview-still canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
-.task-preview.minimized .task-preview-still { opacity: 0.55; }
-.task-preview-close { position: absolute; top: 4px; right: 4px; opacity: 0; }
-.task-preview:hover .task-preview-close, .task-preview-close:focus-visible, .task-preview.active .task-preview-close { opacity: 1; }
-@media (hover: none) { .task-preview-close { opacity: 1; } }
 
 /* ---------------------------------------------------------------- status menu */
 

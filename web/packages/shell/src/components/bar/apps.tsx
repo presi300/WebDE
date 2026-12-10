@@ -86,6 +86,14 @@ const SHELL_APPS: Record<string, [string, string]> = {
   'web:monitor': ['System Monitor', 'utilities-system-monitor'],
 };
 
+const appOf = (key: string, apps: App[]) => apps.find((a) => belongs(key, [a.id.toLowerCase(), ...launcherKeys(a.exec, a.icon)]));
+
+/** The name of a window's app ("Firefox"), or its app id. */
+export function appName(w: Win, apps: App[]): string {
+  const key = windowKey(w);
+  return SHELL_APPS[key]?.[0] || (w.kind === 'web' ? 'WebDE' : appOf(key, apps)?.name || w.appId || 'App');
+}
+
 /** Pinned apps first (in their order, running or not), then the other
  * running apps in the order they started. Windows oldest first. */
 export function appGroups(s: Session | null, pinned: Launcher[], apps: App[]): AppGroup[] {
@@ -103,7 +111,7 @@ export function appGroups(s: Session | null, pinned: Launcher[], apps: App[]): A
     const key = windowKey(w);
     let g = byKey.get(key);
     if (!g) {
-      const app = w.kind === 'web' ? undefined : apps.find((a) => belongs(key, [a.id.toLowerCase(), ...launcherKeys(a.exec, a.icon)]));
+      const app = w.kind === 'web' ? undefined : appOf(key, apps);
       const known = SHELL_APPS[key];
       g = {
         key,

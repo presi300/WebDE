@@ -416,7 +416,7 @@ def main():
             tab.until("!document.querySelector('.task-previews')", 5, "the previews to hide when the pointer leaves")
             tab.js(f"document.querySelector({json.dumps(icon)}).click()")
             tab.until("document.querySelector('.task-previews:not(.k-passive)')", 5, "a click to list the windows")
-            tab.js("document.querySelector('.task-preview-close').click()")
+            tab.js("document.querySelector('.task-preview .k-wcard-close').click()")
             tab.until(f"document.querySelector({json.dumps(icon)}).querySelectorAll('.task-mark').length === 1", 10, "a preview's close button to close its window")
             tab.until("document.querySelectorAll('.task-preview').length === 1", 5, "the list to follow")
             tab.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
@@ -497,21 +497,22 @@ def main():
             tab.js("webde.manager.active.spawn('foot')") if not tab.js("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')") else None
             tab.until("[...webde.manager.active.wins.values()].some(w => w.kind === 'toplevel')", 20, "an app's window")
             tab.js("webde.openSettings('input', 'keys.shortcuts')")
-            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 2", 15, "the two default shortcuts")
+            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 4", 15, "the four default shortcuts")
             names = tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')].map(f => f.innerText.replace(/\\s+/g, ' ').trim())")
-            check(names == ["Super", "Alt F1"], f"Super and Alt+F1 ({names})")
+            check(names == ["Super", "Alt F1", "Alt `", "Alt Tab"], f"Super, Alt+F1, Alt+` and Alt+Tab ({names})")
+            check("usually keep" in tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut')[3].textContent"), "Alt+Tab marked as kept by browsers")
             tab.js("[...document.querySelectorAll('[data-setting=\"keys.shortcuts\"] button')].find(b => b.textContent === 'Add a shortcut').click()")
-            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 3", 5, "a new row")
-            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[2].focus()")
-            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[2].click()")
+            tab.until("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .set-shortcut').length === 5", 5, "a new row")
+            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[4].focus()")
+            tab.js("document.querySelectorAll('[data-setting=\"keys.shortcuts\"] .k-keyfield')[4].click()")
             press("m", "KeyM", 77, modifiers=1)
-            tab.until("JSON.parse(localStorage.getItem('webde.shortcuts') || '[]')[2]?.keys === 'Alt+KeyM'", 5, "Alt+M recorded")
+            tab.until("JSON.parse(localStorage.getItem('webde.shortcuts') || '[]')[4]?.keys === 'Alt+KeyM'", 5, "Alt+M recorded")
             check(not launcher_open(), "recording keys runs no shortcut")
-            tab.js("""(() => { const sel = document.querySelectorAll('[data-setting="keys.shortcuts"] select')[2];
+            tab.js("""(() => { const sel = document.querySelectorAll('[data-setting="keys.shortcuts"] select')[4];
               Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'minimize');
               sel.dispatchEvent(new Event('change', {bubbles: true})); })()""")
             time.sleep(0.3)
-            check(json.loads(tab.js("localStorage.getItem('webde.shortcuts')"))[2]["action"] == "minimize", "set to minimize")
+            check(json.loads(tab.js("localStorage.getItem('webde.shortcuts')"))[4]["action"] == "minimize", "set to minimize")
             shot("shortcuts")
             close_settings()
             wid = tab.js("[...webde.manager.active.wins.values()].find(w => w.kind === 'toplevel').id")
@@ -527,6 +528,69 @@ def main():
             press("m", "KeyM", 77, modifiers=1)
             time.sleep(0.3)
             check(not tab.js(f"webde.manager.active.wins.get({wid}).minimized"), "Alt+M reaches the app again")
+
+        def switcher():
+            # Alt+Tab: the windows, most recent first, the one before the
+            # front one picked; Tab moves, letting go of Alt switches.
+            S = "webde.manager.active"
+            tops = f"[...{S}.wins.values()].filter(w => w.kind === 'toplevel' && !w.parent)"
+            while tab.js(f"{tops}.length") < 3:
+                n = tab.js(f"{tops}.length")
+                tab.js(f"{S}.spawn('foot')")
+                tab.until(f"{tops}.length > {n}", 20, "another foot window")
+            ids = tab.js(f"{tops}.map(w => w.id)")[:3]
+            for i in ids:
+                tab.js(f"{S}.focus({i})")
+            a, b, c = ids
+            def alt(down):
+                tab.call("Input.dispatchKeyEvent", type="rawKeyDown" if down else "keyUp", key="Alt", code="AltLeft", windowsVirtualKeyCode=18, modifiers=1 if down else 0)
+            def held(key, code, vk, mods=1):
+                tab.call("Input.dispatchKeyEvent", type="rawKeyDown", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=mods)
+                tab.call("Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=mods)
+            def tab_():
+                held("Tab", "Tab", 9)
+            picked = "[...document.querySelectorAll('.switcher [role=option]')].findIndex(o => o.getAttribute('aria-selected') === 'true')"
+            focused = lambda: tab.js(f"{S}.focusedId")
+            # A quick Alt+Tab switches without showing anything.
+            tab.js("window.__seen = false; new MutationObserver(() => { if (document.querySelector('.switcher')) window.__seen = true; }).observe(document.body, {childList: true, subtree: true})")
+            alt(True); tab_(); alt(False)
+            tab.until(f"{S}.focusedId === {b}", 5, "a quick Alt+Tab to switch to the window before")
+            check(not tab.js("window.__seen"), "without showing the switcher")
+            # Held: the cards. Now B, C, A; C picked.
+            tab.js(f"{S}.minimize({S}.wins.get({a}), true)")
+            alt(True); tab_()
+            tab.until("document.querySelector('.switcher')", 5, "the switcher, while Alt is held")
+            check(tab.js("document.querySelectorAll('.switcher [role=option]').length") == 3, "a card per window")
+            check(tab.js(picked) == 1, "the window before picked")
+            tab_()
+            check(tab.js(picked) == 2, "Tab moves on")
+            check(tab.js("document.querySelectorAll('.switcher .k-wcard')[2].classList.contains('k-minimized') && document.querySelector('.switcher .k-wcard-tag')?.textContent === 'Minimized'"), "the minimized window says so")
+            check("minimized" in tab.js("document.querySelector('.switcher-app').textContent"), "and so does the line under the cards")
+            shot("switcher")
+            held("Tab", "Tab", 9, mods=9)
+            check(tab.js(picked) == 1, "Shift+Tab goes back")
+            tab_()
+            alt(False)
+            tab.until(f"{S}.focusedId === {a} && !{S}.wins.get({a}).minimized", 5, "letting go of Alt to switch, bringing the minimized window back")
+            check(not tab.js("document.querySelector('.switcher')"), "the switcher gone")
+            # Esc stays.
+            alt(True); tab_()
+            tab.until("document.querySelector('.switcher')", 5, "the switcher again")
+            held("Escape", "Escape", 27)
+            tab.until("!document.querySelector('.switcher')", 5, "Esc to close it")
+            alt(False)
+            time.sleep(0.2)
+            check(focused() == a, "staying on the same window")
+            # Alt+` too; Q closes the picked window.
+            alt(True); held("`", "Backquote", 192)
+            tab.until("document.querySelector('.switcher')", 5, "Alt+` to open it")
+            gone = tab.js(f"[...document.querySelectorAll('.switcher [role=option]')][{picked}].title")
+            held("q", "KeyQ", 81)
+            tab.until("document.querySelectorAll('.switcher [role=option]').length === 2", 10, "Q to close the picked window")
+            check(tab.js(picked) >= 0, "another window picked")
+            alt(False)
+            tab.until("!document.querySelector('.switcher')", 5, "letting go to close it")
+            check(tab.js(f"{tops}.length") == 2, f"one window closed ({gone})")
 
         def frames():
             order = tab.js("[...document.querySelector('.window .titlebar.buttons-left .wbtns').children].map(b => b.classList[1])")
@@ -797,7 +861,7 @@ def main():
             check(not bad, f"page errors: {bad[:3]}")
 
         steps = (("desktop", desktop), ("menu", menu), ("status", status), ("settings", settings), ("search", search_), ("advanced", advanced), ("save", save),
-                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
+                         ("shell", shell), ("link", link_), ("streaming", streaming), ("kiosk", kiosk), ("tasks", tasks), ("pills", pills), ("files", files), ("launcher", launcher), ("shortcuts", shortcuts_), ("switcher", switcher), ("frames", frames), ("dialogs", dialogs), ("notify", notify),
                  ("widgets", widgets), ("monitor", monitor), ("auth", auth), ("picker", picker), ("mobile", mobile), ("lock", lock), ("login", login), ("errors", errors))
         only = set(args.only.split(",")) if args.only else None
         for name, fn in steps:

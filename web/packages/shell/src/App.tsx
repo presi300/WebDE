@@ -11,6 +11,7 @@ import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/SessionDesktop';
 import { NoticeCard } from './components/Notice';
+import { WindowSwitcher } from './components/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Notifications, Toasts } from './components/ui';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
@@ -31,6 +32,7 @@ export function App() {
     <Toasts />
     <Notifications />
     <AuthHost />
+    <WindowSwitcher />
   </>;
   const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);
   useLayoutEffect(() => { document.documentElement.classList.toggle('mobile', mobile); }, [mobile]);

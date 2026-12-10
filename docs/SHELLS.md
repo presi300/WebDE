@@ -166,7 +166,8 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Feature | Library | Default shell |
 |---|---|---|
 | Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/bar/Sessions.tsx` |
-| Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/thumb.ts` |
+| Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/thumb.tsx` |
+| Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/WindowSwitcher.tsx` |
 | Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/Sound.tsx` |
 | Media players | `session.media`, `mediaAction` | `components/Media.tsx` |
 | Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |

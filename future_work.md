@@ -184,6 +184,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Avoid Ctrl+Space, Alt+Space and Ctrl+Tab as defaults (input method switching, OS window menu, browser tabs). Keep the defaults few: every shell shortcut takes a key from apps (games, VMs). Keys already sent to the app when the shell takes a shortcut (Alt) are released to it. Don't prioritize the kiosk-only parts.
     - Apps' global shortcuts (added 2026-12-10): the GlobalShortcuts portal in WebDE's portal backend. An app asks for shortcuts (an id, a description, a suggested key); the page asks the user once per app (accept, change, skip) and the session keeps the keys per app on the host. Matching keys go to the session instead of the focused app, which emits `Activated` on press and `Deactivated` on release (push-to-talk). One registry in the client library for both: shell actions run in the page, apps' shortcuts go to the session; one matcher, one settings list (Shell and Apps groups), one clash check. Not a round trip through the portal for the shell's own keys (latency, and they must work while the connection is down).
     - Order: the registry and the setting, then the switcher (with WindowCard in the kit), then the portal.
+    - Done (2026-12-10): the registry and the "Shell shortcuts" setting; the switcher (Alt+` and Alt+Tab) with WindowCard. Left: the portal.
 
 ## Basic functionality
 

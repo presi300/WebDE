@@ -3,13 +3,13 @@
 // shows the app's windows, clicking starts the app, brings its window
 // forward or (several) lists them. As an option, a button per window.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pin as PinIcon, PinOff as PinOffIcon, Plus as PlusIcon, X } from 'lucide-react';
 import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { anchorOf, cls, IconButton, Popover, type Anchor } from '../../kit';
+import { anchorOf, cls, Popover, WindowCard, type Anchor } from '../../kit';
 import { useShell } from '../../shell/config';
-import { drawThumbnail } from '../thumb';
+import { WindowIcon, WindowStill } from '../thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { windowMenu } from '../Windows';
 import { appGroups, Elsewhere, loadApps, pin, unpin, type AppGroup } from './apps';
@@ -125,32 +125,13 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
   );
 }
 
-/** One window in the previews: its title, a close button, and a still of
- * it (redrawn while shown). Clicking brings it forward. */
+/** One window in the previews. Clicking brings it forward. */
 function Preview({ s, w, onDone }: { s: Session; w: Win; onDone: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [drawn, setDrawn] = useState(false);
-  useLayoutEffect(() => {
-    if (w.kind === 'web') return;
-    const draw = () => { if (canvas.current) setDrawn(drawThumbnail(w, canvas.current, PREVIEW_W * devicePixelRatio)); };
-    draw();
-    const t = setInterval(draw, PREVIEW_REFRESH_MS);
-    return () => clearInterval(t);
-  }, [w]);
-  const active = w.id === s.focusedId && !w.minimized;
   return (
-    <div className={cls('task-preview', active && 'active', w.minimized && 'minimized')}>
-      <button type="button" className="task-preview-main" data-menu-item title={w.title}
-        onClick={() => { s.focus(w.id); onDone(); }}
-        onContextMenu={(e) => openMenu(e, windowMenu(s, w))}>
-        <span className="task-preview-title">{w.title || 'Window'}</span>
-        <span className="task-preview-still">
-          {w.kind !== 'web' && <canvas ref={canvas} style={{ display: drawn ? undefined : 'none' }} />}
-          {(w.kind === 'web' || !drawn) && <AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={40} />}
-        </span>
-      </button>
-      <IconButton className="task-preview-close" icon={X} size="sm" label={`Close “${w.title}”`} onClick={() => s.close(w)} />
-    </div>
+    <WindowCard title={w.title} icon={<WindowIcon w={w} size={16} />} still={<WindowStill w={w} width={PREVIEW_W} refresh={PREVIEW_REFRESH_MS} />}
+      active={w.id === s.focusedId && !w.minimized} minimized={w.minimized}
+      onOpen={() => { s.focus(w.id); onDone(); }} onClose={() => s.close(w)}
+      onContextMenu={(e) => openMenu(e, windowMenu(s, w))} className="task-preview" />
   );
 }
 
