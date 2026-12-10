@@ -135,7 +135,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - pointer-gestures: a touchpad pinch reaches apps as one (from Ctrl+wheel, or Safari's own events). Browsers don't report swipes.
         - tablet-v2: a pen's pressure, tilt, turn, buttons and eraser; apps that don't know pens still get a mouse.
         - xwayland-keyboard-grab: X11 launchers (rofi, dmenu) get the keyboard while a Wayland window has it. Ordinary windows don't keep it from the rest of the desktop, and the shell's shortcuts always work (with bug 15 in mind). Passing every key to virtual machines and remote desktops would be a choice for the user, per window.
-    5. security-context: tell Flatpak-sandboxed clients apart and keep privileged globals (data-control, maybe layer-shell) from them. Decide per protocol: Discord's Flatpak may need layer-shell.
+    5. security-context. *Done 2026-12-11 (src/sandbox.rs; docs/REFERENCE.md, Sandboxed apps). Flatpak apps don't get the clipboard tools' protocols (data-control); they keep layer-shell, for overlays like Discord's. Checked with a real Flatpak. A clipboard manager installed as a Flatpak can't watch the clipboard any more.*
     6. With zero-copy (8), not before: color-representation-v1 (ours): the right colours for video players' YUV buffers.
     - Not planned: pointer-warp (a page can't move the pointer), color-management (the stream is 8-bit sRGB), ext-workspace and window lists (the shell does it, and they'd show every window to every app), background blur (effects are pinned).
 16. Add extra capabilities such as:

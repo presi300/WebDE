@@ -570,6 +570,8 @@ pub fn input_bbox(surface: &WlSurface, logical: Size<i32, Logical>) -> Rectangle
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// It's in a sandbox (see sandbox.rs).
+    pub sandboxed: bool,
 }
 
 impl ClientData for ClientState {

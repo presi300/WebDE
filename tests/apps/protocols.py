@@ -21,6 +21,9 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            drag that takes a new window along ("protocols tab", held at
            20, 10; xdg-toplevel-drag); on "carry": one that takes that same
            window along. Each event of the drag's source is logged
+  sandbox  makes a sandbox's socket (security-context), opens a window through
+           it, and logs which protocols are missing there: "missing a b"; on
+           "close": ends the sandbox, then "closed" once nothing answers
   named-launch, named-restore
            a window that its app wants back as it was (xdg-session-
            management), opened anew or after a crash; the id is kept in
@@ -35,6 +38,7 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
 """
 
 import os
+import socket
 import sys
 import time
 
@@ -364,6 +368,39 @@ def input_events(c, pens):
         pass
 
 
+def sandbox(c):
+    path = os.path.join(DIR, "socket")
+    listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listen.bind(path)
+    listen.listen()
+    theirs, ours = os.pipe()
+    manager = c.bind("wp_security_context_manager_v1")
+    context = c.new()
+    c.send(manager, 1, New(context), fds=[listen.fileno(), theirs])
+    for op, text in ((1, "webde.test"), (2, "webde.test.App"), (3, "1")):
+        c.send(context, op, text)
+    c.send(context, 4)
+    c.roundtrip()
+    listen.close()
+    os.close(theirs)
+    inside = Client(path)
+    w = Window(inside, "protocols sandbox")
+    w.attach(w.buffer(colour(0)))
+    w.commit()
+    inside.run(0.5)
+    log("ready")
+    log("missing " + " ".join(sorted(set(c.globals) - set(inside.globals))))
+    for cmd in commands(inside):
+        if cmd == "close":
+            os.close(ours)
+            time.sleep(0.5)
+            try:
+                Client(path)
+                log("still there")
+            except OSError:
+                log("closed")
+
+
 client = Client()
 try:
     if WHAT == "timing":
@@ -376,6 +413,8 @@ try:
         tab(client)
     elif WHAT in ("input", "no-pens"):
         input_events(client, WHAT == "input")
+    elif WHAT == "sandbox":
+        sandbox(client)
     elif WHAT.startswith("named-"):
         named(client, {"launch": 1, "restore": 3}[WHAT.removeprefix("named-")])
     elif WHAT.startswith("content-"):

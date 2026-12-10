@@ -53,9 +53,9 @@ class Args:
 
 
 class Client:
-    def __init__(self):
+    def __init__(self, name=None):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        name = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
+        name = name or os.environ.get("WAYLAND_DISPLAY", "wayland-0")
         self.sock.connect(name if name.startswith("/") else os.path.join(os.environ["XDG_RUNTIME_DIR"], name))
         self.next_id = 2
         self.handlers = {1: self._display}

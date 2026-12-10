@@ -31,7 +31,7 @@ Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
 `commit-timing` and `content-type` (see Frame timing); `xdg-foreign` (v2), `xdg-toplevel-icon`
 and `xdg-toplevel-drag` (see Window extras); `xdg-session-management` (see Windows apps
 remember); `pointer-gestures`, `tablet-v2` and `xwayland-keyboard-grab` (see Touchpad
-pinch, Pens and X11 apps); `wl_touch` and drag and drop on
+pinch, Pens and X11 apps); `security-context` (see Sandboxed apps); `wl_touch` and drag and drop on
 `wl_data_device`.
 
 **Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
@@ -66,6 +66,12 @@ or overlay layer) gets it when it appears; one asking on demand gets it when cli
 a click on a window gives it back. WebDE's own shell doesn't use layer surfaces. Not done:
 several outputs (there's one, the browser's desktop area); in phone sessions they're
 placed the same way, over the full-screen apps.
+
+**Sandboxed apps** (`security-context`, `src/sandbox.rs`): Flatpak apps reach the session
+through a socket of their own, so WebDE knows them. They get everything other apps do except
+the clipboard tools' protocols (`ext-data-control`, `wlr-data-control`), with which an app can
+read the clipboard whenever it changes; ordinary copy and paste works. X11 apps aren't told
+apart.
 
 Explicit sync: `linux-drm-syncobj-v1` (when the kernel supports syncobj eventfds): a commit
 waits for the client's acquire point, and the release point is signalled once its pixels

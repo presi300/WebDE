@@ -36,6 +36,7 @@ mod timing;
 mod icons;
 mod pointer;
 mod pen;
+mod sandbox;
 mod browser;
 mod clipboard;
 mod frame;
@@ -286,6 +287,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     ime::init(&dh);
     toplevel_icon::init(&dh);
     toplevel_drag::init(&dh);
+    sandbox::init(&dh);
     let xdg_foreign_state = smithay::wayland::xdg_foreign::XdgForeignState::new::<State>(&dh);
     let decoration_state = XdgDecorationState::new::<State>(&dh);
     let cursor_shape_state = CursorShapeManagerState::new::<State>(&dh);
@@ -293,9 +295,9 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     let primary_selection_state = PrimarySelectionState::new::<State>(&dh);
     let activation_state = XdgActivationState::new::<State>(&dh);
     let ext_data_control_state =
-        smithay::wayland::selection::ext_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), |_| true);
+        smithay::wayland::selection::ext_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), sandbox::outside);
     let wlr_data_control_state =
-        smithay::wayland::selection::wlr_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), |_| true);
+        smithay::wayland::selection::wlr_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), sandbox::outside);
     let viewporter_state = ViewporterState::new::<State>(&dh);
     let single_pixel_state = SinglePixelBufferState::new::<State>(&dh);
     let alpha_modifier_state = AlphaModifierState::new::<State>(&dh);

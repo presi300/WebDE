@@ -34,6 +34,8 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               mouse
   x11_grab    an X11 launcher that grabs the keyboard gets the keys until it
               closes or the user goes to another window
+  sandbox     an app in a sandbox (security-context) opens windows, but can't
+              watch the clipboard; its socket goes when the sandbox does
   sessions    a second session is independent, and ends
 
 Standard library only, apart from what the apps need (the dev shell has it).
@@ -759,6 +761,19 @@ def check_x11_grab(page, tmp):
         page.send({"t": "close", "id": p.id})
 
 
+def check_sandbox(page, tmp):
+    """A sandboxed app can't watch the clipboard, nor make sandboxes."""
+    p = Protocols(page, tmp, "sandbox")
+    page.frame(p.id, 5, "a window from inside the sandbox")
+    line = p.wait_log(lambda x: x.startswith("missing"), 5, "what's missing there")
+    check(line.split()[1:] == ["ext_data_control_manager_v1", "wp_security_context_manager_v1", "zwlr_data_control_manager_v1"], line)
+    p.do("close")
+    p.wait_log(lambda x: x in ("closed", "still there"), 15, "its socket")
+    check(p.lines()[-1] == "closed", "its socket goes with it")
+    page.send({"t": "close", "id": p.id})
+    p.stop()
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -818,6 +833,7 @@ def main():
             ("named", lambda: check_named(page, tmp)),
             ("gestures", lambda: check_gestures(page, tmp)),
             ("x11_grab", lambda: check_x11_grab(page, tmp)),
+            ("sandbox", lambda: check_sandbox(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

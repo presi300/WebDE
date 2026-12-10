@@ -193,6 +193,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `stream.rs` | codec choice, encoder threads, flow control, bandwidth estimate |
 | `video.rs` | H.264 through FFmpeg |
 | `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
+| `sandbox.rs` | telling sandboxed apps (Flatpak) apart, and what they don't get |
 | `pen.rs` | pens: as a tablet for apps that know them, as a mouse for the others |
 | `ime.rs` | text-input-v3 from the browser's input method |
 | `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
