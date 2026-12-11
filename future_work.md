@@ -123,6 +123,21 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
 8. Zero-copy video: client GPU buffers are copied to the CPU and composited there before encoding. Pass dmabufs straight to the VAAPI encoder for busy windows (games, 4K).
+    - **Where it stands (2026-12-11): step 1 of 6 done and in use; step 2 is next, not started.** Each step waits for the user's go-ahead.
+      - A frame's way now: the app's GPU buffer is kept → when the window may send, the main loop reads it back (`read_tree`), composes it on the CPU (`compose_window`) and copies it for the encoder thread → that converts it, uploads it to the GPU again and encodes it.
+      - After steps 2 and 3: the GPU draws the window into a buffer of ours, and the encoder takes that. No pixels on the CPU while a window is sent as video.
+      - Found on the way, fixed separately: windows at a fractional scale were rescaled on the CPU (58648d2: 53 ms a frame to 4), and X11 windows could stay empty (830bdb2). Neither came from step 1.
+      - Tried by the user with step 1 and both fixes: performance "a flat upgrade", also on the remote client; a game without VSync no longer stops the stream; switching clients works.
+      - Measured then, with Warframe (the log's averages per frame):
+
+        | | Sent a second (median) | Read | Compose | Encode |
+        |---|---|---|---|---|
+        | Kiosk, 2560×1440 | 49, later 59 | 6.7–8.2 ms | 2 ms | 11.4–12.3 ms |
+        | Remote client, 2045×1280 | 56, later 42 | 6.2–9.5 ms | 3.3–3.7 ms | 9.4–10.3 ms |
+
+        Reading and composing (9–13 ms of each 16.7 ms frame) hold up the main loop, so input and every other window wait for them too. That's what steps 2 and 3 take away.
+      - Still slow until step 2: a resolution below 100 % (frames are scaled down on the CPU).
+      - Open: how to bring the changed area along. `compose_window` finds it by comparing pixels, which the GPU path won't have; for video the apps' own damage is enough, and stills stay on the CPU path (step 4).
     - Plan (written and approved 2026-12-11), one commit per step, each with its own checks:
       1. Read frames only when needed. `frame::apply_commit` reads every committed dmabuf back on the main loop (5.6–12 ms at 1440p with Warframe), also frames that are never sent and those of hidden windows. Keep the latest buffer instead (release the one before it, and signal its explicit-sync release point) and read it when it's sent; damage adds up meanwhile. Helps every GPU, also without video encoding on it. Sizes (`view`, `logical_size`) must not need the pixels any more. *Done 2026-12-11 (`Content`, `read_tree`, `free_spent_paced` in src/frame.rs; session check `gpu`). An uncapped 1440p Vulkan app: the main loop from 75% of a core to 32–37%, and from 66% to 1% with the app hidden; 60 frames a second sent instead of 54. The slow reads had been holding such apps back (then they drew 7000 frames a second), so replaced buffers go back once per refresh.*
       2. Compose windows on the GPU: the surface tree (subsurfaces, viewports, fades, scaling) drawn with GL into a few GBM buffers of ours per window. Checked against the CPU's `compose_window`. Only for windows whose root is a dmabuf and is opaque (an X format, or its opaque region covers it).
