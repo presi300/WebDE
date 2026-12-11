@@ -467,6 +467,9 @@ pub struct WinStream {
     pub callback_due: bool,
     /// When the window's app was last told to draw (frame callbacks).
     pub last_callback: Option<Instant>,
+    /// When its app last got back buffers it had replaced unread
+    /// (`frame::free_spent_paced`).
+    pub last_freed: Option<Instant>,
     /// The display slot of the last frame (see `take_slot`), and how many
     /// refreshes that was.
     last_frame: Option<Instant>,
@@ -498,6 +501,7 @@ impl Default for WinStream {
             callbacks_pending: false,
             callback_due: false,
             last_callback: None,
+            last_freed: None,
             last_frame: None,
             refreshes: 0,
             history: VecDeque::new(),
@@ -518,9 +522,11 @@ impl Default for WinStream {
 pub struct FrameLog {
     since: Option<Instant>,
     commits: u32,
+    copy: Duration,
+    reads: u32,
+    read: Duration,
     encoded: u32,
     bytes: usize,
-    readback: Duration,
     composed: u32,
     compose: Duration,
     encode: Duration,
@@ -530,10 +536,16 @@ pub struct FrameLog {
 const LOG_MIN_FRAMES: u32 = 10;
 
 impl FrameLog {
-    /// The app drew; its pixels were copied in `took`.
+    /// The app drew. `took`: copying its pixels, if in shared memory.
     pub fn commit(&mut self, took: Duration) {
         self.commits += 1;
-        self.readback += took;
+        self.copy += took;
+    }
+
+    /// Its latest frame was read back from the GPU.
+    pub fn read(&mut self, took: Duration) {
+        self.reads += 1;
+        self.read += took;
     }
 
     pub fn composed(&mut self, took: Duration) {
@@ -561,12 +573,14 @@ impl FrameLog {
         }
         let ms = |d: Duration, n: u32| d.as_secs_f64() * 1000.0 / n.max(1) as f64;
         Some(format!(
-            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to read, {:.1} to compose, {:.1} to encode",
+            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose, {:.1} to encode",
             l.commits,
             l.encoded,
             if video { "video" } else { "stills" },
             l.bytes as f64 * 8.0 / secs / 1e6,
-            ms(l.readback, l.commits),
+            ms(l.copy, l.commits),
+            ms(l.read, l.reads),
+            l.reads,
             ms(l.compose, l.composed),
             ms(l.encode, l.encoded),
         ))

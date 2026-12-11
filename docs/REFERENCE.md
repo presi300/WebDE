@@ -90,7 +90,10 @@ protocols for desktop shells (the browser is the shell).
   and their shadows are drawn unclipped. Input follows each surface's input region, so
   invisible shadows don't block clicks to windows below. Alt+drag moves any window.
 - **GPU clients**: dmabufs are imported on the host's render node (first `/dev/dri/renderD*`,
-  or `--render-node`), drawn into an offscreen RGBA texture and read back.
+  or `--render-node`), drawn into an offscreen RGBA texture and read back when their
+  window is about to be sent. An app that never waits for the screen (a game without VSync)
+  gets its replaced buffers back once per refresh, so with three or four of them it draws at
+  most that many frames per refresh (180–240 a second at 60 fps), also while hidden.
   `--gpu=false` disables this; without a GPU, clients fall back to `wl_shm`.
 - **HiDPI**: the output scale follows the browser's `devicePixelRatio` (including zoom);
   clients with fractional-scale render at exactly that scale, and frames are sent in

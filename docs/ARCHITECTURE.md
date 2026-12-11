@@ -100,8 +100,11 @@ device shows the desktop as it was.
 
 ## Life of a frame
 
-1. An app commits a buffer: shared memory, or a GPU dmabuf that `src/gpu.rs` imports and
-   reads back. `src/state.rs` records the damage and marks the window dirty.
+1. An app commits a buffer. Shared memory is copied at once; a GPU dmabuf is kept, and
+   `src/gpu.rs` reads it back only when its window is composed, so frames that are never
+   sent cost nothing. Buffers replaced before that go back to the app once per refresh
+   (`frame::free_spent_paced`): a game without VSync draws a few frames per refresh, not
+   thousands. `src/state.rs` marks the window dirty.
 2. Every `TICK`, `browser::pump_frames` goes over the dirty windows. If the window isn't
    waiting on unacknowledged frames, `src/frame.rs` flattens its surface tree (root and
    subsurfaces) into one image and finds the changed rectangle.

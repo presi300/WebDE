@@ -536,7 +536,7 @@ impl State {
                     st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
                 });
                 // CSS cursors are drawn at 1 device px per CSS px.
-                match frame::compose(&s, 1.0) {
+                match frame::compose(&s, 1.0, self.gpu.as_mut()) {
                     Some((img, _)) if img.w <= 256 && img.h <= 256 => {
                         self.send_binary(frame::encode_cursor(&img, hotspot));
                     }
@@ -683,13 +683,17 @@ impl CompositorHandler for State {
                 self.release_callbacks(id, now);
             }
         }
-        // Take the new buffer (if any), copy its pixels and release it right
-        // away so the client can reuse it.
-        let gpu = self.gpu.as_mut();
+        // Take the new buffer, if any.
         let t0 = std::time::Instant::now();
-        let drew = with_states(surface, |states| frame::apply_commit(states, gpu));
+        let drew = with_states(surface, frame::apply_commit);
         let took = t0.elapsed();
         tracing::trace!("commit applied in {took:?}");
+
+        // Windows' replaced buffers go back in time with their frames
+        // (pump_frames); others at once.
+        if self.win_for_surface(surface).is_none() {
+            with_states(surface, frame::free_spent);
+        }
 
         // The pointer cursor is a surface too.
         if matches!(&self.cursor, CursorImageStatus::Surface(s) if s == surface) {

@@ -2,10 +2,12 @@
 //! (root + subsurfaces) into one image per window, diffing against the last
 //! frame sent and encoding the changed rectangle for the browser.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::buffer_dimensions;
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_output;
@@ -17,6 +19,7 @@ use smithay::wayland::compositor::{
     BufferAssignment, Damage, SubsurfaceCachedState, SurfaceAttributes, SurfaceData, TraversalAction, with_states,
     with_surface_tree_upward,
 };
+use smithay::wayland::drm_syncobj::{DrmSyncPoint, DrmSyncobjCachedState};
 use smithay::wayland::shm;
 use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
 use smithay::wayland::viewporter::ViewportCachedState;
@@ -57,7 +60,65 @@ impl R {
 }
 
 /// Latest contents of one wl_surface, stored in its data map.
-pub type SurfaceBuf = Mutex<Option<Image>>;
+pub type SurfaceBuf = Mutex<Option<Content>>;
+
+/// What a surface shows. Shared memory is copied as it's committed; a GPU
+/// buffer is kept, and read back when its window is composed (`read_held`):
+/// reading takes milliseconds, and an app that draws faster than the frame
+/// rate cap, or out of sight, commits many frames nobody will see.
+#[derive(Default)]
+pub struct Content {
+    /// The buffer's size.
+    w: u32,
+    h: u32,
+    /// Its pixels, behind by what `held` has (none yet: by all of it).
+    img: Option<Image>,
+    held: Option<Held>,
+    /// Buffers newer ones have replaced, for `free_spent` to give back.
+    spent: Vec<Held>,
+}
+
+/// A GPU buffer that's still to be read. The app gets it back once this is
+/// dropped: read, or gone with its surface. A buffer replaced by a newer one
+/// before it was read goes back with `free_spent`.
+struct Held {
+    buffer: WlBuffer,
+    dmabuf: Dmabuf,
+    /// Explicit sync: signalled when we're done with the buffer.
+    release_point: Option<DrmSyncPoint>,
+    /// What the image doesn't have yet, also from buffers before this one.
+    stale: Region,
+    /// The app committed the same buffer again: it's not free yet.
+    recommitted: bool,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if !self.recommitted {
+            self.buffer.release();
+        }
+        signal_release(self.release_point.take());
+    }
+}
+
+/// A changed part of a buffer, in its pixels: `Some(None)` if nothing did,
+/// `None` if unknown (then all of it is compared).
+type Region = Option<Option<R>>;
+
+fn join(a: Region, b: Region) -> Region {
+    Some(match (a?, b?) {
+        (Some(a), Some(b)) => Some(a.union(b)),
+        (a, b) => a.or(b),
+    })
+}
+
+/// Explicit sync: the app may have the buffer back.
+fn signal_release(point: Option<DrmSyncPoint>) {
+    if let Some(point) = point
+        && let Err(e) = point.signal() {
+        tracing::warn!("explicit sync: can't signal release point: {e}");
+    }
+}
 
 pub fn surface_buf(states: &SurfaceData) -> &SurfaceBuf {
     states.data_map.get_or_insert_threadsafe(|| Mutex::new(None))
@@ -76,13 +137,10 @@ fn add_damage(states: &SurfaceData, r: R) {
     *d = Some(d.map_or(r, |o| o.union(r)));
 }
 
-/// Apply a commit's buffer to the surface's CPU copy.
-///
-/// Only the damaged part of the buffer is copied (and, for dmabufs, read
-/// back from the GPU): for a big window where a button changes, that's the
-/// difference between a few KB and many MB per frame.
+/// Take a commit's buffer as the surface's contents: a GPU buffer is kept
+/// for `read_held`, others are copied now.
 /// True if the app drew: the commit came with a buffer.
-pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>) -> bool {
+pub fn apply_commit(states: &SurfaceData) -> bool {
     let (assignment, damage, scale, transformed) = {
         let mut guard = states.cached_state.get::<SurfaceAttributes>();
         let attrs = guard.current();
@@ -97,12 +155,18 @@ pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>)
         }
         None => return false,
     };
+    let release_point = states.cached_state.get::<DrmSyncobjCachedState>().current().release_point.take();
+    let mut slot = surface_buf(states).lock().unwrap();
+    let Some((w, h)) = buffer_dimensions(&buffer).filter(|s| s.w > 0 && s.h > 0).map(|s| (s.w as u32, s.h as u32)) else {
+        *slot = None;
+        buffer.release();
+        signal_release(release_point);
+        return true;
+    };
     let vp = *states.cached_state.get::<ViewportCachedState>().current();
-    let size = buffer_dimensions(&buffer);
-    // The damaged region in buffer px: `Some(None)` if nothing changed,
-    // `None` if unknown (then everything is copied). Viewports and buffer
-    // transforms make the mapping non-trivial; just copy everything then.
-    let region: Option<Option<R>> = size.filter(|_| !transformed && vp.src.is_none() && vp.dst.is_none()).map(|sz| {
+    // Viewports and buffer transforms make the mapping non-trivial: then
+    // what changed is unknown.
+    let region: Region = (!transformed && vp.src.is_none() && vp.dst.is_none()).then(|| {
         damage
             .iter()
             .map(|d| match d {
@@ -110,60 +174,143 @@ pub fn apply_commit(states: &SurfaceData, mut gpu: Option<&mut crate::gpu::Gpu>)
                 Damage::Surface(r) => R::new(r.loc.x * scale, r.loc.y * scale, r.size.w * scale, r.size.h * scale),
             })
             .reduce(R::union)
-            .and_then(|r| r.intersect(R::new(0, 0, sz.w, sz.h)))
+            .and_then(|r| r.intersect(R::new(0, 0, w as i32, h as i32)))
     });
 
-    let mut slot = surface_buf(states).lock().unwrap();
-    let mut old = slot.take().filter(|img| size.is_some_and(|s| (s.w as u32, s.h as u32) == (img.w, img.h)));
-    let mut patched = None; // Some(region) if `old` was updated in place
-    if let Some(img) = old.as_mut() {
-        // Unknown damage on a same-size buffer: compare everything, which
-        // still beats redrawing everything.
-        let full = R::new(0, 0, img.w as i32, img.h as i32);
-        match region.unwrap_or(Some(full)) {
-            None => patched = Some(None),
-            Some(r) => patched = read_into(&buffer, gpu.as_deref_mut(), img, r),
+    let mut content = slot.take().filter(|c| (c.w, c.h) == (w, h)).unwrap_or(Content { w, h, ..Default::default() });
+    let region = match content.held.take() {
+        Some(old) => {
+            let stale = old.stale;
+            content.spent.push(old);
+            join(stale, region)
         }
-    }
-    let img = match patched {
-        Some(_) => old,
-        None => read_full(&buffer, gpu.as_deref_mut()),
+        None => region,
     };
-    if let (Some(Some(r)), Some(img), true) = (patched, img.as_ref(), check_damage()) {
-        // Debug aid (WEBDE_CHECK_DAMAGE=1): compare against a full copy.
-        if let Some(full) = read_full(&buffer, gpu) {
-            let bad = img.px.as_chunks::<4>().0.iter().zip(full.px.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+    content.spent.retain_mut(|b| {
+        b.recommitted = b.buffer == buffer;
+        !b.recommitted
+    });
+    if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&buffer) {
+        let held = Held { dmabuf: dmabuf.clone(), buffer, release_point, stale: region, recommitted: false };
+        // Nothing to read: the app can have it back at once.
+        if content.img.is_none() || region != Some(None) {
+            content.held = Some(held);
+        }
+        *slot = Some(content);
+        return true;
+    }
+    let changed = update(&mut content, region, |img, r| read_into(&buffer, img, r));
+    buffer.release();
+    signal_release(release_point);
+    finish(states, slot, content, region, changed);
+    true
+}
+
+/// Read the GPU buffer kept for a surface into its image. True if there
+/// was one.
+fn read_held(states: &SurfaceData, gpu: Option<&mut crate::gpu::Gpu>) -> bool {
+    let mut slot = surface_buf(states).lock().unwrap();
+    let Some(held) = slot.as_mut().and_then(|c| c.held.take()) else { return false };
+    let mut content = slot.take().unwrap();
+    let mut gpu = gpu;
+    let changed = update(&mut content, held.stale, |img, r| gpu.as_deref_mut()?.read_into(&held.dmabuf, img, r));
+    finish(states, slot, content, held.stale, changed);
+    true
+}
+
+fn any_spent(root: &WlSurface) -> bool {
+    surface_tree(root).iter().any(|(s, _)| with_states(s, |st| surface_buf(st).lock().unwrap().as_ref().is_some_and(|c| !c.spent.is_empty())))
+}
+
+/// Give an app back the buffers of a surface that newer ones replaced.
+pub fn free_spent(states: &SurfaceData) {
+    if let Some(c) = surface_buf(states).lock().unwrap().as_mut() {
+        c.spent.clear();
+    }
+}
+
+/// Give a window's app back the buffers it has replaced, at most once per
+/// `every`. An app that doesn't wait for frame callbacks (a game without
+/// VSync) would otherwise draw thousands of frames a second, taking the GPU
+/// from the work of showing them: now it draws as many as it has buffers
+/// (three or four) per refresh. Returns when the next are due, if any are.
+pub fn free_spent_paced(root: &WlSurface, last: &mut Option<Instant>, every: Duration, now: Instant) -> Option<Instant> {
+    if !any_spent(root) {
+        return None;
+    }
+    if let Some(due) = last.map(|t| t + every).filter(|t| *t > now) {
+        return Some(due);
+    }
+    *last = Some(now);
+    for (s, _) in surface_tree(root) {
+        with_states(&s, free_spent);
+    }
+    None
+}
+
+/// Read what a window's surfaces still have on the GPU: to be done before
+/// composing it. True if anything was read.
+pub fn read_tree(root: &WlSurface, mut gpu: Option<&mut crate::gpu::Gpu>) -> bool {
+    let mut any = false;
+    for (s, _) in surface_tree(root) {
+        any |= with_states(&s, |st| read_held(st, gpu.as_deref_mut()));
+    }
+    any
+}
+
+/// Bring a surface's image up to date with `read`, which copies a rectangle
+/// of the buffer. Only what changed is copied (and, for GPU buffers, read
+/// back): for a big window where a button changes, that's the difference
+/// between a few KB and many MB per frame. Returns what actually changed,
+/// in buffer pixels (`None`: it can't be read).
+fn update(c: &mut Content, region: Region, mut read: impl FnMut(&mut Image, R) -> Option<Option<R>>) -> Region {
+    let full = R::new(0, 0, c.w as i32, c.h as i32);
+    let blank = || Image { w: c.w, h: c.h, px: vec![0; c.w as usize * c.h as usize * 4] };
+    let Some(img) = c.img.as_mut() else {
+        let mut img = blank();
+        read(&mut img, full)?;
+        c.img = Some(img);
+        return Some(Some(full));
+    };
+    // Unknown damage: compare everything, which still beats redrawing
+    // everything.
+    let Some(r) = region.unwrap_or(Some(full)) else { return Some(None) };
+    let changed = read(img, r)?;
+    if check_damage() && changed.is_some() {
+        // Debug aid (WEBDE_CHECK_DAMAGE=true): compare against a full copy.
+        let mut whole = blank();
+        if read(&mut whole, full).is_some() {
+            let bad = img.px.as_chunks::<4>().0.iter().zip(whole.px.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
             if bad > 0 {
                 tracing::warn!("damage check: {bad} pixels differ after partial copy of {r:?}");
             }
         }
     }
-    buffer.release();
-    // Explicit sync: done with the buffer (its pixels are copied).
-    if let Some(point) = states.cached_state.get::<smithay::wayland::drm_syncobj::DrmSyncobjCachedState>().current().release_point.take()
-        && let Err(e) = point.signal() {
-        tracing::warn!("explicit sync: can't signal release point: {e}");
-    }
-    let logical = match (patched, img.as_ref()) {
-        (Some(None), _) | (_, None) => None,
-        (Some(Some(r)), _) if region.is_some() => {
-            // Buffer px to surface px, rounding outwards.
-            let (x0, y0) = (r.x.div_euclid(scale), r.y.div_euclid(scale));
-            let (x1, y1) = ((r.x + r.w + scale - 1).div_euclid(scale), (r.y + r.h + scale - 1).div_euclid(scale));
-            Some(R::new(x0, y0, x1 - x0, y1 - y0))
-        }
-        // Changed, but buffer px don't map simply to surface px.
-        (_, Some(img)) => {
-            let l = view(states, img).logical;
-            Some(R::new(0, 0, l.w, l.h))
-        }
+    Some(changed)
+}
+
+/// Store a surface's updated contents and note the damage.
+fn finish(states: &SurfaceData, mut slot: MutexGuard<Option<Content>>, content: Content, region: Region, changed: Region) {
+    let Some(changed) = changed else {
+        *slot = None;
+        return;
     };
-    *slot = img;
+    let size = (content.w, content.h);
+    *slot = Some(content);
     drop(slot);
-    if let Some(r) = logical {
-        add_damage(states, r);
-    }
-    true
+    let Some(r) = changed else { return };
+    let logical = if region.is_some() {
+        // Buffer px to surface px, rounding outwards.
+        let scale = states.cached_state.get::<SurfaceAttributes>().current().buffer_scale.max(1);
+        let (x0, y0) = (r.x.div_euclid(scale), r.y.div_euclid(scale));
+        let (x1, y1) = ((r.x + r.w + scale - 1).div_euclid(scale), (r.y + r.h + scale - 1).div_euclid(scale));
+        R::new(x0, y0, x1 - x0, y1 - y0)
+    } else {
+        // Buffer px don't map simply to surface px.
+        let l = view(states, size).logical;
+        R::new(0, 0, l.w, l.h)
+    };
+    add_damage(states, logical);
 }
 
 /// Debug: check partial updates against full copies (set at startup).
@@ -173,24 +320,21 @@ fn check_damage() -> bool {
     CHECK_DAMAGE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Copy a whole client buffer (wl_shm, dmabuf or a single pixel) into a new RGBA image.
-pub fn read_full(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>) -> Option<Image> {
+/// Copy a whole client buffer (wl_shm or a single pixel) into a new RGBA image.
+pub fn read_full(buffer: &WlBuffer) -> Option<Image> {
     let size = buffer_dimensions(buffer)?;
     if size.w <= 0 || size.h <= 0 {
         return None;
     }
     let mut img = Image { w: size.w as u32, h: size.h as u32, px: vec![0; size.w as usize * size.h as usize * 4] };
-    read_into(buffer, gpu, &mut img, R::new(0, 0, size.w, size.h))?;
+    read_into(buffer, &mut img, R::new(0, 0, size.w, size.h))?;
     Some(img)
 }
 
 /// Copy rectangle `r` of a client buffer into the same place in `img`
 /// (which has the buffer's size). Returns what actually changed
-/// (`Some(None)`: nothing), or `None` on failure.
-fn read_into(buffer: &WlBuffer, gpu: Option<&mut crate::gpu::Gpu>, img: &mut Image, r: R) -> Option<Option<R>> {
-    if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
-        return gpu?.read_into(dmabuf, img, r);
-    }
+/// (`Some(None)`: nothing), or `None` on failure. (GPU buffers: gpu.rs.)
+fn read_into(buffer: &WlBuffer, img: &mut Image, r: R) -> Option<Option<R>> {
     if let Ok(pixel) = get_single_pixel_buffer(buffer) {
         return Some(copy_rows(img, r, std::iter::once((0, &pixel.rgba8888()[..])), Convert::None));
     }
@@ -323,25 +467,25 @@ struct View {
     alpha: u8,
 }
 
-fn view(states: &SurfaceData, img: &Image) -> View {
+fn view(states: &SurfaceData, (w, h): (u32, u32)) -> View {
     let scale = states.cached_state.get::<SurfaceAttributes>().current().buffer_scale.max(1) as f64;
     let vp = *states.cached_state.get::<ViewportCachedState>().current();
     // wp_viewport.src is in surface coordinates (buffer px / buffer_scale).
     let src = match vp.src {
         Some(r) => (r.loc.x * scale, r.loc.y * scale, r.size.w * scale, r.size.h * scale),
-        None => (0.0, 0.0, img.w as f64, img.h as f64),
+        None => (0.0, 0.0, w as f64, h as f64),
     };
     let logical = match (vp.dst, vp.src) {
         (Some(d), _) => d,
         (None, Some(r)) => Size::from((r.size.w.round() as i32, r.size.h.round() as i32)),
-        (None, None) => Size::from(((img.w as f64 / scale).round() as i32, (img.h as f64 / scale).round() as i32)),
+        (None, None) => Size::from(((w as f64 / scale).round() as i32, (h as f64 / scale).round() as i32)),
     };
     let alpha = states.cached_state.get::<AlphaModifierSurfaceCachedState>().current().multiplier_f64().map_or(255, |a| (a * 255.0).round() as u8);
     View { src, logical, alpha }
 }
 
 fn view_of(states: &SurfaceData) -> Option<View> {
-    surface_buf(states).lock().unwrap().as_ref().map(|img| view(states, img))
+    surface_buf(states).lock().unwrap().as_ref().map(|c| view(states, (c.w, c.h)))
 }
 
 /// A surface's size in logical pixels, if it has content.
@@ -383,10 +527,14 @@ pub fn up_to_date(root: &WlSurface, scale: f64, canvas: &Canvas) -> bool {
     canvas.img.is_some()
         && canvas.scale == scale
         && canvas.layout == layout(root)
-        && surface_tree(root).iter().all(|(s, _)| with_states(s, |st| pending_damage(st).lock().unwrap().is_none()))
+        && surface_tree(root).iter().all(|(s, _)| {
+            with_states(s, |st| {
+                pending_damage(st).lock().unwrap().is_none() && surface_buf(st).lock().unwrap().as_ref().is_none_or(|c| c.held.is_none())
+            })
+        })
 }
 
-/// Bring a window's canvas up to date. Returns the root surface's logical
+/// Bring a window's canvas up to date (after `read_tree`). Returns the root surface's logical
 /// size and the device-pixel rectangle that changed (if any), or `None` if
 /// the root has no buffer (window not mapped).
 /// `exact`: find exactly which pixels changed (for still images). A window
@@ -451,7 +599,8 @@ pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: 
 }
 
 /// Flatten a surface tree into a fresh image (used for cursors).
-pub fn compose(root: &WlSurface, scale: f64) -> Option<(Image, Size<i32, Logical>)> {
+pub fn compose(root: &WlSurface, scale: f64, gpu: Option<&mut crate::gpu::Gpu>) -> Option<(Image, Size<i32, Logical>)> {
+    read_tree(root, gpu);
     let mut c = Canvas::default();
     let (logical, _) = compose_window(root, scale, &mut c, true)?;
     Some((c.img?, logical))
@@ -473,7 +622,7 @@ fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, cli
         let Some(v) = e.view else { continue };
         with_states(&e.surface, |st| {
             let guard = surface_buf(st).lock().unwrap();
-            let Some(img) = guard.as_ref() else { return };
+            let Some(img) = guard.as_ref().and_then(|c| c.img.as_ref()) else { return };
             let dw = (v.logical.w as f64 * scale).round().max(1.0) as u32;
             let dh = (v.logical.h as f64 * scale).round().max(1.0) as u32;
             let dx = (e.loc.x as f64 * scale).round() as i32;

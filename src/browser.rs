@@ -1084,6 +1084,11 @@ fn pump_once(state: &mut State) {
     // Earliest frame slot a waiting window needs.
     let mut wake: Option<std::time::Instant> = None;
     for id in ids {
+        let Some(w) = state.win_mut(id) else { continue };
+        let root = w.wl.clone();
+        if let Some(t) = frame::free_spent_paced(&root, &mut w.stream.last_freed, crate::stream::refresh(max_fps), now) {
+            wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+        }
         let Some(w) = state.win(id) else { continue };
         let Some(out) = out.clone().filter(|_| w.mapped) else {
             if w.dirty {
@@ -1147,6 +1152,11 @@ fn pump_once(state: &mut State) {
             w.dirty = false;
             w.drew = false;
             let root = w.wl.clone();
+            // Only now are frames on the GPU read: those in between weren't.
+            let t0 = std::time::Instant::now();
+            if frame::read_tree(&root, state.gpu.as_mut()) {
+                w.stream.log.read(t0.elapsed());
+            }
             let t0 = std::time::Instant::now();
             let composed = frame::compose_window(&root, scale, &mut w.canvas, !w.stream.video);
             tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));

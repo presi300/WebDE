@@ -145,7 +145,7 @@ impl Dispatch<XdgToplevelIconV1, IconData> for State {
             xdg_toplevel_icon_v1::Request::AddBuffer { buffer, .. } => match frame::shm_size(&buffer) {
                 Some((w, h)) if w == h && w > 0 => {
                     if w <= MAX && d.pixels.as_ref().is_none_or(|p| better(w, p.w)) {
-                        d.pixels = frame::read_full(&buffer, None).or(d.pixels.take());
+                        d.pixels = frame::read_full(&buffer).or(d.pixels.take());
                     }
                 }
                 _ => icon.post_error(xdg_toplevel_icon_v1::Error::InvalidBuffer, "an icon's buffer must be square, and wl_shm"),

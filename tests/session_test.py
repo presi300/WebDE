@@ -44,13 +44,18 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               full screen before it's shown arrives as one
   sandbox     an app in a sandbox (security-context) opens windows, but can't
               watch the clipboard; its socket goes when the sandbox does
+  gpu         (with a GPU) an app that draws without waiting: only the frames
+              shown are read from the GPU, it draws a few per refresh rather
+              than all it can, also out of sight; the right pixels arrive
   sessions    a second session is independent, and ends
 
 Standard library only, apart from what the apps need (the dev shell has it).
 """
 
 import argparse
+import glob
 import os
+import re
 import shutil
 import sys
 import time
@@ -75,8 +80,9 @@ class Page:
     """The test's side of a session socket: sends like a page, and keeps
     every message so a check can look back as well as wait."""
 
-    def __init__(self, ws):
+    def __init__(self, ws, ack=False):
         self.ws = ws
+        self.ack = ack  # acknowledge frames, as a page that keeps up does
         self.seen = []
         self.frames = set()
         self.codecs = {}  # window: the codecs of its frames, in order
@@ -103,6 +109,8 @@ class Page:
         elif msg[:1] == b"\x07" and len(msg) >= 5:
             wid = int.from_bytes(msg[1:5], "little")
             self.frames.add(wid)
+            if self.ack:
+                self.send({"t": "ack", "id": wid, "seq": int.from_bytes(msg[5:9], "little"), "held": 0})
             self.codecs.setdefault(wid, []).append(msg[17])
             if msg[17] == PNG and msg[21:29] == bytes(8):
                 self.corners[wid] = first_pixel(msg[37:])
@@ -852,6 +860,65 @@ def check_sandbox(page, tmp):
     p.stop()
 
 
+def check_gpu(binary, tmp):
+    if not glob.glob("/dev/dri/renderD*") or not shutil.which("vkcube"):
+        print("        (no GPU here: skipped)", flush=True)
+        return
+    # A WebDE of its own: the others run without the GPU.
+    tmp = f"{tmp}/gpu"
+    os.mkdir(tmp)
+    w = smoke.WebDE(binary, tmp, smoke.free_port(), True)
+    w.env["WEBDE_CHECK_DAMAGE"] = "true"
+    try:
+        w.start()
+        cookie = w.login(w.cli("--login-link")[1].strip().replace("http:", "https:"))
+        check(w.post("/api/password", {"new": smoke.PASSWORD}, cookie=cookie)[0] == 200, "setting the password")
+        ws, _ = smoke.open_socket(w, cookie, smoke.check_session(w, cookie))
+        page = Page(ws, ack=True)
+
+        def log():
+            text = ""
+            for f in glob.glob(f"{tmp}/logs/session-*.log"):
+                if not f.endswith(".apps.log"):
+                    with open(f) as x:
+                        text += x.read()
+            return text
+
+        def rates(since):
+            """(frames drawn, read from the GPU) a second, from the log."""
+            got = re.findall(r"in ([\d.]+) s: (\d+) frames drawn, .*?\((\d+) read\)", log()[since:])
+            check(got, "the session to log its frames")
+            secs, drawn, read = (sum(float(g[i]) for g in got) for i in range(3))
+            return drawn / secs, read / secs
+
+        # Mailbox: never waits for the screen.
+        page.spawn("vkcube --wsi wayland --present_mode 1 --width 200 --height 200 --suppress_popups")
+        wid = page.expect(is_("new_toplevel"), 20, "the cube's window")["id"]
+        page.frame(wid, 10, "a frame of the cube")
+        page.pump(2.5)
+        check(page.corners.get(wid) == (51, 51, 51, 255), f"the cube's grey background arrives: {page.corners.get(wid)}")
+        drawn, read = rates(0)
+        check(read <= 66, f"at most a screen's worth of frames is read: {read:.0f} a second")
+        check(drawn <= 66 * 8, f"the app draws a few frames per refresh, not all it can: {drawn:.0f} a second")
+        # Out of sight it goes on, unread, and shows again at once.
+        page.send({"t": "hidden", "id": wid, "on": True})
+        page.pump(0.5)
+        page.frames.clear()
+        page.pump(2)
+        check(wid not in page.frames, "nothing is sent of a hidden window")
+        at = len(log())
+        page.send({"t": "hidden", "id": wid, "on": False})
+        page.frame(wid, 3, "its frames, once shown again")
+        page.pump(1.5)
+        drawn, read = rates(at)
+        check(drawn > 66 and read <= 66, f"out of sight it kept drawing, and little of it was read: {drawn:.0f}, {read:.0f} a second")
+        bad = [x for x in log().split("\n") if "damage check" in x]
+        check(not bad, f"every pixel is up to date: {bad[:2]}")
+        page.send({"t": "close", "id": wid})
+    finally:
+        w.stop()
+
+
 def check_sessions(w, cookie, page, tmp):
     status, info, _, _ = w.post("/api/sessions", {"name": "second"}, cookie=cookie)
     check(status == 200 and info.get("id"), f"a second session: {status} {info}")
@@ -915,6 +982,7 @@ def main():
             ("x11_state", lambda: check_x11_state(page, tmp)),
             ("x11_screen", lambda: check_x11_screen(page, tmp)),
             ("sandbox", lambda: check_sandbox(page, tmp)),
+            ("gpu", lambda: check_gpu(args.binary, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]
         only = set(args.only.split(",")) if args.only else None

@@ -67,7 +67,7 @@ impl State {
     fn send_dnd_icon(&mut self) {
         let mut out = vec![6u8];
         match self.dnd_icon.clone() {
-            Some((s, offset)) => match frame::compose(&s, 1.0) {
+            Some((s, offset)) => match frame::compose(&s, 1.0, self.gpu.as_mut()) {
                 Some((img, _)) if img.w <= 512 && img.h <= 512 => {
                     out.extend_from_slice(&frame::encode_cursor(&img, (-offset.x, -offset.y).into())[1..]);
                     self.send_frame_callbacks_tree(&s);
