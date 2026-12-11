@@ -33,8 +33,10 @@ pub const TITLEBAR_H: i32 = 32;
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum In {
-    /// Browser desktop area size in CSS px, and devicePixelRatio.
-    Output { w: i32, h: i32, #[serde(default = "one")] scale: f64 },
+    /// Browser desktop area size in CSS px, and devicePixelRatio. `full`:
+    /// what a full-screen window fills, if that's more (the shell's bars
+    /// hide for it); apps are told the screen is that big.
+    Output { w: i32, h: i32, #[serde(default = "one")] scale: f64, #[serde(default)] full: Option<(i32, i32)> },
     /// Where the browser put a toplevel (its geometry origin, desktop coords).
     Position { id: u32, x: i32, y: i32 },
     /// Pointer over a window; x/y relative to the window's buffer origin.
@@ -321,17 +323,20 @@ pub fn handle_msg(state: &mut State, msg: In) {
     let serial = SERIAL_COUNTER.next_serial();
     let time = state.time();
     match msg {
-        In::Output { w, h, scale } => {
+        In::Output { w, h, scale, full } => {
             // Down to a quarter of a 1× screen's pixels (Settings → Streaming →
             // Resolution).
             let scale = if scale.is_finite() { scale.clamp(0.25, 4.0) } else { 1.0 };
             // Below 1, apps still see a 1× screen (State::output_scale);
             // their frames are scaled down when composed.
             let out = scale.max(1.0);
-            let size = ((w.max(1) as f64 * out).round() as i32, (h.max(1) as f64 * out).round() as i32);
-            let mode = Mode { size: size.into(), refresh: 60_000 };
-            state.output.change_current_state(Some(mode), None, Some(Scale::Fractional(out)), None);
-            state.output.set_preferred(mode);
+            let (fw, fh) = full.unwrap_or((w, h));
+            for (output, w, h) in [(&state.output, fw.max(w), fh.max(h)), (&state.desk_output, w, h)] {
+                let size = ((w.max(1) as f64 * out).round() as i32, (h.max(1) as f64 * out).round() as i32);
+                let mode = Mode { size: size.into(), refresh: 60_000 };
+                output.change_current_state(Some(mode), None, Some(Scale::Fractional(out)), None);
+                output.set_preferred(mode);
+            }
             state.arrange_layers();
             let scale_changed = (scale - state.scale).abs() > 1e-6;
             state.scale = scale;
@@ -1134,11 +1139,7 @@ fn pump_once(state: &mut State) {
         }
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
-        let fullscreen = match &w.kind {
-            WinKind::Toplevel(t) => t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)),
-            WinKind::X11(x) => x.is_fullscreen(),
-            _ => false,
-        };
+        let fullscreen = w.is_fullscreen();
         let mut pre: Vec<Message> = Vec::new();
         let mut taken = None;
         let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };

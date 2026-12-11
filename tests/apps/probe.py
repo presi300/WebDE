@@ -21,6 +21,10 @@ Commands:
                      "launcher shown" each time the X server shows it
   active             (on X11) logs "active me", "active none" or "active
                      other": which window X11 says is the active one
+  screen             logs "screen <w> <h> work <w> <h>": the screen, and the
+                     part of it free of bars (on X11; on Wayland, all of it)
+  big                a second window that's full screen before it's shown
+  close-big          closes it
   maximize, unmaximize, fullscreen, unfullscreen, minimize
   present            asks to come to the front, with no user input behind it
   notify             a notification with a "default" action; when it's
@@ -225,7 +229,26 @@ def active():
     log("active", "none" if not w else "me" if w == GdkX11.X11Window.get_xid(win.get_window()) else "other")
 
 
+def screen():
+    m = Gdk.Display.get_default().get_monitor(0)
+    g, a = m.get_geometry(), m.get_workarea()
+    log("screen", g.width, g.height, "work", a.width, a.height)
+
+
+big = None
+
+
+def open_big():
+    global big
+    big = Gtk.Window(title="probe big")
+    big.fullscreen()
+    big.show_all()
+
+
 COMMANDS = {
+    "screen": screen,
+    "big": open_big,
+    "close-big": lambda: big.destroy(),
     "active": active,
     "blink": blink,
     "launcher": open_launcher,

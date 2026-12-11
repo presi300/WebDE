@@ -81,6 +81,7 @@ fn start_on(state: &mut State, display: Option<u32>) {
                     let (px, w, h) = default_cursor();
                     let _ = wm.set_cursor(&px, (w, h).into(), (1, 1).into());
                     state.xwm = Some(wm);
+                    state.tell_x11_work_area();
                     state.xdisplay = Some(display_number);
                     state.report_session();
                     // Services the bus starts from now on can use X too.

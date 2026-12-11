@@ -40,7 +40,7 @@ impl State {
     /// Where the page shows a layer surface, and how.
     pub fn layer_placement(&self, w: &Win) -> Option<Value> {
         let WinKind::Layer { surface, namespace } = &w.kind else { return None };
-        let map = layer_map_for_output(&self.output);
+        let map = layer_map_for_output(&self.desk_output);
         let mapped = map.layer_for_surface(surface.wl_surface(), WindowSurfaceType::TOPLEVEL)?;
         let geo = map.layer_geometry(mapped)?;
         let kb = match keyboard(surface.wl_surface()) {
@@ -55,7 +55,7 @@ impl State {
     /// was resized) and tell the page what moved.
     pub fn arrange_layers(&mut self) {
         let zone = {
-            let mut map = layer_map_for_output(&self.output);
+            let mut map = layer_map_for_output(&self.desk_output);
             map.arrange();
             map.non_exclusive_zone()
         };
@@ -78,10 +78,20 @@ impl State {
         let work = json!({"t": "work_area", "x": zone.loc.x, "y": zone.loc.y, "w": zone.size.w, "h": zone.size.h});
         if self.work_area_sent.as_ref() != Some(&work) {
             self.work_area_sent = Some(work.clone());
+            self.tell_x11_work_area();
             msgs.push(work);
         }
         for m in msgs {
             self.send_json(m);
+        }
+    }
+
+    /// Where X11 apps may put their menus and windows: the screen they know
+    /// also has the room under the shell's bars.
+    pub fn tell_x11_work_area(&self) {
+        let zone = layer_map_for_output(&self.desk_output).non_exclusive_zone();
+        if let Some(xwm) = &self.xwm {
+            let _ = xwm.set_work_area(zone);
         }
     }
 
@@ -101,7 +111,7 @@ impl State {
         if !mapped && shown {
             self.win_mut(id).unwrap().layer_shown = false;
             {
-                let mut map = layer_map_for_output(&self.output);
+                let mut map = layer_map_for_output(&self.desk_output);
                 if let Some(l) = map.layer_for_surface(&wl, WindowSurfaceType::TOPLEVEL).cloned() {
                     map.unmap_layer(&l);
                 }
@@ -119,7 +129,7 @@ impl State {
             return;
         }
         {
-            let mut map = layer_map_for_output(&self.output);
+            let mut map = layer_map_for_output(&self.desk_output);
             if map.layer_for_surface(&wl, WindowSurfaceType::TOPLEVEL).is_none() {
                 let _ = map.map_layer(&MappedLayer::new(surface.clone(), namespace));
             }
@@ -138,7 +148,7 @@ impl State {
         // Exclusive keyboard on the top layers (a launcher, an overlay
         // that wants typing): it gets the keyboard when it appears.
         let exclusive = keyboard(&wl) == KeyboardInteractivity::Exclusive
-            && layer_map_for_output(&self.output)
+            && layer_map_for_output(&self.desk_output)
                 .layer_for_surface(&wl, WindowSurfaceType::TOPLEVEL)
                 .is_some_and(|l| matches!(l.layer(), Layer::Top | Layer::Overlay));
         let kb = self.seat.get_keyboard().unwrap();
@@ -191,7 +201,7 @@ impl WlrLayerShellHandler for State {
         tracing::debug!("layer surface \"{namespace}\"");
         let wl = surface.wl_surface().clone();
         let mapped = MappedLayer::new(surface.clone(), namespace.clone());
-        if let Err(e) = layer_map_for_output(&self.output).map_layer(&mapped) {
+        if let Err(e) = layer_map_for_output(&self.desk_output).map_layer(&mapped) {
             tracing::warn!("layer surface \"{namespace}\": {e}");
         }
         self.add_window(WinKind::Layer { surface, namespace }, wl);
@@ -213,7 +223,7 @@ impl WlrLayerShellHandler for State {
     fn layer_destroyed(&mut self, surface: LayerSurface) {
         let wl = surface.wl_surface().clone();
         {
-            let mut map = layer_map_for_output(&self.output);
+            let mut map = layer_map_for_output(&self.desk_output);
             if let Some(l) = map.layer_for_surface(&wl, WindowSurfaceType::TOPLEVEL).cloned() {
                 map.unmap_layer(&l);
             }

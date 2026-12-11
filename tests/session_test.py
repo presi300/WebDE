@@ -39,6 +39,9 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
   x11_state   X11 hears which window is active (none while a Wayland one is),
               and an X11 app that minimizes itself that it is, and that it
               isn't once it's in front again
+  x11_screen  with bars that hide for a full-screen window, X11 apps get the
+              whole screen's size and the area the bars leave free; a window
+              full screen before it's shown arrives as one
   sandbox     an app in a sandbox (security-context) opens windows, but can't
               watch the clipboard; its socket goes when the sandbox does
   sessions    a second session is independent, and ends
@@ -818,6 +821,24 @@ def check_x11_state(page, tmp):
         page.send({"t": "close", "id": p.id})
 
 
+def check_x11_screen(page, tmp):
+    """What a game sizes itself by as it starts."""
+    x = Probe(page, tmp, "screen-x11", x11=True)
+    w, h = SCREEN
+    page.send({"t": "output", "w": w, "h": h - 44, "scale": 1, "full": [w, h]})
+    page.pump(1)
+    x.do("screen")
+    line = x.wait_log(lambda line: line.startswith("screen "), 5, "the screen's size")
+    check(line == f"screen {w} {h} work {w} {h - 44}", line)
+    m = len(page.seen)
+    x.do("big")
+    new = page.expect(lambda k: k.get("t") == "new_toplevel" and k.get("title") == "probe big", 10, "the full-screen window", m)
+    check(new["fullscreen"], "it's full screen from the start")
+    x.do("close-big")
+    page.send({"t": "output", "w": w, "h": h, "scale": 1})
+    page.send({"t": "close", "id": x.id})
+
+
 def check_sandbox(page, tmp):
     """A sandboxed app can't watch the clipboard, nor make sandboxes."""
     p = Protocols(page, tmp, "sandbox")
@@ -892,6 +913,7 @@ def main():
             ("x11_grab", lambda: check_x11_grab(page, tmp)),
             ("x11_blink", lambda: check_x11_blink(page, tmp)),
             ("x11_state", lambda: check_x11_state(page, tmp)),
+            ("x11_screen", lambda: check_x11_screen(page, tmp)),
             ("sandbox", lambda: check_sandbox(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]

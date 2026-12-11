@@ -1184,7 +1184,7 @@ loopback host names are accepted (against DNS rebinding).
 
 ## Wire protocol (one WebSocket per session)
 
-Browser → session (JSON): `output` (size + scale), `position`, `motion` (window id +
+Browser → session (JSON): `output` (size + scale, `full`: a full-screen window’s size), `position`, `motion` (window id +
 window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 `axis_stop`, `pinch` (`scale` since it began, `rotation` since the last one, `end`), `pen`
 (the whole state of a pen over a window: coords, `buttons` as in Pointer Events,

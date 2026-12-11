@@ -115,6 +115,9 @@ setWindowPolicy({
   // Whether dragging a window to a screen edge snaps it (asked as each drag
   // starts; snapped halves and quarters are parts of maximizedArea).
   snapping: () => true,
+  // What a full-screen window fills, if that's more than the desktop (the
+  // shell's bars hide for it). Apps are told the screen is this big.
+  fullscreenSize: () => ({ w: innerWidth, h: innerHeight }),
 });
 ```
 

@@ -117,7 +117,14 @@ export abstract class Windows extends Connection {
 
   sendOutput() {
     if (!this.desktop || !this.desktop.clientWidth) return;
-    this.send({ t: 'output', w: this.desktop.clientWidth, h: this.desktop.clientHeight, scale: outputScale() });
+    const full = this.fullscreenSize;
+    this.send({ t: 'output', w: this.desktop.clientWidth, h: this.desktop.clientHeight, scale: outputScale(), full: [full.w, full.h] });
+  }
+
+  /** What a full-screen window fills: never less than the desktop. */
+  private get fullscreenSize(): { w: number; h: number } {
+    const s = this.mobile ? undefined : windowPolicy().fullscreenSize?.();
+    return { w: Math.max(this.width, Math.round(s?.w || 0)), h: Math.max(this.height, Math.round(s?.h || 0)) };
   }
 
 
@@ -795,6 +802,8 @@ export abstract class Windows extends Connection {
   setFullscreen(w: Win, on: boolean) {
     if (on) {
       const already = w.fullscreen;
+      const size = this.fullscreenSize;
+      if (already && w.sizeOverride?.w === size.w && w.sizeOverride.h === size.h) return;
       if (!already) {
         // A snapped window's place is its tile's; its own size is kept in
         // `restore`, so it goes back to the tile.
@@ -807,9 +816,7 @@ export abstract class Windows extends Connection {
       }
       w.fullscreen = true;
       w.x = 0; w.y = 0;
-      // The bars hide once this is focused; the desktop then grows and
-      // this runs again with the full size.
-      w.sizeOverride = { w: this.width, h: this.height };
+      w.sizeOverride = size;
       if (w.kind === 'web') w.geo = { x: 0, y: 0, ...w.sizeOverride };
       else this.send({ t: 'configure', id: w.id, ...w.sizeOverride, maximized: w.maximized, fullscreen: true });
       // Only when it becomes full screen: its size is set anew each time

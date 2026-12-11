@@ -196,6 +196,7 @@ mod atoms {
             _NET_ACTIVE_WINDOW,
             _NET_CLIENT_LIST,
             _NET_CLIENT_LIST_STACKING,
+            _NET_WORKAREA,
             _NET_WM_PING,
             _NET_WM_STATE,
             _NET_WM_STATE_MAXIMIZED_VERT,
@@ -817,6 +818,7 @@ impl X11Wm {
                 atoms._NET_WM_MOVERESIZE,
                 atoms._NET_CLIENT_LIST,
                 atoms._NET_CLIENT_LIST_STACKING,
+                atoms._NET_WORKAREA,
             ],
         )?;
         conn.change_property32(
@@ -1077,6 +1079,19 @@ impl X11Wm {
         order: impl Iterator<Item = &'a W>,
     ) -> Result<(), ConnectionError> {
         self.update_stacking_order_impl(order, StackingDirection::Upwards)
+    }
+
+    /// Set the part of the screen that bars and panels leave free
+    /// (`_NET_WORKAREA`), where X clients place their menus and windows.
+    pub fn set_work_area(&self, area: Rectangle<i32, Logical>) -> Result<(), ConnectionError> {
+        self.conn.change_property32(
+            PropMode::REPLACE,
+            self.screen.root,
+            self.atoms._NET_WORKAREA,
+            AtomEnum::CARDINAL,
+            &[area.loc.x, area.loc.y, area.size.w, area.size.h].map(|v| v.max(0) as u32),
+        )?;
+        self.conn.flush()
     }
 
     /// Set the default cursor used by X clients.
@@ -1528,6 +1543,21 @@ where
                     // In that case, we set the X11Surface's override-redirect state to false here
                     // to prevent `set_mapped` and `configure` from failing.
                     surface.state.lock().unwrap().override_redirect = false;
+
+                    // Read initial _NET_WM_STATE set by the client before mapping.
+                    // Per EWMH spec, clients may set _NET_WM_STATE prior to mapping
+                    // and the window manager must respect it.
+                    if let Ok(reply) = conn
+                        .get_property(false, win, xwm.atoms._NET_WM_STATE, AtomEnum::ATOM, 0, 1024)?
+                        .reply()
+                    {
+                        if let Some(states) = reply.value32() {
+                            let mut state_lock = surface.state.lock().unwrap();
+                            for atom in states {
+                                state_lock.net_state.insert(atom);
+                            }
+                        }
+                    }
 
                     drop(_guard);
                     state.map_window_request(xwm_id, surface);

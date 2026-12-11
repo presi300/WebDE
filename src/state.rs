@@ -119,6 +119,14 @@ impl Win {
         &self.wl
     }
 
+    pub fn is_fullscreen(&self) -> bool {
+        match &self.kind {
+            WinKind::Toplevel(t) => t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)),
+            WinKind::X11(x) => x.is_fullscreen(),
+            _ => false,
+        }
+    }
+
     pub fn x11(&self) -> Option<&X11Surface> {
         match &self.kind {
             WinKind::X11(x) => Some(x),
@@ -233,7 +241,11 @@ pub struct State {
 
     pub gpu: Option<Gpu>,
     pub seat: Seat<State>,
+    /// The screen as apps see it: what a full-screen window fills.
     pub output: Output,
+    /// The desktop: the screen without the shell's bars, where windows,
+    /// popups and apps' own bars go. Not known to apps.
+    pub desk_output: Output,
     /// Device pixels per logical pixel the page draws at: its
     /// devicePixelRatio times its resolution (Settings → Streaming), 0.25
     /// to 4. Apps are told `output_scale()`.
@@ -461,6 +473,14 @@ impl State {
         }
     }
 
+    /// The window a popup (or a popup's popup) belongs to.
+    fn root_of(&self, id: u32) -> u32 {
+        match self.win(id).map(|w| &w.kind) {
+            Some(WinKind::Popup { parent, .. }) => self.root_of(*parent),
+            _ => id,
+        }
+    }
+
     /// Absolute desktop position of a window's geometry origin.
     pub fn abs_origin(&self, id: u32) -> Point<i32, Logical> {
         match self.win(id).map(|w| &w.kind) {
@@ -474,7 +494,10 @@ impl State {
     /// stay inside the browser viewport.
     pub fn place_popup(&self, parent: u32, positioner: PositionerState) -> Rectangle<i32, Logical> {
         let origin = self.abs_origin(parent);
-        let size = self.output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
+        // (A full-screen window's popups may use the whole screen.)
+        let full = self.win(self.root_of(parent)).is_some_and(|w| w.is_fullscreen());
+        let output = if full { &self.output } else { &self.desk_output };
+        let size = output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
         let size = (size.to_f64().to_logical(self.output_scale())).to_i32_round();
         // Target area expressed relative to the parent's geometry.
         let target = Rectangle::new((-origin.x, -origin.y).into(), size);
@@ -939,7 +962,7 @@ impl State {
     /// Room available to a window's content in logical px: the browser
     /// desktop minus the web title bar.
     pub fn desktop_bounds(&self) -> Size<i32, Logical> {
-        let size = self.output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
+        let size = self.desk_output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
         let size = size.to_f64().to_logical(self.output_scale()).to_i32_round::<i32>();
         (size.w, (size.h - crate::browser::TITLEBAR_H).max(1)).into()
     }

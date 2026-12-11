@@ -73,7 +73,7 @@ default shell in headless Chromium through the DevTools protocol:
              with its pressure, tilt and turn
   game       over a full-screen app that holds the mouse: a window that opens
              stays in front and gets the mouse, and so does Super+W's list
-             of all windows
+             of all windows; the game isn't resized
   shortcuts  Settings lists every shortcut; one added from the Add menu, its
              keys recorded by pressing them, minimizes the window in front;
              a sequence (wait, minimize) runs its steps in turn; a
@@ -965,6 +965,7 @@ def main():
             shot("over-game")
             check(front() == "protocols named, keyboard: protocols named", f"the new window is in front of the game: {front()}")
             check(tab.js("!document.pointerLockElement"), "and the game let go of the mouse")
+            check(tab.js(f"!!document.querySelector('.bar') && {find('protocols game')}.geo.h === innerHeight"), "and kept its size, with the bars back")
             # The game doesn't take the mouse as it passes over it.
             mouse("mouseMoved", 1200, 700)
             time.sleep(0.5)

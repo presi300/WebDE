@@ -33,7 +33,11 @@ installGlobalInput();
 // The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
 installShortcuts();
 // Dragging a window to a screen edge snaps it, unless turned off.
-setWindowPolicy({ snapping: () => shell.get().theme.snap !== false });
+setWindowPolicy({
+  snapping: () => shell.get().theme.snap !== false,
+  // The bars hide for a full-screen window: it gets the whole page.
+  fullscreenSize: () => ({ w: window.innerWidth, h: window.innerHeight }),
+});
 // For debugging from the browser console.
 (window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings };
 

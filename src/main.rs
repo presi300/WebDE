@@ -342,6 +342,8 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
     let mode = Mode { size: (1280, 800).into(), refresh: 60_000 };
     output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), Some((0, 0).into()));
     output.set_preferred(mode);
+    let desk_output = Output::new("WEB-1-desktop".into(), output.physical_properties());
+    desk_output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), Some((0, 0).into()));
 
     // Wayland socket for clients.
     let socket = ListeningSocketSource::new_auto()?;
@@ -453,6 +455,7 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         gpu,
         seat,
         output,
+        desk_output,
         scale: 1.0,
         cursor: smithay::input::pointer::CursorImageStatus::default_named(),
         dnd_icon: None,

@@ -70,7 +70,26 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   correctly for unmapped and hidden windows"), its `set_mapped`.
 - *Checked by:* `x11_state` in `tests/session_test.py`.
 
-**4. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
+**4. `src/xwayland/xwm/mod.rs`: a window can be full screen before it's shown.**
+
+- *The bug:* an X11 app may write `_NET_WM_STATE` on its window before showing it, and Wine
+  does that for a game that starts full screen or borderless. Smithay never read it, so the
+  game was placed like any other window, down and to the right of the corner (2026-12-11).
+- *The fix:* it's read when the app asks to show the window (`MapRequest`). `net_state` in
+  `surface.rs` is `pub(super)` for that.
+- *Where it's from:* Smithay's `5b299688e8e653cc8694a7fed964a4a43fe20c5e`, that part of it.
+- *Checked by:* `x11_screen` in `tests/session_test.py`.
+
+**5. `src/xwayland/xwm/mod.rs`: the work area. Ours, not from Smithay.**
+
+- *Why:* X11 apps know the screen at its whole size, the room under the shell's bars too.
+  `_NET_WORKAREA` tells them which part is free, so they don't put menus and windows under
+  the bars. Smithay has nothing for it, and only its X11 window manager can write it.
+- *What:* `X11Wm::set_work_area`, the `_NET_WORKAREA` atom, and that atom in
+  `_NET_SUPPORTED`. WebDE calls it from `tell_x11_work_area` (`src/layer.rs`).
+- *Checked by:* `x11_screen` in `tests/session_test.py`.
+
+**6. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
 copy in the repo, and `tests/all.sh` allows none. This doesn't change what the code does.
 
@@ -83,4 +102,4 @@ unpacked release in `RELEASE`:
     diff -ruN -x .cargo-ok RELEASE smithay > smithay.patch
 
 The copy is meant to be temporary: it should move to a git repository of its own, and go
-away once WebDE uses a Smithay with these fixes (both in `future_work.md`, item 30).
+away once WebDE uses a Smithay with these fixes (5 would have to be offered to them; both in `future_work.md`, item 30).

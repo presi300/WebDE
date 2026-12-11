@@ -1,5 +1,5 @@
 diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
---- RELEASE/Cargo.toml	2026-12-11 01:43:47.370936107 +0100
+--- RELEASE/Cargo.toml	2026-12-11 02:25:38.044419883 +0100
 +++ smithay/Cargo.toml	2026-12-11 01:01:23.404163824 +0100
 @@ -433,3 +433,10 @@
  [profile.release-with-debug]
@@ -13,8 +13,8 @@ diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
 +deprecated = "allow"
 +function_casts_as_integer = "allow"
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/mod.rs
---- RELEASE/src/xwayland/xwm/mod.rs	2026-12-11 01:43:47.382120942 +0100
-+++ smithay/src/xwayland/xwm/mod.rs	2026-12-11 01:27:29.441765049 +0100
+--- RELEASE/src/xwayland/xwm/mod.rs	2026-12-11 02:25:38.094046169 +0100
++++ smithay/src/xwayland/xwm/mod.rs	2026-12-11 02:22:42.849165044 +0100
 @@ -127,7 +127,7 @@
          xproto::{
              Atom, AtomEnum, ChangeWindowAttributesAux, ConfigWindow, ConfigureNotifyEvent,
@@ -24,7 +24,43 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
              QueryExtensionReply, Screen, SelectionNotifyEvent, SelectionRequestEvent, StackMode, WindowClass,
              CONFIGURE_NOTIFY_EVENT, SELECTION_NOTIFY_EVENT,
          },
-@@ -1425,6 +1425,9 @@
+@@ -196,6 +196,7 @@
+             _NET_ACTIVE_WINDOW,
+             _NET_CLIENT_LIST,
+             _NET_CLIENT_LIST_STACKING,
++            _NET_WORKAREA,
+             _NET_WM_PING,
+             _NET_WM_STATE,
+             _NET_WM_STATE_MAXIMIZED_VERT,
+@@ -817,6 +818,7 @@
+                 atoms._NET_WM_MOVERESIZE,
+                 atoms._NET_CLIENT_LIST,
+                 atoms._NET_CLIENT_LIST_STACKING,
++                atoms._NET_WORKAREA,
+             ],
+         )?;
+         conn.change_property32(
+@@ -1079,6 +1081,19 @@
+         self.update_stacking_order_impl(order, StackingDirection::Upwards)
+     }
+ 
++    /// Set the part of the screen that bars and panels leave free
++    /// (`_NET_WORKAREA`), where X clients place their menus and windows.
++    pub fn set_work_area(&self, area: Rectangle<i32, Logical>) -> Result<(), ConnectionError> {
++        self.conn.change_property32(
++            PropMode::REPLACE,
++            self.screen.root,
++            self.atoms._NET_WORKAREA,
++            AtomEnum::CARDINAL,
++            &[area.loc.x, area.loc.y, area.size.w, area.size.h].map(|v| v.max(0) as u32),
++        )?;
++        self.conn.flush()
++    }
++
+     /// Set the default cursor used by X clients.
+     ///
+     /// `pixels` is expected to be in `rgba`-format with each channel encoded as an u8.
+@@ -1425,6 +1440,9 @@
          return Ok(());
      }
  
@@ -34,7 +70,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
      match event {
          Event::CreateNotify(n) => {
              if n.window == xwm.wm_window
-@@ -1439,7 +1442,7 @@
+@@ -1439,7 +1457,7 @@
  
              xwm.conn.change_window_attributes(
                  n.window,
@@ -43,7 +79,29 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
              )?;
              xwm.conn.flush()?;
  
-@@ -1676,7 +1679,26 @@
+@@ -1526,6 +1544,21 @@
+                     // to prevent `set_mapped` and `configure` from failing.
+                     surface.state.lock().unwrap().override_redirect = false;
+ 
++                    // Read initial _NET_WM_STATE set by the client before mapping.
++                    // Per EWMH spec, clients may set _NET_WM_STATE prior to mapping
++                    // and the window manager must respect it.
++                    if let Ok(reply) = conn
++                        .get_property(false, win, xwm.atoms._NET_WM_STATE, AtomEnum::ATOM, 0, 1024)?
++                        .reply()
++                    {
++                        if let Some(states) = reply.value32() {
++                            let mut state_lock = surface.state.lock().unwrap();
++                            for atom in states {
++                                state_lock.net_state.insert(atom);
++                            }
++                        }
++                    }
++
+                     drop(_guard);
+                     state.map_window_request(xwm_id, surface);
+                 }
+@@ -1676,7 +1709,26 @@
              }
          }
          Event::UnmapNotify(n) => {
@@ -71,7 +129,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                  xwm.client_list.retain(|w| *w != surface.window_id());
                  xwm.client_list_stacking.retain(|w| *w != surface.window_id());
                  {
-@@ -1698,8 +1720,15 @@
+@@ -1698,8 +1750,15 @@
                          AtomEnum::WINDOW,
                          &xwm.client_list_stacking,
                      )?;
@@ -88,7 +146,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                          conn.reparent_window(
                              n.window,
                              xwm.screen.root,
-@@ -2234,23 +2263,31 @@
+@@ -2234,23 +2293,31 @@
                  }
              }
          }
@@ -131,8 +189,17 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
          Event::ClientMessage(msg) => {
              if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/surface.rs smithay/src/xwayland/xwm/surface.rs
---- RELEASE/src/xwayland/xwm/surface.rs	2026-12-11 01:43:47.382208213 +0100
-+++ smithay/src/xwayland/xwm/surface.rs	2026-12-11 01:22:44.615232126 +0100
+--- RELEASE/src/xwayland/xwm/surface.rs	2026-12-11 02:25:38.094614263 +0100
++++ smithay/src/xwayland/xwm/surface.rs	2026-12-11 02:23:29.727185597 +0100
+@@ -75,7 +75,7 @@
+     hints: Option<WmHints>,
+     normal_hints: Option<WmSizeHints>,
+     transient_for: Option<X11Window>,
+-    net_state: HashSet<Atom>,
++    pub(super) net_state: HashSet<Atom>,
+     motif_hints: Vec<u32>,
+     window_type: Vec<Atom>,
+ }
 @@ -222,31 +222,30 @@
          }
  
