@@ -141,11 +141,11 @@ fn add_damage(states: &SurfaceData, r: R) {
 /// for `read_held`, others are copied now.
 /// True if the app drew: the commit came with a buffer.
 pub fn apply_commit(states: &SurfaceData) -> bool {
-    let (assignment, damage, scale, transformed) = {
+    let (assignment, damage, transformed) = {
         let mut guard = states.cached_state.get::<SurfaceAttributes>();
         let attrs = guard.current();
         let transformed = attrs.buffer_transform != wl_output::Transform::Normal;
-        (attrs.buffer.take(), std::mem::take(&mut attrs.damage), attrs.buffer_scale.max(1), transformed)
+        (attrs.buffer.take(), std::mem::take(&mut attrs.damage), transformed)
     };
     let buffer = match assignment {
         Some(BufferAssignment::NewBuffer(buffer)) => buffer,
@@ -163,18 +163,16 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
         signal_release(release_point);
         return true;
     };
-    let vp = *states.cached_state.get::<ViewportCachedState>().current();
-    // Viewports and buffer transforms make the mapping non-trivial: then
-    // what changed is unknown.
-    let region: Region = (!transformed && vp.src.is_none() && vp.dst.is_none()).then(|| {
+    // With a buffer transform, what changed is unknown.
+    let region: Region = (!transformed).then(|| {
+        let view = view(states, (w, h));
         damage
             .iter()
-            .map(|d| match d {
-                Damage::Buffer(r) => R::new(r.loc.x, r.loc.y, r.size.w, r.size.h),
-                Damage::Surface(r) => R::new(r.loc.x * scale, r.loc.y * scale, r.size.w * scale, r.size.h * scale),
+            .filter_map(|d| match d {
+                Damage::Buffer(r) => R::new(r.loc.x, r.loc.y, r.size.w, r.size.h).intersect(R::new(0, 0, w as i32, h as i32)),
+                Damage::Surface(r) => view.to_buffer(R::new(r.loc.x, r.loc.y, r.size.w, r.size.h)),
             })
             .reduce(R::union)
-            .and_then(|r| r.intersect(R::new(0, 0, w as i32, h as i32)))
     });
 
     let mut content = slot.take().filter(|c| (c.w, c.h) == (w, h)).unwrap_or(Content { w, h, ..Default::default() });
@@ -299,18 +297,13 @@ fn finish(states: &SurfaceData, mut slot: MutexGuard<Option<Content>>, content: 
     *slot = Some(content);
     drop(slot);
     let Some(r) = changed else { return };
-    let logical = if region.is_some() {
-        // Buffer px to surface px, rounding outwards.
-        let scale = states.cached_state.get::<SurfaceAttributes>().current().buffer_scale.max(1);
-        let (x0, y0) = (r.x.div_euclid(scale), r.y.div_euclid(scale));
-        let (x1, y1) = ((r.x + r.w + scale - 1).div_euclid(scale), (r.y + r.h + scale - 1).div_euclid(scale));
-        R::new(x0, y0, x1 - x0, y1 - y0)
-    } else {
+    let view = view(states, size);
+    if region.is_none() {
         // Buffer px don't map simply to surface px.
-        let l = view(states, size).logical;
-        R::new(0, 0, l.w, l.h)
-    };
-    add_damage(states, logical);
+        add_damage(states, R::new(0, 0, view.logical.w, view.logical.h));
+    } else if let Some(r) = view.to_surface(r) {
+        add_damage(states, r);
+    }
 }
 
 /// Debug: check partial updates against full copies (set at startup).
@@ -465,6 +458,37 @@ struct View {
     /// How opaque the app wants it, on top of its pixels' own alpha
     /// (alpha-modifier): 255 leaves them as they are.
     alpha: u8,
+}
+
+impl View {
+    /// A rectangle of the surface in its buffer's pixels, rounded outwards.
+    /// None: it's outside of what the surface shows.
+    fn to_buffer(self, r: R) -> Option<R> {
+        map_rect(r, (0.0, 0.0, self.logical.w as f64, self.logical.h as f64), self.src)
+    }
+
+    /// The other way around.
+    fn to_surface(self, r: R) -> Option<R> {
+        map_rect(r, self.src, (0.0, 0.0, self.logical.w as f64, self.logical.h as f64))
+    }
+}
+
+/// Where `r` is once `from` (x, y, width, height) is stretched over `to`,
+/// rounded outwards; None if it's outside of `from`.
+fn map_rect(r: R, from: (f64, f64, f64, f64), to: (f64, f64, f64, f64)) -> Option<R> {
+    // (Apps mark "all of it" as damaged with huge sizes.)
+    let axis = |at: i32, len: i32, (f0, fl): (f64, f64), (t0, tl): (f64, f64)| {
+        let a = (at as f64).max(f0);
+        let b = (at as f64 + len as f64).min(f0 + fl);
+        (b > a).then(|| {
+            let a = (t0 + (a - f0) * tl / fl + 1e-6).floor() as i32;
+            let b = (t0 + (b - f0) * tl / fl - 1e-6).ceil() as i32;
+            (a, b.max(a + 1) - a)
+        })
+    };
+    let (x, w) = axis(r.x, r.w, (from.0, from.2), (to.0, to.2))?;
+    let (y, h) = axis(r.y, r.h, (from.1, from.3), (to.1, to.3))?;
+    Some(R::new(x, y, w, h))
 }
 
 fn view(states: &SurfaceData, (w, h): (u32, u32)) -> View {
@@ -686,6 +710,39 @@ impl Paint {
     }
 }
 
+/// Put a row of pixels down as is. Windows are opaque but for their edges,
+/// and subsurfaces often have big see-through parts: both go in one piece.
+fn put_row(dst: &mut [u8], src: &[u8], paint: Paint) {
+    if !paint.blend && paint.alpha == 255 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    const RUN: usize = 16 * 4;
+    for (d, s) in dst.chunks_mut(RUN).zip(src.chunks(RUN)) {
+        if paint.alpha == 255 {
+            let alphas = s.as_chunks::<4>().0.iter().map(|p| p[3]);
+            if alphas.clone().fold(255, |a, b| a & b) == 255 {
+                d.copy_from_slice(s);
+                continue;
+            }
+            if alphas.fold(0, |a, b| a | b) == 0 {
+                continue;
+            }
+        }
+        for (d, s) in d.as_chunks_mut::<4>().0.iter_mut().zip(s.as_chunks::<4>().0) {
+            paint.put(d, *s);
+        }
+    }
+}
+
+/// Whether a surface is meant to be shown pixel for pixel: the same size,
+/// or a pixel off. (At a fractional scale the app and WebDE each round the
+/// size; scaling by that one pixel would only blur the picture.)
+fn pixel_for_pixel((sx, sy, sw, sh): (f64, f64, f64, f64), dw: u32, dh: u32) -> bool {
+    let off = (sw - dw as f64).abs().max((sh - dh as f64).abs());
+    sx.fract() == 0.0 && sy.fract() == 0.0 && (off == 0.0 || (off <= 1.0 && dw.max(dh) >= 64))
+}
+
 /// Copy (or alpha-blend) `src_rect` of `src` into `dst_rect` of `dst`,
 /// limited to `clip`: as is at the same size, averaging when smaller
 /// (`taps`), nearest-neighbour when bigger.
@@ -701,8 +758,27 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
     if src.w == 0 || src.h == 0 {
         return;
     }
-    let identity = sx0 == 0.0 && sy0 == 0.0 && sw as u32 == dw && sh as u32 == dh && dw == src.w && dh == src.h;
-    if !identity && (sw > dw as f64 + 0.5 || sh > dh as f64 + 0.5) {
+    if pixel_for_pixel(src_rect, dw, dh) {
+        // The last column and row are repeated if there's one too few.
+        let last = |s0: f64, sn: f64, max: u32| ((s0 + sn) as i32).min(max as i32) - 1;
+        let (x1, y1) = (last(sx0, sw, src.w), last(sy0, sh, src.h));
+        let x = (a.x - dx0 + sx0 as i32).min(x1).max(0);
+        let n = a.w.min(x1 + 1 - x).max(0) as usize * 4;
+        for ty in a.y..a.y + a.h {
+            let y = (ty - dy0 + sy0 as i32).min(y1).max(0);
+            let s = (y as usize * src.w as usize + x as usize) * 4;
+            let d = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
+            put_row(&mut dst.px[d..d + n], &src.px[s..s + n], paint);
+            if n < a.w as usize * 4 && n >= 4 {
+                let edge: [u8; 4] = src.px[s + n - 4..s + n].try_into().unwrap();
+                for p in dst.px[d + n..d + a.w as usize * 4].as_chunks_mut::<4>().0 {
+                    paint.put(p, edge);
+                }
+            }
+        }
+        return;
+    }
+    if sw > dw as f64 + 0.5 || sh > dh as f64 + 0.5 {
         let cols: Vec<Vec<(u32, u32)>> = (a.x..a.x + a.w).map(|tx| taps(tx - dx0, sx0, sw, dw, src.w)).collect();
         for ty in a.y..a.y + a.h {
             let rows = taps(ty - dy0, sy0, sh, dh, src.h);
@@ -727,18 +803,12 @@ fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64), dst_rect: 
         return;
     }
     let sample = |d: i32, s0: f64, sn: f64, dn: u32, max: u32| {
-        if identity { d as u32 } else { ((s0 + (d as f64 + 0.5) * sn / dn as f64) as u32).min(max - 1) }
+        ((s0 + (d as f64 + 0.5) * sn / dn as f64) as u32).min(max - 1)
     };
     let cols: Vec<usize> = (a.x..a.x + a.w).map(|tx| sample(tx - dx0, sx0, sw, dw, src.w) as usize * 4).collect();
     for ty in a.y..a.y + a.h {
         let srow = (sample(ty - dy0, sy0, sh, dh, src.h) * src.w) as usize * 4;
         let drow = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
-        if identity && !paint.blend && paint.alpha == 255 {
-            let s = srow + cols[0];
-            let n = a.w as usize * 4;
-            dst.px[drow..drow + n].copy_from_slice(&src.px[s..s + n]);
-            continue;
-        }
         for (i, &c) in cols.iter().enumerate() {
             let si = srow + c;
             let di = drow + i * 4;
@@ -947,6 +1017,63 @@ mod tests {
         let mut dst = Image { w: 8, h: 8, px: vec![0; 256] };
         blit(&mut dst, &src, (0.0, 0.0, 4.0, 4.0), (0, 0, 8, 8), COPY, R::new(0, 0, 8, 8));
         assert_eq!(&dst.px[0..8], &[255, 255, 255, 255, 255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn a_pixel_off_copies() {
+        // What rounding a fractional scale gives: no scaling, so no blur.
+        let src = checker(100, 80);
+        for (w, h) in [(99, 80), (99, 79), (100, 81), (101, 81)] {
+            let mut dst = Image { w, h, px: vec![0; (w * h * 4) as usize] };
+            let clip = R::new(0, 0, w as i32, h as i32);
+            blit(&mut dst, &src, (0.0, 0.0, 100.0, 80.0), (0, 0, w, h), COPY, clip);
+            let at = |i: &Image, x: u32, y: u32| i.px[((y * i.w + x) * 4) as usize];
+            for (x, y) in [(0, 0), (1, 0), (97, 78), (98, 78)] {
+                assert_eq!(at(&dst, x, y), at(&src, x, y), "{w}x{h} at {x},{y}");
+            }
+            assert_eq!(at(&dst, w - 1, h - 1), at(&src, (w - 1).min(99), (h - 1).min(79)));
+            // Part of it gives the same pixels as all of it.
+            let mut part = dst.clone();
+            let r = R::new(60, 40, w as i32 - 60, h as i32 - 40);
+            for y in 40..h {
+                let i = ((y * w + 60) * 4) as usize;
+                part.px[i..i + (w as usize - 60) * 4].fill(7);
+            }
+            blit(&mut part, &src, (0.0, 0.0, 100.0, 80.0), (0, 0, w, h), COPY, r);
+            assert!(part.px == dst.px);
+        }
+    }
+
+    #[test]
+    fn blending_in_runs() {
+        // Solid, see-through and half of each, as one by one.
+        let mut src = Image { w: 80, h: 1, px: Vec::new() };
+        for x in 0..80u8 {
+            src.px.extend_from_slice(&match x { 0..20 => [9, x, 9, 255], 20..50 => [0; 4], _ => [5, x / 2, 5, 128] });
+        }
+        for alpha in [255, 100] {
+            let paint = Paint { blend: true, alpha };
+            let mut dst = checker(80, 1);
+            let mut want = dst.clone();
+            blit(&mut dst, &src, (0.0, 0.0, 80.0, 1.0), (0, 0, 80, 1), paint, R::new(0, 0, 80, 1));
+            for (d, s) in want.px.as_chunks_mut::<4>().0.iter_mut().zip(src.px.as_chunks::<4>().0) {
+                paint.put(d, *s);
+            }
+            assert!(dst.px == want.px);
+        }
+    }
+
+    #[test]
+    fn damage_through_a_viewport() {
+        // 1.5x: 150x90 pixels shown at 100x60.
+        let v = View { src: (0.0, 0.0, 150.0, 90.0), logical: (100, 60).into(), alpha: 255 };
+        assert_eq!(v.to_surface(R::new(15, 30, 3, 3)), Some(R::new(10, 20, 2, 2)));
+        assert_eq!(v.to_buffer(R::new(11, 20, 1, 2)), Some(R::new(16, 30, 2, 3)));
+        assert_eq!(v.to_buffer(R::new(0, 0, i32::MAX, i32::MAX)), Some(R::new(0, 0, 150, 90)));
+        // A cut-out: what's outside of it isn't seen.
+        let v = View { src: (50.0, 0.0, 50.0, 50.0), logical: (50, 50).into(), alpha: 255 };
+        assert_eq!(v.to_surface(R::new(0, 0, 40, 40)), None);
+        assert_eq!(v.to_surface(R::new(40, 10, 20, 5)), Some(R::new(0, 10, 10, 5)));
     }
 
     #[test]

@@ -327,6 +327,12 @@ pub fn handle_msg(state: &mut State, msg: In) {
             // Down to a quarter of a 1× screen's pixels (Settings → Streaming →
             // Resolution).
             let scale = if scale.is_finite() { scale.clamp(0.25, 4.0) } else { 1.0 };
+            // Apps are told the scale in steps of 1/120 (fractional-scale),
+            // and draw for that. Composing for the page's own 1.53 would
+            // scale each of their frames from 1.5333: slow, and blurry. (The
+            // page shows a picture at its window's size, however many pixels
+            // it has.)
+            let scale = if scale >= 1.0 { (scale * 120.0).round() / 120.0 } else { scale };
             // Below 1, apps still see a 1× screen (State::output_scale);
             // their frames are scaled down when composed.
             let out = scale.max(1.0);

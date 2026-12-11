@@ -96,8 +96,9 @@ protocols for desktop shells (the browser is the shell).
   most that many frames per refresh (180–240 a second at 60 fps), also while hidden.
   `--gpu=false` disables this; without a GPU, clients fall back to `wl_shm`.
 - **HiDPI**: the output scale follows the browser's `devicePixelRatio` (including zoom);
-  clients with fractional-scale render at exactly that scale, and frames are sent in
-  device pixels.
+  from 1 up it's rounded to 1/120, the steps fractional-scale tells it in (1.53 becomes
+  1.5333), so frames are copied pixel for pixel rather than scaled. The page shows them
+  at the window's size.
 - **Cursors**: named cursors map to CSS cursors; client-drawn cursor surfaces are sent
   as images.
 - **Clipboard** is bridged to the browser in both directions (text and PNG images):
