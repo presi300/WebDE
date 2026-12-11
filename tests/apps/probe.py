@@ -19,6 +19,8 @@ Commands:
   close-launcher     closes it
   blink              hides the launcher and shows it again at once; logs
                      "launcher shown" each time the X server shows it
+  active             (on X11) logs "active me", "active none" or "active
+                     other": which window X11 says is the active one
   maximize, unmaximize, fullscreen, unfullscreen, minimize
   present            asks to come to the front, with no user input behind it
   notify             a notification with a "default" action; when it's
@@ -206,7 +208,25 @@ def blink():
     w.show()
 
 
+def active():
+    import ctypes
+    from gi.repository import GdkX11
+    x = ctypes.CDLL("libX11.so.6")
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    d = ctypes.c_void_p(x.XOpenDisplay(None))
+    x.XDefaultRootWindow.restype = x.XInternAtom.restype = ctypes.c_ulong
+    root, atom = x.XDefaultRootWindow(d), x.XInternAtom(d, b"_NET_ACTIVE_WINDOW", 0)
+    kind, n, left, value = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)()
+    fmt = ctypes.c_int()
+    x.XGetWindowProperty(d, ctypes.c_ulong(root), ctypes.c_ulong(atom), ctypes.c_long(0), ctypes.c_long(1), 0, ctypes.c_ulong(0),
+                         ctypes.byref(kind), ctypes.byref(fmt), ctypes.byref(n), ctypes.byref(left), ctypes.byref(value))
+    w = value[0] if n.value else 0
+    x.XCloseDisplay(d)
+    log("active", "none" if not w else "me" if w == GdkX11.X11Window.get_xid(win.get_window()) else "other")
+
+
 COMMANDS = {
+    "active": active,
     "blink": blink,
     "launcher": open_launcher,
     "close-launcher": close_launcher,

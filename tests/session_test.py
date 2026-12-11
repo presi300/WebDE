@@ -36,6 +36,9 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               closes or the user goes to another window
   x11_blink   an X11 menu hidden and shown again at once stays shown, and
               doesn't go on blinking by itself
+  x11_state   X11 hears which window is active (none while a Wayland one is),
+              and an X11 app that minimizes itself that it is, and that it
+              isn't once it's in front again
   sandbox     an app in a sandbox (security-context) opens windows, but can't
               watch the clipboard; its socket goes when the sandbox does
   sessions    a second session is independent, and ends
@@ -781,6 +784,40 @@ def check_x11_blink(page, tmp):
     page.send({"t": "close", "id": x.id})
 
 
+def check_x11_state(page, tmp):
+    """What Wine games go by: the active window, and being minimized."""
+    x = Probe(page, tmp, "state-x11", x11=True)
+    a = Probe(page, tmp, "state-wayland")
+
+    def active(want, what):
+        page.pump(0.5)
+        lm = x.mark()
+        x.do("active")
+        x.wait_log(lambda line: line.startswith("active "), 5, "the active window", lm)
+        said = [k for k in x.lines()[lm:] if k.startswith("active ")][-1]
+        check(said == f"active {want}", f"{what}: {said}")
+
+    for _ in range(2):
+        page.send({"t": "focus", "id": x.id})
+        active("me", "with the X11 window in front")
+        page.send({"t": "focus", "id": a.id})
+        active("none", "with the Wayland window in front")
+    page.send({"t": "focus", "id": x.id})
+    page.pump(0.5)
+    lm = x.mark()
+    x.do("minimize")
+    x.wait_log(lambda line: line.startswith("state") and "iconified" in line, 5, "the app to hear it's minimized", lm)
+    lm = x.mark()
+    page.send({"t": "focus", "id": x.id})
+    x.wait_log(lambda line: line.startswith("state") and "iconified" not in line, 5, "the app to hear it's back", lm)
+    # The page's button: told in what it keeps about its windows.
+    lm = x.mark()
+    page.send({"t": "wm", "id": x.id, "s": {"min": True}})
+    x.wait_log(lambda line: line.startswith("state") and "iconified" in line, 5, "the app to hear the user minimized it", lm)
+    for p in (x, a):
+        page.send({"t": "close", "id": p.id})
+
+
 def check_sandbox(page, tmp):
     """A sandboxed app can't watch the clipboard, nor make sandboxes."""
     p = Protocols(page, tmp, "sandbox")
@@ -854,6 +891,7 @@ def main():
             ("gestures", lambda: check_gestures(page, tmp)),
             ("x11_grab", lambda: check_x11_grab(page, tmp)),
             ("x11_blink", lambda: check_x11_blink(page, tmp)),
+            ("x11_state", lambda: check_x11_state(page, tmp)),
             ("sandbox", lambda: check_sandbox(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]

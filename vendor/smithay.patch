@@ -1,5 +1,5 @@
 diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
---- RELEASE/Cargo.toml	2026-12-11 01:08:37.161763975 +0100
+--- RELEASE/Cargo.toml	2026-12-11 01:43:47.370936107 +0100
 +++ smithay/Cargo.toml	2026-12-11 01:01:23.404163824 +0100
 @@ -433,3 +433,10 @@
  [profile.release-with-debug]
@@ -13,8 +13,17 @@ diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
 +deprecated = "allow"
 +function_casts_as_integer = "allow"
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/mod.rs
---- RELEASE/src/xwayland/xwm/mod.rs	2026-12-11 01:08:37.172117005 +0100
-+++ smithay/src/xwayland/xwm/mod.rs	2026-12-11 01:01:23.402317784 +0100
+--- RELEASE/src/xwayland/xwm/mod.rs	2026-12-11 01:43:47.382120942 +0100
++++ smithay/src/xwayland/xwm/mod.rs	2026-12-11 01:27:29.441765049 +0100
+@@ -127,7 +127,7 @@
+         xproto::{
+             Atom, AtomEnum, ChangeWindowAttributesAux, ConfigWindow, ConfigureNotifyEvent,
+             ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux, CursorWrapper, EventMask,
+-            FontWrapper, GcontextWrapper, GetPropertyReply, ImageFormat, PixmapWrapper, PropMode, Property,
++            FontWrapper, GcontextWrapper, GetPropertyReply, ImageFormat, NotifyDetail, NotifyMode, PixmapWrapper, PropMode, Property,
+             QueryExtensionReply, Screen, SelectionNotifyEvent, SelectionRequestEvent, StackMode, WindowClass,
+             CONFIGURE_NOTIFY_EVENT, SELECTION_NOTIFY_EVENT,
+         },
 @@ -1425,6 +1425,9 @@
          return Ok(());
      }
@@ -25,6 +34,15 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
      match event {
          Event::CreateNotify(n) => {
              if n.window == xwm.wm_window
+@@ -1439,7 +1442,7 @@
+ 
+             xwm.conn.change_window_attributes(
+                 n.window,
+-                &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
++                &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::FOCUS_CHANGE),
+             )?;
+             xwm.conn.flush()?;
+ 
 @@ -1676,7 +1679,26 @@
              }
          }
@@ -70,3 +88,98 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                          conn.reparent_window(
                              n.window,
                              xwm.screen.root,
+@@ -2234,23 +2263,31 @@
+                 }
+             }
+         }
+-        Event::FocusIn(n) => {
++        Event::FocusIn(n)
++            if n.event == xwm.screen.root
++                && matches!(n.detail, NotifyDetail::NONE | NotifyDetail::POINTER_ROOT) =>
++        {
+             conn.change_property32(
+                 PropMode::REPLACE,
+                 xwm.screen.root,
+                 xwm.atoms._NET_ACTIVE_WINDOW,
+                 AtomEnum::WINDOW,
+-                &[n.event],
++                &[x11rb::NONE],
+             )?;
+         }
+-        Event::FocusOut(n) => {
+-            conn.change_property32(
+-                PropMode::REPLACE,
+-                xwm.screen.root,
+-                xwm.atoms._NET_ACTIVE_WINDOW,
+-                AtomEnum::WINDOW,
+-                &[n.event],
+-            )?;
++        Event::FocusIn(n)
++            if n.detail != NotifyDetail::POINTER
++                && !matches!(n.mode, NotifyMode::GRAB | NotifyMode::UNGRAB) =>
++        {
++            if xwm.windows.iter().any(|x| x.window_id() == n.event) {
++                conn.change_property32(
++                    PropMode::REPLACE,
++                    xwm.screen.root,
++                    xwm.atoms._NET_ACTIVE_WINDOW,
++                    AtomEnum::WINDOW,
++                    &[n.event],
++                )?;
++            }
+         }
+         Event::ClientMessage(msg) => {
+             if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
+diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/surface.rs smithay/src/xwayland/xwm/surface.rs
+--- RELEASE/src/xwayland/xwm/surface.rs	2026-12-11 01:43:47.382208213 +0100
++++ smithay/src/xwayland/xwm/surface.rs	2026-12-11 01:22:44.615232126 +0100
+@@ -222,31 +222,30 @@
+         }
+ 
+         if let Some(conn) = self.conn.upgrade() {
+-            if let Some(frame) = self.state.lock().unwrap().mapped_onto {
+-                if mapped {
+-                    let property = [1u32 /*NormalState*/, 0 /*WINDOW_NONE*/];
+-                    conn.change_property32(
+-                        PropMode::REPLACE,
+-                        self.window,
+-                        self.atoms.WM_STATE,
+-                        self.atoms.WM_STATE,
+-                        &property,
+-                    )?;
++            let state = self.state.lock().unwrap();
++            if let Some(frame) = state.mapped_onto {
++                let wm_state = if mapped {
+                     conn.map_window(frame)?;
++                    if state.net_state.contains(&self.atoms._NET_WM_STATE_HIDDEN) {
++                        3u32 /*IconicState*/
++                    } else {
++                        1u32 /*NormalState*/
++                    }
+                 } else {
+-                    let property = [3u32 /*IconicState*/, 0 /*WINDOW_NONE*/];
+-                    conn.change_property32(
+-                        PropMode::REPLACE,
+-                        self.window,
+-                        self.atoms.WM_STATE,
+-                        self.atoms.WM_STATE,
+-                        &property,
+-                    )?;
+                     conn.unmap_window(frame)?;
+-                }
++                    0u32 /*WithdrawnState*/
++                };
++                conn.change_property32(
++                    PropMode::REPLACE,
++                    self.window,
++                    self.atoms.WM_STATE,
++                    self.atoms.WM_STATE,
++                    &[wm_state, 0 /*WINDOW_NONE*/],
++                )?;
+                 conn.flush()?;
+             }
+         }
++
+         Ok(())
+     }
+ 

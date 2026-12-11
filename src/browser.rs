@@ -440,9 +440,13 @@ pub fn handle_msg(state: &mut State, msg: In) {
         }
         In::Hidden { id, on } => set_hidden(state, id, on),
         In::Wm { id, s } => {
-            // Small, and an object: it only goes back to the page.
+            // Small, and an object: it goes back to the page, and X11 windows
+            // hear whether they're minimized.
             if s.is_object() && s.to_string().len() <= 2048
                 && let Some(w) = state.win_mut(id) {
+                if let WinKind::X11(x) = &w.kind {
+                    crate::xwayland::set_minimized(x, s["min"] == true);
+                }
                 w.wm = Some(s);
             }
         }
@@ -881,6 +885,11 @@ pub fn set_focus(state: &mut State, id: Option<u32>) {
     // Whatever X11 app grabbed it has to ask again.
     state.x11_grab = None;
     let target = id.and_then(|id| state.win(id)).map(|w| w.focus_target());
+    // Not minimized any more (before it gets the keyboard, which Wine
+    // refuses for a minimized window).
+    if let Some(crate::focus::KbFocus::X11(x)) = &target {
+        crate::xwayland::set_minimized(x, false);
+    }
     // X11 stacking: raise the window in the X server too, so X's idea of
     // what's on top matches the browser's.
     if let (Some(crate::focus::KbFocus::X11(x)), Some(xwm)) = (&target, state.xwm.as_mut()) {

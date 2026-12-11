@@ -222,31 +222,30 @@ impl X11Surface {
         }
 
         if let Some(conn) = self.conn.upgrade() {
-            if let Some(frame) = self.state.lock().unwrap().mapped_onto {
-                if mapped {
-                    let property = [1u32 /*NormalState*/, 0 /*WINDOW_NONE*/];
-                    conn.change_property32(
-                        PropMode::REPLACE,
-                        self.window,
-                        self.atoms.WM_STATE,
-                        self.atoms.WM_STATE,
-                        &property,
-                    )?;
+            let state = self.state.lock().unwrap();
+            if let Some(frame) = state.mapped_onto {
+                let wm_state = if mapped {
                     conn.map_window(frame)?;
+                    if state.net_state.contains(&self.atoms._NET_WM_STATE_HIDDEN) {
+                        3u32 /*IconicState*/
+                    } else {
+                        1u32 /*NormalState*/
+                    }
                 } else {
-                    let property = [3u32 /*IconicState*/, 0 /*WINDOW_NONE*/];
-                    conn.change_property32(
-                        PropMode::REPLACE,
-                        self.window,
-                        self.atoms.WM_STATE,
-                        self.atoms.WM_STATE,
-                        &property,
-                    )?;
                     conn.unmap_window(frame)?;
-                }
+                    0u32 /*WithdrawnState*/
+                };
+                conn.change_property32(
+                    PropMode::REPLACE,
+                    self.window,
+                    self.atoms.WM_STATE,
+                    self.atoms.WM_STATE,
+                    &[wm_state, 0 /*WINDOW_NONE*/],
+                )?;
                 conn.flush()?;
             }
         }
+
         Ok(())
     }
 

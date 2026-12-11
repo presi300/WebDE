@@ -36,7 +36,41 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   around the move.
 - *Checked by:* `x11_blink` in `tests/session_test.py`, which fails without the patch.
 
-**2. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
+**2. `src/xwayland/xwm/mod.rs`: X11 knows which window is active.**
+
+- *The bug:* on every focus event Smithay wrote the window it came from into
+  `_NET_ACTIVE_WINDOW`, for losing the focus as well as getting it, and for the root window
+  too. It also only listened to the root window. So the property mostly said the root window
+  was active. Wine takes that as the desktop having been activated, and takes the focus from
+  the game: Warframe, which minimizes itself when that happens in full screen, started on a
+  black screen (2026-12-11).
+- *The fix:*
+  - It listens for focus changes on every window (`FOCUS_CHANGE` in `CreateNotify`).
+  - `FocusIn` on a window we know writes that window, unless the event is about the pointer
+    or a grab.
+  - `FocusIn` on the root window saying that nothing has the focus writes "none".
+  - `FocusOut` isn't looked at.
+- *Where it's from:* Smithay's `f94618d91a03b61d828f8db9e425fd46201d8841`,
+  `a6a3fa4192cfb4f7de2b6aab22e425f48c77c03e`, `1fcc4850af5113751807f7d760ac474ca134db4f` and
+  `deede709128604a98f5ea8dbc03a628a6a6f2eb3`, and the parts of
+  `5b299688e8e653cc8694a7fed964a4a43fe20c5e` about focus (not its new window states).
+- *Checked by:* `x11_state` in `tests/session_test.py`.
+
+**3. `src/xwayland/xwm/surface.rs`: a window can be minimized.**
+
+- *The bug:* `set_mapped` was the only way to write `WM_STATE`: "normal" when mapped,
+  "iconic" (minimized) when unmapped. So a window couldn't be minimized and stay mapped, and
+  an unmapped one was called minimized instead of withdrawn. WebDE told X11 windows nothing
+  when they were minimized, and Wine waits for that: a game that minimized itself ignored the
+  keyboard focus from then on and never came back.
+- *The fix:* `set_mapped(true)` writes "iconic" for a window marked hidden
+  (`set_suspended`), "normal" otherwise; `set_mapped(false)` writes "withdrawn".
+  WebDE uses it in `set_minimized` (`src/xwayland.rs`).
+- *Where it's from:* Smithay's `7b8ee4cf402716cbe1e6d55bee538ce148ff4bf8` ("handle WM_STATE
+  correctly for unmapped and hidden windows"), its `set_mapped`.
+- *Checked by:* `x11_state` in `tests/session_test.py`.
+
+**4. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
 copy in the repo, and `tests/all.sh` allows none. This doesn't change what the code does.
 

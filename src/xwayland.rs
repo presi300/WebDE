@@ -144,6 +144,16 @@ pub fn adopt_for_surface(state: &mut State, surface: &WlSurface) {
     }
 }
 
+/// Tell an X11 window that it's minimized, or not any more. Apps that asked
+/// wait for this: a Wine game ignores everything else until it's told, the
+/// keyboard focus too. (It stays mapped, so its picture can still be shown.)
+pub fn set_minimized(x: &X11Surface, on: bool) {
+    if !x.is_override_redirect() && x.is_minimized() != on {
+        let _ = x.set_suspended(on);
+        let _ = x.set_mapped(true);
+    }
+}
+
 fn edges_to_bits(edge: ResizeEdge) -> u32 {
     // xdg_toplevel resize edge bits: top=1 bottom=2 left=4 right=8
     match edge {
@@ -365,6 +375,8 @@ impl XwmHandler for State {
     }
 
     fn minimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        // The page always goes along with it.
+        set_minimized(&window, true);
         self.x11_state_request(&window, "minimize_request", true);
     }
 
