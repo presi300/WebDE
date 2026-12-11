@@ -25,6 +25,12 @@ More will be added as I use WebDE more.
 - *11: probably not a broken cap. The cap applies to each window (src/browser.rs, `can_send`), while the fps counter adds up the frames of every window and popup in the session (web/public/net-worker.js), so several surfaces updating at once add up past 60. To decide then: count the busiest window instead, or cap the whole session (which may also help 14).*
 - *12–14 need data first; today's logs don't record the pointer at all. Plan: add debug-level log points (pointer lock, confinement and warps; mouse events received vs forwarded, per second; fullscreen requests with the size asked for and the size drawn; per busy window and per second: frames drawn, sent and skipped by the cap, encode time, encoder type and size, bytes). Then a live session: the user plays Warframe (A: Wayland fullscreen, B: Wayland windowed, C: Xwayland fullscreen until the cursor breaks, D: game in the background while using the shell) and says in chat what happens; Claude follows the session log and samples CPU/GPU from /proc and the driver.*
 - *A suspicion for 14: a game rendering uncapped (ignoring frame callbacks) takes the GPU from the kiosk's Chromium on the same machine.*
+- *Measured 2026-12-11 (Warframe under Xwayland, on the kiosk at 2560×1440):*
+  - *10, full screen: the game starts on a black screen. Its log says it lost the focus while going full screen and minimized itself. What takes the focus isn't found yet (newer Smithay has fixes for tracking the active X11 window, small enough for 30's patch if they help). It likely never comes back because WebDE doesn't tell X11 windows when they're minimized or restored.*
+  - *10, borderless: the game doesn't fill the screen, because X11 is told the screen is 2560×1396 (without the bars), and it's resized each time the bars come and go. Planned: an undecorated window as big as the screen counts as full screen, and a full-screen window's size doesn't depend on the bars.*
+  - *12 and 13, borderless: the game stayed above 100 fps, but WebDE sent 36–54 frames a second: reading a frame back took 7–12 ms with the GPU busy (about 2 ms when idle) and encoding 10–12 ms. Zero-copy (8) is the fix for that.*
+  - *13, mouse skipping: seen now and then; not known yet whether it's WebDE or the mouse.*
+  - *Still to measure: full screen and windowed under Wayland, and the desktop's smoothness with a game behind it.*
 
 ## Improvements
 
@@ -165,6 +171,10 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Closing the tab removes the output: the window goes back to the main screen as an ordinary window (an unfullscreen, which apps handle).
     - Not solved by this: games that change the screen resolution (old games, some Wine titles) need resolution emulation in Xwayland either way.
     - Makes most of bug 10 moot for games that ask for fullscreen: look at 10 again after this.
+30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
+    - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
+    - Later, move to a newer Smithay, which has these fixes: no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. Best planned together with zero-copy (8).
+31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and how it fits with 7 (X11 apps on high-DPI screens).
 
 ## Basic functionality
 

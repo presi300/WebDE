@@ -17,6 +17,8 @@ Commands:
                      (on X11: override-redirect, with a keyboard grab); logs
                      "launcher grabbed", then its keys as "launcher <name>"
   close-launcher     closes it
+  blink              hides the launcher and shows it again at once; logs
+                     "launcher shown" each time the X server shows it
   maximize, unmaximize, fullscreen, unfullscreen, minimize
   present            asks to come to the front, with no user input behind it
   notify             a notification with a "default" action; when it's
@@ -186,6 +188,7 @@ def open_launcher():
     launcher.move(300, 200)
     launcher.add(Gtk.Label(label="a launcher"))
     launcher.connect("key-press-event", lambda _w, e: log("launcher", Gdk.keyval_name(e.keyval)))
+    launcher.connect("map-event", lambda _w, _e: log("launcher", "shown"))
     launcher.show_all()
     seat = Gdk.Display.get_default().get_default_seat()
     st = seat.grab(launcher.get_window(), Gdk.SeatCapabilities.KEYBOARD, True, None, None, None)
@@ -197,7 +200,14 @@ def close_launcher():
     launcher.destroy()
 
 
+def blink():
+    w = launcher.get_window()
+    w.hide()
+    w.show()
+
+
 COMMANDS = {
+    "blink": blink,
     "launcher": open_launcher,
     "close-launcher": close_launcher,
     "unmenu": menu.popdown,

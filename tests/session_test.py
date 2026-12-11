@@ -34,6 +34,8 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               mouse
   x11_grab    an X11 launcher that grabs the keyboard gets the keys until it
               closes or the user goes to another window
+  x11_blink   an X11 menu hidden and shown again at once stays shown, and
+              doesn't go on blinking by itself
   sandbox     an app in a sandbox (security-context) opens windows, but can't
               watch the clipboard; its socket goes when the sandbox does
   sessions    a second session is independent, and ends
@@ -761,6 +763,24 @@ def check_x11_grab(page, tmp):
         page.send({"t": "close", "id": p.id})
 
 
+def check_x11_blink(page, tmp):
+    """An X11 window hidden and shown again before we've seen it hide."""
+    x = Probe(page, tmp, "blink", x11=True)
+    x.do("launcher")
+    x.wait_log(lambda line: line == "launcher grabbed", 5, "the launcher")
+    page.pump(0.5)
+    lm = x.mark()
+    for _ in range(5):
+        x.do("blink")
+        page.pump(0.3)
+    lm2 = x.mark()
+    page.pump(1)
+    shown = x.lines()[lm:].count("launcher shown")
+    check(x.lines()[lm2:].count("launcher shown") == 0, f"the launcher went on blinking: shown {shown} times")
+    check(shown >= 5, f"the launcher was shown {shown} times")
+    page.send({"t": "close", "id": x.id})
+
+
 def check_sandbox(page, tmp):
     """A sandboxed app can't watch the clipboard, nor make sandboxes."""
     p = Protocols(page, tmp, "sandbox")
@@ -833,6 +853,7 @@ def main():
             ("named", lambda: check_named(page, tmp)),
             ("gestures", lambda: check_gestures(page, tmp)),
             ("x11_grab", lambda: check_x11_grab(page, tmp)),
+            ("x11_blink", lambda: check_x11_blink(page, tmp)),
             ("sandbox", lambda: check_sandbox(page, tmp)),
             ("sessions", lambda: check_sessions(w, cookie, page, tmp)),
         ]

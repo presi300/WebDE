@@ -1,5 +1,6 @@
 [workspace]
 members = [".", "crates/webde-ticket"]
+exclude = ["vendor"]
 
 [package]
 name = "webde"
@@ -36,6 +37,9 @@ turbojpeg = { version = "1.5.1", features = ["pkg-config"] }
 webp = "0.3.1"
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
+# Smithay 0.7.0 with fixes of ours, described in vendor/README.md.
+[patch.crates-io]
+smithay = { path = "vendor/smithay" }
 
 [profile.release]
 # Line numbers in crash reports' backtraces (see logging.rs).

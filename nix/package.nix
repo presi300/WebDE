@@ -37,6 +37,7 @@ let
       ../build.rs
       ../src
       ../crates
+      ../vendor
       ../web/package.json
       ../web/package-lock.json
       ../web/tsconfig.base.json

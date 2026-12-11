@@ -297,6 +297,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 **Elsewhere:**
 - `crates/webde-ticket/`: login tickets and pairing, a crate of their own so WebDE-auth
   uses the same code
+- `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
+  [vendor/README.md](../vendor/README.md) describes the patch
 - `nix/`: package, NixOS module, login-screen session
 - `contrib/`: a systemd unit
 - `tests/`: every check in one command (`tests/all.sh`), the smoke test, HTTP fuzzer,

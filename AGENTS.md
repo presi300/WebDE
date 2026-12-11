@@ -27,6 +27,8 @@ something behaves for the user):
 
 The essentials:
 - Never run `cargo fmt`: the code isn't rustfmt-formatted.
+- Smithay is a patched copy in `vendor/smithay`, not the crates.io release. Don't change it
+  without reading [vendor/README.md](vendor/README.md).
 - The developer's own WebDE may be running (by default on port 8080). Don't stop, restart
   or connect to it, and don't end its sessions. Test against a WebDE of your own on a spare
   port with temporary folders, as `tests/smoke.sh` does.
