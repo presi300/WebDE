@@ -31,6 +31,7 @@ export interface WindowPolicy {
    * as apps know it. For a shell whose bars hide while a full-screen window
    * is in front: the desktop's size then. Full-screen windows keep it while
    * the bars show, instead of being resized each time they come and go.
+   * May be a fraction of a pixel (a zoomed page is): it's rounded up.
    * Not asked on mobile. Default: the desktop's size. */
   fullscreenSize?(): { w: number; h: number };
   /** Whether dragging a window to a screen edge snaps it (to a half, a

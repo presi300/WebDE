@@ -35,8 +35,12 @@ installShortcuts();
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,
-  // The bars hide for a full-screen window: it gets the whole page.
-  fullscreenSize: () => ({ w: window.innerWidth, h: window.innerHeight }),
+  // The bars hide for a full-screen window: it gets the whole page. (Not
+  // innerWidth: that drops the fraction of a pixel a zoomed page has.)
+  fullscreenSize: () => {
+    const r = document.documentElement.getBoundingClientRect();
+    return { w: r.width, h: r.height };
+  },
 });
 // For debugging from the browser console.
 (window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings };

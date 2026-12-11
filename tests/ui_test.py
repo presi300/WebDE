@@ -985,6 +985,26 @@ def main():
                 mouse(kind, x, y, button="left", buttons=1 if kind == "mousePressed" else 0, clickCount=1)
             time.sleep(1)
             check(front() == "protocols named, keyboard: protocols named", f"the one picked is in front: {front()}")
+            # A zoomed page isn't a whole number of pixels: windows cover all
+            # of it, and the game has one size, bars or not (800.6 is 800 to
+            # innerHeight and 801 to clientHeight).
+            page = "document.documentElement.style"
+            tab.js(f"{page}.width = '1279.4px'; {page}.height = '800.6px'; {S}.maximize({find('protocols named')}, true); 0")
+            # (What the page asks for: these apps draw one size only.)
+            def asked(title):
+                return f"(({{ w, h }}) => w + 'x' + h)({find(title)}.sizeOverride || {{}})"
+            size = asked("protocols game")
+            tab.until(f"{size} === '1280x801'", 5, "the game to fill a page of 1279.4 by 800.6 from behind the bars")
+            uncovered = f"""(() => {{
+              const d = {S}.desktop.getBoundingClientRect(), w = {find('protocols named')}, c = w.surface.canvas.getBoundingClientRect();
+              return [d.right - c.left - w.sizeOverride.w, d.bottom - c.top - w.sizeOverride.h];
+            }})()"""
+            tab.until(f"{uncovered}.every(v => v < 0.02)", 5, "a maximized window to reach the desktop's edges")
+            tab.js(f"window.__sizes = new Set(); window.__watch = setInterval(() => __sizes.add({size}), 10); {S}.focus({find('protocols game')}.id)")
+            time.sleep(1)
+            sizes = tab.js("clearInterval(__watch), !document.querySelector('.bar')?.offsetParent + ': ' + [...__sizes]")
+            check(sizes.endswith(": 1280x801"), f"and the game to keep its size in front: {sizes}")
+            tab.js(f"{page}.width = {page}.height = ''; 0")
             for what in ("over", "game"):
                 tab.js(f"{S}.spawn('pkill -f {tmp}/{what}')")
             tab.until(f"!{find('protocols game')}", 5, "them to close")

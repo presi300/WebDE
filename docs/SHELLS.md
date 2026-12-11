@@ -117,7 +117,10 @@ setWindowPolicy({
   snapping: () => true,
   // What a full-screen window fills, if that's more than the desktop (the
   // shell's bars hide for it). Apps are told the screen is this big.
-  fullscreenSize: () => ({ w: innerWidth, h: innerHeight }),
+  fullscreenSize: () => {
+    const r = document.documentElement.getBoundingClientRect();
+    return { w: r.width, h: r.height };
+  },
 });
 ```
 

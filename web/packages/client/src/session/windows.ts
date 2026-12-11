@@ -43,6 +43,25 @@ const FOCUS_TRIES = 16;
 const FOCUS_RETRY = 300;
 const FOCUS_SETTLE = 150;
 
+/** Sizes are rounded up unless they're this close to the whole number
+ * below (the browser lays out in 64ths of a pixel). */
+const ROUNDING = 0.02;
+
+/** A page at a fractional scale isn't a whole number of pixels wide. Apps
+ * need one, so they get the next one up: rounded down, the wallpaper shows
+ * along the edge. (The part past the edge is clipped.) */
+const roundUp = (px: number) => Math.ceil(px - ROUNDING);
+
+/** An element's inner size in whole pixels, rounded up (clientWidth rounds
+ * to the nearest). Zoomed or moved by a transform, it stays the same. */
+function wholeSize(el: HTMLElement | null, side: 'width' | 'height'): number {
+  if (!el) return 0;
+  const whole = side === 'width' ? el.clientWidth : el.clientHeight;
+  // Without its padding, or 'auto' while hidden: then clientWidth it is.
+  const exact = parseFloat(getComputedStyle(el)[side]);
+  return whole && Math.abs(exact - whole) < 1 ? roundUp(exact) : whole;
+}
+
 let nextWebId = -1;
 
 /** Most virtual desktops a session keeps. */
@@ -112,19 +131,19 @@ export abstract class Windows extends Connection {
     return { width: this.width, height: this.height, workArea: this.workArea, mobile: this.mobile };
   }
 
-  get width() { return this.desktop?.clientWidth || window.innerWidth; }
-  get height() { return this.desktop?.clientHeight || window.innerHeight; }
+  get width() { return wholeSize(this.desktop, 'width') || window.innerWidth; }
+  get height() { return wholeSize(this.desktop, 'height') || window.innerHeight; }
 
   sendOutput() {
     if (!this.desktop || !this.desktop.clientWidth) return;
     const full = this.fullscreenSize;
-    this.send({ t: 'output', w: this.desktop.clientWidth, h: this.desktop.clientHeight, scale: outputScale(), full: [full.w, full.h] });
+    this.send({ t: 'output', w: this.width, h: this.height, scale: outputScale(), full: [full.w, full.h] });
   }
 
   /** What a full-screen window fills: never less than the desktop. */
   private get fullscreenSize(): { w: number; h: number } {
     const s = this.mobile ? undefined : windowPolicy().fullscreenSize?.();
-    return { w: Math.max(this.width, Math.round(s?.w || 0)), h: Math.max(this.height, Math.round(s?.h || 0)) };
+    return { w: Math.max(this.width, roundUp(s?.w || 0)), h: Math.max(this.height, roundUp(s?.h || 0)) };
   }
 
 
