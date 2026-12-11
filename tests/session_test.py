@@ -36,6 +36,8 @@ app, a layer-shell surface, a tray icon, a media player). It checks:
               closes or the user goes to another window
   x11_blink   an X11 menu hidden and shown again at once stays shown, and
               doesn't go on blinking by itself
+  x11_remap   an X11 window hidden and shown again before it was ever drawn
+              (games do this as they start) shows what it draws from then on
   x11_state   X11 hears which window is active (none while a Wayland one is),
               and an X11 app that minimizes itself that it is, and that it
               isn't once it's in front again
@@ -795,6 +797,32 @@ def check_x11_blink(page, tmp):
     page.send({"t": "close", "id": x.id})
 
 
+def check_x11_remap(page, tmp):
+    """Each time it's shown it has a new surface, and the first one only
+    reaches us once X11 has already said that it's gone."""
+    for kind in ("menu", "window"):
+        for ms in (0, 0.3, 2, 10):
+            title = f"remap {kind} {ms}"
+            m = page.mark()
+            page.frames.clear()
+            page.spawn(f"exec python3 {APPS}/remap.py {kind} {ms} '{title}' 6")
+            live = []
+
+            def drawn():
+                live[:] = [k["id"] for k in page.seen[m:] if k.get("t") in ("new_toplevel", "new_override")]
+                for k in page.seen[m:]:
+                    if k.get("t") == "destroy" and k["id"] in live:
+                        live.remove(k["id"])
+                return live and all(i in page.frames for i in live)
+
+            end = time.time() + 5
+            while not drawn():
+                check(time.time() < end, f"{title}: " + (f"window {live} stays empty" if live else "it never came"))
+                page.pump(0.1)
+            page.pump(0.3)
+            check(drawn() and len(live) == 1, f"{title}: the windows there are: {live}")
+
+
 def check_x11_state(page, tmp):
     """What Wine games go by: the active window, and being minimized."""
     x = Probe(page, tmp, "state-x11", x11=True)
@@ -979,6 +1007,7 @@ def main():
             ("gestures", lambda: check_gestures(page, tmp)),
             ("x11_grab", lambda: check_x11_grab(page, tmp)),
             ("x11_blink", lambda: check_x11_blink(page, tmp)),
+            ("x11_remap", lambda: check_x11_remap(page, tmp)),
             ("x11_state", lambda: check_x11_state(page, tmp)),
             ("x11_screen", lambda: check_x11_screen(page, tmp)),
             ("sandbox", lambda: check_sandbox(page, tmp)),

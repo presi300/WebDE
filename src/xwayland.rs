@@ -120,8 +120,15 @@ pub fn adopt(state: &mut State, x: &X11Surface) {
         return;
     }
     let Some(wl) = x.wl_surface() else { return };
-    if state.win_for_x11(x).is_some() || state.windows.iter().any(|w| w.wl == wl) {
+    if state.windows.iter().any(|w| w.wl == wl) {
         return;
+    }
+    // A window hidden and shown again gets a new surface. If the app did
+    // both at once, X11 told us before the first surface even came: the
+    // window opened on that one, which is gone, and stayed empty.
+    if let Some(id) = state.win_for_x11(x) {
+        tracing::debug!("window {id}: X11 window {} has a new surface", x.window_id());
+        state.remove_window_by_id(id);
     }
     let or = x.is_override_redirect();
     let id = state.add_window(WinKind::X11(x.clone()), wl.clone());
