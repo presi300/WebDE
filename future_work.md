@@ -121,6 +121,17 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
 8. Zero-copy video: client GPU buffers are copied to the CPU and composited there before encoding. Pass dmabufs straight to the VAAPI encoder for busy windows (games, 4K).
+    - Plan (written 2026-12-11; waiting for the go-ahead to start), one commit per step, each with its own checks:
+      1. Read frames only when needed. `frame::apply_commit` reads every committed dmabuf back on the main loop (5.6–12 ms at 1440p with Warframe), also frames that are never sent and those of hidden windows. Keep the latest buffer instead (release the one before it, and signal its explicit-sync release point) and read it when it's sent; damage adds up meanwhile. Helps every GPU, also without video encoding on it. Sizes (`view`, `logical_size`) must not need the pixels any more.
+      2. Compose windows on the GPU: the surface tree (subsurfaces, viewports, fades, scaling) drawn with GL into a few GBM buffers of ours per window. Checked against the CPU's `compose_window`. Only for windows whose root is a dmabuf and is opaque (an X format, or its opaque region covers it).
+      3. Encode from that buffer: the encoder thread waits for the drawing's EGL fence, imports the buffer into VAAPI, and the video processor converts it to NV12 (BT.709, limited range; scaled for half-size video and the stream scale) for the encoder. The main loop never waits for the GPU.
+      4. Switching between video and stills: when a window settles, read its buffer back once and refine as now. Anything that fails puts the window back on today's path, with a log line.
+      5. color-representation-v1 (15, step 6), as video players' YUV buffers are then converted by the GPU.
+      6. Measure with Warframe again (before/after, VSync on and off, the desktop with the game behind), then decide whether to hold games to the screen's refresh rate.
+    - Try Warframe after steps 1 and 3.
+    - Today's path stays for shared-memory apps, see-through windows, x264, and GPUs without VAAPI encoding (usually NVIDIA). Smithay stays at our patched 0.7: it has what this needs (binding dmabufs, EGL fences).
+    - Checked 2026-12-11 on an RX 6800 XT, idle: a GBM buffer drawn with GL, imported into VAAPI and converted to NV12: right colours (linear, tiled and compressed layouts), about 0.5 ms a frame. Convert and encode on the GPU: 5.8 ms a frame at 1440p, 10.5 ms at 4K; CPU time 0.6 ms a frame, against about 13 ms for convert, upload and encode from the CPU. (FFmpeg's own Vulkan-to-VAAPI mapping failed; not needed.)
+    - Limits: with the GPU full, our drawing still waits behind the game's, so the game's stream may lag while the desktop stays smooth. Only AMD can be tested here; Intel should work the same way.
     - Encoder restarts at each new window size stay a cost (from 28); releasing once makes them rare.
 10. Smaller polish:
     - Clipboard: rich text (HTML) and files, both ways (only text and PNG cross now).
