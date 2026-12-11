@@ -758,11 +758,13 @@ impl WinStream {
         recent >= quick || (big >= 10 && total >= 2.0)
     }
 
-    /// Video at half resolution: big windows, when smoothness is preferred
-    /// (a 2× screen's window is 4× the pixels to convert, encode, send and
-    /// decode; it's sharpened at full resolution once it settles).
-    pub fn half_video(prefs: &StreamConfig, w: u32, h: u32) -> bool {
-        prefs.prefer == Prefer::Smoothness && w * h > 1600 * 1000
+    /// Video at half resolution: big windows on a 2× screen, when
+    /// smoothness is preferred (they're 4× the pixels to convert, encode,
+    /// send and decode; sharpened at full resolution once they settle).
+    /// Never on a 1× screen, however big the window: there, half leaves
+    /// less than a pixel for each of the app's, and text can't be read.
+    pub fn half_video(prefs: &StreamConfig, w: u32, h: u32, scale: f64) -> bool {
+        prefs.prefer == Prefer::Smoothness && scale >= 2.0 && w * h > 1600 * 1000
     }
 
     /// How long a lossy area must stay unchanged before it's refined.
@@ -885,5 +887,21 @@ impl WinStream {
 
     pub fn note_lossy(&mut self, r: R) {
         self.lossy = Some(self.lossy.map_or(r, |l| l.union(r)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_video_only_on_2x_screens() {
+        let prefs = |prefer| StreamConfig { prefer, ..Default::default() };
+        let smooth = prefs(Prefer::Smoothness);
+        assert!(!WinStream::half_video(&smooth, 2560, 1396, 1.0), "a maximized window on a 1440p screen");
+        assert!(!WinStream::half_video(&smooth, 3840, 2100, 1.5));
+        assert!(WinStream::half_video(&smooth, 2560, 1396, 2.0));
+        assert!(!WinStream::half_video(&smooth, 1280, 720, 2.0), "a small window");
+        assert!(!WinStream::half_video(&prefs(Prefer::Balanced), 2560, 1396, 2.0));
     }
 }

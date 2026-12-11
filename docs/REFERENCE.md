@@ -985,9 +985,9 @@ the link:
   once a second and, with xdg-shell 6, that they're suspended, so a music player in the
   background doesn't keep redrawing at 60 fps.
 - **Motion** (Settings → Streaming; the default for every browser under Advanced): *Prefer
-  smoothness* switches to video after two quick big changes, sends big windows (over about
-  1.6 MP) at half resolution while they move, and waits a little longer before
-  sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
+  smoothness* switches to video after two quick big changes, on 2× screens sends big
+  windows (over about 1.6 MP) at half resolution while they move, and waits a little
+  longer before sharpening; *Balanced* is the default; *Prefer sharpness* uses video only for lasting
   motion, at a higher bitrate, and sharpens sooner. Fullscreen windows (games) aren't
   affected.
 - **Window resizing** (Settings → Streaming; the default for every browser under Advanced): each new size

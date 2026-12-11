@@ -1202,7 +1202,7 @@ fn pump_once(state: &mut State) {
                         encoder: net.prefs.video,
                         render_node: render_node.clone(),
                         time_ms: start.elapsed().as_millis() as i64,
-                        half: !fullscreen && WinStream::half_video(&net.prefs, img.w, img.h),
+                        half: !fullscreen && WinStream::half_video(&net.prefs, img.w, img.h, scale),
                     }
                 }
                 Some(plans) => Work::Still(

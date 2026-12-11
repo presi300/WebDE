@@ -309,8 +309,8 @@ pub enum Prefer {
     Sharpness,
     #[default]
     Balanced,
-    /// Video at the first signs of motion, big windows at half resolution
-    /// while they move; sharpened once they settle.
+    /// Video at the first signs of motion, on 2× screens big windows at
+    /// half resolution while they move; sharpened once they settle.
     Smoothness,
 }
 
