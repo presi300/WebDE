@@ -22,7 +22,8 @@ use smithay::wayland::tablet_manager::{
     TabletToolHandle, TabletToolUserData, TabletUserData,
 };
 
-use crate::session::browser::{self, In};
+use crate::session::browser;
+use crate::session::messages::In;
 use crate::session::state::State;
 
 /// A pen's state, as the page sends it (`x`/`y` like a pointer's motion).

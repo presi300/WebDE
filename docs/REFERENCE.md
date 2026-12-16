@@ -1071,7 +1071,7 @@ About → Logs opens them in the browser.
 Each line carries a time (UTC), a level and the part of WebDE it comes from. The level
 (`log_level`, `WEBDE_LOG`, `--log-level`, or Settings → System → Log level) is `info` by default; use
 `debug` while chasing a problem (applies to new sessions; the server's after a restart).
-`RUST_LOG` takes a full filter instead (e.g. `webde::picture::stream=trace,info`). A log is cut at
+`RUST_LOG` takes a full filter instead (e.g. `webde::picture=trace,info`). A log is cut at
 10 MB (5 MB for apps' output), keeping the previous part as `<name>.1`. Logs of the 10 most
 recent sessions are kept, and the 30 most recent crash reports.
 

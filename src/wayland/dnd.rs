@@ -36,7 +36,7 @@ use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::{SurfaceAttributes, with_states};
 use smithay::wayland::selection::data_device::{ClientDndGrabHandler, ServerDndGrabHandler, SourceMetadata, start_dnd};
 
-use crate::picture::frame;
+use crate::picture::{frame, pixels};
 use crate::session::state::State;
 
 /// A drop from the browser moves the pointer this often until the app
@@ -69,7 +69,7 @@ impl State {
         match self.dnd_icon.clone() {
             Some((s, offset)) => match frame::compose(&s, 1.0, self.gpu.as_mut()) {
                 Some((img, _)) if img.w <= 512 && img.h <= 512 => {
-                    out.extend_from_slice(&frame::encode_cursor(&img, (-offset.x, -offset.y).into())[1..]);
+                    out.extend_from_slice(&pixels::encode_cursor(&img, (-offset.x, -offset.y).into())[1..]);
                     self.send_frame_callbacks_tree(&s);
                 }
                 _ => out.extend_from_slice(&[0; 16]),

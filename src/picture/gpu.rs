@@ -26,7 +26,7 @@ use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, ImportMem, Offscreen, Renderer, TextureFilter, TextureMapping};
 use smithay::utils::{Buffer as BufferCoord, Physical, Rectangle, Size, Transform};
 
-use crate::picture::frame::{Image, R};
+use crate::picture::pixels::{Image, R};
 
 /// What windows are drawn into for the video encoder.
 pub const TARGET_FORMAT: Fourcc = Fourcc::Argb8888;
@@ -273,8 +273,8 @@ impl Gpu {
             let src_y = if flipped { r.h as usize - 1 - y } else { y };
             (r.y as usize + y, &data[src_y * row..(src_y + 1) * row])
         });
-        let convert = if opaque { crate::picture::frame::Convert::Opaque } else { crate::picture::frame::Convert::None };
-        let changed = crate::picture::frame::copy_rows(img, r, rows, convert);
+        let convert = if opaque { crate::picture::surfaces::Convert::Opaque } else { crate::picture::surfaces::Convert::None };
+        let changed = crate::picture::surfaces::copy_rows(img, r, rows, convert);
         tracing::trace!("gpu read {r:?}: draw+readback {t1:?}, map {t2:?}, total {:?}", t0.elapsed());
         Some(changed)
     }

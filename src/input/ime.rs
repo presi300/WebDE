@@ -23,7 +23,7 @@ use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
 
-use crate::picture::frame;
+use crate::picture::surfaces;
 use crate::session::state::State;
 
 #[derive(Default)]
@@ -85,7 +85,7 @@ impl State {
             let id = self.win_for_surface(surface)?;
             // The caret rect is surface-local; the page wants it relative
             // to the window's root surface.
-            let (_, loc) = frame::surface_tree(self.win(id)?.surface()).into_iter().find(|(s, _)| s == surface)?;
+            let (_, loc) = surfaces::surface_tree(self.win(id)?.surface()).into_iter().find(|(s, _)| s == surface)?;
             let (x, y, w, h) = ti.rect;
             Some((id, (x + loc.x, y + loc.y, w, h)))
         });

@@ -16,7 +16,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 use smithay::wayland::compositor::{Cacheable, with_states};
 
-use crate::picture::frame::{self, Image};
+use crate::picture::pixels::Image;
+use crate::picture::surfaces;
 use crate::icons;
 use crate::session::state::State;
 
@@ -45,7 +46,7 @@ impl WindowIcon {
     pub fn image(&self) -> Option<icons::Icon> {
         // (A path isn't a name: it would read any file.)
         let named = self.name.as_deref().filter(|n| !n.contains('/')).and_then(icons::by_name);
-        named.or_else(|| self.pixels.as_ref().and_then(|p| crate::picture::stream::png(p).ok()).map(|data| icons::Icon { mime: "image/png", data }))
+        named.or_else(|| self.pixels.as_ref().and_then(|p| crate::picture::encoder::png(p).ok()).map(|data| icons::Icon { mime: "image/png", data }))
     }
 }
 
@@ -142,10 +143,10 @@ impl Dispatch<XdgToplevelIconV1, IconData> for State {
         }
         match request {
             xdg_toplevel_icon_v1::Request::SetName { icon_name } => d.name = Some(icon_name),
-            xdg_toplevel_icon_v1::Request::AddBuffer { buffer, .. } => match frame::shm_size(&buffer) {
+            xdg_toplevel_icon_v1::Request::AddBuffer { buffer, .. } => match surfaces::shm_size(&buffer) {
                 Some((w, h)) if w == h && w > 0 => {
                     if w <= MAX && d.pixels.as_ref().is_none_or(|p| better(w, p.w)) {
-                        d.pixels = frame::read_full(&buffer).or(d.pixels.take());
+                        d.pixels = surfaces::read_full(&buffer).or(d.pixels.take());
                     }
                 }
                 _ => icon.post_error(xdg_toplevel_icon_v1::Error::InvalidBuffer, "an icon's buffer must be square, and wl_shm"),

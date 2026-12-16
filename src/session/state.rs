@@ -54,7 +54,7 @@ use smithay::wayland::xwayland_shell::XWaylandShellState;
 use smithay::xwayland::{X11Surface, X11Wm, XWaylandClientData};
 
 use crate::wayland::focus::KbFocus;
-use crate::picture::frame;
+use crate::picture::{frame, pixels, surfaces};
 use crate::picture::gpu::Gpu;
 use crate::web;
 
@@ -263,9 +263,9 @@ pub struct State {
     /// Effective settings.
     pub config: crate::config::Config,
     /// Bandwidth estimate and the browser's streaming preferences.
-    pub net: crate::picture::stream::Net,
+    pub net: crate::picture::net::Net,
     /// Encoder threads report finished jobs here.
-    pub enc_done: smithay::reexports::calloop::channel::Sender<crate::picture::stream::Done>,
+    pub enc_done: smithay::reexports::calloop::channel::Sender<crate::picture::encoder::Done>,
 
     pub windows: Vec<Win>,
     pub next_id: u32,
@@ -448,7 +448,7 @@ impl State {
     /// it may draw its next frame.
     pub fn send_frame_callbacks_tree(&self, root: &WlSurface) {
         let time = self.time();
-        for (s, _) in frame::surface_tree(root) {
+        for (s, _) in surfaces::surface_tree(root) {
             with_states(&s, |states| {
                 let mut guard = states.cached_state.get::<SurfaceAttributes>();
                 for cb in guard.current().frame_callbacks.drain(..) {
@@ -538,7 +538,7 @@ impl State {
                 // CSS cursors are drawn at 1 device px per CSS px.
                 match frame::compose(&s, 1.0, self.gpu.as_mut()) {
                     Some((img, _)) if img.w <= 256 && img.h <= 256 => {
-                        self.send_binary(frame::encode_cursor(&img, hotspot));
+                        self.send_binary(pixels::encode_cursor(&img, hotspot));
                     }
                     _ => self.send_json(json!({"t": "cursor", "name": "default"})),
                 }
@@ -685,14 +685,14 @@ impl CompositorHandler for State {
         }
         // Take the new buffer, if any.
         let t0 = std::time::Instant::now();
-        let drew = with_states(surface, frame::apply_commit);
+        let drew = with_states(surface, surfaces::apply_commit);
         let took = t0.elapsed();
         tracing::trace!("commit applied in {took:?}");
 
         // Windows' replaced buffers go back in time with their frames
         // (pump_frames); others at once.
         if self.win_for_surface(surface).is_none() {
-            with_states(surface, frame::free_spent);
+            with_states(surface, surfaces::free_spent);
         }
 
         // The pointer cursor is a surface too.
@@ -775,7 +775,7 @@ impl State {
             self.pump_queued = true;
             self.loop_handle.insert_idle(|state| {
                 state.pump_queued = false;
-                crate::session::browser::pump_frames(state);
+                crate::session::pump::pump_frames(state);
             });
         }
     }
@@ -794,14 +794,14 @@ impl State {
             if state.pump_at == Some(at) {
                 state.pump_at = None;
             }
-            crate::session::browser::pump_frames(state);
+            crate::session::pump::pump_frames(state);
             smithay::reexports::calloop::timer::TimeoutAction::Drop
         });
     }
 
     pub fn refresh_mapped(&mut self, id: u32) {
         let Some(w) = self.win(id) else { return };
-        let has_buffer = with_states(w.surface(), |s| frame::surface_buf(s).lock().unwrap().is_some());
+        let has_buffer = with_states(w.surface(), |s| surfaces::surface_buf(s).lock().unwrap().is_some());
         let was_mapped = w.mapped;
         if was_mapped && !has_buffer {
             let wl = w.wl.clone();

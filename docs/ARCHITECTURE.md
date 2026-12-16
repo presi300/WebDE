@@ -103,9 +103,9 @@ device shows the desktop as it was.
 1. An app commits a buffer. Shared memory is copied at once; a GPU dmabuf is kept, and
    `src/picture/gpu.rs` reads it back only when its window is composed, so frames that are never
    sent cost nothing. Buffers replaced before that go back to the app once per refresh
-   (`frame::free_spent_paced`): a game without VSync draws a few frames per refresh, not
+   (`surfaces::free_spent_paced`): a game without VSync draws a few frames per refresh, not
    thousands. One that's on screen as video stays with us until the next one is. `src/session/state.rs` marks the window dirty.
-2. Every `TICK`, `browser::pump_frames` goes over the dirty windows. If the window isn't
+2. Every `TICK`, `pump::pump_frames` (`src/session/pump.rs`) goes over the dirty windows. If the window isn't
    waiting on unacknowledged frames, `src/picture/frame.rs` flattens its surface tree (root and
    subsurfaces) into one image and finds the changed rectangle. A window that's being
    sent as video isn't read back at all if the GPU also encodes it: `frame::draw_window`
@@ -116,7 +116,7 @@ device shows the desktop as it was.
 3. `src/picture/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
    for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/picture/video.rs`,
    VAAPI or x264) for windows that keep changing. The job goes to the window's encoder
-   thread, so the event loop moves on. For a window drawn on the GPU, that thread waits
+   thread (`src/picture/encoder.rs`), so the event loop moves on. For a window drawn on the GPU, that thread waits
    for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`)
    and encodes. If the encoder can't take our buffers, plain ones (linear) are tried, then
    windows are read back for it as before.
@@ -127,7 +127,7 @@ device shows the desktop as it was.
    OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
    once it's drawn.
 6. The session uses the acknowledgements for flow control (frames in flight per window) and
-   to estimate bandwidth. It sends the estimate to the page every second (`net`). Lossy
+   to estimate bandwidth (`src/picture/net.rs`). It sends the estimate to the page every second (`net`). Lossy
    areas are re-sent losslessly once they stop changing.
 
 Cursors, sound, clipboard images, window icons and drag icons travel on the same socket as
@@ -228,7 +228,12 @@ file goes.
 |---|---|
 | `mod.rs` | the session's set-up and event loop |
 | `state.rs` | compositor state, core protocol handlers (surfaces, xdg-shell, seat, output) |
-| `browser.rs` | everything that crosses the socket: input, window-manager messages, the frame pump |
+| `browser.rs` | acting on what the page sends: input, window-manager messages, settings |
+| `messages.rs` | those messages, as they arrive (`In`) |
+| `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
+| `launch.rs` | starting apps, and their environment |
+| `notifications.rs` | the notifications kept for the page's list |
+| `files.rs` | folders and files for the page's file dialog |
 | `procs.rs` | the session's running apps, including ones without windows |
 | `layout.rs` | saving the session's apps and windows, and bringing them back |
 | `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
@@ -262,9 +267,14 @@ file goes.
 
 | File | What it does |
 |---|---|
-| `frame.rs` | copying buffers, flattening surface trees, diffing, still-image encoding |
+| `surfaces.rs` | what each surface shows: copying or keeping its buffers, what changed, its size and place |
+| `frame.rs` | a window's surfaces drawn together into one picture, by us or on the GPU |
+| `pixels.rs` | images in memory: scaling, blending, finding differences |
 | `gpu.rs` | GPU buffers: importing, drawing windows with them, reading them back |
-| `stream.rs` | codec choice, quality, encoder threads, flow control, bandwidth estimate |
+| `stream.rs` | how each window is sent: codec choice, quality, flow control |
+| `net.rs` | what the connection can carry: bandwidth, latency, congestion |
+| `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
+| `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 through FFmpeg |
 
 **Sound** (`src/sound/`): `audio.rs` (the session's sound devices and streaming them),
@@ -277,7 +287,9 @@ file goes.
 | `dbus.rs` | the private session bus |
 | `tray.rs` | StatusNotifierItem host and notifications |
 | `media.rs` | MPRIS players, for the page's media controls |
-| `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, global shortcuts, …) |
+| `portal.rs` | WebDE's xdg-desktop-portal backend: its set-up, settings, notifications, keeping the screen on |
+| `portal_files.rs` | its file dialogs (FileChooser) |
+| `portal_shortcuts.rs` | its global shortcuts |
 
 **Web client** (`web/`, npm workspaces): a client library that a shell is built on
 (`packages/client`, `@webde/client`), and the default shell around it (`packages/shell`,

@@ -1,7 +1,6 @@
-//! Everything that crosses the WebSocket: input coming from the browser,
-//! window-manager decisions it makes, and frames going to it.
+//! Acting on what the page sends (messages.rs): input, and the
+//! window-manager decisions it makes. Frames going to it are in pump.rs.
 
-use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState};
 use smithay::input::keyboard::{FilterResult, Keycode};
@@ -19,175 +18,24 @@ use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::compositor::{SurfaceAttributes, with_states};
 use tungstenite::Message;
 
-use crate::picture::frame;
-use crate::session::state::{State, WinKind, input_bbox, size_limits, window_geometry};
+use crate::picture::surfaces;
+use crate::session::launch::spawn_app;
+use crate::session::messages::{In, TouchKind};
+use crate::session::notifications::{notification_closed, tray};
+use crate::session::pump::release_window;
+use crate::session::state::{State, WinKind};
 use crate::web::WebEvent;
 
-/// A window nobody can see may draw this often: enough for its app to stay
-/// alive without spending the CPU.
-const HIDDEN_FRAME_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
-
-/// Height of the web-drawn title bar (must match TITLEBAR_H in app.js).
+/// Height of the web-drawn title bar (must match TITLEBAR_H in session/types.ts).
 pub const TITLEBAR_H: i32 = 32;
-
-#[derive(Deserialize)]
-#[serde(tag = "t", rename_all = "snake_case")]
-pub enum In {
-    /// Browser desktop area size in CSS px, and devicePixelRatio. `full`:
-    /// what a full-screen window fills, if that's more (the shell's bars
-    /// hide for it); apps are told the screen is that big.
-    Output { w: i32, h: i32, #[serde(default = "one")] scale: f64, #[serde(default)] full: Option<(i32, i32)> },
-    /// Where the browser put a toplevel (its geometry origin, desktop coords).
-    Position { id: u32, x: i32, y: i32 },
-    /// Pointer over a window; x/y relative to the window's buffer origin.
-    /// Pointer motion; dx/dy are the raw movement since the last event.
-    Motion {
-        id: u32,
-        x: f64,
-        y: f64,
-        #[serde(default)]
-        dx: f64,
-        #[serde(default)]
-        dy: f64,
-    },
-    /// Raw movement while the browser holds pointer lock.
-    Rel { dx: f64, dy: f64 },
-    PointerLockLost,
-    Leave,
-    /// Release every button the host thinks is held.
-    ReleaseButtons,
-    /// The session's running apps, windowed or not.
-    ListApps,
-    /// End an app (all its processes): SIGTERM, or SIGKILL with `kill`.
-    AppSignal { pid: i32, #[serde(default)] kill: bool },
-    /// Tray item clicked: kind "primary", "secondary" or "context".
-    TrayActivate { id: String, kind: String, #[serde(default)] x: i32, #[serde(default)] y: i32 },
-    TrayScroll { id: String, delta: i32, #[serde(default)] horizontal: bool },
-    TrayMenu { id: String },
-    TrayMenuEvent { id: String, item: i32 },
-    /// A notification was closed in the page: reason 1 expired, 2 by the user.
-    NotificationClosed { id: u32, reason: u32 },
-    NotificationAction { id: u32, action: String },
-    /// A game controller appeared in the browser (its Gamepad API index).
-    PadAdd { i: u32 },
-    PadRemove { i: u32 },
-    /// A controller's state: buttons 0..1, axes -1..1 (standard mapping).
-    Pad { i: u32, b: Vec<f64>, a: Vec<f64> },
-    /// Whether anyone can see a window (minimized or covered: not).
-    Hidden { id: u32, on: bool },
-    /// How the page shows a window, to give the next page (see `Win::wm`).
-    Wm { id: u32, s: Json },
-    /// The session's virtual desktops as the page shows them (how many,
-    /// which one): kept for the next page, like `Wm`.
-    Desks { s: Json },
-    /// The shell's appearance (for apps, through the Settings portal).
-    Appearance(Json),
-    /// A file dialog's answer: `uris` (none: cancelled), `choices`, `filter`.
-    FileChooserDone { id: u32, #[serde(default)] paths: Option<Vec<String>>, #[serde(default)] choices: Json, #[serde(default)] filter: Option<u32> },
-    /// The keys the user gave an app that asked for shortcuts (the
-    /// GlobalShortcuts portal): `[{id, keys, label}]`; `null`: not now.
-    AppShortcutsDone { id: u32, #[serde(default)] shortcuts: Json },
-    /// An app's shortcut pressed or let go.
-    AppShortcut { app: String, id: String, pressed: bool },
-    /// New keys for an app's shortcut ("": none).
-    AppShortcutSet { app: String, id: String, keys: String, #[serde(default)] label: String },
-    /// Forget an app's shortcuts (it asks again next time).
-    AppShortcutsForget { app: String },
-    /// File dialog: list a directory; the places to start from.
-    FsList { req: u32, path: String, #[serde(default)] hidden: bool },
-    FsPlaces { req: u32 },
-    FsMkdir { req: u32, path: String },
-    FsFind { req: u32, path: String, query: String, #[serde(default)] hidden: bool },
-    /// Media control: play_pause, play, pause, next, previous, stop, seek.
-    Media { player: String, action: String, #[serde(default)] position: Option<f64> },
-    Button { button: u32, pressed: bool },
-    Axis { dx: f64, dy: f64, discrete: bool },
-    /// A touchpad scroll ended (on these axes): apps then snap back
-    /// content scrolled past its end, start kinetic scrolling, and let go
-    /// of the widget the scroll was on.
-    AxisStop { #[serde(default)] h: bool, #[serde(default)] v: bool },
-    /// Two fingers pinch on a touchpad: how far apart they are compared to
-    /// when it began (1), and how far they turned since the last message
-    /// (degrees clockwise). `end` ends it; the first message begins it.
-    Pinch { #[serde(default = "one")] scale: f64, #[serde(default)] rotation: f64, #[serde(default)] end: bool },
-    /// A pen over a window, or touching it (see pen.rs).
-    Pen(crate::input::pen::Sample),
-    /// It left the window, or the screen.
-    PenAway,
-    /// evdev keycode.
-    Key { code: u32, pressed: bool },
-    /// Keys for a window that may not be in front (a shell shortcut sends
-    /// keys to an app): evdev codes pressed in order, then let go
-    /// backwards. The window has the keyboard for that moment only.
-    SendKeys { id: u32, codes: Vec<u32> },
-    Focus { id: Option<u32> },
-    /// The browser decided a toplevel's size/state.
-    /// `tiled`: the edges it's against (top 1, bottom 2, left 4, right 8),
-    /// for a window snapped to half or a quarter of the screen.
-    Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool, #[serde(default)] tiled: u8 },
-    Close { id: u32 },
-    DismissPopups,
-    /// The answer to a "ping" (`Net::probe`).
-    Pong { n: u32 },
-    /// Frame `seq` of window `id` is on screen.
-    /// `held`: ms the browser kept it before acknowledging (decoding).
-    Ack { id: u32, #[serde(default)] seq: u32, #[serde(default)] held: f64 },
-    /// The browser's video decoder for a window needs a keyframe.
-    Keyframe { id: u32 },
-    /// The page shows this session (or not: another session is in front,
-    /// or the tab is hidden). Hidden sessions keep running but aren't
-    /// streamed.
-    Visible { on: bool },
-    /// What the browser can decode.
-    Caps(crate::picture::stream::Caps),
-    /// Streaming preferences of this browser.
-    Stream(crate::config::Stream),
-    Spawn { cmd: String },
-    /// Text on the browser's clipboard (sent before a paste reaches the app).
-    SetClipboard { text: String },
-    /// The page can (or can no longer) play audio, and whether it decodes
-    /// Opus.
-    Audio {
-        on: bool,
-        #[serde(default)]
-        opus: bool,
-    },
-    /// The microphone was switched off.
-    MicOff,
-    /// Mixer: volume or mute of the session's sound devices or app streams.
-    Volume(crate::sound::mixer::Set),
-    /// A touch point (slot) went down on, moved over or left a window;
-    /// x/y like Motion. `cancel` cancels all touch points.
-    /// Input method: text being composed (cursor = char range), or done.
-    ImePreedit { text: String, #[serde(default)] cursor: Option<(usize, usize)> },
-    ImeCommit { text: String },
-    /// Text from a phone keyboard: committed, or typed as keys.
-    Text { text: String },
-    /// The browser drags files, text or a link over a window.
-    DragStart { #[serde(default)] files: bool, #[serde(default)] text: bool, #[serde(default)] uri: bool },
-    DragCancel,
-    /// Dropped on a window; file contents follow as binary kind 3.
-    DropBegin { files: Vec<crate::wayland::dnd::DropFile>, #[serde(default)] text: Option<String>, #[serde(default)] uris: Option<String> },
-    DropEnd,
-    Touch { kind: TouchKind, #[serde(default)] id: u32, #[serde(default)] slot: u32, #[serde(default)] x: f64, #[serde(default)] y: f64 },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TouchKind {
-    Down,
-    Motion,
-    Up,
-    Cancel,
-}
 
 /// The surface of a window under a window-local point, with its offset in
 /// the window. The browser already decided *which window* is there.
 pub fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>)> {
     // Topmost first.
-    let target = frame::surface_tree(root).into_iter().rev().find(|(s, loc)| {
+    let target = surfaces::surface_tree(root).into_iter().rev().find(|(s, loc)| {
         with_states(s, |st| {
-            let Some(size) = frame::logical_size(st) else { return false };
+            let Some(size) = surfaces::logical_size(st) else { return false };
             let local = Point::<f64, Logical>::from((x - loc.x as f64, y - loc.y as f64));
             let inside = local.x >= 0.0 && local.y >= 0.0 && local.x < size.w as f64 && local.y < size.h as f64;
             // Respect the surface's input region (CSD shadows are usually
@@ -197,10 +45,6 @@ pub fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<
         })
     });
     target.map(|(s, loc)| (s, loc.to_f64()))
-}
-
-fn one() -> f64 {
-    1.0
 }
 
 pub fn handle(state: &mut State, ev: WebEvent) {
@@ -216,7 +60,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.web = Some((conn, tx));
             state.visible = true;
             // A new viewer: fresh estimate; it sends its caps and settings.
-            state.net = crate::picture::stream::Net::new(state.config.stream.clone());
+            state.net = crate::picture::net::Net::new(state.config.stream.clone());
             // Uncompressed until it says it decodes Opus.
             state.audio_opus = false;
             sound_format(state);
@@ -360,7 +204,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 // Tell every surface; clients re-render at the new scale.
                 let roots: Vec<_> = state.windows.iter().map(|w| w.surface().clone()).collect();
                 for root in roots {
-                    for (s, _) in frame::surface_tree(&root) {
+                    for (s, _) in surfaces::surface_tree(&root) {
                         state.update_surface_scale(&s);
                     }
                 }
@@ -499,7 +343,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
         }
         In::FileChooserDone { id, paths, choices, filter } => {
             if let Some(p) = &state.portal {
-                let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::services::portal::file_uri(p)).collect());
+                let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::session::files::file_uri(p)).collect());
                 p.send(crate::services::portal::Cmd::FileChooserDone { id, reply: json!({"uris": uris, "choices": choices, "filter": filter}) });
             }
         }
@@ -525,17 +369,17 @@ pub fn handle_msg(state: &mut State, msg: In) {
             }
         }
         In::FsList { req, path, hidden } => {
-            let mut v = crate::services::portal::list_dir(&path, hidden);
+            let mut v = crate::session::files::list_dir(&path, hidden);
             v["t"] = "fs_list".into();
             v["req"] = req.into();
             state.send_json(v);
         }
-        In::FsPlaces { req } => state.send_json(json!({"t": "fs_places", "req": req, "places": crate::services::portal::places()})),
+        In::FsPlaces { req } => state.send_json(json!({"t": "fs_places", "req": req, "places": crate::session::files::places()})),
         In::FsFind { req, path, query, hidden } => {
             // Off the main loop: a big tree takes a moment.
             let tx = state.to_page.clone();
             std::thread::spawn(move || {
-                let mut v = crate::services::portal::find(&path, &query, hidden);
+                let mut v = crate::session::files::find(&path, &query, hidden);
                 v["t"] = "fs_find".into();
                 v["req"] = req.into();
                 if let Some(tx) = tx {
@@ -792,56 +636,6 @@ pub fn handle_msg(state: &mut State, msg: In) {
     }
 }
 
-/// How many open notifications a session keeps for its list; past that,
-/// the oldest are closed (as expired).
-const KEEP_NOTIFICATIONS: usize = 50;
-
-/// A message for the page, on its way: notifications are kept (with the
-/// time they came) until they close, for the page's list.
-pub fn keep_notification(state: &mut State, mut m: Json) -> Json {
-    match m.get("t").and_then(Json::as_str) {
-        Some("notify") => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-            m["time"] = json!(now);
-            let id = m["id"].clone();
-            state.notifications.retain(|n| n["id"] != id);
-            state.notifications.push(m.clone());
-            while state.notifications.len() > KEEP_NOTIFICATIONS {
-                let old = state.notifications.remove(0);
-                if let Some(id) = old["id"].as_u64() {
-                    let id = id as u32;
-                    state.send_json(json!({"t": "notify_close", "id": id}));
-                    notification_closed(state, id, 1);
-                }
-            }
-        }
-        Some("notify_close") => {
-            let id = m["id"].clone();
-            state.notifications.retain(|n| n["id"] != id);
-        }
-        _ => {}
-    }
-    m
-}
-
-/// The page closed a notification (1 expired, 2 dismissed): tell its app.
-fn notification_closed(state: &mut State, id: u32, reason: u32) {
-    state.notifications.retain(|n| n["id"] != json!(id));
-    if id >= crate::services::portal::NOTIFY_BASE {
-        if let Some(p) = &state.portal {
-            p.send(crate::services::portal::Cmd::NotificationClosed { id });
-        }
-    } else {
-        tray(state, crate::services::tray::Cmd::NotificationClosed { id, reason });
-    }
-}
-
-fn tray(state: &State, cmd: crate::services::tray::Cmd) {
-    if let Some(t) = &state.tray {
-        t.send(cmd);
-    }
-}
-
 /// Xwayland picks the X window for pointer events from its own stacking
 /// order, and drops events that land on a window other than the one the
 /// pointer is over in the browser (e.g. a minimized window that is still
@@ -933,89 +727,6 @@ pub fn set_focus(state: &mut State, id: Option<u32>) {
     }
 }
 
-/// The environment apps get: this session's displays, audio devices and
-/// bus, and none of the host desktop's launch identity.
-pub fn app_env(state: &State) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = vec![
-        ("WAYLAND_DISPLAY".into(), state.socket_name.clone()),
-        ("XDG_SESSION_TYPE".into(), "wayland".into()),
-        ("GDK_BACKEND".into(), "wayland".into()),
-        ("QT_QPA_PLATFORM".into(), "wayland".into()),
-    ];
-    if let Some(a) = &state.audio {
-        env.extend(a.env().iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    }
-    // X11 apps go to our Xwayland (never the host's real X display).
-    if let Some(n) = state.xdisplay {
-        env.push(("DISPLAY".into(), format!(":{n}")));
-    }
-    if let Some(bus) = &state.bus {
-        env.push(("DBUS_SESSION_BUS_ADDRESS".into(), bus.address.clone()));
-    }
-    // Toolkits with phone layouts: Qt Quick Controls and Kirigami (KDE)
-    // switch to them. GTK 4 / libadwaita apps adapt to the narrow window
-    // by themselves.
-    env.extend(state.portal_env.iter().cloned());
-    env.extend(state.cursor_env.iter().cloned());
-    if state.mobile {
-        env.push(("QT_QUICK_CONTROLS_MOBILE".into(), "1".into()));
-        env.push(("PLASMA_PLATFORM".into(), "phone:handset".into()));
-    }
-    env
-}
-
-/// Variables removed from apps' environment. DISPLAY is set again when
-/// Xwayland runs. The rest is launch identity meant for us, not for our
-/// apps: started from VS Code, CHROME_DESKTOP=code.desktop made Chromium
-/// call itself VS Code (and get its icon); GIO/startup ids would point at
-/// the wrong launcher.
-pub const ENV_REMOVE: &[&str] = &[
-    "DISPLAY", "CHROME_DESKTOP", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID",
-    "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "BAMF_DESKTOP_FILE_HINT", "DBUS_SESSION_BUS_PID",
-];
-
-pub fn spawn_app(state: &State, cmd: &str) {
-    tracing::info!("spawning {cmd:?}");
-    let mut command = std::process::Command::new("sh");
-    command.arg("-c").arg(cmd);
-    for var in ENV_REMOVE {
-        command.env_remove(var);
-    }
-    command.envs(app_env(state));
-    // Their output goes to the session's apps log, apart from WebDE's own.
-    match crate::logging::open_append(&crate::logging::apps_log(&state.session.id)).and_then(|f| Ok((f.try_clone()?, f))) {
-        Ok((out, err)) => {
-            command.stdin(std::process::Stdio::null()).stdout(out).stderr(err);
-        }
-        Err(e) => tracing::warn!("can't open the apps log: {e}"),
-    }
-    let child = command.spawn();
-    match child {
-        Ok(mut c) => {
-            let mut launched = state.launched.borrow_mut();
-            // SAFETY: signal 0 only checks that the process exists.
-            launched.retain(|&pid, _| unsafe { libc::kill(pid, 0) } == 0);
-            launched.insert(c.id() as i32, cmd.to_string());
-            drop(launched);
-            // Exited at once: it may have handed over to a copy running
-            // elsewhere (single-instance apps). The page checks.
-            let (tx, cmd, at) = (state.to_page.clone(), cmd.to_string(), std::time::Instant::now());
-            std::thread::spawn(move || {
-                let status = c.wait();
-                let secs = at.elapsed().as_secs_f64();
-                if let Some(tx) = tx.filter(|_| secs < 15.0) {
-                    let code = status.ok().and_then(|s| s.code());
-                    let _ = tx.send(json!({"t": "spawn_exit", "cmd": cmd, "code": code, "secs": secs}));
-                }
-            });
-        }
-        Err(e) => {
-            tracing::warn!("can't start {cmd:?}: {e}");
-            state.error_to_page(format!("Couldn't start {cmd}: {e}"));
-        }
-    }
-}
-
 /// The page says whether a window can be seen. Hidden toplevels are also
 /// told they're suspended (xdg-shell 6), so apps can stop animating.
 fn set_hidden(state: &mut State, id: u32, on: bool) {
@@ -1061,322 +772,5 @@ pub fn sound_format(state: &mut State) {
     let kbps = if state.audio_opus { state.net.prefs.sound.opus_kbps() } else { None };
     if let Some(a) = &state.audio {
         a.set_opus(kbps);
-    }
-}
-
-/// A window's new picture.
-enum Composed {
-    /// In its canvas; these parts changed.
-    Pixels(Vec<frame::Rect>),
-    /// Drawn on the GPU. None: nothing changed.
-    Gpu(Option<frame::Shot>),
-}
-
-impl Composed {
-    fn is_empty(&self) -> bool {
-        match self {
-            Composed::Pixels(rects) => rects.is_empty(),
-            Composed::Gpu(shot) => shot.is_none(),
-        }
-    }
-}
-
-/// Called every tick: encode and send dirty windows, and keep clients
-/// ticking when there's nothing (or nobody) to send to.
-pub fn pump_frames(state: &mut State) {
-    pump_once(state);
-    // Frames apps had queued behind the ones just taken (timing.rs).
-    while state.resume_queued() {
-        pump_once(state);
-    }
-}
-
-fn pump_once(state: &mut State) {
-    use crate::picture::stream::{Job, Picture, Work, WinStream};
-    // Notice a pointer lock the client gave up.
-    if state.pointer.locked.is_some() {
-        state.update_pointer_constraint();
-    }
-    // Hidden or no viewer: windows run (their frame callbacks are
-    // released) but aren't composed or sent.
-    let out = state.web.as_ref().filter(|_| state.visible).map(|(_, tx)| tx.clone());
-    let scale = state.scale;
-    let now = std::time::Instant::now();
-    let max_fps = state.net.prefs.max_fps;
-    let max_in_flight = state.net.in_flight();
-    let refine_after = WinStream::refine_delay(&state.net.prefs, &state.net);
-    let render_node = state.gpu.as_ref().map(|g| g.path.to_string_lossy().into_owned()).unwrap_or_else(|| "/dev/dri/renderD128".into());
-    let ids: Vec<u32> = state.windows.iter().map(|w| w.id).collect();
-    // Earliest frame slot a waiting window needs.
-    let mut wake: Option<std::time::Instant> = None;
-    for id in ids {
-        let Some(w) = state.win_mut(id) else { continue };
-        let root = w.wl.clone();
-        if let Some(t) = frame::free_spent_paced(&root, &mut w.stream.last_freed, crate::picture::stream::refresh(max_fps), now) {
-            wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
-        }
-        let Some(w) = state.win(id) else { continue };
-        let Some(out) = out.clone().filter(|_| w.mapped) else {
-            if w.dirty {
-                // At the frame rate cap, though nobody looks: apps that draw
-                // whenever they may would otherwise never rest.
-                if let Some(t) = w.stream.callback_slot(max_fps, now).filter(|_| w.mapped) {
-                    wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
-                    continue;
-                }
-                let root = w.wl.clone();
-                state.win_mut(id).unwrap().dirty = false;
-                state.release_callbacks(id, now);
-                state.content_taken(&root, None);
-            }
-            continue;
-        };
-        // Nobody can see it: nothing is composed or sent (its changes add
-        // up and go out when it shows again), and its app may draw once a
-        // second, enough to stay alive without spending the CPU (a music
-        // player in the background redrew at 60 fps).
-        if w.hidden {
-            if w.dirty && w.stream.last_callback.is_none_or(|t| now - t >= HIDDEN_FRAME_EVERY) {
-                let root = w.wl.clone();
-                state.release_callbacks(id, now);
-                state.content_taken(&root, None);
-            }
-            continue;
-        }
-        let idle_lossy = !w.dirty
-            && w.stream.lossy.is_some()
-            && w.stream.last_change.is_none_or(|t| now - t >= refine_after);
-        // Callbacks owed at the next refresh (below).
-        if w.stream.callback_due {
-            match w.stream.callback_slot(max_fps, now) {
-                Some(t) => wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t))),
-                None => state.release_callbacks(id, now),
-            }
-        }
-        let Some(w) = state.win(id) else { continue };
-        if !(w.dirty || idle_lossy) {
-            continue;
-        }
-        // A commit that changes nothing on screen: it isn't a frame and
-        // takes no slot (Mesa's Vulkan sends one after each frame, to wait
-        // for it with fifo; waiting a refresh for each halved the rate).
-        let empty = w.dirty && !w.drew && frame::up_to_date(&w.wl, scale, &w.canvas);
-        // Sharpening isn't held to the frame rate: an app that redraws all
-        // the time, changing nothing, would keep taking its turn.
-        let cap = if idle_lossy { u32::MAX } else { max_fps };
-        if !empty && !w.stream.can_send(cap, max_in_flight, now) {
-            tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
-            if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
-                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
-            }
-            if let Some(w) = state.win_mut(id) {
-                let what = w.stream.waits_for(max_in_flight);
-                w.stream.log.waiting(now, what);
-            }
-            continue;
-        }
-        let mut pre: Vec<Message> = Vec::new();
-        if let Some(n) = state.net.probe(now) {
-            pre.push(crate::web::text(json!({"t": "ping", "n": n}).to_string()));
-        }
-        let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
-        let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
-        let fullscreen = w.is_fullscreen();
-        let game = fullscreen || crate::wayland::timing::content_of(&w.wl) == crate::wayland::timing::Content::Motion;
-        let mut taken = None;
-        let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
-        let (img_w, img_h, work) = if w.dirty {
-            w.dirty = false;
-            w.drew = false;
-            let root = w.wl.clone();
-            // Only now are frames on the GPU read: those in between weren't.
-            // Those sent as video aren't at all, if the GPU can draw them.
-            let t0 = std::time::Instant::now();
-            let drawn = match state.gpu.as_mut() {
-                Some(gpu) if w.stream.on_gpu(net) => frame::draw_window(&root, scale, &mut w.canvas, gpu),
-                _ => None,
-            };
-            let composed = if let Some((logical, shot)) = drawn {
-                tracing::trace!("window {id}: drawn in {:?}", t0.elapsed());
-                w.stream.log.drawn(t0.elapsed());
-                Some((logical, Composed::Gpu(shot)))
-            } else {
-                let t0 = std::time::Instant::now();
-                if frame::read_tree(&root, state.gpu.as_mut()) {
-                    w.stream.log.read(t0.elapsed());
-                }
-                let t0 = std::time::Instant::now();
-                let exact = !w.stream.video;
-                let behind = w.canvas.behind();
-                let composed = frame::compose_window(&root, scale, &mut w.canvas, exact);
-                if !behind && composed.as_ref().is_some_and(|c| !c.1.is_empty()) {
-                    w.stream.changed();
-                }
-                tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
-                w.stream.log.composed(t0.elapsed());
-                composed.map(|(logical, changed)| (logical, Composed::Pixels(changed)))
-            };
-            if let Some(line) = w.stream.log.line(now, w.stream.video) {
-                tracing::debug!("window {id}: {line}");
-            }
-            let Some((logical, changed)) = composed else {
-                state.send_frame_callbacks(id);
-                state.content_taken(&root, None);
-                continue;
-            };
-            let geo = window_geometry(w.surface(), logical);
-            let input = input_bbox(w.surface(), logical);
-            let limits = match w.x11() {
-                Some(x) => (x.min_size().unwrap_or_default(), x.max_size().unwrap_or_default()),
-                None => size_limits(w.surface()),
-            };
-            // Everything here is in logical (CSS) px; the frame itself is
-            // in device px, `scale` times larger.
-            let geo_msg = json!({
-                "t": "geometry", "id": id,
-                "x": geo.loc.x, "y": geo.loc.y, "w": geo.size.w, "h": geo.size.h,
-                "sw": logical.w, "sh": logical.h,
-                "ix": input.loc.x, "iy": input.loc.y, "iw": input.size.w, "ih": input.size.h,
-                "min_w": limits.0.w, "min_h": limits.0.h, "max_w": limits.1.w, "max_h": limits.1.h,
-            });
-            if w.sent_geo.as_ref() != Some(&geo_msg) {
-                w.sent_geo = Some(geo_msg.clone());
-                pre.push(crate::web::text(geo_msg.to_string()));
-            }
-            if changed.is_empty() {
-                for m in pre {
-                    let _ = out.send(m);
-                }
-                // The app may draw on at the next refresh.
-                w.stream.callback_due = true;
-                let t = w.stream.callback_slot(max_fps, now).unwrap_or(now);
-                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
-                state.content_taken(&root, Some(shown));
-                continue;
-            }
-            taken = Some(root.clone());
-            // What every video frame is sent with.
-            let video = |stream: &mut WinStream, img: Picture, (iw, ih): (u32, u32)| {
-                stream.note_lossy(frame::R::new(0, 0, iw as i32, ih as i32));
-                Work::Video {
-                    img,
-                    key: std::mem::take(&mut stream.need_key),
-                    kbps: WinStream::video_kbps(net, iw, ih, max_fps, game),
-                    fps: max_fps,
-                    encoder: net.prefs.video,
-                    render_node: render_node.clone(),
-                    time_ms: start.elapsed().as_millis() as i64,
-                    half: !fullscreen && WinStream::half_video(&net.prefs, iw, ih, scale),
-                }
-            };
-            match changed {
-                Composed::Gpu(shot) => {
-                    let Some(shot) = shot else { continue };
-                    w.stream.drawn(shot.share, now);
-                    let size = (shot.w, shot.h);
-                    (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
-                }
-                Composed::Pixels(changed) => {
-                    let Some(img) = w.canvas.img.as_ref() else { continue };
-                    let rects: Vec<frame::R> = changed.iter().map(|&(x, y, cw, ch)| frame::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
-                    let work = match w.stream.plan(net, img, &rects, crate::wayland::timing::content_of(&root), now) {
-                        None => {
-                            let copy = frame::Image { w: img.w, h: img.h, px: img.px.clone() };
-                            video(&mut w.stream, Picture::Pixels(copy), (img.w, img.h))
-                        }
-                        Some(plans) => Work::Still(
-                            rects
-                                .iter()
-                                .zip(plans)
-                                .map(|(&r, plan)| {
-                                    if plan.codec == crate::picture::stream::Codec::Jpeg {
-                                        w.stream.note_lossy(r);
-                                    }
-                                    crate::picture::stream::Region {
-                                        x: r.x as u32,
-                                        y: r.y as u32,
-                                        img: frame::Image { w: r.w as u32, h: r.h as u32, px: frame::extract(img, r) },
-                                        codec: plan.codec,
-                                        quality: plan.quality,
-                                    }
-                                })
-                                .collect(),
-                        ),
-                    };
-                    (img.w, img.h, work)
-                }
-            }
-        } else {
-            // Re-send what was sent lossily, now that it's settled.
-            if w.canvas.behind() {
-                // It was drawn on the GPU: read it, once.
-                let root = w.wl.clone();
-                let t0 = std::time::Instant::now();
-                if frame::read_tree(&root, state.gpu.as_mut()) {
-                    w.stream.log.read(t0.elapsed());
-                }
-                if frame::compose_window(&root, scale, &mut w.canvas, false).is_none() {
-                    continue;
-                }
-            }
-            w.canvas.free_targets();
-            let Some(img) = w.canvas.img.as_ref() else { continue };
-            let bounds = frame::R::new(0, 0, img.w as i32, img.h as i32);
-            let lossy = w.stream.lossy.take().and_then(|r| r.intersect(bounds));
-            if w.stream.video {
-                w.stream.leave_video(now);
-            }
-            let Some(r) = lossy else { continue };
-            tracing::trace!("window {id}: refining {r:?}");
-            let codec = if net.budget_kbps() >= 150_000.0 || !net.caps.webp { crate::picture::stream::Codec::Png } else { crate::picture::stream::Codec::Webp };
-            let px = frame::extract(img, r);
-            let region = crate::picture::stream::Region { x: r.x as u32, y: r.y as u32, img: frame::Image { w: r.w as u32, h: r.h as u32, px }, codec, quality: 100 };
-            (img.w, img.h, Work::Still(vec![region]))
-        };
-        let seq = w.stream.sent_seq.wrapping_add(1);
-        let job = Job { out, pre, id, seq, buf_w: img_w, buf_h: img_h, work };
-        w.stream.submit(job, &enc_done);
-        // Let the client draw the next frame now if another may be in
-        // flight; otherwise when the browser catches up.
-        let release = w.stream.unacked() < max_in_flight;
-        if release {
-            w.stream.callbacks_pending = false;
-            state.release_callbacks(id, now);
-        } else {
-            w.stream.hold_app(now);
-        }
-        if let Some(root) = taken {
-            state.content_taken(&root, Some(shown));
-        }
-    }
-    if let Some(t) = wake {
-        state.pump_at(t);
-    }
-}
-
-/// An encoder thread finished a frame.
-pub fn frame_encoded(state: &mut State, d: crate::picture::stream::Done) {
-    if let Some(w) = state.win_mut(d.id) {
-        w.stream.encoded(&d);
-        if d.gpu_failed {
-            // Compose all of it again, our way.
-            w.canvas = Default::default();
-            w.stream.need_key = true;
-            w.dirty = true;
-        }
-    }
-    release_window(state, d.id);
-    state.queue_pump();
-}
-
-/// Owed frame callbacks go out once the window may send again.
-fn release_window(state: &mut State, id: u32) {
-    let max_in_flight = state.net.in_flight();
-    let Some(w) = state.win_mut(id) else { return };
-    if w.hidden {
-        return; // paced in pump_frames
-    }
-    if w.stream.callbacks_pending && w.stream.unacked() < max_in_flight {
-        state.release_callbacks(id, std::time::Instant::now());
     }
 }

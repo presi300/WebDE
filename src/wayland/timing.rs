@@ -5,7 +5,7 @@
 //!
 //! WebDE has no screen with a vertical sync. Its moment of display is when
 //! a window's frame is composed and handed to the encoder, at most `max_fps`
-//! times a second (`browser::pump_frames`): that's the time reported, and
+//! times a second (`pump::pump_frames`): that's the time reported, and
 //! when a queued frame may follow. (Not the browser's acknowledgement: that
 //! arrives with the network's jitter, which apps would then follow.)
 
@@ -24,7 +24,7 @@ use smithay::wayland::fifo::{FifoBarrierCachedState, FifoManagerState};
 use smithay::wayland::presentation::{PresentationFeedbackCachedState, PresentationState, Refresh};
 use smithay::{delegate_commit_timing, delegate_content_type, delegate_fifo, delegate_presentation};
 
-use crate::picture::frame;
+use crate::picture::surfaces;
 use crate::session::state::State;
 use crate::picture::stream::{Shown, refresh};
 
@@ -81,7 +81,7 @@ pub enum Content {
 /// (players put the video in a subsurface).
 pub fn content_of(root: &WlSurface) -> Content {
     let mut found = Content::Unknown;
-    for (s, _) in frame::surface_tree(root) {
+    for (s, _) in surfaces::surface_tree(root) {
         match with_states(&s, |st| *st.cached_state.get::<ContentTypeSurfaceCachedState>().current().content_type()) {
             Type::Game | Type::Video => return Content::Motion,
             Type::Photo => found = Content::Photo,
@@ -97,7 +97,7 @@ impl State {
     /// follow. `resume_queued` must run afterwards.
     pub fn content_taken(&mut self, root: &WlSurface, shown: Option<Shown>) {
         let refresh = refresh(self.net.prefs.max_fps);
-        for (s, _) in frame::surface_tree(root) {
+        for (s, _) in surfaces::surface_tree(root) {
             let (feedback, barrier) = with_states(&s, |st| {
                 (
                     std::mem::take(&mut st.cached_state.get::<PresentationFeedbackCachedState>().current().callbacks),

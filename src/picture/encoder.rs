@@ -1,0 +1,288 @@
+//! The encoder threads: each window has one, which encodes its frames (PNG,
+//! WebP, JPEG or video) and writes them straight to the WebSocket. What to
+//! encode, and how, is decided in stream.rs; H.264 itself is in video.rs.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use smithay::reexports::calloop::channel::Sender as LoopSender;
+use tungstenite::Message;
+
+use crate::config::VideoEncoder;
+use crate::picture::frame::Shot;
+use crate::picture::pixels::{Image, unpremultiply};
+use crate::picture::video;
+
+/// A video stream is reopened for a new bit rate at most this often
+/// (reopening costs a key frame).
+const REOPEN_AFTER: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Codec {
+    Png = 1,
+    Webp = 2,
+    Jpeg = 3,
+    H264 = 4,
+}
+
+/// Work for a window's encoder thread.
+pub struct Job {
+    pub out: mpsc::Sender<Message>,
+    /// Sent first (geometry changes go with the frame they belong to).
+    pub pre: Vec<Message>,
+    pub id: u32,
+    pub seq: u32,
+    pub buf_w: u32,
+    pub buf_h: u32,
+    pub work: Work,
+}
+
+/// A changed region of a window and how to encode it.
+pub struct Region {
+    pub x: u32,
+    pub y: u32,
+    /// Just the region's pixels, premultiplied RGBA.
+    pub img: Image,
+    pub codec: Codec,
+    pub quality: u8,
+}
+
+pub enum Work {
+    /// Changed regions.
+    Still(Vec<Region>),
+    /// The whole window as a video frame (`half`: encoded at half the
+    /// width and height; the browser scales it up).
+    Video { img: Picture, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
+}
+
+/// A frame to be encoded as video.
+pub enum Picture {
+    /// Composed by us.
+    Pixels(Image),
+    /// Drawn on the GPU, and encoded from there.
+    Gpu(Shot),
+}
+
+impl Picture {
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Picture::Pixels(i) => (i.w, i.h),
+            Picture::Gpu(s) => (s.w, s.h),
+        }
+    }
+
+    fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+        match self {
+            Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key),
+            Picture::Gpu(s) => {
+                if e.kind == video::Kind::Vaapi && !s.wait(DRAW_TIMEOUT) {
+                    return Err("the GPU didn't finish drawing".into());
+                }
+                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| {
+                    if e.kind == video::Kind::Vaapi {
+                        crate::picture::gpu::target_refused(&s.buf);
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// The GPU takes a few milliseconds to draw a window, more if a game keeps
+/// it busy; beyond this it hangs.
+const DRAW_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Reported back to the compositor when a job is done.
+pub struct Done {
+    pub id: u32,
+    pub seq: u32,
+    pub bytes: usize,
+    /// When the frame was handed to the connection: its round trip starts
+    /// there (encoding time isn't the network's).
+    pub sent: Instant,
+    /// Video couldn't be encoded: don't try again for this window.
+    pub video_failed: bool,
+    /// The encoder couldn't take the frame from the GPU: it's to be sent
+    /// again, read back this time.
+    pub gpu_failed: bool,
+    /// How long encoding took.
+    pub took: Duration,
+}
+
+/// Encoders that failed to open: not tried again.
+static VAAPI_BROKEN: AtomicBool = AtomicBool::new(false);
+static X264_BROKEN: AtomicBool = AtomicBool::new(false);
+
+/// Whether video is encoded by the GPU.
+pub(super) fn hardware_video(choice: VideoEncoder) -> bool {
+    video::candidates(choice).first() == Some(&video::Kind::Vaapi) && !VAAPI_BROKEN.load(Ordering::Relaxed)
+}
+
+fn broken(k: video::Kind) -> &'static AtomicBool {
+    match k {
+        video::Kind::Vaapi => &VAAPI_BROKEN,
+        video::Kind::X264 => &X264_BROKEN,
+    }
+}
+
+/// Frame message (one per region of a frame):
+/// u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0
+/// | u32 x | u32 y | u32 w | u32 h | encoded data
+/// Flags: 1 = keyframe, 2 = more regions of this frame follow.
+const FLAG_KEY: u8 = 1;
+const FLAG_MORE: u8 = 2;
+const FLAGS_AT: usize = 18;
+
+// Its arguments are the fields of one message (see the wire protocol).
+#[allow(clippy::too_many_arguments)]
+fn frame_msg(id: u32, seq: u32, bw: u32, bh: u32, codec: Codec, key: bool, (x, y, w, h): (u32, u32, u32, u32), data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(37 + data.len());
+    out.push(7u8);
+    for v in [id, seq, bw, bh] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&[codec as u8, if key { FLAG_KEY } else { 0 }, 0, 0]);
+    for v in [x, y, w, h] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(data);
+    out
+}
+
+pub(super) fn is_opaque(px: &[u8]) -> bool {
+    px.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
+}
+
+fn straight_alpha(img: &Image) -> Vec<u8> {
+    let mut out = Vec::with_capacity(img.px.len());
+    for p in img.px.as_chunks::<4>().0 {
+        unpremultiply(p, &mut out);
+    }
+    out
+}
+
+pub fn png(img: &Image) -> Result<Vec<u8>, String> {
+    let px = straight_alpha(img);
+    let mut out = Vec::with_capacity(px.len() / 4);
+    let mut e = png::Encoder::new(&mut out, img.w, img.h);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.set_compression(png::Compression::Fast);
+    e.set_filter(png::Filter::Up);
+    e.write_header().and_then(|mut wr| wr.write_image_data(&px)).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, String> {
+    let (w, h) = (img.w, img.h);
+    match codec {
+        Codec::Jpeg => {
+            // Only used for opaque pixels, where premultiplied = straight.
+            let ti = turbojpeg::Image { pixels: &img.px[..], width: w as usize, pitch: w as usize * 4, height: h as usize, format: turbojpeg::PixelFormat::RGBA };
+            let sub = if quality >= 90 { turbojpeg::Subsamp::None } else { turbojpeg::Subsamp::Sub2x2 };
+            turbojpeg::compress(ti, quality as i32, sub).map(|b| b.to_vec()).map_err(|e| e.to_string())
+        }
+        Codec::Webp => {
+            let px = straight_alpha(img);
+            let mut cfg = webp::WebPConfig::new().map_err(|_| "webp config")?;
+            cfg.lossless = 1;
+            cfg.method = 0;
+            cfg.quality = 0.0;
+            webp::Encoder::from_rgba(&px, w, h).encode_advanced(&cfg).map(|m| m.to_vec()).map_err(|e| format!("webp: {e:?}"))
+        }
+        Codec::Png => png(img),
+        Codec::H264 => unreachable!(),
+    }
+}
+
+/// The encoder thread of one window.
+pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
+    let mut enc: Option<video::Encoder> = None;
+    let mut opened: Option<Instant> = None;
+    while let Ok(job) = jobs.recv() {
+        for m in job.pre {
+            let _ = job.out.send(m);
+        }
+        let (mut video_failed, mut gpu_failed) = (false, false);
+        let t0 = Instant::now();
+        let msgs: Vec<Vec<u8>> = match job.work {
+            Work::Still(regions) => regions
+                .iter()
+                .filter_map(|r| match encode_still(&r.img, r.codec, r.quality) {
+                    Ok(data) => Some(frame_msg(job.id, job.seq, job.buf_w, job.buf_h, r.codec, false, (r.x, r.y, r.img.w, r.img.h), &data)),
+                    Err(e) => {
+                        tracing::warn!("window {}: {:?} encoding failed: {e}", job.id, r.codec);
+                        None
+                    }
+                })
+                .collect(),
+            Work::Video { img, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
+                let (w, h) = img.size();
+                let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
+                let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
+                // A new size needs a new encoder (and so a keyframe); so
+                // does a new bitrate, but that costs a keyframe, so only for
+                // big lasting changes. (Smaller swings sort themselves out:
+                // a saturated link lowers the frame rate, and the encoder
+                // spends its bits per frame.)
+                let ratio = enc.as_ref().map_or(1.0, |e| kbps as f64 / e.kbps as f64);
+                // (Upwards from 1.4×: the quality tiers are about 1.5–2×
+                // apart, and a stream that started while the link estimate
+                // was still low must catch up.)
+                let rate_change = !(0.6..1.4).contains(&ratio) && opened.is_none_or(|t: Instant| t.elapsed() > REOPEN_AFTER);
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1)) || rate_change;
+                if reopen {
+                    opened = Some(Instant::now());
+                    enc = None;
+                    for &kind in video::candidates(encoder) {
+                        if broken(kind).load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        match video::Encoder::new(kind, (w, h), ow, oh, fps, kbps, &render_node) {
+                            Ok(e) => {
+                                tracing::debug!("window {}: {kind:?} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, ow, oh, w, h);
+                                enc = Some(e);
+                                break;
+                            }
+                            Err(e) => {
+                                tracing::warn!("video: {kind:?} encoder unavailable ({e})");
+                                broken(kind).store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                    key = true;
+                }
+                match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
+                    Some(Ok((au, is_key))) => vec![frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, w, h), &au)],
+                    Some(Err(e)) => {
+                        tracing::warn!("window {}: video encoding failed: {e}", job.id);
+                        enc = None;
+                        gpu_failed = matches!(img, Picture::Gpu(_));
+                        video_failed = !gpu_failed;
+                        Vec::new()
+                    }
+                    None => {
+                        video_failed = true;
+                        Vec::new()
+                    }
+                }
+            }
+        };
+        let bytes: usize = msgs.iter().map(|m| m.len()).sum();
+        tracing::trace!("window {}: frame {} encoded in {:?}, {} region(s), {} bytes", job.id, job.seq, t0.elapsed(), msgs.len(), bytes);
+        // The browser acknowledges a frame at its last region. (If nothing
+        // could be encoded, the compositor acks the frame itself.)
+        let n = msgs.len();
+        for (i, mut m) in msgs.into_iter().enumerate() {
+            if i + 1 < n {
+                m[FLAGS_AT] |= FLAG_MORE;
+            }
+            let _ = job.out.send(Message::Binary(m.into()));
+        }
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, took: t0.elapsed(), sent: Instant::now() }).is_err() {
+            return;
+        }
+    }
+}

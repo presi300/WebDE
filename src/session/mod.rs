@@ -2,8 +2,13 @@
 //! This file sets it up and runs its event loop.
 
 pub mod browser;
+pub mod files;
+pub mod launch;
 pub mod layout;
+pub mod messages;
+pub mod notifications;
 pub mod procs;
+pub mod pump;
 pub mod restart;
 pub mod state;
 pub mod watchdog;
@@ -38,7 +43,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 
 use crate::input::ime;
-use crate::picture::{frame, gpu, stream, video};
+use crate::picture::{encoder, gpu, net, surfaces, video};
 use crate::services::{dbus, media, portal, tray};
 use crate::sound::{audio, mixer};
 use crate::wayland::{app_sessions, extras, sandbox, timing, toplevel_drag, toplevel_icon, xwayland, yuv};
@@ -72,7 +77,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     let listener = std::os::unix::net::UnixListener::bind(&sock)?;
     let own = sessions::Own { dir, id: id.clone() };
     tracing::info!("session {id} starting");
-    frame::CHECK_DAMAGE.store(config.session.check_damage, std::sync::atomic::Ordering::Relaxed);
+    surfaces::CHECK_DAMAGE.store(config.session.check_damage, std::sync::atomic::Ordering::Relaxed);
 
     let mut event_loop: EventLoop<State> = EventLoop::try_new()?;
     let display: Display<State> = Display::new()?;
@@ -183,10 +188,10 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     })?;
 
     // Encoder threads finishing jobs.
-    let (enc_done, enc_done_rx) = channel::channel::<stream::Done>();
+    let (enc_done, enc_done_rx) = channel::channel::<encoder::Done>();
     handle.insert_source(enc_done_rx, |ev, _, state| {
         if let channel::Event::Msg(d) = ev {
-            browser::frame_encoded(state, d);
+            pump::frame_encoded(state, d);
         }
     })?;
     video::init_logging();
@@ -215,7 +220,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
 
     // Frame pump.
     handle.insert_source(Timer::from_duration(TICK), |_, _, state| {
-        browser::pump_frames(state);
+        pump::pump_frames(state);
         TimeoutAction::ToDuration(TICK)
     })?;
 
@@ -302,7 +307,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         pointer: Default::default(),
         pen: Default::default(),
         x11_grab: None,
-        net: stream::Net::new(config.stream.clone()),
+        net: net::Net::new(config.stream.clone()),
         enc_done,
         config,
         session: own,
@@ -316,7 +321,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     let (tx, rx) = channel::channel::<serde_json::Value>();
     state.loop_handle.insert_source(rx, |ev, _, state| {
         if let channel::Event::Msg(m) = ev {
-            let m = browser::keep_notification(state, m);
+            let m = notifications::keep_notification(state, m);
             state.send_json(m);
         }
     })?;
@@ -357,7 +362,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     let restored = layout::start(&mut state);
     for cmd in state.config.apps.clone() {
         if !restored.contains(&cmd) {
-            browser::spawn_app(&state, &cmd);
+            launch::spawn_app(&state, &cmd);
         }
     }
 
@@ -400,9 +405,9 @@ pub fn start_audio(state: &mut State) -> bool {
 /// host desktop is the tray (and would get our apps' icons anyway). Run
 /// again if the bus dies (restart.rs).
 pub fn start_bus(state: &mut State) {
-    let env = browser::app_env(state);
+    let env = launch::app_env(state);
     let (forward, block) = dbus::plan(&state.config.session.dbus_forward);
-    state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, browser::ENV_REMOVE, &block);
+    state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, launch::ENV_REMOVE, &block);
     let (Some(bus), Some(tx), Some(ptx)) = (&state.bus, state.to_page.clone(), state.portal_events.clone()) else { return };
     dbus::forward(&bus.address, &forward);
     state.portal = portal::Portal::start(&bus.address, tx.clone(), ptx);

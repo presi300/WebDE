@@ -1,0 +1,331 @@
+//! The frame pump: every tick, windows that changed are composed
+//! (picture/frame.rs) and handed to their encoder (picture/stream.rs), and
+//! apps are told when to draw on. Also what happens once a frame is encoded.
+
+use serde_json::json;
+use tungstenite::Message;
+
+use crate::picture::{frame, pixels, surfaces};
+use crate::session::state::{State, input_bbox, size_limits, window_geometry};
+
+/// A window nobody can see may draw this often: enough for its app to stay
+/// alive without spending the CPU.
+const HIDDEN_FRAME_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// A window's new picture.
+enum Composed {
+    /// In its canvas; these parts changed.
+    Pixels(Vec<pixels::Rect>),
+    /// Drawn on the GPU. None: nothing changed.
+    Gpu(Option<frame::Shot>),
+}
+
+impl Composed {
+    fn is_empty(&self) -> bool {
+        match self {
+            Composed::Pixels(rects) => rects.is_empty(),
+            Composed::Gpu(shot) => shot.is_none(),
+        }
+    }
+}
+
+/// Called every tick: encode and send dirty windows, and keep clients
+/// ticking when there's nothing (or nobody) to send to.
+pub fn pump_frames(state: &mut State) {
+    pump_once(state);
+    // Frames apps had queued behind the ones just taken (timing.rs).
+    while state.resume_queued() {
+        pump_once(state);
+    }
+}
+
+fn pump_once(state: &mut State) {
+    use crate::picture::encoder::{Job, Picture, Work};
+    use crate::picture::stream::WinStream;
+    // Notice a pointer lock the client gave up.
+    if state.pointer.locked.is_some() {
+        state.update_pointer_constraint();
+    }
+    // Hidden or no viewer: windows run (their frame callbacks are
+    // released) but aren't composed or sent.
+    let out = state.web.as_ref().filter(|_| state.visible).map(|(_, tx)| tx.clone());
+    let scale = state.scale;
+    let now = std::time::Instant::now();
+    let max_fps = state.net.prefs.max_fps;
+    let max_in_flight = state.net.in_flight();
+    let refine_after = WinStream::refine_delay(&state.net.prefs, &state.net);
+    let render_node = state.gpu.as_ref().map(|g| g.path.to_string_lossy().into_owned()).unwrap_or_else(|| "/dev/dri/renderD128".into());
+    let ids: Vec<u32> = state.windows.iter().map(|w| w.id).collect();
+    // Earliest frame slot a waiting window needs.
+    let mut wake: Option<std::time::Instant> = None;
+    for id in ids {
+        let Some(w) = state.win_mut(id) else { continue };
+        let root = w.wl.clone();
+        if let Some(t) = surfaces::free_spent_paced(&root, &mut w.stream.last_freed, crate::picture::stream::refresh(max_fps), now) {
+            wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+        }
+        let Some(w) = state.win(id) else { continue };
+        let Some(out) = out.clone().filter(|_| w.mapped) else {
+            if w.dirty {
+                // At the frame rate cap, though nobody looks: apps that draw
+                // whenever they may would otherwise never rest.
+                if let Some(t) = w.stream.callback_slot(max_fps, now).filter(|_| w.mapped) {
+                    wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+                    continue;
+                }
+                let root = w.wl.clone();
+                state.win_mut(id).unwrap().dirty = false;
+                state.release_callbacks(id, now);
+                state.content_taken(&root, None);
+            }
+            continue;
+        };
+        // Nobody can see it: nothing is composed or sent (its changes add
+        // up and go out when it shows again), and its app may draw once a
+        // second, enough to stay alive without spending the CPU (a music
+        // player in the background redrew at 60 fps).
+        if w.hidden {
+            if w.dirty && w.stream.last_callback.is_none_or(|t| now - t >= HIDDEN_FRAME_EVERY) {
+                let root = w.wl.clone();
+                state.release_callbacks(id, now);
+                state.content_taken(&root, None);
+            }
+            continue;
+        }
+        let idle_lossy = !w.dirty
+            && w.stream.lossy.is_some()
+            && w.stream.last_change.is_none_or(|t| now - t >= refine_after);
+        // Callbacks owed at the next refresh (below).
+        if w.stream.callback_due {
+            match w.stream.callback_slot(max_fps, now) {
+                Some(t) => wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t))),
+                None => state.release_callbacks(id, now),
+            }
+        }
+        let Some(w) = state.win(id) else { continue };
+        if !(w.dirty || idle_lossy) {
+            continue;
+        }
+        // A commit that changes nothing on screen: it isn't a frame and
+        // takes no slot (Mesa's Vulkan sends one after each frame, to wait
+        // for it with fifo; waiting a refresh for each halved the rate).
+        let empty = w.dirty && !w.drew && frame::up_to_date(&w.wl, scale, &w.canvas);
+        // Sharpening isn't held to the frame rate: an app that redraws all
+        // the time, changing nothing, would keep taking its turn.
+        let cap = if idle_lossy { u32::MAX } else { max_fps };
+        if !empty && !w.stream.can_send(cap, max_in_flight, now) {
+            tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
+            if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
+                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+            }
+            if let Some(w) = state.win_mut(id) {
+                let what = w.stream.waits_for(max_in_flight);
+                w.stream.log.waiting(now, what);
+            }
+            continue;
+        }
+        let mut pre: Vec<Message> = Vec::new();
+        if let Some(n) = state.net.probe(now) {
+            pre.push(crate::web::text(json!({"t": "ping", "n": n}).to_string()));
+        }
+        let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
+        let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
+        let fullscreen = w.is_fullscreen();
+        let game = fullscreen || crate::wayland::timing::content_of(&w.wl) == crate::wayland::timing::Content::Motion;
+        let mut taken = None;
+        let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
+        let (img_w, img_h, work) = if w.dirty {
+            w.dirty = false;
+            w.drew = false;
+            let root = w.wl.clone();
+            // Only now are frames on the GPU read: those in between weren't.
+            // Those sent as video aren't at all, if the GPU can draw them.
+            let t0 = std::time::Instant::now();
+            let drawn = match state.gpu.as_mut() {
+                Some(gpu) if w.stream.on_gpu(net) => frame::draw_window(&root, scale, &mut w.canvas, gpu),
+                _ => None,
+            };
+            let composed = if let Some((logical, shot)) = drawn {
+                tracing::trace!("window {id}: drawn in {:?}", t0.elapsed());
+                w.stream.log.drawn(t0.elapsed());
+                Some((logical, Composed::Gpu(shot)))
+            } else {
+                let t0 = std::time::Instant::now();
+                if surfaces::read_tree(&root, state.gpu.as_mut()) {
+                    w.stream.log.read(t0.elapsed());
+                }
+                let t0 = std::time::Instant::now();
+                let exact = !w.stream.video;
+                let behind = w.canvas.behind();
+                let composed = frame::compose_window(&root, scale, &mut w.canvas, exact);
+                if !behind && composed.as_ref().is_some_and(|c| !c.1.is_empty()) {
+                    w.stream.changed();
+                }
+                tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
+                w.stream.log.composed(t0.elapsed());
+                composed.map(|(logical, changed)| (logical, Composed::Pixels(changed)))
+            };
+            if let Some(line) = w.stream.log.line(now, w.stream.video) {
+                tracing::debug!("window {id}: {line}");
+            }
+            let Some((logical, changed)) = composed else {
+                state.send_frame_callbacks(id);
+                state.content_taken(&root, None);
+                continue;
+            };
+            let geo = window_geometry(w.surface(), logical);
+            let input = input_bbox(w.surface(), logical);
+            let limits = match w.x11() {
+                Some(x) => (x.min_size().unwrap_or_default(), x.max_size().unwrap_or_default()),
+                None => size_limits(w.surface()),
+            };
+            // Everything here is in logical (CSS) px; the frame itself is
+            // in device px, `scale` times larger.
+            let geo_msg = json!({
+                "t": "geometry", "id": id,
+                "x": geo.loc.x, "y": geo.loc.y, "w": geo.size.w, "h": geo.size.h,
+                "sw": logical.w, "sh": logical.h,
+                "ix": input.loc.x, "iy": input.loc.y, "iw": input.size.w, "ih": input.size.h,
+                "min_w": limits.0.w, "min_h": limits.0.h, "max_w": limits.1.w, "max_h": limits.1.h,
+            });
+            if w.sent_geo.as_ref() != Some(&geo_msg) {
+                w.sent_geo = Some(geo_msg.clone());
+                pre.push(crate::web::text(geo_msg.to_string()));
+            }
+            if changed.is_empty() {
+                for m in pre {
+                    let _ = out.send(m);
+                }
+                // The app may draw on at the next refresh.
+                w.stream.callback_due = true;
+                let t = w.stream.callback_slot(max_fps, now).unwrap_or(now);
+                wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+                state.content_taken(&root, Some(shown));
+                continue;
+            }
+            taken = Some(root.clone());
+            // What every video frame is sent with.
+            let video = |stream: &mut WinStream, img: Picture, (iw, ih): (u32, u32)| {
+                stream.note_lossy(pixels::R::new(0, 0, iw as i32, ih as i32));
+                Work::Video {
+                    img,
+                    key: std::mem::take(&mut stream.need_key),
+                    kbps: WinStream::video_kbps(net, iw, ih, max_fps, game),
+                    fps: max_fps,
+                    encoder: net.prefs.video,
+                    render_node: render_node.clone(),
+                    time_ms: start.elapsed().as_millis() as i64,
+                    half: !fullscreen && WinStream::half_video(&net.prefs, iw, ih, scale),
+                }
+            };
+            match changed {
+                Composed::Gpu(shot) => {
+                    let Some(shot) = shot else { continue };
+                    w.stream.drawn(shot.share, now);
+                    let size = (shot.w, shot.h);
+                    (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
+                }
+                Composed::Pixels(changed) => {
+                    let Some(img) = w.canvas.img.as_ref() else { continue };
+                    let rects: Vec<pixels::R> = changed.iter().map(|&(x, y, cw, ch)| pixels::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
+                    let work = match w.stream.plan(net, img, &rects, crate::wayland::timing::content_of(&root), now) {
+                        None => {
+                            let copy = pixels::Image { w: img.w, h: img.h, px: img.px.clone() };
+                            video(&mut w.stream, Picture::Pixels(copy), (img.w, img.h))
+                        }
+                        Some(plans) => Work::Still(
+                            rects
+                                .iter()
+                                .zip(plans)
+                                .map(|(&r, plan)| {
+                                    if plan.codec == crate::picture::encoder::Codec::Jpeg {
+                                        w.stream.note_lossy(r);
+                                    }
+                                    crate::picture::encoder::Region {
+                                        x: r.x as u32,
+                                        y: r.y as u32,
+                                        img: pixels::Image { w: r.w as u32, h: r.h as u32, px: pixels::extract(img, r) },
+                                        codec: plan.codec,
+                                        quality: plan.quality,
+                                    }
+                                })
+                                .collect(),
+                        ),
+                    };
+                    (img.w, img.h, work)
+                }
+            }
+        } else {
+            // Re-send what was sent lossily, now that it's settled.
+            if w.canvas.behind() {
+                // It was drawn on the GPU: read it, once.
+                let root = w.wl.clone();
+                let t0 = std::time::Instant::now();
+                if surfaces::read_tree(&root, state.gpu.as_mut()) {
+                    w.stream.log.read(t0.elapsed());
+                }
+                if frame::compose_window(&root, scale, &mut w.canvas, false).is_none() {
+                    continue;
+                }
+            }
+            w.canvas.free_targets();
+            let Some(img) = w.canvas.img.as_ref() else { continue };
+            let bounds = pixels::R::new(0, 0, img.w as i32, img.h as i32);
+            let lossy = w.stream.lossy.take().and_then(|r| r.intersect(bounds));
+            if w.stream.video {
+                w.stream.leave_video(now);
+            }
+            let Some(r) = lossy else { continue };
+            tracing::trace!("window {id}: refining {r:?}");
+            let codec = if net.budget_kbps() >= 150_000.0 || !net.caps.webp { crate::picture::encoder::Codec::Png } else { crate::picture::encoder::Codec::Webp };
+            let px = pixels::extract(img, r);
+            let region = crate::picture::encoder::Region { x: r.x as u32, y: r.y as u32, img: pixels::Image { w: r.w as u32, h: r.h as u32, px }, codec, quality: 100 };
+            (img.w, img.h, Work::Still(vec![region]))
+        };
+        let seq = w.stream.sent_seq.wrapping_add(1);
+        let job = Job { out, pre, id, seq, buf_w: img_w, buf_h: img_h, work };
+        w.stream.submit(job, &enc_done);
+        // Let the client draw the next frame now if another may be in
+        // flight; otherwise when the browser catches up.
+        let release = w.stream.unacked() < max_in_flight;
+        if release {
+            w.stream.callbacks_pending = false;
+            state.release_callbacks(id, now);
+        } else {
+            w.stream.hold_app(now);
+        }
+        if let Some(root) = taken {
+            state.content_taken(&root, Some(shown));
+        }
+    }
+    if let Some(t) = wake {
+        state.pump_at(t);
+    }
+}
+
+/// An encoder thread finished a frame.
+pub fn frame_encoded(state: &mut State, d: crate::picture::encoder::Done) {
+    if let Some(w) = state.win_mut(d.id) {
+        w.stream.encoded(&d);
+        if d.gpu_failed {
+            // Compose all of it again, our way.
+            w.canvas = Default::default();
+            w.stream.need_key = true;
+            w.dirty = true;
+        }
+    }
+    release_window(state, d.id);
+    state.queue_pump();
+}
+
+/// Owed frame callbacks go out once the window may send again.
+pub(super) fn release_window(state: &mut State, id: u32) {
+    let max_in_flight = state.net.in_flight();
+    let Some(w) = state.win_mut(id) else { return };
+    if w.hidden {
+        return; // paced in pump_frames
+    }
+    if w.stream.callbacks_pending && w.stream.unacked() < max_in_flight {
+        state.release_callbacks(id, std::time::Instant::now());
+    }
+}
