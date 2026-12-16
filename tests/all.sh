@@ -1,6 +1,6 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
-# the release build without warnings, the page's size budget, clippy, the
+# the docs' paths, the release build without warnings, the page's size budget, clippy, the
 # unit tests, the web client's typecheck and unit tests, then the wire tests (tests/wire) and
 # the browser tests (tests/browser), each with WebDEs of its own on spare
 # ports (tests/README.md). Run inside `nix develop`:
@@ -41,6 +41,7 @@ bundle() {
     [ "$size" -le "$BUNDLE_BUDGET" ]
 }
 
+run docs python3 tests/docs.py
 run build build
 run bundle bundle
 run clippy cargo clippy --workspace --all-targets --quiet -- -D warnings

@@ -15,7 +15,7 @@ For apps (what WebDE runs inside a shell, and how they fit in) see [APPS.md](APP
   the sessions, draws app windows into canvases, sends them input, plays their sound,
   forwards controllers and manages the windows (placement, stacking, maximize, fitting). No
   React; React shells use the hooks in `@webde/client/react`. Its entry point,
-  [`src/index.ts`](../web/packages/client/src/index.ts), lists everything a shell may use:
+  [`web/packages/client/src/index.ts`](../web/packages/client/src/index.ts), lists everything a shell may use:
   anything not exported there is internal and may change.
 - **The default shell** (`web/packages/shell`, `@webde/shell`): a Vite + React app built on
   the library. The full-featured reference: when unsure how something is done, look there.
@@ -185,17 +185,17 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Feature | Library | Default shell |
 |---|---|---|
 | Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/bar/Sessions.tsx` |
-| Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/thumb.tsx` |
-| Apps' global shortcuts (GlobalShortcuts portal) | `session.appShortcuts`, `shortcutRequests`, `appShortcutsDone`, `setAppShortcut`, `forgetAppShortcuts`; the library catches the keys; `fromXdgTrigger` for an app's suggested keys | `components/AppShortcuts.tsx` |
-| Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/WindowSwitcher.tsx` |
-| Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/Sound.tsx` |
-| Media players | `session.media`, `mediaAction` | `components/Media.tsx` |
+| Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/windows/thumb.tsx` |
+| Apps' global shortcuts (GlobalShortcuts portal) | `session.appShortcuts`, `shortcutRequests`, `appShortcutsDone`, `setAppShortcut`, `forgetAppShortcuts`; the library catches the keys; `fromXdgTrigger` for an app's suggested keys | `components/dialogs/AppShortcuts.tsx` |
+| Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/windows/WindowSwitcher.tsx` |
+| Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/bar/Sound.tsx` |
+| Media players | `session.media`, `mediaAction` | `components/bar/Media.tsx` |
 | Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |
 | Connection and stream numbers | `session.status`, `stats`, `net` | `components/bar/Status.tsx` |
-| Streaming choices (this browser's, over the server's defaults) | `streamPrefs` (`prefs`, `update`, `setResolution`, `reset`; an emitter) | `components/QuickSettings.tsx`, `components/settings/streaming.tsx` |
+| Streaming choices (this browser's, over the server's defaults) | `streamPrefs` (`prefs`, `update`, `setResolution`, `reset`; an emitter) | `components/bar/QuickSettings.tsx`, `components/settings/streaming.tsx` |
 | Notifications | `session.notifications` (popped up now), `notificationList` (all still open, newest first), `notificationAction`, `hideNotification`, `closeNotification`, `clearNotifications` | `components/Notifications.tsx` |
-| Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/FileDialog.tsx` |
-| Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/Auth.tsx` |
+| Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/dialogs/FileDialog.tsx` |
+| Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/dialogs/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |
 | Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them. A binding carries what its action needs (`command`; `app` and `send`; `steps`; `notify`), and the action gets it as `binding`. An action with `sharesKeys` (a multibind) makes its keys run every binding and app's shortcut on them; `shortcuts.trigger(keys)` does the same without the keys | `shell/shortcuts.ts`, `components/settings/shortcuts.tsx` |
 | Keys sent to an app (global keys for apps without the portal) | `session.sendKeys(windowId, keyCodes('Ctrl+Shift+KeyM'))`: the window gets them though another has the keyboard | `shell/shortcuts.ts` (`send`), `components/bar/apps.tsx` (`windowsOf`) |

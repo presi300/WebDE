@@ -6,18 +6,58 @@ are.
 
 ## Where new code goes
 
-- **In the file whose job it is.** Each file starts with a header saying what it's for.
-  If the new code doesn't fit any header, it gets a new file with a header of its own.
+First see if a file already has the job: each starts with a header saying what it's for
+([ARCHITECTURE.md](ARCHITECTURE.md#where-things-live) lists them all). Code that fits no
+header gets a new file.
+
+### Where a new file goes
+
+| You're adding | It goes in |
+|---|---|
+| something the server does for every session, or for the machine | `src/server/` |
+| an HTTP endpoint | its area's file in `src/server/api/` |
+| who may log in, and how | `src/login/` |
+| a Wayland protocol, or something for X11 apps | `src/wayland/`, a file per protocol (small ones that belong together share one) |
+| a kind of input device | `src/input/` |
+| how windows are drawn, encoded or sent | `src/picture/` |
+| sound | `src/sound/` |
+| something apps reach over D-Bus | `src/services/` |
+| the life of a session: its apps, saving, recovery | `src/session/` |
+| something both the server and the sessions use | `src/`, next to `main.rs` (nothing else goes there) |
+| how the page talks to WebDE, or anything another shell would need too | `web/packages/client/src/` |
+| a part of the default shell's screen | its folder in `web/packages/shell/src/components/` |
+| a button, field, menu… that says nothing about WebDE | `web/packages/shell/src/kit/` (see [COMPONENTS.md](COMPONENTS.md)) |
+| a setting's row | its section's file in `web/packages/shell/src/components/settings/` |
+| a unit test | with the code: `#[cfg(test)]` in Rust (`<module>/tests.rs` when it's long), `name.test.ts` next to `name.ts` |
+| a test of what apps or a browser see | `tests/wire/` or `tests/browser/` (see [tests/README.md](../tests/README.md)) |
+| a small app for tests | `tests/apps/` |
+| packaging | `nix/`, or `contrib/` for everyone else |
+
+- **A new file** starts with a header: what it's for, and anything surprising about how it
+  works. Then it's listed in ARCHITECTURE.md, and a Rust one in its folder's `mod.rs`.
+- **A new folder** is worth it for three files or more with one job, described in a sentence
+  without "and other things". Its `mod.rs` says that sentence. Two levels are enough:
+  `src/<job>/<file>.rs`.
+- **Names:** Rust files `snake_case.rs`. In the shell, `PascalCase.tsx` for a file named
+  after the component in it, `camelCase.ts(x)` for the rest. Tests `test_topic.py` and
+  `topic.spec.ts`. A name says the job, not the technique (`clipboard`, not `utils`).
+- **Moving a file** is a commit of its own with no other change, so it's easy to check and
+  Git keeps its history. `tests/docs.py` (part of `tests/all.sh`) finds paths in the docs
+  that no longer exist.
+
+### Inside the parts
+
 - **Server API:** one file per area under `src/server/api/`. Each area has a `route()` that
   returns an `Answer`; `NoRoute` passes the request to the next area. A new endpoint goes
   in its area's file. A new area is a new file plus one entry in the list in
   `src/server/api/mod.rs`.
-- **Server modules:** the children of `src/server/` use `use super::*`. Their items are
+- **Server modules:** those that answer requests (`http.rs`, `login.rs`, `proxy.rs`,
+  `shell.rs`, `api/`) use `use super::*`. Their items are
   `pub(super)` unless something outside the server needs them.
 - **The client library and the shell** (`web/packages/client`, `web/packages/shell`): the
-  library never imports the shell or React (React hooks go in its `src/react.ts`). What it
+  library never imports the shell or React (React hooks go in its `react.ts`). What it
   needs from the shell is supplied to it (`setPrompts`, `look`). The shell imports it only
-  as `@webde/client` (its `src/index.ts`); export what a shell needs there.
+  as `@webde/client` (its `index.ts`); export what a shell needs there.
 - **Session layers** (`web/packages/client/src/session/`): a feature goes in the layer it belongs to
   (connection → windows → move → pointer → keyboard → Session). Something needed from a
   later layer is declared `abstract` in the earlier one, so tsc checks that it's provided.
@@ -137,6 +177,7 @@ How to run and write them: [tests/README.md](../tests/README.md).
    - `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
      clean;
    - `cargo test --workspace`;
+   - every path the docs mention exists (`tests/docs.py`);
    - `cd web && npm run typecheck` and `npm test` (the page's unit tests);
    - the wire tests and the browser tests (`tests/wire.sh`, `tests/browser.sh`; each runs
      alone too).

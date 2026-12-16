@@ -34,7 +34,7 @@ remember); `pointer-gestures`, `tablet-v2` and `xwayland-keyboard-grab` (see Tou
 pinch, Pens and X11 apps); `security-context` (see Sandboxed apps); `wl_touch` and drag and drop on
 `wl_data_device`.
 
-**Frame timing** (`src/timing.rs`): a window's frame counts as shown when it's composed and
+**Frame timing** (`src/wayland/timing.rs`): a window's frame counts as shown when it's composed and
 handed to the encoder, at most `stream.max_fps` times a second on a steady grid; that rate
 is the refresh apps are told. Apps get that time for each frame (`wp_presentation`, on the
 monotonic clock), and frames they queue go out one per refresh (`fifo`, which Mesa's Vulkan
@@ -44,7 +44,7 @@ discarded and queued ones move on about once a second; with no page connected, a
 doesn't. A window that says it shows a game or a video (`content-type`) goes to video at its
 first big change, and one that says it shows a photo stays with stills unless it keeps moving.
 
-**Windows apps remember** (`xdg-session-management`, `src/app_sessions.rs`): an app names its
+**Windows apps remember** (`xdg-session-management`, `src/wayland/app_sessions.rs`): an app names its
 windows, and one it opens again by the same name comes back with its place and size, snapped
 or maximized. Opened anew it's on the desktop shown, in front; recovered or restored, it's on
 its own desktop, stacked as it was. Kept in `app-windows/` next to the logs (the 200 most
@@ -67,7 +67,7 @@ a click on a window gives it back. WebDE's own shell doesn't use layer surfaces.
 several outputs (there's one, the browser's desktop area); in phone sessions they're
 placed the same way, over the full-screen apps.
 
-**Sandboxed apps** (`security-context`, `src/sandbox.rs`): Flatpak apps reach the session
+**Sandboxed apps** (`security-context`, `src/wayland/sandbox.rs`): Flatpak apps reach the session
 through a socket of their own, so WebDE knows them. They get everything other apps do except
 the clipboard tools' protocols (`ext-data-control`, `wlr-data-control`), with which an app can
 read the clipboard whenever it changes; ordinary copy and paste works. X11 apps aren't told
@@ -173,7 +173,7 @@ protocols for desktop shells (the browser is the shell).
 - **Touchpad pinch**: two fingers pinching over a window reach its app as a pinch
   (`pointer-gestures`), so it zooms; Safari also says how far they turn. Browsers don't
   report other gestures (swipes with three fingers, resting fingers).
-- **Pens** (`tablet-v2`, `src/pen.rs`): an app that knows pens gets the pen's pressure, tilt,
+- **Pens** (`tablet-v2`, `src/input/pen.rs`): an app that knows pens gets the pen's pressure, tilt,
   turn, side buttons and eraser, and every movement the browser saw between frames. Any
   other app gets a mouse: the tip is the left button, the side button the right. Not done:
   a drag and drop can't be started with a pen in an app that knows pens (smithay only takes
@@ -1071,7 +1071,7 @@ About → Logs opens them in the browser.
 Each line carries a time (UTC), a level and the part of WebDE it comes from. The level
 (`log_level`, `WEBDE_LOG`, `--log-level`, or Settings → System → Log level) is `info` by default; use
 `debug` while chasing a problem (applies to new sessions; the server's after a restart).
-`RUST_LOG` takes a full filter instead (e.g. `webde::stream=trace,info`). A log is cut at
+`RUST_LOG` takes a full filter instead (e.g. `webde::picture::stream=trace,info`). A log is cut at
 10 MB (5 MB for apps' output), keeping the previous part as `<name>.1`. Logs of the 10 most
 recent sessions are kept, and the 30 most recent crash reports.
 
@@ -1091,7 +1091,7 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md) (how the parts fit, where things l
 done).
 
 The web client is npm workspaces in `web/`: the client library (`packages/client`), the
-default shell (`packages/shell`) and the example shell (`examples/minimal-shell`; building
+default shell (`packages/shell`) and the example shell (`web/examples/minimal-shell`; building
 a shell of your own: [SHELLS.md](SHELLS.md)). To work on the shell with hot reload, run a WebDE of
 your own on a spare port (not the one you use) and point the dev server at it:
 

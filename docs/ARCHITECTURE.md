@@ -13,12 +13,12 @@ embedded in it at build time (`build.rs`). The binary runs in one of three roles
 
 - **The front server** (plain `webde`): serves the web client and its JSON API, logs
   browsers in, starts and ends sessions, and connects browser tabs to them. It's also the
-  polkit authentication agent (`src/polkit.rs`). It holds no desktop state.
+  polkit authentication agent (`src/server/polkit.rs`). It holds no desktop state.
   (`src/server/`)
 - **A session** (`webde --session-id <id>`, started by the server): one desktop. It's a
   headless Wayland compositor built on [Smithay](https://github.com/Smithay/smithay), with
   its own Xwayland, private D-Bus bus, sound devices, tray host and portal backend. It
-  streams window contents to the browser and does what the browser tells it. (`src/main.rs`
+  streams window contents to the browser and does what the browser tells it. (`src/session/mod.rs`
   sets it up; most of `src/` is its parts.)
 - **A command-line tool** (`--login-link`, `--pair`, `--set-password`, `--report`, …):
   runs once and exits, mostly by reading and writing files the server also reads.
@@ -44,7 +44,7 @@ browser tab (web/)            front server          session (one per desktop)
 **The kiosk** is WebDE on the machine's own screen. A login-screen session
 (`nix/session.nix`) starts the server, then sway running Chromium full screen. Chromium
 logs in with a one-time token from `webde --kiosk-token`. To WebDE it's an ordinary
-browser on loopback. `src/kiosk.rs` turns the `[kiosk]` settings into a sway config
+browser on loopback. `src/server/kiosk.rs` turns the `[kiosk]` settings into a sway config
 snippet and reloads sway.
 
 Other ways to run it:
@@ -60,13 +60,13 @@ Other ways to run it:
    settings travel as TOML in `WEBDE_SESSION_CONFIG`. The session runs in a process
    session of its own (`setsid`): the server's terminal and its exit don't reach it
    (`src/sessions.rs`).
-2. **Set-up** (`run_session` in `src/main.rs`):
-   - the Wayland display and its globals (`src/state.rs`, `src/protocols.rs`)
-   - Xwayland (`src/xwayland.rs`)
-   - the private D-Bus bus (`src/dbus.rs`)
-   - the sound devices (`src/audio.rs`)
-   - the tray and notification host (`src/tray.rs`)
-   - the portal backend (`src/portal.rs`)
+2. **Set-up** (`run` in `src/session/mod.rs`):
+   - the Wayland display and its globals (`src/session/state.rs`, `src/wayland/protocols.rs`)
+   - Xwayland (`src/wayland/xwayland.rs`)
+   - the private D-Bus bus (`src/services/dbus.rs`)
+   - the sound devices (`src/sound/audio.rs`)
+   - the tray and notification host (`src/services/tray.rs`)
+   - the portal backend (`src/services/portal.rs`)
 
    It then writes `<id>.run.json` (pid, display names) and listens on `<id>.sock`.
 3. **The event loop** (calloop) does all compositor work on one thread. Its sources:
@@ -86,11 +86,11 @@ Other ways to run it:
    devices, removes its files and exits, and its apps lose their display. A session that
    dies unexpectedly leaves a crash report (`src/logging.rs`).
 
-While it runs, helpers that die are started again (`src/restart.rs`: Xwayland, the bus,
+While it runs, helpers that die are started again (`src/session/restart.rs`: Xwayland, the bus,
 the sound devices), a watchdog thread notices a stuck main loop and keeps the
-`<id>.alive` heartbeat the server reads for `responding` (`src/watchdog.rs`), and the
+`<id>.alive` heartbeat the server reads for `responding` (`src/session/watchdog.rs`), and the
 layout (apps and windows) is saved every 10 s for restoring it after a crash or a
-shutdown (`src/layout.rs`). A restored session has its old id, and `WEBDE_SESSION_RESTORE`
+shutdown (`src/session/layout.rs`). A restored session has its old id, and `WEBDE_SESSION_RESTORE`
 set: it starts the saved apps again and gives their windows, as they appear, their saved
 size and `wm`.
 
@@ -101,20 +101,20 @@ device shows the desktop as it was.
 ## Life of a frame
 
 1. An app commits a buffer. Shared memory is copied at once; a GPU dmabuf is kept, and
-   `src/gpu.rs` reads it back only when its window is composed, so frames that are never
+   `src/picture/gpu.rs` reads it back only when its window is composed, so frames that are never
    sent cost nothing. Buffers replaced before that go back to the app once per refresh
    (`frame::free_spent_paced`): a game without VSync draws a few frames per refresh, not
-   thousands. One that's on screen as video stays with us until the next one is. `src/state.rs` marks the window dirty.
+   thousands. One that's on screen as video stays with us until the next one is. `src/session/state.rs` marks the window dirty.
 2. Every `TICK`, `browser::pump_frames` goes over the dirty windows. If the window isn't
-   waiting on unacknowledged frames, `src/frame.rs` flattens its surface tree (root and
+   waiting on unacknowledged frames, `src/picture/frame.rs` flattens its surface tree (root and
    subsurfaces) into one image and finds the changed rectangle. A window that's being
    sent as video isn't read back at all if the GPU also encodes it: `frame::draw_window`
    draws its surfaces into a GPU buffer of ours (`gpu::Targets`), and the encoder takes
    that. The window's image falls behind meanwhile; `compose_window` catches up, with one
    read, when it's needed again: the window settles and is sharpened, it turns
    see-through, or the encoder is behind and no buffer is free.
-3. `src/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
-   for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/video.rs`,
+3. `src/picture/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
+   for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/picture/video.rs`,
    VAAPI or x264) for windows that keep changing. The job goes to the window's encoder
    thread, so the event loop moves on. For a window drawn on the GPU, that thread waits
    for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`)
@@ -148,11 +148,11 @@ other binary kinds; REFERENCE.md lists them.
 3. `web/packages/client/src/session/keyboard.ts` maps the key's `code` to a Linux evdev code
    (`web/packages/client/src/session/evdev.ts`), applies the shortcut settings (`keys.ts`) and sends
    `{t:'key', code, pressed}`. Text from input methods and phone keyboards goes as
-   `ime_preedit`/`ime_commit`/`text` instead (`src/ime.rs`).
-4. In the session, `src/web.rs` passes the message to the event loop. `src/browser.rs`
+   `ime_preedit`/`ime_commit`/`text` instead (`src/input/ime.rs`).
+4. In the session, `src/web.rs` passes the message to the event loop. `src/session/browser.rs`
    (`In::Key`) feeds it to the Smithay seat's keyboard, with the keymap from the
    `[keyboard]` settings. Smithay sends it to the focused window. For X11 windows,
-   `src/focus.rs` and Xwayland do the rest.
+   `src/wayland/focus.rs` and Xwayland do the rest.
 
 Pointer input follows the same path (`pointer.ts` → `motion`/`button`/`axis`/`pinch`/`pen` →
 `In::…` → the seat). Coordinates are window-local, because only the page knows where windows are.
@@ -160,10 +160,10 @@ Focus works the same way: the page decides and sends `focus`.
 
 ## Logging in
 
-- `src/access.rs`: who may use WebDE. One-time login links, device cookies (only their
+- `src/login/access.rs`: who may use WebDE. One-time login links, device cookies (only their
   hash is stored, in `devices.json`), local logins, locking.
-- `src/password.rs`: the password that unlocks a locked device.
-- `src/trust.rs` and `crates/webde-ticket/`: login services (WebDE-auth), their pairing,
+- `src/login/password.rs`: the password that unlocks a locked device.
+- `src/login/trust.rs` and `crates/webde-ticket/`: login services (WebDE-auth), their pairing,
   and the signed tickets they issue.
 - `src/server/login.rs`: the HTTP side (`/login`, `/handoff`, the login service's calls).
 - `src/server/parse.rs`: everything read from a browser before it's trusted (fuzzed).
@@ -173,69 +173,111 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 
 ## Where things live
 
+The binary is two programs in one: the **server**, and a **session** (a desktop), each its
+own process. `src/` has a folder per job. The top level holds only what picks between them
+and what both use. [CONVENTIONS.md](CONVENTIONS.md#where-a-new-file-goes) says where a new
+file goes.
+
+| Folder | Runs in | What it's for |
+|---|---|---|
+| `src/*.rs` | both | the start, and what both use |
+| `src/server/` | server | the web server and its API, and what's about the machine, not one session |
+| `src/login/` | server | who may use WebDE |
+| `src/session/` | session | a desktop: its set-up, state, apps and recovery |
+| `src/wayland/` | session | the protocols apps speak |
+| `src/input/` | session | input that takes more than handing it to the app |
+| `src/picture/` | session | windows on their way to the browser |
+| `src/sound/` | session | sound devices, streaming, volumes |
+| `src/services/` | session | what apps get over D-Bus |
+
+**Used by both** (`src/`):
+
+| File | What it does |
+|---|---|
+| `main.rs` | picks the role; the command-line tools (login links, pairing, passwords) |
+| `config.rs` | the settings and their built-in defaults; command-line options |
+| `settings.rs` | the settings' layers (built-in, system defaults, config.toml, command line), where each value comes from, saving changes |
+| `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |
+| `web.rs` | the session's socket: accepting browser connections |
+| `icons.rs` | app icons (the session's window icons, the server's app list) |
+| `logging.rs` | log files, levels, crash reports, bug reports |
+
 **Server** (`src/server/`):
 
 | File | What it does |
 |---|---|
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
 | `http.rs` | connections, request heads and bodies, responses and their headers |
+| `tls.rs` | HTTPS: the certificate, and the TLS relay |
 | `shell.rs` | the shell's files: built in (the `embedded-shell` feature) or from `shell_dir` |
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`; `mod.rs` runs the common checks |
+| `kiosk.rs` | the kiosk's sway settings |
+| `monitor.rs` | the system monitor's numbers, and ending a process from it |
+| `cursors.rs` | cursor themes, served to the page as images |
+| `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
+| `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
 
-**Session** (`src/`):
+**Login** (`src/login/`): `access.rs`, `password.rs`, `trust.rs` (see "Logging in" above).
+
+**Session** (`src/session/`):
 
 | File | What it does |
 |---|---|
-| `main.rs` | picks the role; the session's set-up and event loop |
+| `mod.rs` | the session's set-up and event loop |
 | `state.rs` | compositor state, core protocol handlers (surfaces, xdg-shell, seat, output) |
+| `browser.rs` | everything that crosses the socket: input, window-manager messages, the frame pump |
+| `procs.rs` | the session's running apps, including ones without windows |
+| `layout.rs` | saving the session's apps and windows, and bringing them back |
+| `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
+| `watchdog.rs` | noticing a stuck main loop; the heartbeat behind `responding` |
+
+**Protocols** (`src/wayland/`):
+
+| File | What it does |
+|---|---|
 | `protocols.rs` | smaller protocol handlers: decorations, dmabuf, activation, viewporter, scaling |
 | `extras.rs` | idle inhibit/notify, dialogs, shortcut inhibitors, bell |
+| `layer.rs` | wlr-layer-shell (bars, launchers, overlays from apps) |
+| `timing.rs` | when frames are shown: presentation-time, fifo, commit-timing, content-type |
 | `yuv.rs` | how video players' GPU buffers encode colours (color-representation) |
 | `toplevel_icon.rs`, `toplevel_drag.rs` | icons apps give their windows; windows that go with a drag and drop |
 | `app_sessions.rs` | apps that remember their windows (xdg-session-management, its code made from `protocol/`'s XML) |
-| `layer.rs` | wlr-layer-shell (bars, launchers, overlays from apps) |
-| `xwayland.rs`, `focus.rs` | X11 apps, and keyboard focus for both kinds of window |
-| `web.rs` | the session's socket: accepting browser connections |
-| `browser.rs` | everything that crosses the socket: input, window-manager messages, the frame pump |
-| `frame.rs` | copying buffers, flattening surface trees, diffing, still-image encoding |
-| `gpu.rs` | importing and reading back GPU buffers |
-| `stream.rs` | codec choice, encoder threads, flow control, bandwidth estimate |
-| `video.rs` | H.264 through FFmpeg |
-| `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
+| `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
 | `sandbox.rs` | telling sandboxed apps (Flatpak) apart, and what they don't get |
+| `xwayland.rs`, `focus.rs` | X11 apps, and keyboard focus for both kinds of window |
+
+**Input** (`src/input/`):
+
+| File | What it does |
+|---|---|
+| `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
 | `pen.rs` | pens: as a tablet for apps that know them, as a mouse for the others |
 | `ime.rs` | text-input-v3 from the browser's input method |
-| `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
-| `audio.rs`, `opus.rs`, `mixer.rs` | the session's sound devices and streaming (Opus encoding through FFmpeg's libopus); volumes |
+| `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
+
+**Picture** (`src/picture/`):
+
+| File | What it does |
+|---|---|
+| `frame.rs` | copying buffers, flattening surface trees, diffing, still-image encoding |
+| `gpu.rs` | GPU buffers: importing, drawing windows with them, reading them back |
+| `stream.rs` | codec choice, quality, encoder threads, flow control, bandwidth estimate |
+| `video.rs` | H.264 through FFmpeg |
+
+**Sound** (`src/sound/`): `audio.rs` (the session's sound devices and streaming them),
+`opus.rs` (Opus encoding through FFmpeg's libopus), `mixer.rs` (volumes).
+
+**Services** (`src/services/`):
+
+| File | What it does |
+|---|---|
 | `dbus.rs` | the private session bus |
 | `tray.rs` | StatusNotifierItem host and notifications |
 | `media.rs` | MPRIS players, for the page's media controls |
 | `portal.rs` | WebDE's xdg-desktop-portal backend (file chooser, settings, global shortcuts, …) |
-| `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
-| `procs.rs` | the session's running apps, including ones without windows |
-| `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
-| `watchdog.rs` | noticing a stuck main loop; the heartbeat behind `responding` |
-| `layout.rs` | saving the session's apps and windows, and bringing them back |
-
-**Used by the server, or by both** (`src/`):
-
-| File | What it does |
-|---|---|
-| `config.rs` | the settings and their built-in defaults; command-line options |
-| `settings.rs` | the settings' layers (built-in, system defaults, config.toml, command line), where each value comes from, saving changes |
-| `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |
-| `access.rs`, `password.rs`, `trust.rs` | logging in (see above) |
-| `tls.rs` | HTTPS: the certificate, and the TLS relay |
-| `kiosk.rs` | the kiosk's sway settings |
-| `monitor.rs` | the system monitor's numbers, and ending a process from it |
-| `icons.rs` | app icons (the session's window icons, the server's app list) |
-| `cursors.rs` | cursor themes, served to the page as images |
-| `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
-| `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
-| `logging.rs` | log files, levels, crash reports, bug reports |
 
 **Web client** (`web/`, npm workspaces): a client library that a shell is built on
 (`packages/client`, `@webde/client`), and the default shell around it (`packages/shell`,
@@ -244,7 +286,7 @@ to the server and the sessions, draws app windows, sends them input and manages 
 has no React and never imports the shell, which imports it only as `@webde/client` (and
 `@webde/client/react` for the hooks, `@webde/client/base.css` for the styles its elements
 need). Any shell built on it can be served instead of the default one (`shell_dir`; see
-[SHELLS.md](SHELLS.md)); `examples/minimal-shell` is one, with no framework.
+[SHELLS.md](SHELLS.md)); `web/examples/minimal-shell` is one, with no framework.
 
 In `packages/client/src/`:
 
@@ -275,31 +317,34 @@ In `packages/shell/src/`:
 | `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, lists to put in order, choosers (cards with pictures, colours, levels), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 
-The components (`web/packages/shell/src/components/`):
+The components (`web/packages/shell/src/components/`), a folder per part of the screen:
 - `bar/`: the bars (`Bar.tsx`) and their modules (`modules.tsx`: the list, with names,
   icons, options and views): the launcher (`AppMenu.tsx`; its categories, search,
   Frequent row and keys in `launcher.ts`), the task manager
-  (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the status menu
-  (`Status.tsx`), sessions, tray and running apps, clock and calendar
-- `thumb.tsx`: a window's still and icon (task manager previews, the window switcher, the
-  mobile app switcher)
-- `WindowSwitcher.tsx`: the window switcher (Alt+Tab)
-- `AppShortcuts.tsx`: the dialog when an app asks for global shortcuts (their list is in
-  Settings → Keyboard shortcuts, `settings/shortcuts.tsx`, with the editors in
-  `settings/shortcutEditor.tsx`)
-- `Desktop.tsx`: wallpaper, icons, desktop widgets
-- `SessionDesktop.tsx`: one session's windows
-- `Windows.tsx`: window frames and popups
-- `Mobile.tsx`: the mobile shell
-- `WebApps.tsx`: opens Settings and the system monitor (each loaded on first use)
-- `settings/`: Settings: every setting as data (`model.ts`: label, description, search words, section, advanced, where it's kept, its control), the sections' lists (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the pictures of choices (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for system settings (`state.tsx`)
-- `Devices.tsx`: devices, and the login and lock screens
-- `Kiosk.tsx`: the kiosk's settings (in Displays & input; its shortcuts in Keyboard shortcuts)
-- `Sound.tsx`, `Media.tsx`: sound and media
-- `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history; `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
-- `FileDialog.tsx`: apps' file dialogs
-- `Auth.tsx`: password prompts
-- `ui.tsx`: shared pieces (icons, popovers, menus, dialogs, toasts)
+  (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the quick settings
+  (`QuickSettings.tsx`), the status menu (`Status.tsx`), sound and media (`Sound.tsx`,
+  `Media.tsx`), sessions, tray and running apps, clock and calendar
+- `windows/`: one session's windows (`SessionDesktop.tsx`), their frames and popups
+  (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), virtual desktops
+  (`Desks.tsx`), and a window's still and icon, as every list of windows shows them
+  (`thumb.tsx`)
+- `overview/`: the overview: every window and virtual desktop at a glance
+- `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
+  shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts)
+- `login/`: devices, and the login and lock screens (`Devices.tsx`)
+- `settings/`: Settings: every setting as data (`model.ts`: label, description, search
+  words, section, advanced, where it's kept, its control), the sections' lists
+  (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
+  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the kiosk's
+  (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
+  (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for
+  system settings (`state.tsx`)
+- `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history;
+  `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
+- on their own: the desktop behind the windows (`Desktop.tsx`: wallpaper, icons, widgets),
+  the mobile shell (`Mobile.tsx`), notifications (`Notifications.tsx`), opening Settings
+  and the system monitor (`WebApps.tsx`, each loaded on first use), and shared pieces
+  (`ui.tsx`: icons, menus, dialogs, toasts)
 
 `Session` is built in layers, one file each, every layer extending the one before:
 `connection.ts` → `windows.ts` → `move.ts` → `pointer.ts` → `keyboard.ts` → `Session.ts`.
