@@ -89,7 +89,18 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   `_NET_SUPPORTED`. WebDE calls it from `tell_x11_work_area` (`src/layer.rs`).
 - *Checked by:* `x11_screen` in `tests/session_test.py`.
 
-**6. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
+**6. `src/backend/allocator/dmabuf.rs`, `egl/display.rs`, `renderer/gles`: how a YUV buffer
+encodes colours. Ours, not from Smithay.**
+
+- *Why:* video players hand over frames as brightness and colour (YUV). The graphics driver
+  turns them into RGB, and without being told it assumes the encoding of old TV (BT.601), so
+  HD video came out with wrong colours. Only the code that imports the buffer can tell it.
+- *What:* `Dmabuf::set_yuv_encoding` (with `YuvEncoding` and `YuvMatrix`), passed on as EGL
+  hints in `create_image_from_dmabuf`. A buffer already imported with another encoding is
+  imported again. WebDE sets it in `src/yuv.rs`.
+- *Checked by:* `gpu` in `tests/session_test.py`.
+
+**7. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
 copy in the repo, and `tests/all.sh` allows none. This doesn't change what the code does.
 
@@ -102,4 +113,4 @@ unpacked release in `RELEASE`:
     diff -ruN -x .cargo-ok RELEASE smithay > smithay.patch
 
 The copy is meant to be temporary: it should move to a git repository of its own, and go
-away once WebDE uses a Smithay with these fixes (5 would have to be offered to them; both in `future_work.md`, item 30).
+away once WebDE uses a Smithay with these fixes (5 and 6 would have to be offered to them; both in `future_work.md`, item 30).

@@ -1,6 +1,6 @@
 diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
---- RELEASE/Cargo.toml	2026-12-11 02:25:38.044419883 +0100
-+++ smithay/Cargo.toml	2026-12-11 01:01:23.404163824 +0100
+--- RELEASE/Cargo.toml	2026-12-16 01:29:17.150915881 +0100
++++ smithay/Cargo.toml	2026-12-16 01:29:17.186370027 +0100
 @@ -433,3 +433,10 @@
  [profile.release-with-debug]
  debug = 2
@@ -12,9 +12,169 @@ diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
 +unused_imports = "allow"
 +deprecated = "allow"
 +function_casts_as_integer = "allow"
+diff -ruN -x .cargo-ok RELEASE/src/backend/allocator/dmabuf.rs smithay/src/backend/allocator/dmabuf.rs
+--- RELEASE/src/backend/allocator/dmabuf.rs	2026-12-16 01:29:17.152233438 +0100
++++ smithay/src/backend/allocator/dmabuf.rs	2026-12-16 01:29:17.187003057 +0100
+@@ -50,6 +50,28 @@
+     /// This is inferred from client apis, however there is no kernel api or guarantee this is correct
+     #[cfg(feature = "backend_drm")]
+     node: Mutex<Option<DrmNode>>,
++    /// How its YUV pixels encode colours, if known
++    yuv: std::sync::Mutex<Option<YuvEncoding>>,
++}
++
++/// How the pixels of a YUV buffer encode colours
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct YuvEncoding {
++    /// The matrix coefficients
++    pub matrix: YuvMatrix,
++    /// Full range, instead of limited range
++    pub full_range: bool,
++}
++
++/// Matrix coefficients of a YUV buffer
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum YuvMatrix {
++    /// ITU-R BT.601
++    Bt601,
++    /// ITU-R BT.709
++    Bt709,
++    /// ITU-R BT.2020, non-constant luminance
++    Bt2020,
+ }
+ 
+ #[derive(Debug)]
+@@ -222,6 +244,7 @@
+                 flags,
+                 #[cfg(feature = "backend_drm")]
+                 node: Mutex::new(None),
++                yuv: std::sync::Mutex::new(None),
+             },
+         }
+     }
+@@ -278,6 +301,17 @@
+         *self.0.node.lock().unwrap() = node.into();
+     }
+ 
++    /// How this buffer's YUV pixels encode colours (see [`Dmabuf::set_yuv_encoding`]).
++    pub fn yuv_encoding(&self) -> Option<YuvEncoding> {
++        *self.0.yuv.lock().unwrap()
++    }
++
++    /// Sets how this buffer's YUV pixels encode colours. Importing it passes that on to the
++    /// driver, which otherwise assumes something. Ignored for RGB formats.
++    pub fn set_yuv_encoding(&self, encoding: Option<YuvEncoding>) {
++        *self.0.yuv.lock().unwrap() = encoding;
++    }
++
+     /// Create an [`calloop::EventSource`] and [`Blocker`] for this [`Dmabuf`].
+     ///
+     /// Usually used to block applying surface state on the readiness of an attached dmabuf.
+diff -ruN -x .cargo-ok RELEASE/src/backend/egl/display.rs smithay/src/backend/egl/display.rs
+--- RELEASE/src/backend/egl/display.rs	2026-12-16 01:29:17.156742305 +0100
++++ smithay/src/backend/egl/display.rs	2026-12-16 01:29:17.188194487 +0100
+@@ -24,7 +24,7 @@
+ use crate::backend::egl::{BufferAccessError, EGLBuffer, Format};
+ use crate::{
+     backend::{
+-        allocator::{dmabuf::Dmabuf, Buffer as _, Format as DrmFormat, Fourcc, Modifier},
++        allocator::{dmabuf::{Dmabuf, YuvMatrix}, Buffer as _, Format as DrmFormat, Fourcc, Modifier},
+         egl::{
+             context::{GlAttributes, PixelFormatRequirements},
+             ffi,
+@@ -812,6 +812,23 @@
+             }
+         }
+ 
++        if let Some(yuv) = dmabuf.yuv_encoding() {
++            out.extend([
++                ffi::egl::YUV_COLOR_SPACE_HINT_EXT as i32,
++                match yuv.matrix {
++                    YuvMatrix::Bt601 => ffi::egl::ITU_REC601_EXT,
++                    YuvMatrix::Bt709 => ffi::egl::ITU_REC709_EXT,
++                    YuvMatrix::Bt2020 => ffi::egl::ITU_REC2020_EXT,
++                } as i32,
++                ffi::egl::SAMPLE_RANGE_HINT_EXT as i32,
++                if yuv.full_range {
++                    ffi::egl::YUV_FULL_RANGE_EXT
++                } else {
++                    ffi::egl::YUV_NARROW_RANGE_EXT
++                } as i32,
++            ]);
++        }
++
+         out.push(ffi::egl::NONE as i32);
+ 
+         unsafe {
+diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/mod.rs smithay/src/backend/renderer/gles/mod.rs
+--- RELEASE/src/backend/renderer/gles/mod.rs	2026-12-16 01:29:17.159644401 +0100
++++ smithay/src/backend/renderer/gles/mod.rs	2026-12-16 01:29:17.189157267 +0100
+@@ -842,6 +842,7 @@
+                             y_inverted: false,
+                             size: (width, height).into(),
+                             egl_images: None,
++                            yuv: None,
+                             destruction_callback_sender: self.destruction_callback_sender.clone(),
+                         });
+                         if let Some(cache) = surface_lock.as_mut() {
+@@ -1011,6 +1012,7 @@
+                 y_inverted: flipped,
+                 size,
+                 egl_images: None,
++                yuv: None,
+                 destruction_callback_sender: self.destruction_callback_sender.clone(),
+             }
+         }));
+@@ -1156,6 +1158,7 @@
+             y_inverted: egl.y_inverted,
+             size: egl.size,
+             egl_images: Some(egl.into_images()),
++            yuv: None,
+             destruction_callback_sender: self.destruction_callback_sender.clone(),
+         }));
+ 
+@@ -1198,6 +1201,7 @@
+                 y_inverted: buffer.y_inverted(),
+                 size: buffer.size(),
+                 egl_images: Some(vec![image]),
++                yuv: buffer.yuv_encoding(),
+                 destruction_callback_sender: self.destruction_callback_sender.clone(),
+             }));
+             self.dmabuf_cache.insert(buffer.weak(), texture.clone());
+@@ -1224,6 +1228,10 @@
+             return Ok(None);
+         };
+ 
++        if texture.0.yuv != buffer.yuv_encoding() {
++            return Ok(None);
++        }
++
+         trace!("Re-using texture {:?} for {:?}", texture.0.texture, buffer);
+         if let Some(egl_images) = texture.0.egl_images.as_ref() {
+             if egl_images[0] == ffi_egl::NO_IMAGE_KHR {
+diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/texture.rs smithay/src/backend/renderer/gles/texture.rs
+--- RELEASE/src/backend/renderer/gles/texture.rs	2026-12-16 01:29:17.160312006 +0100
++++ smithay/src/backend/renderer/gles/texture.rs	2026-12-16 01:29:17.189407748 +0100
+@@ -36,6 +36,7 @@
+             y_inverted: false,
+             size,
+             egl_images: None,
++            yuv: None,
+             destruction_callback_sender: renderer.destruction_callback_sender.clone(),
+         }))
+     }
+@@ -128,6 +129,8 @@
+     pub(super) has_alpha: bool,
+     pub(super) is_external: bool,
+     pub(super) y_inverted: bool,
++    /// What the dmabuf was imported as
++    pub(super) yuv: Option<crate::backend::allocator::dmabuf::YuvEncoding>,
+     pub(super) size: Size<i32, BufferCoord>,
+     pub(super) egl_images: Option<Vec<EGLImage>>,
+     pub(super) destruction_callback_sender: Sender<CleanupResource>,
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/mod.rs
---- RELEASE/src/xwayland/xwm/mod.rs	2026-12-11 02:25:38.094046169 +0100
-+++ smithay/src/xwayland/xwm/mod.rs	2026-12-11 02:22:42.849165044 +0100
+--- RELEASE/src/xwayland/xwm/mod.rs	2026-12-16 01:29:17.183920361 +0100
++++ smithay/src/xwayland/xwm/mod.rs	2026-12-16 01:29:17.196250543 +0100
 @@ -127,7 +127,7 @@
          xproto::{
              Atom, AtomEnum, ChangeWindowAttributesAux, ConfigWindow, ConfigureNotifyEvent,
@@ -189,8 +349,8 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
          Event::ClientMessage(msg) => {
              if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/surface.rs smithay/src/xwayland/xwm/surface.rs
---- RELEASE/src/xwayland/xwm/surface.rs	2026-12-11 02:25:38.094614263 +0100
-+++ smithay/src/xwayland/xwm/surface.rs	2026-12-11 02:23:29.727185597 +0100
+--- RELEASE/src/xwayland/xwm/surface.rs	2026-12-16 01:29:17.184458603 +0100
++++ smithay/src/xwayland/xwm/surface.rs	2026-12-16 01:29:17.196312910 +0100
 @@ -75,7 +75,7 @@
      hints: Option<WmHints>,
      normal_hints: Option<WmSizeHints>,

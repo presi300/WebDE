@@ -50,6 +50,28 @@ pub(crate) struct DmabufInternal {
     /// This is inferred from client apis, however there is no kernel api or guarantee this is correct
     #[cfg(feature = "backend_drm")]
     node: Mutex<Option<DrmNode>>,
+    /// How its YUV pixels encode colours, if known
+    yuv: std::sync::Mutex<Option<YuvEncoding>>,
+}
+
+/// How the pixels of a YUV buffer encode colours
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct YuvEncoding {
+    /// The matrix coefficients
+    pub matrix: YuvMatrix,
+    /// Full range, instead of limited range
+    pub full_range: bool,
+}
+
+/// Matrix coefficients of a YUV buffer
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YuvMatrix {
+    /// ITU-R BT.601
+    Bt601,
+    /// ITU-R BT.709
+    Bt709,
+    /// ITU-R BT.2020, non-constant luminance
+    Bt2020,
 }
 
 #[derive(Debug)]
@@ -222,6 +244,7 @@ impl Dmabuf {
                 flags,
                 #[cfg(feature = "backend_drm")]
                 node: Mutex::new(None),
+                yuv: std::sync::Mutex::new(None),
             },
         }
     }
@@ -276,6 +299,17 @@ impl Dmabuf {
     #[cfg(feature = "backend_drm")]
     pub fn set_node(&self, node: impl Into<Option<DrmNode>>) {
         *self.0.node.lock().unwrap() = node.into();
+    }
+
+    /// How this buffer's YUV pixels encode colours (see [`Dmabuf::set_yuv_encoding`]).
+    pub fn yuv_encoding(&self) -> Option<YuvEncoding> {
+        *self.0.yuv.lock().unwrap()
+    }
+
+    /// Sets how this buffer's YUV pixels encode colours. Importing it passes that on to the
+    /// driver, which otherwise assumes something. Ignored for RGB formats.
+    pub fn set_yuv_encoding(&self, encoding: Option<YuvEncoding>) {
+        *self.0.yuv.lock().unwrap() = encoding;
     }
 
     /// Create an [`calloop::EventSource`] and [`Blocker`] for this [`Dmabuf`].

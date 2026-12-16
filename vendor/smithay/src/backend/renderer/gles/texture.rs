@@ -36,6 +36,7 @@ impl GlesTexture {
             y_inverted: false,
             size,
             egl_images: None,
+            yuv: None,
             destruction_callback_sender: renderer.destruction_callback_sender.clone(),
         }))
     }
@@ -128,6 +129,8 @@ pub(super) struct GlesTextureInternal {
     pub(super) has_alpha: bool,
     pub(super) is_external: bool,
     pub(super) y_inverted: bool,
+    /// What the dmabuf was imported as
+    pub(super) yuv: Option<crate::backend::allocator::dmabuf::YuvEncoding>,
     pub(super) size: Size<i32, BufferCoord>,
     pub(super) egl_images: Option<Vec<EGLImage>>,
     pub(super) destruction_callback_sender: Sender<CleanupResource>,

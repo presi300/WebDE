@@ -206,6 +206,7 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
         !b.recommitted
     });
     if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(&buffer) {
+        crate::yuv::describe(states, dmabuf);
         let held = Held { dmabuf: dmabuf.clone(), buffer, release_point, stale: region, fresh, drawn: None, recommitted: false };
         // Nothing to read: the app can have it back at once.
         if content.img.is_none() || region != Some(None) {

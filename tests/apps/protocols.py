@@ -13,6 +13,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            on "over": opaque again, with a green square at half opacity over
            its corner; on "left": without the square, the red half of a
            red and green picture; on "right": its green half
+  yuv      a GPU buffer of one YUV colour; logs "supported C/R ...", the colour
+           encodings on offer (color-representation); on "C/R": shown as that
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
            other apps' windows do (xdg-foreign); on "icon" / "noicon": the
@@ -39,6 +41,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            says it shows a game (or nothing); on "frame": one new frame
 """
 
+import ctypes
+import glob
 import os
 import socket
 import sys
@@ -177,6 +181,55 @@ def drawing(c):
             w.attach(w.halves((255, 0, 0, 255), (0, 255, 0, 255), 2 * W, H))
         elif cmd == "right":
             c.send(view, 1, float(W), 0.0, float(W), float(H))
+        w.commit()
+
+
+class Nv12:
+    """A GPU buffer of one colour, as video decoders make them: a plane of
+    brightness, then one of colour at half the size."""
+
+    def __init__(self, c, w, h, y, u, v):
+        gbm = ctypes.CDLL("libgbm.so.1")
+        for f in ("gbm_create_device", "gbm_bo_create", "gbm_bo_map"):
+            getattr(gbm, f).restype = ctypes.c_void_p
+        card = os.open(sorted(glob.glob("/dev/dri/renderD*"))[0], os.O_RDWR)
+        device = ctypes.c_void_p(gbm.gbm_create_device(card))
+        rows = h * 3 // 2
+        r8, linear, write = 0x20203852, 1 << 4, 2
+        bo = ctypes.c_void_p(gbm.gbm_bo_create(device, w, rows, r8, linear))
+        if not bo:
+            raise RuntimeError("no GPU buffer")
+        stride, handle = ctypes.c_uint32(), ctypes.c_void_p()
+        at = gbm.gbm_bo_map(bo, 0, 0, w, rows, write, ctypes.byref(stride), ctypes.byref(handle))
+        for row in range(rows):
+            data = bytes([y]) * w if row < h else bytes([u, v]) * (w // 2)
+            ctypes.memmove(at + row * stride.value, data, w)
+        gbm.gbm_bo_unmap(bo, handle)
+        stride = gbm.gbm_bo_get_stride(bo)
+        dmabuf = c.bind("zwp_linux_dmabuf_v1", 3)
+        params = make(c, dmabuf, 1)
+        for plane, offset in enumerate((0, stride * h)):
+            c.send(params, 1, plane, offset, stride, 0, 0, fds=(gbm.gbm_bo_get_fd(bo),))
+        self.id = c.new()
+        c.send(params, 3, New(self.id), w, h, 0x3231564e, 0)  # NV12
+
+
+def yuv(c):
+    W, H = 200, 160
+    w = Window(c, "protocols yuv", W, H)
+    supported = []
+    manager = c.bind("wp_color_representation_manager_v1", 1, lambda op, a: supported.append((a.u(), a.u())) if op == 1 else None)
+    subs = [Nv12(c, W, H, 120, 80, 180) for _ in range(4)]
+    surface = make(c, manager, 1, w.surface)
+    c.roundtrip()
+    log("supported " + " ".join(f"{a}/{b}" for a, b in supported))
+    w.attach(subs[0].id)
+    w.commit()
+    log("ready")
+    for n, cmd in enumerate(commands(c)):
+        c.send(surface, 2, *map(int, cmd.split("/")))
+        # (The same buffer again, described anew, once they've all been used.)
+        w.attach(subs[(n + 1) % len(subs)].id)
         w.commit()
 
 
@@ -433,6 +486,8 @@ try:
         timing(client)
     elif WHAT == "drawing":
         drawing(client)
+    elif WHAT == "yuv":
+        yuv(client)
     elif WHAT == "windows":
         windows(client)
     elif WHAT == "tab":

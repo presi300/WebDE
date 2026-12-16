@@ -193,6 +193,7 @@ REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
 | `state.rs` | compositor state, core protocol handlers (surfaces, xdg-shell, seat, output) |
 | `protocols.rs` | smaller protocol handlers: decorations, dmabuf, activation, viewporter, scaling |
 | `extras.rs` | idle inhibit/notify, dialogs, shortcut inhibitors, bell |
+| `yuv.rs` | how video players' GPU buffers encode colours (color-representation) |
 | `toplevel_icon.rs`, `toplevel_drag.rs` | icons apps give their windows; windows that go with a drag and drop |
 | `app_sessions.rs` | apps that remember their windows (xdg-session-management, its code made from `protocol/`'s XML) |
 | `layer.rs` | wlr-layer-shell (bars, launchers, overlays from apps) |

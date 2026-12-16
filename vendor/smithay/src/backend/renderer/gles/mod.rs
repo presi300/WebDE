@@ -842,6 +842,7 @@ impl ImportMemWl for GlesRenderer {
                             y_inverted: false,
                             size: (width, height).into(),
                             egl_images: None,
+                            yuv: None,
                             destruction_callback_sender: self.destruction_callback_sender.clone(),
                         });
                         if let Some(cache) = surface_lock.as_mut() {
@@ -1011,6 +1012,7 @@ impl ImportMem for GlesRenderer {
                 y_inverted: flipped,
                 size,
                 egl_images: None,
+                yuv: None,
                 destruction_callback_sender: self.destruction_callback_sender.clone(),
             }
         }));
@@ -1156,6 +1158,7 @@ impl ImportEgl for GlesRenderer {
             y_inverted: egl.y_inverted,
             size: egl.size,
             egl_images: Some(egl.into_images()),
+            yuv: None,
             destruction_callback_sender: self.destruction_callback_sender.clone(),
         }));
 
@@ -1198,6 +1201,7 @@ impl ImportDma for GlesRenderer {
                 y_inverted: buffer.y_inverted(),
                 size: buffer.size(),
                 egl_images: Some(vec![image]),
+                yuv: buffer.yuv_encoding(),
                 destruction_callback_sender: self.destruction_callback_sender.clone(),
             }));
             self.dmabuf_cache.insert(buffer.weak(), texture.clone());
@@ -1223,6 +1227,10 @@ impl GlesRenderer {
         let Some(texture) = self.dmabuf_cache.get(&buffer.weak()) else {
             return Ok(None);
         };
+
+        if texture.0.yuv != buffer.yuv_encoding() {
+            return Ok(None);
+        }
 
         trace!("Re-using texture {:?} for {:?}", texture.0.texture, buffer);
         if let Some(egl_images) = texture.0.egl_images.as_ref() {

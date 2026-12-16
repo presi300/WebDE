@@ -24,7 +24,7 @@ use crate::backend::egl::EGLDevice;
 use crate::backend::egl::{BufferAccessError, EGLBuffer, Format};
 use crate::{
     backend::{
-        allocator::{dmabuf::Dmabuf, Buffer as _, Format as DrmFormat, Fourcc, Modifier},
+        allocator::{dmabuf::{Dmabuf, YuvMatrix}, Buffer as _, Format as DrmFormat, Fourcc, Modifier},
         egl::{
             context::{GlAttributes, PixelFormatRequirements},
             ffi,
@@ -810,6 +810,23 @@ impl EGLDisplay {
                     (Into::<u64>::into(dmabuf.format().modifier) >> 32) as i32,
                 ])
             }
+        }
+
+        if let Some(yuv) = dmabuf.yuv_encoding() {
+            out.extend([
+                ffi::egl::YUV_COLOR_SPACE_HINT_EXT as i32,
+                match yuv.matrix {
+                    YuvMatrix::Bt601 => ffi::egl::ITU_REC601_EXT,
+                    YuvMatrix::Bt709 => ffi::egl::ITU_REC709_EXT,
+                    YuvMatrix::Bt2020 => ffi::egl::ITU_REC2020_EXT,
+                } as i32,
+                ffi::egl::SAMPLE_RANGE_HINT_EXT as i32,
+                if yuv.full_range {
+                    ffi::egl::YUV_FULL_RANGE_EXT
+                } else {
+                    ffi::egl::YUV_NARROW_RANGE_EXT
+                } as i32,
+            ]);
         }
 
         out.push(ffi::egl::NONE as i32);

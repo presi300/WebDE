@@ -12,6 +12,7 @@ mod procs;
 mod tls;
 mod toplevel_drag;
 mod toplevel_icon;
+mod yuv;
 mod tray;
 mod media;
 mod mixer;
@@ -311,6 +312,9 @@ fn run_session(cli: config::Cli, id: String, config: config::Config) -> Result<(
         let feedback = DmabufFeedbackBuilder::new(g.node.dev_id(), formats).build().ok()?;
         Some(dmabuf_state.create_global_with_default_feedback::<State>(&dh, &feedback))
     });
+    if dmabuf_global.is_some() {
+        yuv::init(&dh);
+    }
     // Explicit sync (linux-drm-syncobj-v1): clients say when a buffer is
     // ready (acquire point) and learn when we're done with it (release
     // point), instead of the driver's implicit fences. NVIDIA's driver

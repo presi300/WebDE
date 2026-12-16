@@ -23,7 +23,7 @@ WebDE is a proof-of-concept Wayland desktop where the **window manager runs in t
 `wl_data_device` (clipboard), `primary-selection` (middle-click paste between host apps),
 `ext-data-control` and `wlr-data-control` (clipboard tools like `wl-copy`/`wl-paste`),
 `xdg-shell`, `xdg-decoration` and `org_kde_kwin_server_decoration`, `linux-dmabuf` (v4,
-with feedback), `single-pixel-buffer`, `viewporter`, `alpha-modifier`, `fractional-scale`, `cursor-shape`, `xdg-activation`,
+with feedback), `single-pixel-buffer`, `viewporter`, `alpha-modifier`, `color-representation` (with a GPU), `fractional-scale`, `cursor-shape`, `xdg-activation`,
 `xwayland-shell` (X11 apps through Xwayland), `text-input-v3` (browser IME),
 `pointer-constraints` + `relative-pointer` (browser Pointer Lock), `idle-inhibit` (Screen
 Wake Lock) and `ext-idle-notify`, `keyboard-shortcuts-inhibit`, `xdg-dialog`,
@@ -971,7 +971,10 @@ the link:
 - **On the GPU**: with VAAPI, the frames of a busy window never reach the CPU. The GPU draws
   the window, scales it, converts its colours and encodes it. That needs a window that's
   opaque and has its contents in GPU buffers; others (shared memory, see-through windows,
-  x264) are composited on the CPU first. After 30 frames with nothing new in them, an app
+  x264) are composited on the CPU first. A hardware-decoded video goes from the decoder to
+  the encoder this way, with the colours the player describes (`color-representation`:
+  BT.601, BT.709 or BT.2020, limited or full range; undescribed ones count as BT.709 from
+  720 lines up, as BT.601 below). After 30 frames with nothing new in them, an app
   that keeps redrawing is compared pixel by pixel, so its window can settle.
   `--check-damage` also compares each frame the GPU draws with what the CPU would. The
   session's log (at `debug`) says how many of a window's frames were read back and how many

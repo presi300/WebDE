@@ -957,6 +957,28 @@ def check_gpu(binary, tmp):
             check(kept and kept[-1] >= 30, f"its frames aren't read back: {kept} drawn by the GPU")
             right = len(re.findall(r"drawing check: 501x301 right", log()[at:]))
             check(right >= 60, f"the GPU draws what the CPU would: {right} frames compared")
+        page.send({"t": "close", "id": wid})
+
+        # A video player's buffers: what RGB they make is up to the app to
+        # say (2 is BT.709, 4 BT.601, 6 BT.2020; /1 full range, /2 limited).
+        page.send({"t": "caps", "h264": False, "webp": False})
+        p = Protocols(page, tmp, "yuv")
+        for cmd, want in (
+            (None, (204, 98, 24)),  # small, so BT.601, unless told
+            ("2/2", (214, 104, 20)),
+            ("2/1", (202, 105, 31)),
+            ("4/1", (193, 99, 35)),
+            ("6/2", (208, 96, 18)),
+            ("4/2", (204, 98, 24)),
+        ):
+            if cmd:
+                p.do(cmd)
+            near = lambda: all(abs(a - b) <= 2 for a, b in zip(page.corners.get(p.id, (-9,) * 4), (*want, 255)))
+            end = time.time() + 5
+            while not near() and time.time() < end:
+                page.pump(0.1)
+            check(near(), f"YUV as {cmd}: {page.corners.get(p.id)}, not {want}")
+        page.send({"t": "close", "id": p.id})
         bad = [x for x in log().split("\n") if "damage check" in x or ("drawing check" in x and "right" not in x)]
         check(not bad, f"every pixel is up to date: {bad[:2]}")
     finally:
