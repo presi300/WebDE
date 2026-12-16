@@ -68,6 +68,17 @@ const PIECE: Duration = Duration::from_millis(150);
 /// A lossless pixel takes about this many bits: text much less, photos more.
 const LOSSLESS_BITS: f64 = 8.0;
 
+/// A small part of a window that keeps moving (a little video in a page, an
+/// animation) is sent lossy, whatever the link: as lossless pictures one of
+/// 480×270 takes 40 Mbit/s. It is sharpened once it stops, and the rest of
+/// the window stays as it is. Keeps moving: this many changes in the last
+/// second (more than typing makes)...
+const MOVING_CHANGES: usize = 12;
+/// ...of this many pixels together (a spinner costs next to nothing)...
+const MOVING_PIXELS: f32 = 1_000_000.0;
+/// ...each at least this big.
+const MIN_MOVING: f32 = 16_000.0;
+
 /// How early a frame may be, as a share of the frame interval.
 const EARLIEST: f64 = 0.9;
 
@@ -479,10 +490,19 @@ impl WinStream {
             self.leave_video(now);
         }
 
-        Some(rects.iter().map(|&r| self.plan_region(net, img, r)).collect())
+        let moving = self.keeps_moving(now, win_area);
+        Some(rects.iter().map(|&r| self.plan_region(net, img, r, moving)).collect())
     }
 
-    fn plan_region(&self, net: &Net, img: &Image, rect: R) -> Plan {
+    /// Has part of the window been changing all the time, lately? (If it's a
+    /// big part, the window is `busy`, and goes as video.)
+    fn keeps_moving(&self, now: Instant, win_area: f32) -> bool {
+        let lately = self.history.iter().filter(|(t, _)| now - *t <= CHANGE_HISTORY);
+        let (changes, share) = lately.fold((0, 0.0), |(n, sum), (_, f)| (n + 1, sum + f));
+        changes >= MOVING_CHANGES && share * win_area >= MOVING_PIXELS
+    }
+
+    fn plan_region(&self, net: &Net, img: &Image, rect: R, moving: bool) -> Plan {
         let prefs = &net.prefs;
         let budget = net.budget_kbps();
         let area = (rect.w * rect.h) as f32;
@@ -508,6 +528,7 @@ impl WinStream {
             Quality::Auto if budget >= 8_000.0 => (16_000.0, 70),
             Quality::Auto => (4_000.0, 50),
         };
+        let min_area = if moving && prefs.quality != Quality::Best { f32::min(min_area, MIN_MOVING) } else { min_area };
         if area >= min_area && region_opaque() {
             jpeg(q)
         } else {
@@ -596,6 +617,28 @@ mod tests {
             assert!(busy(prefer, ms(700)), "{prefer:?}");
             assert!(!busy(prefer, ms(10)), "on a fast one it's a slide show ({prefer:?})");
         }
+    }
+
+    #[test]
+    fn a_small_video_in_a_page_is_lossy_until_it_stops() {
+        let ms = Duration::from_millis;
+        let page = Image { w: 1600, h: 900, px: vec![255; 1600 * 900 * 4] };
+        // What one of `w` × `h`, changing every `every` ms for 2 s, is sent as.
+        let sent_as = |quality, w, h, every| {
+            let (mut stream, mut now) = (WinStream::default(), Instant::now());
+            let mut net = Net::new(StreamConfig { quality, ..Default::default() });
+            net.bw_kbps = 500_000.0;
+            let mut last = None;
+            for _ in 0..2000 / every {
+                now += ms(every);
+                last = stream.plan(&net, &page, &[R::new(100, 100, w, h)], Content::Unknown, now);
+            }
+            last.expect("not video")[0].codec
+        };
+        assert_eq!(sent_as(Quality::Auto, 480, 270, 33), Codec::Jpeg);
+        assert_eq!(sent_as(Quality::Auto, 480, 270, 200), Codec::Png, "now and then");
+        assert_eq!(sent_as(Quality::Auto, 32, 32, 16), Codec::Png, "a spinner");
+        assert_eq!(sent_as(Quality::Best, 480, 270, 33), Codec::Png, "always lossless");
     }
 
     #[test]

@@ -964,7 +964,8 @@ the link:
 
 - **Still updates** (typing, menus, scrolling bits): lossless PNG or WebP for the changed
   rectangles. Big changes on a slow link are sent as JPEG first, then sharpened to lossless
-  once the window settles.
+  once the window settles. So is a small part that keeps moving (a little video in a page),
+  on any link, unless the quality is Best.
 - **Busy windows** (games, video, animations, scrolling: three large changes within
   0.4 s) switch to H.264 video, and a window that was video in the last 30 s goes straight
   back on its next big change. Video is hardware-encoded with VAAPI where available, otherwise with x264, and
