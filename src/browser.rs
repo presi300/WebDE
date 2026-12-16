@@ -127,6 +127,8 @@ pub enum In {
     Configure { id: u32, w: i32, h: i32, maximized: bool, #[serde(default)] fullscreen: bool, #[serde(default)] tiled: u8 },
     Close { id: u32 },
     DismissPopups,
+    /// The answer to a "ping" (`Net::probe`).
+    Pong { n: u32 },
     /// Frame `seq` of window `id` is on screen.
     /// `held`: ms the browser kept it before acknowledging (decoding).
     Ack { id: u32, #[serde(default)] seq: u32, #[serde(default)] held: f64 },
@@ -724,6 +726,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 }
             }
         }
+        In::Pong { n } => state.net.on_pong(n, std::time::Instant::now()),
         In::Ack { id, seq, held } => {
             let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));
             if let Some(w) = state.windows.iter_mut().find(|w| w.id == id) {
@@ -1172,10 +1175,13 @@ fn pump_once(state: &mut State) {
             }
             continue;
         }
+        let mut pre: Vec<Message> = Vec::new();
+        if let Some(n) = state.net.probe(now) {
+            pre.push(crate::web::text(json!({"t": "ping", "n": n}).to_string()));
+        }
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
         let fullscreen = w.is_fullscreen();
-        let mut pre: Vec<Message> = Vec::new();
         let mut taken = None;
         let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
         let (img_w, img_h, work) = if w.dirty {

@@ -982,7 +982,10 @@ the link:
 - **Flow control**: a window has only a few frames in flight; the browser acknowledges each,
   and apps get their frame callbacks as acknowledgements come in, so they render at what the
   link and the browser can show. The link's capacity is measured from how fast big frames
-  arrive (a high percentile of the last 10 s), never guessed upwards. A round trip starts
+  arrive (a high percentile of the last 10 s); one that arrives at once counts as having
+  taken 2 ms, so the fastest links show as at least that fast. The base latency comes from a
+  small message before a frame, twice a second. While nothing queues, the estimate falls
+  slowly: a frame that's late now and then isn't a slower link. A round trip starts
   when a frame is handed to the connection (encoding time isn't the network's), and time
   the browser spends decoding isn't counted either, so a slow decoder lowers the frame rate
   rather than the picture quality. The link is congested when round trips exceed the base
@@ -1203,7 +1206,7 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 (the whole state of a pen over a window: coords, `buttons` as in Pointer Events,
 `pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
-`seq` shown), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
+`seq` shown), `pong` (the answer to `ping`, with its `n`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
 browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
 this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
@@ -1235,7 +1238,7 @@ and tooltips, desktop coordinates), `set_position` (an X11 app moved its window)
 took the session), `pointer_lock`, `wake_lock`, `parent` (a window became another's dialog, or none's), `drag_window` (a window goes with
 the app's drag: `drag`, the point in it the pointer holds; also on `new_toplevel`), `modal`, `bell`, `ime` (caret rectangle),
 `dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion;
-every second), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
+every second), `ping` (`n`: to be answered with `pong` at once, to measure the latency), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
 none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify` (with `time`, when it came), `notify_close`,
 `notifications` (the open ones, oldest first, when a page attaches), `desks` (the desktops as the last page left them, after `hello` and before the windows), `file_chooser` / `file_chooser_close` (an app's

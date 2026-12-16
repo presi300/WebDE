@@ -84,7 +84,11 @@ class WebSocket:
                 self.closed = True
                 raise EOFError("the session closed the connection")
             if opcode == TEXT:
-                return json.loads(data)
+                message = json.loads(data)
+                if message.get("t") == "ping":
+                    self.send({"t": "pong", "n": message["n"]})
+                    continue
+                return message
             if opcode == BINARY:
                 self._acknowledge(data)
                 return data

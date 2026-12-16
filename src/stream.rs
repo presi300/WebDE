@@ -46,11 +46,17 @@ use crate::video;
 const RTT_WINDOW: Duration = Duration::from_secs(10);
 /// Throughput samples are kept as long.
 const RATE_WINDOW: Duration = Duration::from_secs(10);
-/// A frame smaller than this, or arriving within this much of the base
-/// latency, says too little about throughput (timing noise would make it
-/// look impossibly fast).
+/// A frame smaller than this says too little about throughput; one that
+/// arrived within this much of the base latency counts as having taken this
+/// long (timing noise would make it look impossibly fast).
 const MIN_SAMPLE_BYTES: usize = 32_000;
 const MIN_SAMPLE_DELAY: Duration = Duration::from_millis(2);
+/// The estimate falls this slowly while nothing queues up: frames that come
+/// late now and then (a busy browser) aren't a slower link, and every swing
+/// of the bit rate costs a key frame.
+const RATE_EASE: Duration = Duration::from_secs(3);
+/// How often the base latency is measured with a message of its own.
+const PROBE_EVERY: Duration = Duration::from_millis(500);
 /// The base latency assumed before the first frame comes back.
 const INITIAL_MIN_RTT: Duration = Duration::from_millis(20);
 /// A queue longer than this (or than the base latency) that lasts
@@ -356,6 +362,12 @@ pub struct Net {
     /// Delivery rates of big frames (kbit/s) over the last 10 s: the best
     /// is the capacity.
     rates: VecDeque<(Instant, f64)>,
+    last_sample: Option<Instant>,
+    /// The latest "ping": its number and when it went out.
+    ping: (u32, Option<Instant>),
+    /// When the browser last answered one (shells with a client library from
+    /// before don't).
+    ponged: Option<Instant>,
     /// Smoothed queuing delay: round trip beyond the base latency and the
     /// frame's own transmission time.
     queue: Duration,
@@ -373,10 +385,44 @@ impl Net {
             min_rtt: INITIAL_MIN_RTT,
             rtt: Duration::ZERO,
             rates: VecDeque::new(),
+            last_sample: None,
+            ping: (0, None),
+            ponged: None,
             queue: Duration::ZERO,
             congested_since: None,
             congested: false,
         }
+    }
+
+    /// Time to measure the base latency again: the number to send in a
+    /// "ping". It goes out just before a frame, when the frames before have
+    /// arrived, so it measures the link and not what's on it. (A frame's
+    /// own round trip includes its transmission: with only big frames, as a
+    /// game's, the link would look slower to answer and faster to carry.)
+    pub fn probe(&mut self, now: Instant) -> Option<u32> {
+        if self.ping.1.is_some_and(|t| now - t < PROBE_EVERY) {
+            return None;
+        }
+        self.ping = (self.ping.0.wrapping_add(1), Some(now));
+        Some(self.ping.0)
+    }
+
+    /// The browser answered a ping.
+    pub fn on_pong(&mut self, n: u32, now: Instant) {
+        if let (last, Some(sent)) = self.ping
+            && last == n {
+            self.ponged = Some(now);
+            self.note_rtt(now, now.saturating_duration_since(sent));
+        }
+    }
+
+    /// Base latency: the lowest round trip of the last 10 s.
+    fn note_rtt(&mut self, now: Instant, rtt: Duration) {
+        self.rtts.push_back((now, rtt));
+        while self.rtts.front().is_some_and(|(t, _)| now - *t > RTT_WINDOW) {
+            self.rtts.pop_front();
+        }
+        self.min_rtt = self.rtts.iter().map(|(_, r)| *r).min().unwrap_or(rtt);
     }
 
     /// A frame of `bytes` handed to the connection at `sent` was
@@ -384,24 +430,22 @@ impl Net {
     /// acknowledging it (decoding, drawing). That's not the network's
     /// doing, so it's left out: a slow decoder (Firefox) must lower the
     /// frame rate, not make the link look congested and the picture worse.
-    pub fn on_ack(&mut self, sent: Instant, bytes: usize, held: Duration) {
-        let now = Instant::now().checked_sub(held).filter(|t| *t > sent).unwrap_or(sent);
+    pub fn on_ack(&mut self, sent: Instant, bytes: usize, held: Duration, now: Instant) {
+        let now = now.checked_sub(held).filter(|t| *t > sent).unwrap_or(sent);
         let rtt = now - sent;
-        // Base latency: the lowest round trip of the last 10 s.
-        self.rtts.push_back((now, rtt));
-        while self.rtts.front().is_some_and(|(t, _)| now - *t > RTT_WINDOW) {
-            self.rtts.pop_front();
-        }
-        self.min_rtt = self.rtts.iter().map(|(_, r)| *r).min().unwrap_or(rtt);
+        self.note_rtt(now, rtt);
         self.rtt = if self.rtt.is_zero() { rtt } else { self.rtt.mul_f64(0.8) + rtt.mul_f64(0.2) };
         // Capacity: how fast a big frame got through (the time beyond the
         // base latency is its transmission, and any queue before it, which
         // only makes the sample low; the best of recent ones counts).
         let beyond = rtt.saturating_sub(self.min_rtt);
-        // A frame that arrived barely after the base latency says little
-        // (timing noise would make it look impossibly fast).
-        if bytes >= MIN_SAMPLE_BYTES && beyond >= MIN_SAMPLE_DELAY {
-            let rate = bytes as f64 * 8.0 / beyond.as_secs_f64() / 1000.0;
+        // A frame that arrived at once shows the link carries at least that
+        // much. Without those only the late ones counted, and the fastest
+        // links looked slow. (Only if the base latency is known for itself.)
+        let base_known = self.ponged.is_some_and(|t| now.saturating_duration_since(t) < RTT_WINDOW);
+        let sample = bytes >= MIN_SAMPLE_BYTES && (base_known || beyond >= MIN_SAMPLE_DELAY);
+        if sample {
+            let rate = bytes as f64 * 8.0 / beyond.max(MIN_SAMPLE_DELAY).as_secs_f64() / 1000.0;
             self.rates.push_back((now, rate.min(5_000_000.0)));
         }
         while self.rates.front().is_some_and(|(t, _)| now - *t > RATE_WINDOW) {
@@ -409,13 +453,19 @@ impl Net {
         }
         // Among the recent ones, a high one (not the single best: one lucky
         // sample mustn't set the bitrate).
-        if !self.rates.is_empty() {
+        if sample {
             let mut r: Vec<f64> = self.rates.iter().map(|(_, r)| *r).collect();
             r.sort_by(f64::total_cmp);
             // (With only a couple of samples, the lower: one lucky frame
             // shouldn't set it.)
             let best = if r.len() < 3 { r[0] } else { r[(r.len() * 3 / 4).min(r.len() - 1)] };
-            self.bw_kbps = best.clamp(1_000.0, 2_000_000.0);
+            let best = best.clamp(1_000.0, 2_000_000.0);
+            let since = self.last_sample.replace(now).map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
+            self.bw_kbps = if best < self.bw_kbps && !self.congested {
+                best + (self.bw_kbps - best) * (-since.as_secs_f64() / RATE_EASE.as_secs_f64()).exp()
+            } else {
+                best
+            };
         }
         // Queuing: what's left after the frame's own transmission time.
         let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
@@ -903,7 +953,7 @@ impl WinStream {
             }
             if let Some(n) = net.as_deref_mut()
                 && bytes > 0 {
-                n.on_ack(t, bytes, held);
+                n.on_ack(t, bytes, held, Instant::now());
             }
         }
     }
@@ -1097,6 +1147,53 @@ impl WinStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link that carries `kbps` and answers after `base`, with a video of
+    /// `video_kbps` on it for 8 s at 60 frames a second. Every `late`th
+    /// frame is kept back 6 ms (0: none), as a busy browser does.
+    fn net_after(kbps: f64, base_ms: u64, video_kbps: f64, late: u32) -> Net {
+        let mut net = Net::new(StreamConfig::default());
+        let (start, frame) = (Instant::now(), Duration::from_secs(1) / 60);
+        let base = Duration::from_millis(base_ms);
+        let carry = |bytes: usize| Duration::from_secs_f64(bytes as f64 * 8.0 / kbps / 1000.0);
+        let bytes = (video_kbps * 1000.0 / 60.0 / 8.0) as usize;
+        let mut free = start;
+        for i in 0..480u32 {
+            let sent = start + frame * i;
+            let go = free.max(sent);
+            if let Some(n) = net.probe(sent) {
+                net.on_pong(n, go + base);
+            }
+            free = go + carry(bytes);
+            let delay = if late > 0 && i % late == 0 { Duration::from_millis(6) } else { Duration::ZERO };
+            net.on_ack(sent, bytes, Duration::ZERO, free + base + delay);
+        }
+        net
+    }
+
+    #[test]
+    fn a_fast_link_is_seen_as_fast() {
+        // (With only the late frames counted, this came to about 90 Mbit/s.)
+        let net = net_after(1_000_000.0, 1, 33_000.0, 5);
+        assert!(net.bw_kbps > 200_000.0, "{} kbit/s", net.bw_kbps);
+        assert!(!net.congested);
+    }
+
+    #[test]
+    fn a_slower_link_is_measured_not_guessed() {
+        for (kbps, base) in [(100_000.0, 2), (40_000.0, 30)] {
+            let net = net_after(kbps, base, kbps * 0.7, 0);
+            assert!((0.8..1.2).contains(&(net.bw_kbps / kbps)), "{} of {kbps} kbit/s", net.bw_kbps);
+            assert!(!net.congested);
+        }
+    }
+
+    #[test]
+    fn a_link_with_too_much_on_it_is_congested() {
+        let net = net_after(20_000.0, 10, 30_000.0, 0);
+        assert!(net.congested);
+        assert!(net.bw_kbps < 25_000.0, "{} kbit/s", net.bw_kbps);
+    }
 
     #[test]
     fn half_video_only_on_2x_screens() {

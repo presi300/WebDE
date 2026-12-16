@@ -69,6 +69,11 @@ function connect(url) {
   };
   ws.onmessage = (ev) => {
     if (typeof ev.data === 'string') {
+      // The host measures the connection's latency.
+      if (ev.data.length < 40 && ev.data.includes('"t":"ping"')) {
+        send(JSON.stringify({ t: 'pong', n: JSON.parse(ev.data).n }));
+        return;
+      }
       // A window's new geometry (size, shadow offsets) goes with the frame
       // that follows it: applied on its own, the old picture showed
       // stretched to the new size until the new one was decoded (flicker
