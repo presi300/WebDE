@@ -940,9 +940,25 @@ def check_gpu(binary, tmp):
         page.pump(1.5)
         drawn, read = rates(at)
         check(drawn > 66 and read <= 66, f"out of sight it kept drawing, and little of it was read: {drawn:.0f}, {read:.0f} a second")
-        bad = [x for x in log().split("\n") if "damage check" in x]
-        check(not bad, f"every pixel is up to date: {bad[:2]}")
         page.send({"t": "close", "id": wid})
+
+        # Sent as video, its frames stay on the GPU (odd sizes: video's are
+        # even). The session compares each with what the CPU would compose.
+        page.send({"t": "caps", "h264": True, "webp": True})
+        at, since = len(log()), page.mark()
+        page.spawn("vkcube --wsi wayland --present_mode 2 --width 501 --height 301 --suppress_popups")
+        wid = page.expect(is_("new_toplevel"), 20, "the second cube's window", since)["id"]
+        page.pump(4)
+        if any(x in log() for x in ("GPU buffer:", "encoder unavailable", "can't take windows")):
+            print("        (no video encoder on the GPU here: that part skipped)", flush=True)
+        else:
+            check(page.codecs.get(wid, [])[-5:] == [H264] * 5, f"it's sent as video: {page.codecs.get(wid, [])[-5:]}")
+            kept = [int(n) for n in re.findall(r"\((\d+) by the GPU\)", log()[at:])]
+            check(kept and kept[-1] >= 30, f"its frames aren't read back: {kept} drawn by the GPU")
+            right = len(re.findall(r"drawing check: 501x301 right", log()[at:]))
+            check(right >= 60, f"the GPU draws what the CPU would: {right} frames compared")
+        bad = [x for x in log().split("\n") if "damage check" in x or ("drawing check" in x and "right" not in x)]
+        check(not bad, f"every pixel is up to date: {bad[:2]}")
     finally:
         w.stop()
 

@@ -5,21 +5,74 @@
 //! import them on the host's render node with a GLES renderer and read the
 //! pixels back. Without a GPU (e.g. in a container) this module reports
 //! unavailable and clients fall back to wl_shm.
+//!
+//! Windows sent as video aren't read back: they're drawn into GPU buffers of
+//! ours (`Targets`), which the video encoder takes as they are.
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
-use smithay::backend::allocator::gbm::GbmDevice;
-use smithay::backend::allocator::Buffer;
+use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
+use smithay::backend::allocator::{Allocator, Buffer, Modifier};
 use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
-use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, Offscreen, Renderer, TextureMapping};
+use smithay::backend::allocator::dmabuf::AsDmabuf;
+use smithay::backend::renderer::sync::SyncPoint;
+use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, ImportMem, Offscreen, Renderer, TextureFilter, TextureMapping};
 use smithay::utils::{Buffer as BufferCoord, Physical, Rectangle, Size, Transform};
 
 use crate::frame::{Image, R};
+
+/// What windows are drawn into for the video encoder.
+pub const TARGET_FORMAT: Fourcc = Fourcc::Argb8888;
+
+/// How the encoder takes our buffers on this machine: in the layout the GPU
+/// likes best, or else only plain rows, or else not at all (then windows are
+/// read back for it).
+static TARGETS: AtomicU8 = AtomicU8::new(NATIVE);
+const NATIVE: u8 = 0;
+const LINEAR: u8 = 1;
+const NONE: u8 = 2;
+
+/// Can windows be drawn for the encoder?
+pub fn targets_work() -> bool {
+    TARGETS.load(Ordering::Relaxed) != NONE
+}
+
+/// The encoder couldn't take this one.
+pub fn target_refused(buf: &Dmabuf) {
+    let next = if buf.format().modifier == Modifier::Linear { NONE } else { LINEAR };
+    if TARGETS.fetch_max(next, Ordering::Relaxed) < next {
+        tracing::warn!("the video encoder can't take windows from the GPU {}", if next == NONE { "directly; they're read back for it" } else { "in its own layout; trying a plain one" });
+    }
+}
+
+/// One with the encoder, one waiting for it, one being drawn, and one over.
+const MAX_TARGETS: usize = 4;
+
+/// A window's buffers to be drawn into for its video, in turn. One is free
+/// again once the encoder has let go of its clone.
+#[derive(Default)]
+pub struct Targets {
+    size: (u32, u32),
+    level: u8,
+    bufs: Vec<Arc<Dmabuf>>,
+}
+
+/// A picture to be drawn into a target.
+pub struct Layer {
+    pub tex: GlesTexture,
+    /// x, y, width, height in the texture's pixels.
+    pub src: (f64, f64, f64, f64),
+    pub dst: R,
+    pub alpha: f32,
+    pub opaque: bool,
+}
 
 pub struct Gpu {
     pub renderer: GlesRenderer,
@@ -33,6 +86,9 @@ pub struct Gpu {
     /// Whether readback rows come out bottom-up, learned from the first full
     /// readback (partial readbacks need it to pick the right rows).
     rows_flipped: Option<bool>,
+    /// For `Targets`, and the buffer layouts (modifiers) we can draw into.
+    allocator: GbmAllocator<std::fs::File>,
+    layouts: Vec<Modifier>,
     // Keep the EGL display (and thus the GBM device) alive.
     _display: EGLDisplay,
 }
@@ -74,12 +130,65 @@ impl Gpu {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         let node = DrmNode::from_path(path)?;
         let drm = smithay::backend::drm::DrmDeviceFd::new(smithay::utils::DeviceFd::from(std::os::fd::OwnedFd::from(file.try_clone()?)));
+        let own = file.try_clone()?;
         let gbm = GbmDevice::new(file)?;
+        let allocator = GbmAllocator::new(GbmDevice::new(own)?, GbmBufferFlags::RENDERING);
         // Safety: the GBM device is moved into the display and outlives it.
         let display = unsafe { EGLDisplay::new(gbm)? };
         let context = EGLContext::new(&display)?;
-        let renderer = unsafe { GlesRenderer::new(context)? };
-        Ok(Gpu { renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, _display: display })
+        let mut renderer = unsafe { GlesRenderer::new(context)? };
+        // Scaled down (a resolution below 100 %), averaging keeps text legible.
+        let _ = renderer.downscale_filter(TextureFilter::Linear);
+        let layouts = renderer.egl_context().dmabuf_render_formats().iter().filter(|f| f.code == TARGET_FORMAT).map(|f| f.modifier).collect();
+        Ok(Gpu { renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
+    }
+
+    /// A buffer of `size` that nobody uses. None: the encoder is behind, or
+    /// the GPU gives us none.
+    pub fn target(&mut self, t: &mut Targets, size: (u32, u32)) -> Option<Arc<Dmabuf>> {
+        let level = TARGETS.load(Ordering::Relaxed);
+        if (t.size, t.level) != (size, level) {
+            *t = Targets { size, level, bufs: Vec::new() };
+        }
+        if let Some(b) = t.bufs.iter().find(|b| Arc::strong_count(b) == 1) {
+            return Some(b.clone());
+        }
+        if t.bufs.len() >= MAX_TARGETS {
+            return None;
+        }
+        let buf = self.allocator.create_buffer(size.0, size.1, TARGET_FORMAT, if level == NATIVE { &self.layouts } else { &[Modifier::Linear] }).map_err(|e| tracing::warn!("GPU buffer: {e}")).ok()?;
+        let buf = Arc::new(buf.export().map_err(|e| tracing::warn!("GPU buffer: {e}")).ok()?);
+        t.bufs.push(buf.clone());
+        Some(buf)
+    }
+
+    pub fn texture(&mut self, dmabuf: &Dmabuf) -> Option<GlesTexture> {
+        self.renderer.import_dmabuf(dmabuf, None).map_err(|e| tracing::warn!("dmabuf import: {e}")).ok()
+    }
+
+    pub fn upload(&mut self, img: &Image) -> Option<GlesTexture> {
+        self.renderer.import_memory(&img.px, Fourcc::Abgr8888, (img.w as i32, img.h as i32).into(), false).map_err(|e| tracing::warn!("texture: {e}")).ok()
+    }
+
+    /// Draw `layers`, bottom to top, into `target`. Doesn't wait for the
+    /// GPU: the result says when it's done.
+    pub fn draw(&mut self, target: &Dmabuf, layers: &[Layer]) -> Option<SyncPoint> {
+        let size = target.size();
+        let mut target = target.clone();
+        let mut fb = self.renderer.bind(&mut target).map_err(|e| tracing::warn!("bind: {e}")).ok()?;
+        let phys = Size::<i32, Physical>::from((size.w, size.h));
+        let mut draw = || {
+            let mut frame = self.renderer.render(&mut fb, phys, Transform::Normal)?;
+            for l in layers {
+                let src = Rectangle::<f64, BufferCoord>::new((l.src.0, l.src.1).into(), (l.src.2, l.src.3).into());
+                let dst = Rectangle::<i32, Physical>::new((l.dst.x, l.dst.y).into(), (l.dst.w, l.dst.h).into());
+                let all = [Rectangle::from_size(dst.size)];
+                let opaque: &[_] = if l.opaque { &all } else { &[] };
+                Frame::render_texture_from_to(&mut frame, &l.tex, src, dst, &all, opaque, Transform::Normal, l.alpha)?;
+            }
+            frame.finish()
+        };
+        draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()
     }
 
     /// Called when a client creates a dmabuf-backed wl_buffer: can we use it?

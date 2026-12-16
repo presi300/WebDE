@@ -104,14 +104,22 @@ device shows the desktop as it was.
    `src/gpu.rs` reads it back only when its window is composed, so frames that are never
    sent cost nothing. Buffers replaced before that go back to the app once per refresh
    (`frame::free_spent_paced`): a game without VSync draws a few frames per refresh, not
-   thousands. `src/state.rs` marks the window dirty.
+   thousands. One that's on screen as video stays with us until the next one is. `src/state.rs` marks the window dirty.
 2. Every `TICK`, `browser::pump_frames` goes over the dirty windows. If the window isn't
    waiting on unacknowledged frames, `src/frame.rs` flattens its surface tree (root and
-   subsurfaces) into one image and finds the changed rectangle.
+   subsurfaces) into one image and finds the changed rectangle. A window that's being
+   sent as video isn't read back at all if the GPU also encodes it: `frame::draw_window`
+   draws its surfaces into a GPU buffer of ours (`gpu::Targets`), and the encoder takes
+   that. The window's image falls behind meanwhile; `compose_window` catches up, with one
+   read, when it's needed again: the window settles and is sharpened, it turns
+   see-through, or the encoder is behind and no buffer is free.
 3. `src/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
    for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/video.rs`,
    VAAPI or x264) for windows that keep changing. The job goes to the window's encoder
-   thread, so the event loop moves on.
+   thread, so the event loop moves on. For a window drawn on the GPU, that thread waits
+   for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`)
+   and encodes. If the encoder can't take our buffers, plain ones (linear) are tried, then
+   windows are read back for it as before.
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.
 5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame

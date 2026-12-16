@@ -91,7 +91,8 @@ protocols for desktop shells (the browser is the shell).
   invisible shadows don't block clicks to windows below. Alt+drag moves any window.
 - **GPU clients**: dmabufs are imported on the host's render node (first `/dev/dri/renderD*`,
   or `--render-node`), drawn into an offscreen RGBA texture and read back when their
-  window is about to be sent. An app that never waits for the screen (a game without VSync)
+  window is about to be sent; windows sent as hardware-encoded video stay on the GPU (see
+  [Streaming](#streaming)). An app that never waits for the screen (a game without VSync)
   gets its replaced buffers back once per refresh, so with three or four of them it draws at
   most that many frames per refresh (180–240 a second at 60 fps), also while hidden.
   `--gpu=false` disables this; without a GPU, clients fall back to `wl_shm`.
@@ -967,6 +968,14 @@ the link:
   back on its next big change. Video is hardware-encoded with VAAPI where available, otherwise with x264, and
   decoded by the browser's WebCodecs. A window returns to lossless updates when it calms
   down.
+- **On the GPU**: with VAAPI, the frames of a busy window never reach the CPU. The GPU draws
+  the window, scales it, converts its colours and encodes it. That needs a window that's
+  opaque and has its contents in GPU buffers; others (shared memory, see-through windows,
+  x264) are composited on the CPU first. After 30 frames with nothing new in them, an app
+  that keeps redrawing is compared pixel by pixel, so its window can settle.
+  `--check-damage` also compares each frame the GPU draws with what the CPU would. The
+  session's log (at `debug`) says how many of a window's frames were read back and how many
+  the GPU composed.
 - **Flow control**: a window has only a few frames in flight; the browser acknowledges each,
   and apps get their frame callbacks as acknowledgements come in, so they render at what the
   link and the browser can show. The link's capacity is measured from how fast big frames
@@ -1266,9 +1275,9 @@ Session → browser (binary):
 - Moving an app to another session restarts it: Wayland and X11 apps can't migrate
   between compositors while running.
 
-- GPU buffers are read back to the CPU every frame and composited on the CPU before
-  encoding (no zero-copy path from client buffers to the video encoder). Games run, but
-  slower than natively, and a 4K window costs more CPU than it should.
+- Without VAAPI encoding (usually NVIDIA), GPU buffers are read back to the CPU for every
+  frame sent and composited there before encoding. Games run, but a 4K window costs more
+  CPU than it should. Tested on AMD only; Intel should work the same way.
 - Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes
   through GBM/EGL, which NVIDIA supports on recent drivers.
 - The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app

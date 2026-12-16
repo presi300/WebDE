@@ -54,7 +54,7 @@ as on any desktop:
   Electron apps, Firefox, Steam) hand over to the copy on the host if there is one; WebDE
   offers to close it there or use a separate profile.
 - **Latency**: windows are streamed. Prefer partial redraws: only the changed parts are
-  read back and sent.
+  read back and sent (a window that keeps changing is sent as video, from the GPU).
 
 **Testing an app** in WebDE without disturbing your own: run a WebDE on a spare port with
 temporary folders (see REFERENCE.md's Development), then start the app inside the session

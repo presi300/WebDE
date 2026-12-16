@@ -1061,6 +1061,23 @@ pub fn sound_format(state: &mut State) {
     }
 }
 
+/// A window's new picture.
+enum Composed {
+    /// In its canvas; these parts changed.
+    Pixels(Vec<frame::Rect>),
+    /// Drawn on the GPU. None: nothing changed.
+    Gpu(Option<frame::Shot>),
+}
+
+impl Composed {
+    fn is_empty(&self) -> bool {
+        match self {
+            Composed::Pixels(rects) => rects.is_empty(),
+            Composed::Gpu(shot) => shot.is_none(),
+        }
+    }
+}
+
 /// Called every tick: encode and send dirty windows, and keep clients
 /// ticking when there's nothing (or nobody) to send to.
 pub fn pump_frames(state: &mut State) {
@@ -1072,7 +1089,7 @@ pub fn pump_frames(state: &mut State) {
 }
 
 fn pump_once(state: &mut State) {
-    use crate::stream::{Job, Work, WinStream};
+    use crate::stream::{Job, Picture, Work, WinStream};
     // Notice a pointer lock the client gave up.
     if state.pointer.locked.is_some() {
         state.update_pointer_constraint();
@@ -1141,7 +1158,10 @@ fn pump_once(state: &mut State) {
         // takes no slot (Mesa's Vulkan sends one after each frame, to wait
         // for it with fifo; waiting a refresh for each halved the rate).
         let empty = w.dirty && !w.drew && frame::up_to_date(&w.wl, scale, &w.canvas);
-        if !empty && !w.stream.can_send(max_fps, max_in_flight, now) {
+        // Sharpening isn't held to the frame rate: an app that redraws all
+        // the time, changing nothing, would keep taking its turn.
+        let cap = if idle_lossy { u32::MAX } else { max_fps };
+        if !empty && !w.stream.can_send(cap, max_in_flight, now) {
             tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
             if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
@@ -1159,14 +1179,32 @@ fn pump_once(state: &mut State) {
             w.drew = false;
             let root = w.wl.clone();
             // Only now are frames on the GPU read: those in between weren't.
+            // Those sent as video aren't at all, if the GPU can draw them.
             let t0 = std::time::Instant::now();
-            if frame::read_tree(&root, state.gpu.as_mut()) {
-                w.stream.log.read(t0.elapsed());
-            }
-            let t0 = std::time::Instant::now();
-            let composed = frame::compose_window(&root, scale, &mut w.canvas, !w.stream.video);
-            tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
-            w.stream.log.composed(t0.elapsed());
+            let drawn = match state.gpu.as_mut() {
+                Some(gpu) if w.stream.on_gpu(net) => frame::draw_window(&root, scale, &mut w.canvas, gpu),
+                _ => None,
+            };
+            let composed = if let Some((logical, shot)) = drawn {
+                tracing::trace!("window {id}: drawn in {:?}", t0.elapsed());
+                w.stream.log.drawn(t0.elapsed());
+                Some((logical, Composed::Gpu(shot)))
+            } else {
+                let t0 = std::time::Instant::now();
+                if frame::read_tree(&root, state.gpu.as_mut()) {
+                    w.stream.log.read(t0.elapsed());
+                }
+                let t0 = std::time::Instant::now();
+                let exact = !w.stream.video;
+                let behind = w.canvas.behind();
+                let composed = frame::compose_window(&root, scale, &mut w.canvas, exact);
+                if !behind && composed.as_ref().is_some_and(|c| !c.1.is_empty()) {
+                    w.stream.changed();
+                }
+                tracing::trace!("window {id}: composed in {:?}, changed {:?}", t0.elapsed(), composed.as_ref().map(|c| &c.1));
+                w.stream.log.composed(t0.elapsed());
+                composed.map(|(logical, changed)| (logical, Composed::Pixels(changed)))
+            };
             if let Some(line) = w.stream.log.line(now, w.stream.video) {
                 tracing::debug!("window {id}: {line}");
             }
@@ -1194,7 +1232,7 @@ fn pump_once(state: &mut State) {
                 w.sent_geo = Some(geo_msg.clone());
                 pre.push(crate::web::text(geo_msg.to_string()));
             }
-            let Some(img) = w.canvas.img.as_ref().filter(|_| !changed.is_empty()) else {
+            if changed.is_empty() {
                 for m in pre {
                     let _ = out.send(m);
                 }
@@ -1204,46 +1242,73 @@ fn pump_once(state: &mut State) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
                 state.content_taken(&root, Some(shown));
                 continue;
-            };
-            let rects: Vec<frame::R> = changed.iter().map(|&(x, y, cw, ch)| frame::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
-            let work = match w.stream.plan(net, img, &rects, crate::timing::content_of(&root), now) {
-                None => {
-                    let key = std::mem::take(&mut w.stream.need_key);
-                    w.stream.note_lossy(frame::R::new(0, 0, img.w as i32, img.h as i32));
-                    Work::Video {
-                        img: frame::Image { w: img.w, h: img.h, px: img.px.clone() },
-                        key,
-                        kbps: WinStream::video_kbps(net, img.w, img.h, max_fps, fullscreen),
-                        fps: max_fps,
-                        encoder: net.prefs.video,
-                        render_node: render_node.clone(),
-                        time_ms: start.elapsed().as_millis() as i64,
-                        half: !fullscreen && WinStream::half_video(&net.prefs, img.w, img.h, scale),
-                    }
+            }
+            taken = Some(root.clone());
+            // What every video frame is sent with.
+            let video = |stream: &mut WinStream, img: Picture, (iw, ih): (u32, u32)| {
+                stream.note_lossy(frame::R::new(0, 0, iw as i32, ih as i32));
+                Work::Video {
+                    img,
+                    key: std::mem::take(&mut stream.need_key),
+                    kbps: WinStream::video_kbps(net, iw, ih, max_fps, fullscreen),
+                    fps: max_fps,
+                    encoder: net.prefs.video,
+                    render_node: render_node.clone(),
+                    time_ms: start.elapsed().as_millis() as i64,
+                    half: !fullscreen && WinStream::half_video(&net.prefs, iw, ih, scale),
                 }
-                Some(plans) => Work::Still(
-                    rects
-                        .iter()
-                        .zip(plans)
-                        .map(|(&r, plan)| {
-                            if plan.codec == crate::stream::Codec::Jpeg {
-                                w.stream.note_lossy(r);
-                            }
-                            crate::stream::Region {
-                                x: r.x as u32,
-                                y: r.y as u32,
-                                img: frame::Image { w: r.w as u32, h: r.h as u32, px: frame::extract(img, r) },
-                                codec: plan.codec,
-                                quality: plan.quality,
-                            }
-                        })
-                        .collect(),
-                ),
             };
-            taken = Some(root);
-            (img.w, img.h, work)
+            match changed {
+                Composed::Gpu(shot) => {
+                    let Some(shot) = shot else { continue };
+                    w.stream.drawn(shot.share, now);
+                    let size = (shot.w, shot.h);
+                    (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
+                }
+                Composed::Pixels(changed) => {
+                    let Some(img) = w.canvas.img.as_ref() else { continue };
+                    let rects: Vec<frame::R> = changed.iter().map(|&(x, y, cw, ch)| frame::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
+                    let work = match w.stream.plan(net, img, &rects, crate::timing::content_of(&root), now) {
+                        None => {
+                            let copy = frame::Image { w: img.w, h: img.h, px: img.px.clone() };
+                            video(&mut w.stream, Picture::Pixels(copy), (img.w, img.h))
+                        }
+                        Some(plans) => Work::Still(
+                            rects
+                                .iter()
+                                .zip(plans)
+                                .map(|(&r, plan)| {
+                                    if plan.codec == crate::stream::Codec::Jpeg {
+                                        w.stream.note_lossy(r);
+                                    }
+                                    crate::stream::Region {
+                                        x: r.x as u32,
+                                        y: r.y as u32,
+                                        img: frame::Image { w: r.w as u32, h: r.h as u32, px: frame::extract(img, r) },
+                                        codec: plan.codec,
+                                        quality: plan.quality,
+                                    }
+                                })
+                                .collect(),
+                        ),
+                    };
+                    (img.w, img.h, work)
+                }
+            }
         } else {
             // Re-send what was sent lossily, now that it's settled.
+            if w.canvas.behind() {
+                // It was drawn on the GPU: read it, once.
+                let root = w.wl.clone();
+                let t0 = std::time::Instant::now();
+                if frame::read_tree(&root, state.gpu.as_mut()) {
+                    w.stream.log.read(t0.elapsed());
+                }
+                if frame::compose_window(&root, scale, &mut w.canvas, false).is_none() {
+                    continue;
+                }
+            }
+            w.canvas.free_targets();
             let Some(img) = w.canvas.img.as_ref() else { continue };
             let bounds = frame::R::new(0, 0, img.w as i32, img.h as i32);
             let lossy = w.stream.lossy.take().and_then(|r| r.intersect(bounds));
@@ -1280,6 +1345,12 @@ fn pump_once(state: &mut State) {
 pub fn frame_encoded(state: &mut State, d: crate::stream::Done) {
     if let Some(w) = state.win_mut(d.id) {
         w.stream.encoded(&d);
+        if d.gpu_failed {
+            // Compose all of it again, our way.
+            w.canvas = Default::default();
+            w.stream.need_key = true;
+            w.dirty = true;
+        }
     }
     release_window(state, d.id);
     state.queue_pump();

@@ -34,7 +34,7 @@ use smithay::reexports::calloop::channel::Sender as LoopSender;
 use tungstenite::Message;
 
 use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoEncoder};
-use crate::frame::{Image, R};
+use crate::frame::{Image, Shot, R};
 use crate::timing::Content;
 use crate::video;
 
@@ -105,8 +105,45 @@ pub enum Work {
     Still(Vec<Region>),
     /// The whole window as a video frame (`half`: encoded at half the
     /// width and height; the browser scales it up).
-    Video { img: Image, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
+    Video { img: Picture, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
 }
+
+/// A frame to be encoded as video.
+pub enum Picture {
+    /// Composed by us.
+    Pixels(Image),
+    /// Drawn on the GPU, and encoded from there.
+    Gpu(Shot),
+}
+
+impl Picture {
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Picture::Pixels(i) => (i.w, i.h),
+            Picture::Gpu(s) => (s.w, s.h),
+        }
+    }
+
+    fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+        match self {
+            Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key),
+            Picture::Gpu(s) => {
+                if e.kind == video::Kind::Vaapi && !s.wait(DRAW_TIMEOUT) {
+                    return Err("the GPU didn't finish drawing".into());
+                }
+                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| {
+                    if e.kind == video::Kind::Vaapi {
+                        crate::gpu::target_refused(&s.buf);
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// The GPU takes a few milliseconds to draw a window, more if a game keeps
+/// it busy; beyond this it hangs.
+const DRAW_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Reported back to the compositor when a job is done.
 pub struct Done {
@@ -118,6 +155,9 @@ pub struct Done {
     pub sent: Instant,
     /// Video couldn't be encoded: don't try again for this window.
     pub video_failed: bool,
+    /// The encoder couldn't take the frame from the GPU: it's to be sent
+    /// again, read back this time.
+    pub gpu_failed: bool,
     /// How long encoding took.
     pub took: Duration,
 }
@@ -220,7 +260,7 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
         for m in job.pre {
             let _ = job.out.send(m);
         }
-        let mut video_failed = false;
+        let (mut video_failed, mut gpu_failed) = (false, false);
         let t0 = Instant::now();
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
@@ -234,7 +274,8 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
                 })
                 .collect(),
             Work::Video { img, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
-                let (ow, oh) = if half { ((img.w / 2).max(64), (img.h / 2).max(64)) } else { (img.w, img.h) };
+                let (w, h) = img.size();
+                let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
                 // A new size needs a new encoder (and so a keyframe); so
                 // does a new bitrate, but that costs a keyframe, so only for
@@ -246,7 +287,7 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
                 // apart, and a stream that started while the link estimate
                 // was still low must catch up.)
                 let rate_change = !(0.6..1.4).contains(&ratio) && opened.is_none_or(|t: Instant| t.elapsed() > REOPEN_AFTER);
-                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((img.w + 1) & !1, (img.h + 1) & !1)) || rate_change;
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1)) || rate_change;
                 if reopen {
                     opened = Some(Instant::now());
                     enc = None;
@@ -254,9 +295,9 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
                         if broken(kind).load(Ordering::Relaxed) {
                             continue;
                         }
-                        match video::Encoder::new(kind, (img.w, img.h), ow, oh, fps, kbps, &render_node) {
+                        match video::Encoder::new(kind, (w, h), ow, oh, fps, kbps, &render_node) {
                             Ok(e) => {
-                                tracing::debug!("window {}: {kind:?} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, ow, oh, img.w, img.h);
+                                tracing::debug!("window {}: {kind:?} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, ow, oh, w, h);
                                 enc = Some(e);
                                 break;
                             }
@@ -268,12 +309,13 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
                     }
                     key = true;
                 }
-                match enc.as_mut().map(|e| e.encode(&img.px, img.w, img.h, img.w as usize * 4, time_ms, key)) {
-                    Some(Ok((au, is_key))) => vec![frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, img.w, img.h), &au)],
+                match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
+                    Some(Ok((au, is_key))) => vec![frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, w, h), &au)],
                     Some(Err(e)) => {
                         tracing::warn!("window {}: video encoding failed: {e}", job.id);
                         enc = None;
-                        video_failed = true;
+                        gpu_failed = matches!(img, Picture::Gpu(_));
+                        video_failed = !gpu_failed;
                         Vec::new()
                     }
                     None => {
@@ -294,7 +336,7 @@ fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
             }
             let _ = job.out.send(Message::Binary(m.into()));
         }
-        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, took: t0.elapsed(), sent: Instant::now() }).is_err() {
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, took: t0.elapsed(), sent: Instant::now() }).is_err() {
             return;
         }
     }
@@ -447,6 +489,14 @@ pub struct Shown {
     pub seq: u64,
 }
 
+/// Smaller windows (or narrower) are never sent as video.
+pub const MIN_VIDEO: u32 = 128;
+/// A video frame with fewer bytes shows no change worth seeing (one with
+/// none at all takes 300 to 450).
+const TINY: usize = 600;
+/// After as many of those, the window is looked at pixel by pixel.
+const QUIET_FRAMES: u32 = 30;
+
 /// Jobs a window may have with its encoder thread.
 const MAX_ENCODING: u32 = 2;
 
@@ -487,6 +537,8 @@ pub struct WinStream {
     /// stops changing.
     pub lossy: Option<R>,
     pub last_change: Option<Instant>,
+    /// Video frames in a row that had next to nothing in them (`TINY`).
+    quiet: u32,
     pub log: FrameLog,
 }
 
@@ -511,6 +563,7 @@ impl Default for WinStream {
             need_key: true,
             lossy: None,
             last_change: None,
+            quiet: 0,
             log: FrameLog::default(),
         }
     }
@@ -528,6 +581,7 @@ pub struct FrameLog {
     encoded: u32,
     bytes: usize,
     composed: u32,
+    drawn: u32,
     compose: Duration,
     encode: Duration,
 }
@@ -553,6 +607,12 @@ impl FrameLog {
         self.compose += took;
     }
 
+    /// Composed by the GPU (the time is ours, not the GPU's).
+    pub fn drawn(&mut self, took: Duration) {
+        self.drawn += 1;
+        self.composed(took);
+    }
+
     fn encoded(&mut self, d: &Done) {
         self.encoded += 1;
         self.encode += d.took;
@@ -573,7 +633,7 @@ impl FrameLog {
         }
         let ms = |d: Duration, n: u32| d.as_secs_f64() * 1000.0 / n.max(1) as f64;
         Some(format!(
-            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose, {:.1} to encode",
+            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode",
             l.commits,
             l.encoded,
             if video { "video" } else { "stills" },
@@ -582,6 +642,7 @@ impl FrameLog {
             ms(l.read, l.reads),
             l.reads,
             ms(l.compose, l.composed),
+            l.drawn,
             ms(l.encode, l.encoded),
         ))
     }
@@ -712,6 +773,10 @@ impl WinStream {
             e.1 = d.sent;
             e.2 = d.bytes;
         }
+        // (At `QUIET_FRAMES`, only `changed` starts it over.)
+        if self.video && d.bytes > 0 && self.quiet < QUIET_FRAMES {
+            self.quiet = if d.bytes < TINY { self.quiet + 1 } else { 0 };
+        }
         if d.video_failed {
             self.video_failed = true;
             self.video = false;
@@ -797,6 +862,33 @@ impl WinStream {
         }
     }
 
+    /// Should the window's frames stay on the GPU (frame::draw_window)? Once
+    /// it's sent as video, if the GPU also encodes it. Not while its frames
+    /// hold nothing new: some apps redraw all the time, and only comparing
+    /// pixels tells that they've settled (and can be sharpened).
+    pub fn on_gpu(&self, net: &Net) -> bool {
+        self.video
+            && self.quiet < QUIET_FRAMES
+            && self.video_ok(net)
+            && video::candidates(net.prefs.video).first() == Some(&video::Kind::Vaapi)
+            && !VAAPI_BROKEN.load(Ordering::Relaxed)
+            && crate::gpu::targets_work()
+    }
+
+    fn video_ok(&self, net: &Net) -> bool {
+        net.prefs.quality != Quality::Lossless && net.prefs.video != VideoEncoder::Off && net.caps.h264 && !self.video_failed
+    }
+
+    /// Comparing pixels found a change: back to the GPU, if we had left it.
+    pub fn changed(&mut self) {
+        self.quiet = 0;
+    }
+
+    /// A frame was drawn on the GPU, changing `share` of the window.
+    pub fn drawn(&mut self, share: f32, now: Instant) {
+        self.note_change(now, share);
+    }
+
     /// Decide how to send changed `rects` of a window whose current pixels
     /// are `img`: a plan per rectangle, or None to send the frame as video.
     pub fn plan(&mut self, net: &Net, img: &Image, rects: &[R], content: Content, now: Instant) -> Option<Vec<Plan>> {
@@ -806,12 +898,7 @@ impl WinStream {
         let prefs = &net.prefs;
 
         // Video for windows that keep changing a lot.
-        let video_ok = prefs.quality != Quality::Lossless
-            && prefs.video != VideoEncoder::Off
-            && net.caps.h264
-            && !self.video_failed
-            && img.w >= 128
-            && img.h >= 128;
+        let video_ok = self.video_ok(net) && img.w.min(img.h) >= MIN_VIDEO;
         let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
         if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content)) && is_opaque(&img.px) {
             if !self.video {
@@ -896,6 +983,7 @@ impl WinStream {
 
     pub fn leave_video(&mut self, now: Instant) {
         self.video = false;
+        self.quiet = 0;
         self.video_left = Some(now);
     }
 
