@@ -45,6 +45,14 @@ const SOFTWARE_AUTO_BPP: f64 = 0.3;
 const CHANGE_HISTORY: Duration = Duration::from_secs(1);
 /// Changes this recent, and this big, count as motion.
 const RECENT_MOTION: Duration = Duration::from_millis(400);
+/// On a slow link both last longer, in round trips: a window's changes come
+/// no faster than its frames get through. Within the times above, big still
+/// pictures held a film up so much that it never counted as busy, so they
+/// stayed stills. At most...
+const RECENT_TRIPS: u32 = 4;
+const HISTORY_TRIPS: u32 = 10;
+/// ...this long: what changed before says nothing about now.
+const LONGEST_HISTORY: Duration = Duration::from_secs(8);
 /// A window that left video this recently goes back to it at once.
 const VIDEO_STICKY: Duration = Duration::from_secs(30);
 
@@ -331,10 +339,11 @@ impl WinStream {
     }
 
     /// Record a frame that changed `fraction` of the window.
-    fn note_change(&mut self, now: Instant, fraction: f32) {
+    fn note_change(&mut self, now: Instant, fraction: f32, round_trip: Duration) {
         self.last_change = Some(now);
         self.history.push_back((now, fraction));
-        while self.history.front().is_some_and(|(t, _)| now - *t > CHANGE_HISTORY) {
+        let kept = CHANGE_HISTORY.max((round_trip * HISTORY_TRIPS).min(LONGEST_HISTORY));
+        while self.history.front().is_some_and(|(t, _)| now - *t > kept) {
             self.history.pop_front();
         }
     }
@@ -342,7 +351,7 @@ impl WinStream {
     /// Has the window been changing a lot, lately?
     /// `content`: what its app says it shows. A game or a video moves on
     /// from its first big change; a photo only counts by lasting motion.
-    fn busy(&self, now: Instant, prefer: Prefer, content: Content) -> bool {
+    fn busy(&self, now: Instant, prefer: Prefer, content: Content, round_trip: Duration) -> bool {
         if content == Content::Motion && self.history.back().is_some_and(|(_, f)| *f >= 0.25) {
             return true;
         }
@@ -355,7 +364,8 @@ impl WinStream {
             Prefer::Balanced => 3,
             Prefer::Sharpness => usize::MAX, // lasting motion only
         };
-        let recent = self.history.iter().filter(|(t, f)| now - *t <= RECENT_MOTION && *f >= 0.25).count();
+        let lately = RECENT_MOTION.max((round_trip * RECENT_TRIPS).min(LONGEST_HISTORY));
+        let recent = self.history.iter().filter(|(t, f)| now - *t <= lately && *f >= 0.25).count();
         let big = self.history.iter().filter(|(_, f)| *f >= 0.1).count();
         let total: f32 = self.history.iter().map(|(_, f)| f).sum();
         recent >= quick || (big >= 10 && total >= 2.0)
@@ -408,8 +418,8 @@ impl WinStream {
     }
 
     /// A frame was drawn on the GPU, changing `share` of the window.
-    pub fn drawn(&mut self, share: f32, now: Instant) {
-        self.note_change(now, share);
+    pub fn drawn(&mut self, share: f32, net: &Net, now: Instant) {
+        self.note_change(now, share, net.round_trip());
     }
 
     /// Decide how to send changed `rects` of a window whose current pixels
@@ -417,13 +427,13 @@ impl WinStream {
     pub fn plan(&mut self, net: &Net, img: &Image, rects: &[R], content: Content, now: Instant) -> Option<Vec<Plan>> {
         let area: f32 = rects.iter().map(|r| (r.w * r.h) as f32).sum();
         let win_area = (img.w * img.h).max(1) as f32;
-        self.note_change(now, area / win_area);
+        self.note_change(now, area / win_area, net.round_trip());
         let prefs = &net.prefs;
 
         // Video for windows that keep changing a lot.
         let video_ok = self.video_ok(net) && img.w.min(img.h) >= MIN_VIDEO;
         let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
-        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content)) && is_opaque(&img.px) {
+        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content, net.round_trip())) && is_opaque(&img.px) {
             if !self.video {
                 // The browser's decoder keeps its state between bursts, so
                 // no keyframe is needed (a new size gets one anyway).
@@ -534,6 +544,24 @@ mod tests {
         assert_eq!(mbit(&net, true), 30);
         net.prefs.max_kbps = 10_000;
         assert_eq!(mbit(&net, true), 7);
+    }
+
+    #[test]
+    fn a_film_on_a_slow_link_counts_as_busy() {
+        let ms = Duration::from_millis;
+        // Stills so big that each takes 700 ms to get through.
+        let busy = |prefer, round_trip| {
+            let (mut w, mut now) = (WinStream::default(), Instant::now());
+            for _ in 0..12 {
+                now += ms(700);
+                w.note_change(now, 1.0, round_trip);
+            }
+            w.busy(now, prefer, Content::Unknown, round_trip)
+        };
+        for prefer in [Prefer::Smoothness, Prefer::Balanced, Prefer::Sharpness] {
+            assert!(busy(prefer, ms(700)), "{prefer:?}");
+            assert!(!busy(prefer, ms(10)), "on a fast one it's a slide show ({prefer:?})");
+        }
     }
 
     #[test]

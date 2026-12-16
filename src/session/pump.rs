@@ -225,7 +225,7 @@ fn pump_once(state: &mut State) {
             match changed {
                 Composed::Gpu(shot) => {
                     let Some(shot) = shot else { continue };
-                    w.stream.drawn(shot.share, now);
+                    w.stream.drawn(shot.share, net, now);
                     let size = (shot.w, shot.h);
                     (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
                 }
