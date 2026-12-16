@@ -2,7 +2,7 @@
 // together.
 
 import { expect, test } from '../support/test.ts';
-import type { AppWindow, Desktop } from '../support/desktop.ts';
+import { Desktop, type AppWindow } from '../support/desktop.ts';
 
 test.describe('a window’s frame', () => {
   test('has its buttons on the left as icons, and the app’s icon on the right', async ({ desktop }) => {
@@ -186,6 +186,23 @@ test('a see-through window stays see-through as video', async ({ desktop }) => {
     expect(a).toBeLessThan(145);
     await page.waitForTimeout(100);
   }
+});
+
+// A window's first picture can be here before the page has made its canvas,
+// and an app that draws once sends no other.
+test('a window that draws before the page is ready for it isn’t blank', async ({ webde, page }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage as any;
+    Worker.prototype.postMessage = function (this: Worker, message: any, ...rest: unknown[]) {
+      if (message?.t === 'canvas') setTimeout(() => post.call(this, message, ...rest), 600);
+      else post.call(this, message, ...rest);
+    } as any;
+  });
+  await page.goto(webde.loginLink());
+  const desktop = new Desktop(page, webde);
+  await desktop.waitConnected();
+  const window = await desktop.newWindow(() => desktop.spawn("foot sh -c 'printf \"\\033[?25l\"; sleep 60'"));
+  await expect.poll(() => window.frame.locator('canvas').first().evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0);
 });
 
 // Browsers may take a canvas's picture away (the graphics driver started

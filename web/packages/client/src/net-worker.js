@@ -26,6 +26,10 @@ const AVC = { codec: 'avc1.640034', optimizeForLatency: true, hardwareAccelerati
 
 let ws = null;
 const wins = new Map();
+// Windows whose picture came before their canvas, so it's lost. (The page
+// makes the canvas when it hears of the window; the first frame may be
+// milliseconds behind that, and an app that draws once sends no other.)
+const missed = new Set();
 const stats = { frames: 0, bytes: 0, video: 0 };
 
 // What this browser decodes, sent to the host when connected.
@@ -64,6 +68,7 @@ function connect(url) {
   if (ws) { ws.onclose = null; ws.close(); }
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
+  missed.clear();
   ws.onopen = async () => {
     send(JSON.stringify({ t: 'caps', ...(await caps) }));
     post({ t: 'open' });
@@ -265,7 +270,11 @@ function onFrame(buf) {
   stats.bytes += buf.byteLength;
   if (codec === H264) stats.video++;
   const w = wins.get(id);
-  if (!w) { if (!more) ack(id, seq); return; }
+  if (!w) {
+    missed.add(id);
+    if (!more) ack(id, seq);
+    return;
+  }
   if (flags & SHAPE) {
     // For the video frame that follows.
     const bitmap = data.length ? createImageBitmap(new Blob([data], { type: MIME[codec] })) : Promise.resolve(null);
@@ -424,8 +433,15 @@ self.onmessage = (e) => {
     case 'connect': connect(m.url); break;
     case 'close': if (ws) ws.close(); break;
     case 'send': send(m.data); break;
-    case 'canvas': { const w = newWin(m.canvas); w.id = m.id; wins.set(m.id, w); repaintWhenRestored(w, m.canvas); break; }
-    case 'drop': resetWin(m.id); wins.delete(m.id); break;
+    case 'canvas': {
+      const w = newWin(m.canvas);
+      w.id = m.id;
+      wins.set(m.id, w);
+      repaintWhenRestored(w, m.canvas);
+      if (missed.delete(m.id)) send(JSON.stringify({ t: 'keyframe', id: m.id }));
+      break;
+    }
+    case 'drop': resetWin(m.id); wins.delete(m.id); missed.delete(m.id); break;
     case 'drain': {
       // Resolves when the socket's send buffer is small again (uploads).
       const check = () => {
