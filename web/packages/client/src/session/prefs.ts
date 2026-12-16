@@ -10,7 +10,11 @@ export type { Resolution };
 const KEY = 'webde.stream';
 
 export function loadStreamPrefs(): Partial<StreamSettings> | null {
-  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+  try {
+    const own = JSON.parse(localStorage.getItem(KEY) || 'null');
+    // "lossless" was a level of its own.
+    return own?.quality === 'lossless' ? { ...own, quality: 'best' } : own;
+  } catch { return null; }
 }
 
 /** The server's settings in effect, once known. */

@@ -68,6 +68,12 @@ const CONGESTED_RATE_WINDOW: Duration = Duration::from_secs(1);
 /// A video stream is reopened for a new bit rate at most this often
 /// (reopening costs a key frame).
 const REOPEN_AFTER: Duration = Duration::from_secs(5);
+/// The most a video gets, however big: its peaks (1.5×) must stay within
+/// what H.264 level 5.2 allows, which is what browsers are told to expect.
+const MAX_VIDEO_KBPS: f64 = 200_000.0;
+/// Bits per pixel Automatic stays under when the CPU encodes: more takes it
+/// more time, from the game too.
+const SOFTWARE_AUTO_BPP: f64 = 0.3;
 /// How much of a window's change history decides whether it's busy.
 const CHANGE_HISTORY: Duration = Duration::from_secs(1);
 /// Changes this recent, and this big, count as motion.
@@ -180,6 +186,11 @@ pub struct Caps {
 /// Encoders that failed to open: not tried again.
 static VAAPI_BROKEN: AtomicBool = AtomicBool::new(false);
 static X264_BROKEN: AtomicBool = AtomicBool::new(false);
+
+/// Whether video is encoded by the GPU.
+fn hardware_video(choice: VideoEncoder) -> bool {
+    video::candidates(choice).first() == Some(&video::Kind::Vaapi) && !VAAPI_BROKEN.load(Ordering::Relaxed)
+}
 
 fn broken(k: video::Kind) -> &'static AtomicBool {
     match k {
@@ -1022,13 +1033,12 @@ impl WinStream {
         self.video
             && self.quiet < QUIET_FRAMES
             && self.video_ok(net)
-            && video::candidates(net.prefs.video).first() == Some(&video::Kind::Vaapi)
-            && !VAAPI_BROKEN.load(Ordering::Relaxed)
+            && hardware_video(net.prefs.video)
             && crate::gpu::targets_work()
     }
 
     fn video_ok(&self, net: &Net) -> bool {
-        net.prefs.quality != Quality::Lossless && net.prefs.video != VideoEncoder::Off && net.caps.h264 && !self.video_failed
+        net.prefs.video != VideoEncoder::Off && net.caps.h264 && !self.video_failed
     }
 
     /// Comparing pixels found a change: back to the GPU, if we had left it.
@@ -1086,7 +1096,8 @@ impl WinStream {
         // a fast link, full-window lossless frames cost the browser a lot to
         // decode, and the bandwidth adds up quickly.
         let (min_area, q) = match prefs.quality {
-            Quality::Lossless => (f32::INFINITY, 100),
+            Quality::Best => (f32::INFINITY, 100),
+            Quality::High => (256_000.0, 90),
             Quality::Balanced => (64_000.0, 80),
             Quality::Low => (4_000.0, 45),
             Quality::Auto if budget >= 150_000.0 => (256_000.0, 90),
@@ -1097,40 +1108,35 @@ impl WinStream {
         if area >= min_area && region_opaque() {
             jpeg(q)
         } else {
-            lossless(if prefs.quality == Quality::Auto || prefs.quality == Quality::Lossless { budget } else { 0.0 })
+            lossless(if matches!(prefs.quality, Quality::Balanced | Quality::Low) { 0.0 } else { budget })
         }
     }
 
-    /// Bitrate for this window's video.
-    pub fn video_kbps(net: &Net, w: u32, h: u32, fps: u32, fullscreen: bool) -> u32 {
-        // Bits per pixel: games need a lot to look clean (0.08 at 1440p60
-        // was visibly blocky); spend what the link has. Windows on the
-        // desktop (scrolling, animations) need less: they're sharpened
-        // losslessly as soon as they settle.
-        let budget = net.budget_kbps();
-        let bpp: f64 = match net.prefs.quality {
-            Quality::Low => 0.04,
-            Quality::Balanced => 0.1,
-            _ if budget >= 250_000.0 => 0.3,
-            _ if budget >= 100_000.0 => 0.2,
-            _ if budget >= 40_000.0 => 0.15,
-            _ if budget >= 15_000.0 => 0.1,
-            _ => 0.08,
-        };
+    /// Bitrate for this window's video: what its quality asks for, within
+    /// what the link has. `game`: it's full screen, or says it shows a game
+    /// or a video.
+    pub fn video_kbps(net: &Net, w: u32, h: u32, fps: u32, game: bool) -> u32 {
+        let quality = net.prefs.quality_of(game);
+        let mut bpp = quality.video_bpp();
+        if quality == Quality::Auto && !hardware_video(net.prefs.video) {
+            bpp = bpp.min(SOFTWARE_AUTO_BPP);
+        }
+        // Other windows move briefly (scrolling, animations) and are
+        // sharpened losslessly as soon as they settle: they need less.
         let bpp = match net.prefs.prefer {
-            _ if fullscreen => bpp,
-            Prefer::Sharpness => bpp.min(0.16),
-            Prefer::Balanced => bpp.min(0.1),
-            Prefer::Smoothness => bpp.min(0.08),
+            _ if game => bpp,
+            Prefer::Sharpness => bpp.min(0.3),
+            Prefer::Balanced => bpp.min(0.2),
+            Prefer::Smoothness => bpp.min(0.12),
         };
         let want = (w * h) as f64 * fps.min(60) as f64 * bpp / 1000.0;
         // Leave room: other windows, sound, and a margin for the link's ups
-        // and downs (more for desktop windows, which come in bursts).
-        let mut kbps = want.min(budget * if fullscreen { 0.75 } else { 0.5 });
+        // and downs (more for windows that come in bursts).
+        let mut kbps = want.min(net.budget_kbps() * if game { 0.75 } else { 0.5 });
         if net.prefs.max_kbps > 0 {
             kbps = kbps.min(net.prefs.max_kbps as f64 * 0.8);
         }
-        kbps.clamp(500.0, 150_000.0) as u32
+        kbps.clamp(500.0, MAX_VIDEO_KBPS) as u32
     }
 
     pub fn leave_video(&mut self, now: Instant) {
@@ -1147,6 +1153,27 @@ impl WinStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::GamesQuality;
+
+    #[test]
+    fn video_gets_what_its_quality_asks_for() {
+        let mut net = Net::new(StreamConfig::default());
+        net.bw_kbps = 1_000_000.0;
+        let mbit = |net: &Net, game| WinStream::video_kbps(net, 2560, 1440, 60, game) / 1000;
+        for (quality, expected) in [(Quality::Auto, 150), (Quality::Best, 150), (Quality::High, 99), (Quality::Balanced, 49), (Quality::Low, 9)] {
+            net.prefs.quality = quality;
+            assert_eq!(mbit(&net, true), expected, "{quality:?}");
+        }
+        // Games have a quality of their own, if set.
+        net.prefs.games_quality = GamesQuality::High;
+        assert_eq!((mbit(&net, true), mbit(&net, false)), (99, 9));
+        // Never more than the link has room for, whatever is asked.
+        net.prefs.games_quality = GamesQuality::Best;
+        net.bw_kbps = 40_000.0;
+        assert_eq!(mbit(&net, true), 30);
+        net.prefs.max_kbps = 10_000;
+        assert_eq!(mbit(&net, true), 7);
+    }
 
     /// A link that carries `kbps` and answers after `base`, with a video of
     /// `video_kbps` on it for 8 s at 60 frames a second. Every `late`th

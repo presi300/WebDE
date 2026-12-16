@@ -64,3 +64,19 @@ test('sound is compressed, unless its quality says not to', async ({ desktop }) 
   const before = (await counts()).opus;
   await expect.poll(async () => (await counts()).opus).toBeGreaterThan(before + 10);
 });
+
+test('games and full screen can have a quality of their own', async ({ desktop: { page, settings } }) => {
+  const used = () => page.evaluate(() => webde.manager.active!.net?.prefs);
+  await expect.poll(used).toMatchObject({ quality: 'auto', games_quality: 'same' });
+  await settings.setting('stream.own.games_quality').getByRole('combobox').selectOption('high');
+  await expect.poll(used).toMatchObject({ quality: 'auto', games_quality: 'high' });
+});
+
+test('Lossless, chosen when there was one, is Best now', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  await page.evaluate(() => localStorage.setItem('webde.stream', JSON.stringify({ quality: 'lossless' })));
+  await desktop.reload();
+  await desktop.openSettings('streaming');
+  await expect(settings.card('stream.own.quality', 'best')).toBeChecked();
+  await expect.poll(() => page.evaluate(() => webde.manager.active!.net?.prefs?.quality)).toBe('best');
+});

@@ -201,12 +201,14 @@ pub struct Keyboard {
 #[serde(default)]
 pub struct Stream {
     pub quality: Quality,
+    /// Quality of games, videos and full-screen windows.
+    pub games_quality: GamesQuality,
     /// Video encoder for busy windows.
     pub video: VideoEncoder,
     /// Frame rate cap per window.
     pub max_fps: u32,
-    /// Bandwidth cap in kbit/s (0 = none; "auto" quality also adapts to
-    /// the measured bandwidth).
+    /// Bandwidth cap in kbit/s (0 = none), besides the measured
+    /// bandwidth.
     pub max_kbps: u32,
     /// What matters more when a window moves (scrolling, animations):
     /// smoothness or sharpness.
@@ -343,17 +345,61 @@ impl Sound {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Quality {
-    /// Lossless while bandwidth allows, lossy and video when it's short
-    /// or a window is busy.
+    /// As good as the connection allows, up to `Best`.
     #[default]
     Auto,
-    /// Always pixel-exact (no JPEG or video).
-    Lossless,
-    /// Lossy for big updates (sharpened when they settle), video for busy
-    /// windows.
+    /// Stills are always exact, video gets all it can use. ("lossless"
+    /// was a level of its own, without video; it reads as this one.)
+    #[serde(alias = "lossless")]
+    #[value(alias = "lossless")]
+    Best,
+    High,
     Balanced,
     /// Minimal bandwidth: strong compression everywhere.
     Low,
+}
+
+impl Quality {
+    /// Bits per pixel of video at this level, as far as the connection
+    /// allows. At 2560×1440 and 60 fps: 150, 100, 50 and 10 Mbit/s.
+    pub fn video_bpp(self) -> f64 {
+        match self {
+            Quality::Auto | Quality::Best => 0.68,
+            Quality::High => 0.45,
+            Quality::Balanced => 0.225,
+            Quality::Low => 0.045,
+        }
+    }
+}
+
+/// The quality of games, videos and full-screen windows: that of everything
+/// else, or a level of their own.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum GamesQuality {
+    #[default]
+    Same,
+    Auto,
+    Best,
+    High,
+    Balanced,
+    Low,
+}
+
+impl Stream {
+    /// The quality of a window; `game`: it's full screen, or says it shows
+    /// a game or a video.
+    pub fn quality_of(&self, game: bool) -> Quality {
+        match self.games_quality {
+            _ if !game => self.quality,
+            GamesQuality::Same => self.quality,
+            GamesQuality::Auto => Quality::Auto,
+            GamesQuality::Best => Quality::Best,
+            GamesQuality::High => Quality::High,
+            GamesQuality::Balanced => Quality::Balanced,
+            GamesQuality::Low => Quality::Low,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
@@ -425,7 +471,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sound: Sound::High }
+        Stream { quality: Quality::Auto, games_quality: GamesQuality::Same, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sound: Sound::High }
     }
 }
 
@@ -495,6 +541,9 @@ pub struct Cli {
     /// Streaming quality [default: auto]
     #[arg(long, env = "WEBDE_QUALITY", value_enum)]
     pub quality: Option<Quality>,
+    /// Streaming quality of games, videos and full-screen windows [default: same]
+    #[arg(long, env = "WEBDE_GAMES_QUALITY", value_enum)]
+    pub games_quality: Option<GamesQuality>,
     /// Video encoder for busy windows [default: auto]
     #[arg(long, env = "WEBDE_VIDEO", value_enum)]
     pub video: Option<VideoEncoder>,
@@ -638,6 +687,7 @@ impl Cli {
         add("xkb_variant", "keyboard.variant", val(&self.xkb_variant));
         add("xkb_options", "keyboard.options", val(&self.xkb_options));
         add("quality", "stream.quality", val(&self.quality));
+        add("games_quality", "stream.games_quality", val(&self.games_quality));
         add("video", "stream.video", val(&self.video));
         add("max_fps", "stream.max_fps", val(&self.max_fps));
         add("max_kbps", "stream.max_kbps", val(&self.max_kbps));

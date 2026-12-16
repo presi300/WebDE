@@ -9,13 +9,13 @@ import {
   type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
+import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
 import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
-import { QUALITY } from '../streamChoices';
+import { GAMES_QUALITY, QUALITY } from '../streamChoices';
 
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
+const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
@@ -74,6 +74,11 @@ function Live() {
 function QualityCards() {
   const eff = useStream();
   return <OptionCards value={eff.quality} options={QUALITY} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ quality: v })} />;
+}
+
+function GamesQualitySelect() {
+  const eff = useStream();
+  return <Select value={eff.games_quality ?? 'same'} options={pairs(GAMES_QUALITY)} label={useLabel()} onChange={(v) => own.update({ games_quality: v })} />;
 }
 
 /** How sound is sent. Browsers that can't decode Opus get it
@@ -172,7 +177,13 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.quality', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Quality',
-    words: 'image compression lossless lossy sharp blurry', choices: QUALITY.map((q) => q.label), Control: QualityCards,
+    description: 'How much the picture is compressed while it moves. Once it’s still, it’s sharpened until it’s exact. The figures are for 2560 × 1440 at 60 fps.',
+    words: 'image compression lossless lossy sharp blurry bitrate', choices: QUALITY.map((q) => q.label), Control: QualityCards,
+  },
+  {
+    id: 'stream.own.games_quality', section: 'streaming', group: HERE, scope: 'browser', label: 'Games and full screen',
+    description: 'Quality of games, videos and full-screen windows.', words: 'gaming video movie bitrate compression',
+    choices: GAMES_QUALITY.map((q) => q.label), Control: GamesQualitySelect,
   },
   {
     id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
@@ -211,7 +222,11 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.quality', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Quality', words: 'default compression',
-    ...serverSelect('stream.quality', pairs(QUALITY), 'auto'),
+    ...serverSelect('stream.quality', pairs(QUALITY), 'auto', { lossless: 'best' }),
+  },
+  {
+    id: 'stream.games_quality', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Games and full screen', words: 'default quality video',
+    ...serverSelect('stream.games_quality', pairs(GAMES_QUALITY), 'same'),
   },
   {
     id: 'stream.resolution', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Resolution', words: 'default hidpi',

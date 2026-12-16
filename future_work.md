@@ -159,10 +159,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the two parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and how it fits with 7 (X11 apps on high-DPI screens).
-32. Rework the quality settings (asked 2026-12-16). Automatic looks poor in games although the link and the encoder have room, Lossless is nearly useless, and there are too few steps. Known so far:
-    - Automatic gave Warframe 22–33 Mbit/s at 1440p on the kiosk, where the link isn't a limit. The bandwidth estimate (`Net::on_ack`) only learns from frames that arrive late, so on a fast link it stays far too low; it also flips the bitrate, and each change restarts the encoder.
-    - Higher bitrates cost little time on the RX 6800 XT (1440p, hard content, H.264): 33 Mbit/s 6.4 ms a frame, 66 7.1 ms, 100 7.6 ms, 150 8.4 ms. Likeness to the original (SSIM): 0.78, 0.84, 0.87, 0.89.
-    - Constant quality (CQP 20) was nearly clean (0.96) but took 15 ms a frame and 647 Mbit/s.
 
 ## Basic functionality
 

@@ -1182,6 +1182,7 @@ fn pump_once(state: &mut State) {
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
         let fullscreen = w.is_fullscreen();
+        let game = fullscreen || crate::timing::content_of(&w.wl) == crate::timing::Content::Motion;
         let mut taken = None;
         let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
         let (img_w, img_h, work) = if w.dirty {
@@ -1260,7 +1261,7 @@ fn pump_once(state: &mut State) {
                 Work::Video {
                     img,
                     key: std::mem::take(&mut stream.need_key),
-                    kbps: WinStream::video_kbps(net, iw, ih, max_fps, fullscreen),
+                    kbps: WinStream::video_kbps(net, iw, ih, max_fps, game),
                     fps: max_fps,
                     encoder: net.prefs.video,
                     render_node: render_node.clone(),

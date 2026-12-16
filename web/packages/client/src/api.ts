@@ -106,11 +106,15 @@ export interface App {
   actions?: { name: string; exec: string }[];
 }
 
-export type Quality = 'auto' | 'lossless' | 'balanced' | 'low';
+export type Quality = 'auto' | 'best' | 'high' | 'balanced' | 'low';
+/** `same`: that of everything else. */
+export type GamesQuality = 'same' | Quality;
 export type VideoEncoder = 'auto' | 'vaapi' | 'x264' | 'off';
 
 export interface StreamSettings {
   quality: Quality;
+  /** Of games, videos and full-screen windows. */
+  games_quality: GamesQuality;
   video: VideoEncoder;
   max_fps: number;
   max_kbps: number;

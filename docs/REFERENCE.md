@@ -373,7 +373,8 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
 | `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on the server's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
 | `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
-| `--quality auto\|lossless\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` |
+| `--quality auto\|best\|high\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` (see Streaming; the old `lossless` reads as `best`) |
+| `--games-quality same\|auto\|best\|high\|balanced\|low` | `WEBDE_GAMES_QUALITY` | `stream.games_quality` | `same` (the quality of games, videos and full-screen windows) |
 | `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
@@ -759,7 +760,7 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   apps**, the system monitor, Settings and **Log out** (when WebDE is the login's desktop);
   tiles for this browser's sound, the microphone, **Do not disturb** and full screen (and
   the on-screen keyboard on touch screens); the session's volume; this browser's
-  **Streaming quality** (Automatic, Lossless, Balanced, Low; **More settings** opens the
+  **Streaming quality** (Auto, Best, High, Balanced, Saver; **More settings** opens the
   rest); and the mixer, the running apps and the sessions, each opening in place.
 - **Status**: the connection's dot in the bar (and, with **Statistics in the bar**, the
   frame rate and bandwidth); click it for the connection, the stream's numbers, **Send the
@@ -991,9 +992,21 @@ the link:
   rather than the picture quality. The link is congested when round trips exceed the base
   latency by more than the frames' own size explains, for over 150 ms (Wi-Fi's brief
   spikes don't count); then fewer frames are in flight and they're planned smaller.
-  Video takes at most half the capacity for windows on the desktop (0.1 bits per pixel at
-  most: they're sharpened losslessly when they settle), three quarters for fullscreen
-  windows (games: up to 0.3 bits per pixel).
+- **Quality** (`stream.quality`) says how much video may use, if the link has it:
+
+  | Level | Bits per pixel | 2560×1440 at 60 fps | Big still changes |
+  |---|---|---|---|
+  | Automatic | 0.68 (0.3 if the CPU encodes) | 150 Mbit/s | JPEG first, by the link |
+  | Best | 0.68 | 150 Mbit/s | always lossless |
+  | High | 0.45 | 100 Mbit/s | JPEG at 90 first |
+  | Balanced | 0.225 | 50 Mbit/s | JPEG at 80 first |
+  | Data saver (`low`) | 0.045 | 10 Mbit/s | JPEG at 45 first |
+
+  That's for games, videos (apps that say so: content-type) and full-screen windows, which
+  can have a level of their own (`stream.games_quality`). They get at most three quarters of
+  the link. Other windows move briefly and are sharpened losslessly when they settle: they
+  get at most 0.2 bits per pixel (0.12 or 0.3 with Motion at Smoothness or Sharpness) and
+  half the link. No video gets more than 200 Mbit/s.
 - **Pacing**: an app is told to draw its next frame (frame callback) as soon as its frame
   arrives, like a display's vsync, if another frame may follow in flight and a frame
   interval has passed: drawing and WebDE's work overlap instead of taking turns. Frames in

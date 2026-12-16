@@ -84,7 +84,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
           <span>Streaming quality</span>
           <Button size="sm" variant="plain" onClick={() => { close(); openSettings(undefined, 'stream.own.quality'); }}>More settings</Button>
         </div>
-        <Tabs size="sm" full value={quality} label="Streaming quality" options={QUALITY.map((q) => ({ value: q.value, label: q.value === 'low' ? 'Low' : q.label }))}
+        <Tabs size="sm" full value={quality} label="Streaming quality" options={QUALITY.map((q) => ({ value: q.value, label: q.value === 'auto' ? 'Auto' : q.value === 'low' ? 'Saver' : q.label }))}
           onChange={(v) => streamPrefs.update({ quality: v })} />
       </div>
       <div className="quick-parts">

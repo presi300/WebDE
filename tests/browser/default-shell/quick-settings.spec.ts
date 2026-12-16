@@ -37,10 +37,10 @@ test('a quality picked here is kept and used by the session', async ({ desktop }
   const { page } = desktop;
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('webde.stream') ?? '{}').quality);
   const used = () => page.evaluate(() => webde.manager.active!.net?.prefs?.quality);
-  await desktop.quickSettings.getByRole('tab', { name: 'Lossless' }).click();
-  await expect.poll(kept).toBe('lossless');
-  await expect.poll(used).toBe('lossless');
-  await desktop.quickSettings.getByRole('tab', { name: 'Automatic' }).click();
+  await desktop.quickSettings.getByRole('tab', { name: 'High' }).click();
+  await expect.poll(kept).toBe('high');
+  await expect.poll(used).toBe('high');
+  await desktop.quickSettings.getByRole('tab', { name: 'Auto', exact: true }).click();
   await expect.poll(used).toBe('auto');
 });
 

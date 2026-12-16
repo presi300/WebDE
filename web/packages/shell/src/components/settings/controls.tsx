@@ -63,12 +63,14 @@ export function serverToggle(key: string): MadeServer {
   };
 }
 
-export function serverSelect<T extends string>(key: string, options: Options<T>, fallback: T): MadeServer {
+/** `old`: what values from before are now. */
+export function serverSelect<T extends string>(key: string, options: Options<T>, fallback: T, old: Record<string, T> = {}): MadeServer {
   return {
     scope: 'server', keys: [key], choices: labels(options),
     Control: () => {
       const s = useServer();
-      return <Select value={(getPath(s.draft, key) as T) || fallback} options={options} label={useLabel()} onChange={(v) => s.set(key, v)} />;
+      const v = getPath(s.draft, key) as T;
+      return <Select value={old[v] ?? (v || fallback)} options={options} label={useLabel()} onChange={(v) => s.set(key, v)} />;
     },
   };
 }

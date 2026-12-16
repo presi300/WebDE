@@ -24,6 +24,12 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
+fn the_old_lossless_reads_as_best() {
+    let l = layers(json!({}), json!({}), json!({"stream": {"quality": "lossless"}}), json!({}));
+    assert_eq!(l.config().unwrap().stream.quality, Quality::Best);
+}
+
+#[test]
 fn trees() {
     let mut a = json!({"a": 1, "o": {"x": 1, "y": 2}, "l": [1, 2]});
     merge(&mut a, &json!({"o": {"y": 3}, "l": [9]}));
@@ -47,12 +53,12 @@ fn layers_in_order() {
     let l = layers(
         json!({"stream": {"max_fps": 30, "max_kbps": 5000}}),
         json!({"stream": {"quality": "low", "max_kbps": 6000}}),
-        json!({"stream": {"max_fps": 45, "quality": "lossless"}}),
+        json!({"stream": {"max_fps": 45, "quality": "high"}}),
         json!({"stream": {"max_fps": 20}}),
     );
     let c = l.config().unwrap();
     assert_eq!(c.stream.max_fps, 20);
-    assert_eq!(c.stream.quality, Quality::Lossless);
+    assert_eq!(c.stream.quality, Quality::High);
     assert_eq!(c.stream.max_kbps, 6000);
     assert_eq!(l.source("stream.max_fps"), Source::Flag);
     assert_eq!(l.source("stream.quality"), Source::User);
