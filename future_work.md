@@ -50,7 +50,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 *Reordered 2026-12-10: streaming comes before the rest of the shell work.*
 
-4. **Streaming:** the bugs pinned for this pass (10–15), 18, 7, 2, then 17 (needs 2's settings). *Protocols (15) and zero-copy (8) are done.*
+4. **Streaming:** the bugs pinned for this pass (10–15), 18, 2, then 17 (needs 2's settings). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 5. **The shell, still open:** 26 (PWA), 3's UI, 16's settings.
@@ -59,7 +59,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 ### Dependencies behind this order
 
 - UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 2 (upscaling settings), 3 (stats, preview, who's connected), 16 (their settings), 17 (game overlay), the extra apps.
-- 7 (Xwayland at the browser's scale) together with or before 2's render scale for X11/Wine games: both change how Xwayland's screen is sized.
+- 2's render scale for X11/Wine games builds on Xwayland following the browser's scale (was item 7, done: see done_work.md).
 - Games and full screen across clients (was bug 6, no longer in the list) before 2's render scale: both change how full-screen sizes are chosen.
 
 ### Items
@@ -115,7 +115,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
             - WebDE warns when it's listening on a public address.
         - Docs state the impact of a breach accurately: full access as the WebDE user (files, browser sessions, keys), not root unless that user has passwordless sudo.
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
-7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
 10. Smaller polish:
     - Clipboard: rich text (HTML) and files, both ways (only text and PNG cross now).
     - Drag and drop between X11 and Wayland apps (XDND bridge), and out of WebDE to the browser's device.
@@ -160,8 +159,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Makes most of bug 10 moot for games that ask for fullscreen: look at 10 again after this.
 30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
-    - Later, move to a newer Smithay, which has most of these fixes (not the two parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
-31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and how it fits with 7 (X11 apps on high-DPI screens).
+    - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
+31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
 
 ## Basic functionality
 

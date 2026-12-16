@@ -208,6 +208,28 @@ protocols for desktop shells (the browser is the shell).
   an X11 window asks the app to close (`WM_DELETE_WINDOW`); an app that ignores this and
   is still running with no windows 3 s later is terminated, as other X window managers do.
 
+### X11 apps and the screen's scale
+
+X11 has no notion of a screen's scale: it only knows pixels. So that X11 apps are as sharp
+as Wayland ones, X's pixels are the screen's (the browser's scale times the share in
+Settings → Streaming → Resolution, and never fewer than at 1×), and apps are told the scale
+in the ways they look for:
+
+- **GTK, Chromium, Electron**: through XSETTINGS (`Gdk/WindowScalingFactor`,
+  `Gdk/UnscaledDPI`, `Xft/DPI`). They follow a change while open. GTK itself scales only by
+  whole numbers, so at 1.5× its letters have the right size but its buttons and new windows
+  are smaller than at 1×.
+- **Qt and others**: through the X resource `Xft.dpi` (the user's own resources stay), mostly
+  as they start. An app open while the scale changes may need to be opened again. New apps
+  also get `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough`, without which Qt 5 makes 1.5× 2×.
+- **Wine, xterm** and other apps that go by neither come out small. For Wine, set the DPI
+  in `winecfg` (Graphics): 96 times the scale. WebDE doesn't change Wine's settings.
+- **Games** in full screen see the screen's real size, and are offered the smaller ones too.
+- Mouse pointers that an app loads at the size for 1×, as most do, are shown at that size.
+
+On a screen at 1×, apps are told nothing. `session.sharp_x11 = false` (Settings → Apps →
+Sharp X11 apps) brings back drawing at 1× and enlarging, for new sessions.
+
 ## Install with Nix
 
 The flake builds WebDE (`packages.webde`, also the default package) and has a NixOS module
@@ -366,6 +388,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
 | `--render-node PATH` | `WEBDE_RENDER_NODE` | `session.render_node` | first `/dev/dri/renderD*` |
 | `--xwayland[=BOOL]` | `WEBDE_XWAYLAND` | `session.xwayland` | `true` |
+| | | `session.sharp_x11` | `true` (X11 apps draw at the screen's scale; off: at 1×, enlarged, in new sessions. See [X11 apps and the screen's scale](#x11-apps-and-the-screens-scale)) |
 | `--audio[=BOOL]` | `WEBDE_AUDIO` | `session.audio` | `true` |
 | `--dbus[=BOOL]` | `WEBDE_DBUS` | `session.dbus` | `true` (a private D-Bus bus per session) |
 | | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
@@ -1318,7 +1341,8 @@ Session → browser (binary):
 - IME: the app's surrounding text isn't given to the browser's input method, so
   reconversion and context-aware suggestions don't work.
 - X11 apps:
-  - They render at scale 1 and are upscaled on HiDPI, so they look soft or pixelated.
+  - Those that know nothing of scales come out small on a screen with one (Wine, xterm):
+    see [X11 apps and the screen's scale](#x11-apps-and-the-screens-scale).
   - An open X11 menu isn't closed by clicking a web element or a Wayland window (X only
     sees clicks on X windows).
   - X11 screen capture sees only X11 windows.

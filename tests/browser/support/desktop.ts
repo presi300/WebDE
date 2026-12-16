@@ -98,6 +98,16 @@ export class Desktop {
     await this.page.evaluate((command) => webde.manager.active!.spawn(command), command);
   }
 
+  /** Wait until apps it starts can use X11. (Xwayland takes a moment after a
+   * session starts.) */
+  async waitForX11() {
+    const file = `${this.webde.folder}/display`;
+    await expect.poll(async () => {
+      await this.spawn(`echo "$DISPLAY" > ${file}`);
+      return existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+    }, { message: 'Xwayland to be ready', timeout: 15_000 }).not.toBe('');
+  }
+
   /** Run something that opens a window; that window. */
   async newWindow(open: () => Promise<unknown>): Promise<AppWindow> {
     const before = await this.windowIds();

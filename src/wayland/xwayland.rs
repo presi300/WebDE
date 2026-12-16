@@ -11,6 +11,11 @@
 //! desktop coordinates. So the browser reports every window position here
 //! (see `browser.rs`), we tell the X server, and override-redirect windows
 //! are shown by the browser at whatever position the app chose.
+//!
+//! X11 has no notion of a screen's scale. So that its apps look sharp, X
+//! counts in the screen's real pixels (smithay converts, by the scale we give
+//! Xwayland's connection), and the apps are told the scale in the ways they
+//! look for: see `tell_x11_scale`.
 
 use std::process::Stdio;
 
@@ -27,23 +32,30 @@ use smithay::reexports::wayland_server::{
 };
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER};
-use smithay::wayland::compositor::get_parent;
+use smithay::wayland::compositor::{get_parent, with_states};
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::selection::SelectionTarget;
 use smithay::wayland::xwayland_keyboard_grab::{
     XWaylandKeyboardGrab, XWaylandKeyboardGrabHandler, XWaylandKeyboardGrabState,
 };
 use smithay::wayland::xwayland_shell::{XWaylandShellHandler, XWaylandShellState};
-use smithay::xwayland::xwm::{Reorder, ResizeEdge, WmWindowProperty, X11Window, XwmId};
-use smithay::xwayland::{X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler};
+use smithay::xwayland::xwm::{Reorder, ResizeEdge, WmWindowProperty, X11Window, XwmId, settings::Value};
+use smithay::xwayland::{X11Surface, X11Wm, XWayland, XWaylandClientData, XWaylandEvent, XwmHandler};
 use smithay::delegate_xwayland_shell;
 
+use crate::picture::surfaces::logical_size;
 use crate::wayland::focus::KbFocus;
 use crate::session::state::{State, WinKind};
 
 /// An X11 app still running this long after its last window was closed,
 /// with no windows left, is ended.
 const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// For this long after the screen's scale changed, X11 apps don't get to
+/// resize their windows: GTK answers the news by asking for the size it had
+/// in its old pixels, which is another size now. (Longer than an app takes to
+/// hear of it; short enough that nothing else is refused.)
+const SCALE_SETTLES: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Start Xwayland. It becomes usable (DISPLAY set for new apps) once it
 /// reports ready; failing to start (e.g. no `Xwayland` binary) is not fatal.
@@ -74,6 +86,9 @@ fn start_on(state: &mut State, display: Option<u32>) {
             return;
         }
     };
+    state.x11_client = Some(client.clone());
+    state.x11_told = 1.0;
+    state.scale_x11_client();
     let inserted = handle.insert_source(xwayland, move |event, _, state| match event {
         XWaylandEvent::Ready { x11_socket, display_number } => {
             match X11Wm::start_wm(state.loop_handle.clone(), x11_socket, client.clone()) {
@@ -81,6 +96,7 @@ fn start_on(state: &mut State, display: Option<u32>) {
                     let (px, w, h) = default_cursor();
                     let _ = wm.set_cursor(&px, (w, h).into(), (1, 1).into());
                     state.xwm = Some(wm);
+                    state.tell_x11_scale();
                     state.tell_x11_work_area();
                     state.xdisplay = Some(display_number);
                     state.report_session();
@@ -105,6 +121,104 @@ impl State {
     pub fn win_for_x11(&self, x: &X11Surface) -> Option<u32> {
         self.windows.iter().find(|w| w.x11().is_some_and(|y| same(x, y))).map(|w| w.id)
     }
+}
+
+// --------------------------------------------------------------------- scale
+
+/// An X11 app's letters at 1×, in dots per inch: X's own default.
+const DPI: f64 = 96.0;
+
+impl State {
+    /// How many of X11's pixels one logical pixel is: what Wayland apps are
+    /// told too (Settings → Streaming → Resolution included).
+    pub fn x11_scale(&self) -> f64 {
+        if self.config.session.sharp_x11 { self.output_scale() } else { 1.0 }
+    }
+
+    /// Have smithay convert everything between us and X. It has to know
+    /// before Xwayland hears of the screen's new size.
+    pub fn scale_x11_client(&self) {
+        if let Some(data) = self.x11_client.as_ref().and_then(|c| c.get_data::<XWaylandClientData>()) {
+            data.compositor_state.set_client_scale(self.x11_scale());
+        }
+    }
+
+    /// The screen's scale changed: tell the apps, and give the open windows
+    /// the same place and size in the new pixels.
+    pub fn follow_x11_scale(&mut self) {
+        if !self.tell_x11_scale() {
+            return;
+        }
+        self.x11_scaled = Some(std::time::Instant::now());
+        self.tell_x11_work_area();
+        for x in self.windows.iter().filter_map(|w| w.x11()).filter(|x| !x.is_override_redirect()) {
+            let _ = x.configure(x.geometry());
+        }
+    }
+
+    /// Tell X11 apps the scale, each kind in the way it looks for. Until it
+    /// first differs from 1 there's nothing to tell: they go by whatever the
+    /// user has set up, as ever.
+    /// Whether there was something new to tell.
+    fn tell_x11_scale(&mut self) -> bool {
+        let scale = self.x11_scale();
+        let Some(xwm) = self.xwm.as_mut().filter(|_| scale != self.x11_told) else { return false };
+        self.x11_told = scale;
+        let (whole, dpi) = gtk_scale(scale);
+        // GTK, and Chromium and Electron through it; they follow changes.
+        let settings = [
+            ("Gdk/WindowScalingFactor", whole),
+            ("Gdk/UnscaledDPI", dpi * 1024 / whole),
+            ("Xft/DPI", dpi * 1024),
+        ];
+        if let Err(e) = xwm.set_xsettings(settings.into_iter().map(|(name, value)| (name.to_string(), Value::Integer(value)))) {
+            tracing::warn!("couldn't tell X11 apps the screen's scale: {e}");
+        }
+        // Qt and others, mostly as they start.
+        match xwm.resources().map(|old| with_dpi(&old, dpi)) {
+            Ok(resources) => drop(xwm.set_resources(&resources)),
+            Err(e) => tracing::warn!("couldn't read the X resources ({e}); some X11 apps won't know the screen's scale"),
+        }
+        tracing::debug!("X11 apps draw at {scale}");
+        true
+    }
+}
+
+/// The cursor themes' size, unless Settings → Appearance says another.
+const CURSOR_SIZE: f64 = 24.0;
+
+impl State {
+    /// How much bigger to show an app's cursor than its pixels are on the
+    /// screen: not at all (1), but X11 apps mostly load theirs at the size for
+    /// 1× whatever the scale, and those would be too small to see.
+    pub fn x11_cursor_scale(&self, cursor: &WlSurface) -> f64 {
+        let scale = self.x11_scale();
+        if self.x11_client.is_none() || cursor.client() != self.x11_client {
+            return 1.0;
+        }
+        let Some(size) = with_states(cursor, logical_size) else { return 1.0 };
+        let theme = self.cursor_env.iter().find(|(k, _)| k == "XCURSOR_SIZE").and_then(|(_, v)| v.parse().ok());
+        if drawn_for(scale, size.w.max(size.h) as f64 * scale, theme.unwrap_or(CURSOR_SIZE)) { 1.0 } else { scale }
+    }
+}
+
+/// Whether a cursor of that many pixels was made for the scale, going by the
+/// theme's size. (Not quite that size: themes leave some room around.)
+fn drawn_for(scale: f64, pixels: f64, theme: f64) -> bool {
+    pixels >= theme * scale * 0.9
+}
+
+/// GTK scales its windows by whole numbers only, and letters by any: the
+/// whole number, and the letters' dots per inch. (From 1.75 on, buttons a
+/// little too big are better than ones nearly half the size.)
+fn gtk_scale(scale: f64) -> (i32, i32) {
+    (((scale + 0.25).floor() as i32).max(1), (DPI * scale).round() as i32)
+}
+
+/// The X resources with the letters' size in them, the user's own kept.
+fn with_dpi(resources: &str, dpi: i32) -> String {
+    let kept = resources.lines().filter(|l| !l.trim_start().starts_with("Xft.dpi:"));
+    kept.map(String::from).chain([format!("Xft.dpi:\t{dpi}")]).map(|l| l + "\n").collect()
 }
 
 /// Whether two handles refer to the same X window. (`X11Surface`'s `==` is
@@ -319,7 +433,8 @@ impl XwmHandler for State {
         // position, and if X believed that while the browser shows the window
         // at 0,0, every menu the app places would be off by the difference.
         let mut g = window.geometry();
-        if window.is_maximized() || window.is_fullscreen() {
+        let settling = self.x11_scaled.is_some_and(|at| at.elapsed() < SCALE_SETTLES) && self.win_for_x11(&window).is_some();
+        if window.is_maximized() || window.is_fullscreen() || settling {
             let _ = window.configure(g); // ICCCM: always answer with a ConfigureNotify
             return;
         }
@@ -425,6 +540,7 @@ impl XwmHandler for State {
         }
         self.x11_windows.clear();
         self.xwm = None;
+        self.x11_client = None;
         let number = self.xdisplay.take();
         if !self.xwayland_restarts.allow() {
             tracing::error!("Xwayland keeps stopping; not restarting it (X11 apps won't work until the session restarts)");
@@ -532,4 +648,30 @@ pub fn close(state: &mut State, x: &X11Surface) {
         }
         TimeoutAction::Drop
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scales_for_gtk() {
+        let told: Vec<_> = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0].map(gtk_scale).into();
+        assert_eq!(told, [(1, 96), (1, 120), (1, 144), (2, 168), (2, 192), (2, 240), (3, 288)]);
+    }
+
+    #[test]
+    fn cursors_not_made_for_the_scale() {
+        assert!(!drawn_for(2.0, 24.0, 24.0));
+        assert!(!drawn_for(1.5, 32.0, 24.0), "one with room around it");
+        assert!(drawn_for(2.0, 48.0, 24.0));
+        assert!(drawn_for(1.0, 24.0, 24.0));
+    }
+
+    #[test]
+    fn the_users_x_resources_stay() {
+        assert_eq!(with_dpi("", 144), "Xft.dpi:\t144\n");
+        let own = "XTerm*faceName: Mono\nXft.dpi:\t96\nXft.hinting: 1\n";
+        assert_eq!(with_dpi(own, 192), "XTerm*faceName: Mono\nXft.hinting: 1\nXft.dpi:\t192\n");
+    }
 }

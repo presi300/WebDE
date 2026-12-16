@@ -247,7 +247,9 @@ pub struct SurfaceAttributes {
     /// associated with this commit has been displayed on the screen.
     pub frame_callbacks: Vec<wl_callback::WlCallback>,
 
-    pub(crate) client_scale: f64,
+    /// How many of the client's own logical pixels one of ours is, as of this
+    /// commit (see [`CompositorClientState::set_client_scale`]).
+    pub client_scale: f64,
 }
 
 impl Default for SurfaceAttributes {

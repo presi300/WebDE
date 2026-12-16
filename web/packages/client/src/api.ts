@@ -150,6 +150,8 @@ export interface ServerConfig {
     gpu: boolean;
     render_node: string | null;
     xwayland: boolean;
+    /** X11 apps draw at the screen's scale. */
+    sharp_x11: boolean;
     audio: boolean;
     dbus: boolean;
     dbus_forward: string[];

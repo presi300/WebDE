@@ -161,6 +161,10 @@ pub struct Session {
     pub render_node: Option<PathBuf>,
     /// Run X11 apps through Xwayland.
     pub xwayland: bool,
+    /// X11 apps draw at the screen's scale, as Wayland apps do. Off, they
+    /// draw at 1× and are enlarged: blurry, but the right size for those
+    /// that know nothing of scales (Wine).
+    pub sharp_x11: bool,
     /// Virtual audio devices streamed to the browser.
     pub audio: bool,
     /// A private D-Bus session bus, so apps started through D-Bus open in
@@ -456,6 +460,7 @@ impl Default for Session {
             gpu: true,
             render_node: None,
             xwayland: true,
+            sharp_x11: true,
             audio: true,
             dbus: true,
             dbus_forward: ["org.freedesktop.secrets", "org.freedesktop.impl.portal.Secret", "org.kde.kwalletd5", "org.kde.kwalletd6"]

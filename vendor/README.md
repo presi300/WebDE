@@ -106,7 +106,24 @@ encodes colours. Ours, not from Smithay.**
 - *Checked by:* `test_colours_of_a_video_players_buffers` in
   `tests/wire/session/test_gpu.py`.
 
-**7. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
+**7. `src/xwayland/xwm/mod.rs`, `src/wayland/compositor/mod.rs`: X11 at the screen's scale.
+Ours, not from Smithay.**
+
+- *Why:* Smithay can have a client count in pixels of its own (`set_client_scale`, made for
+  Xwayland), and WebDE uses it so that X11 apps are sharp. A few things around it were
+  missing or wrong.
+- *What:*
+  - A new window's place and size were divided by the scale rounded down to a whole number
+    (1.5 as 1); now by the scale itself, as everywhere else.
+  - `set_work_area` (5, above) converts the area to X's pixels.
+  - `SurfaceAttributes::client_scale` is public: WebDE works out the size of a surface from
+    its buffer by itself (`view` in `src/picture/surfaces.rs`), with the scale of that commit.
+  - `X11Wm::resources` and `set_resources`: the X resources, where WebDE writes `Xft.dpi`.
+    Only its X11 window manager has a connection to X.
+- *Checked by:* the tests "on a screen with a scale" in `tests/wire/session/test_x11.py`, and
+  "an X11 app is sharp" in `tests/browser/default-shell/windows.spec.ts`.
+
+**8. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
 copy in the repo, and `tests/all.sh` allows none. This doesn't change what the code does.
 

@@ -182,7 +182,10 @@ pub fn handle_msg(state: &mut State, msg: In) {
             let scale = if scale >= 1.0 { (scale * 120.0).round() / 120.0 } else { scale };
             // Below 1, apps still see a 1× screen (State::output_scale);
             // their frames are scaled down when composed.
-            let out = scale.max(1.0);
+            let scale_changed = (scale - state.scale).abs() > 1e-6;
+            state.scale = scale;
+            let out = state.output_scale();
+            state.scale_x11_client();
             let (fw, fh) = full.unwrap_or((w, h));
             for (output, w, h) in [(&state.output, fw.max(w), fh.max(h)), (&state.desk_output, w, h)] {
                 let size = ((w.max(1) as f64 * out).round() as i32, (h.max(1) as f64 * out).round() as i32);
@@ -191,8 +194,6 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 output.set_preferred(mode);
             }
             state.arrange_layers();
-            let scale_changed = (scale - state.scale).abs() > 1e-6;
-            state.scale = scale;
             // Bounds are only a hint; clients pick them up on their next
             // configure, so no need to send one now.
             let bounds = state.desktop_bounds();
@@ -202,6 +203,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 }
             }
             if scale_changed {
+                state.follow_x11_scale();
                 // Tell every surface; clients re-render at the new scale.
                 let roots: Vec<_> = state.windows.iter().map(|w| w.surface().clone()).collect();
                 for root in roots {
@@ -438,8 +440,12 @@ pub fn handle_msg(state: &mut State, msg: In) {
         In::Axis { dx, dy, discrete } => {
             state.user_activity();
             let ptr = state.seat.get_pointer().unwrap();
+            // X11 apps scroll by steps, which they make as big as the scale
+            // asks for themselves; smithay would make each bigger again.
+            let x11 = state.pointer.win.and_then(|id| state.win(id)).is_some_and(|w| w.x11().is_some());
+            let steps = if x11 { state.x11_scale() } else { 1.0 };
             let mut f = AxisFrame::new(time).source(if discrete { AxisSource::Wheel } else { AxisSource::Finger });
-            for (axis, v) in [(Axis::Horizontal, dx), (Axis::Vertical, dy)] {
+            for (axis, v) in [(Axis::Horizontal, dx / steps), (Axis::Vertical, dy / steps)] {
                 if v != 0.0 {
                     f = f.value(axis, v);
                     if discrete {

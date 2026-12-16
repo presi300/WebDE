@@ -1084,12 +1084,32 @@ impl X11Wm {
     /// Set the part of the screen that bars and panels leave free
     /// (`_NET_WORKAREA`), where X clients place their menus and windows.
     pub fn set_work_area(&self, area: Rectangle<i32, Logical>) -> Result<(), ConnectionError> {
+        let area: Rectangle<i32, Client> = area.to_client_precise_round(self.client_scale.load(Ordering::Acquire));
         self.conn.change_property32(
             PropMode::REPLACE,
             self.screen.root,
             self.atoms._NET_WORKAREA,
             AtomEnum::CARDINAL,
             &[area.loc.x, area.loc.y, area.size.w, area.size.h].map(|v| v.max(0) as u32),
+        )?;
+        self.conn.flush()
+    }
+
+    /// The X resources (`RESOURCE_MANAGER`): what `xrdb -query` shows.
+    pub fn resources(&self) -> Result<String, ReplyError> {
+        let (root, property) = (self.screen.root, AtomEnum::RESOURCE_MANAGER);
+        let reply = self.conn.get_property(false, root, property, AtomEnum::STRING, 0, u32::MAX)?.reply()?;
+        Ok(String::from_utf8_lossy(&reply.value).into_owned())
+    }
+
+    /// Replace the X resources, as `xrdb -load` does.
+    pub fn set_resources(&self, text: &str) -> Result<(), ConnectionError> {
+        self.conn.change_property8(
+            PropMode::REPLACE,
+            self.screen.root,
+            AtomEnum::RESOURCE_MANAGER,
+            AtomEnum::STRING,
+            text.as_bytes(),
         )?;
         self.conn.flush()
     }
@@ -1470,7 +1490,9 @@ where
                 (geo.x as i32, geo.y as i32).into(),
                 (geo.width as i32, geo.height as i32).into(),
             )
-            .to_logical(xwm.client_scale.load(Ordering::Acquire) as i32);
+            .to_f64()
+            .to_logical(xwm.client_scale.load(Ordering::Acquire))
+            .to_i32_round();
 
             let surface = X11Surface::new(
                 Some(xwm),

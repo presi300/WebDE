@@ -492,7 +492,13 @@ fn map_rect(r: R, from: (f64, f64, f64, f64), to: (f64, f64, f64, f64)) -> Optio
 }
 
 pub(super) fn view(states: &SurfaceData, (w, h): (u32, u32)) -> View {
-    let scale = states.cached_state.get::<SurfaceAttributes>().current().buffer_scale.max(1) as f64;
+    // `client`: X11 apps count in pixels of their own, at the screen's
+    // scale (xwayland.rs, `x11_scale`).
+    let (scale, client) = {
+        let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+        let attrs = attrs.current();
+        (attrs.buffer_scale.max(1) as f64, attrs.client_scale)
+    };
     let vp = *states.cached_state.get::<ViewportCachedState>().current();
     // wp_viewport.src is in surface coordinates (buffer px / buffer_scale).
     let src = match vp.src {
@@ -501,8 +507,8 @@ pub(super) fn view(states: &SurfaceData, (w, h): (u32, u32)) -> View {
     };
     let logical = match (vp.dst, vp.src) {
         (Some(d), _) => d,
-        (None, Some(r)) => Size::from((r.size.w.round() as i32, r.size.h.round() as i32)),
-        (None, None) => Size::from(((w as f64 / scale).round() as i32, (h as f64 / scale).round() as i32)),
+        (None, Some(r)) => Size::from(((r.size.w / client).round() as i32, (r.size.h / client).round() as i32)),
+        (None, None) => Size::from(((w as f64 / scale / client).round() as i32, (h as f64 / scale / client).round() as i32)),
     };
     let alpha = states.cached_state.get::<AlphaModifierSurfaceCachedState>().current().multiplier_f64().map_or(255, |a| (a * 255.0).round() as u8);
     View { src, logical, alpha }

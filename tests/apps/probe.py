@@ -23,6 +23,16 @@ Commands:
                      other": which window X11 says is the active one
   screen             logs "screen <w> <h> work <w> <h>": the screen, and the
                      part of it free of bars (on X11; on Wayland, all of it)
+  scale              logs "scale <n> <dpi>": how many times bigger GTK draws,
+                     and how big letters are with that (dots per inch)
+  pointer            logs "pointer <x> <y> window <x> <y>": where the pointer
+                     and the window's corner are on the screen
+  capture            (on X11) keeps the mouse inside the window, its cursor
+                     hidden, as games do; logs "capture <0 if it worked>",
+                     then how far it moves, "moved <dx> <dy>", as it does
+  stripes            a second window of black and white lines, each one
+                     pixel of the screen wide
+  close-stripes      closes it
   big                a second window that's full screen before it's shown
   close-big          closes it
   maximize, unmaximize, fullscreen, unfullscreen, minimize
@@ -235,6 +245,71 @@ def screen():
     log("screen", g.width, g.height, "work", a.width, a.height)
 
 
+def scale():
+    times = win.get_scale_factor()
+    log("scale", times, Gtk.Settings.get_default().get_property("gtk-xft-dpi") * times // 1024)
+
+
+def pointer():
+    _, x, y = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
+    _, left, top = win.get_window().get_origin()
+    log("pointer", x, y, "window", left, top)
+
+
+def capture():
+    """With Xlib: GTK can't keep the pointer in a window."""
+    import ctypes as c
+    from gi.repository import GdkX11
+    x = c.CDLL("libX11.so.6")
+    x.XOpenDisplay.restype = c.c_void_p
+    for make in (x.XCreateBitmapFromData, x.XCreatePixmapCursor):
+        make.restype = c.c_ulong
+    d, xid = c.c_void_p(x.XOpenDisplay(None)), c.c_ulong(GdkX11.X11Window.get_xid(win.get_window()))
+    blank, black = c.c_ulong(x.XCreateBitmapFromData(d, xid, b"\0", 1, 1)), (c.c_char * 16)()
+    cursor = c.c_ulong(x.XCreatePixmapCursor(d, blank, blank, black, black, 0, 0))
+    moves = 1 << 6  # PointerMotionMask
+    log("capture", x.XGrabPointer(d, xid, 0, moves, 1, 1, xid, cursor, c.c_ulong(0)))
+    width, height = win.get_window().get_width() * win.get_scale_factor(), win.get_window().get_height() * win.get_scale_factor()
+    middle = (width // 2, height // 2)
+
+    def look():
+        # As old games do: look where it is, and put it back in the middle.
+        root, child, rx, ry, wx, wy, mask = c.c_ulong(), c.c_ulong(), c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+        x.XQueryPointer(d, xid, *(c.byref(v) for v in (root, child, rx, ry, wx, wy, mask)))
+        if (wx.value, wy.value) != middle:
+            log("moved", wx.value - middle[0], wy.value - middle[1])
+            x.XWarpPointer(d, c.c_ulong(0), xid, 0, 0, 0, 0, *middle)
+            x.XFlush(d)
+        return True
+
+    x.XWarpPointer(d, c.c_ulong(0), xid, 0, 0, 0, 0, *middle)
+    x.XFlush(d)
+    GLib.timeout_add(20, look)
+
+
+stripes = None
+
+
+def open_stripes():
+    global stripes
+
+    def draw(area, cr):
+        one = 1 / area.get_scale_factor()
+        cr.set_source_rgb(1, 1, 1)
+        cr.paint()
+        cr.set_source_rgb(0, 0, 0)
+        for i in range(area.get_allocated_width() * area.get_scale_factor() // 2):
+            cr.rectangle(2 * i * one, 0, one, area.get_allocated_height())
+        cr.fill()
+
+    stripes = Gtk.Window(title=f"{TITLE} stripes")
+    stripes.set_default_size(301, 201)
+    area = Gtk.DrawingArea()
+    area.connect("draw", draw)
+    stripes.add(area)
+    stripes.show_all()
+
+
 big = None
 
 
@@ -247,6 +322,11 @@ def open_big():
 
 COMMANDS = {
     "screen": screen,
+    "scale": scale,
+    "pointer": pointer,
+    "capture": capture,
+    "stripes": open_stripes,
+    "close-stripes": lambda: stripes.destroy(),
     "big": open_big,
     "close-big": lambda: big.destroy(),
     "active": active,

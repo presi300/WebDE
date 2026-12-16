@@ -20,6 +20,7 @@ anything started inside the session), an app gets:
 | `DBUS_SESSION_BUS_ADDRESS` | the session's own bus (the keyring and document portal forwarded to the host's) |
 | `PULSE_SINK`, `PULSE_SOURCE`, `PIPEWIRE_NODE` | the session's speakers and microphone, streamed to and from the browser |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | the shell's cursor |
+| `QT_SCALE_FACTOR_ROUNDING_POLICY` | Qt 5 apps on X11 follow scales like 1.5 exactly |
 
 **Fitting in.** WebDE honours the usual desktop conventions; an app that follows them works
 as on any desktop:

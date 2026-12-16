@@ -61,6 +61,11 @@ export const apps: SettingDef[] = [
     words: 'xwayland x11 legacy', ...serverToggle('session.xwayland'),
   },
   {
+    id: 'session.sharp_x11', section: 'apps', group: SESSIONS, label: 'Sharp X11 apps',
+    description: 'They draw at your screen’s scale. Turn this off if some come out too small, as Windows apps may.',
+    words: 'xwayland x11 blurry scale scaling hidpi dpi small tiny wine windows steam', ...serverToggle('session.sharp_x11'),
+  },
+  {
     id: 'session.dbus', section: 'apps', group: SESSIONS, label: 'Session D-Bus',
     description: 'Apps started through D-Bus (file managers, links, notifications) open in the session, not on the server’s desktop.',
     words: 'dbus bus', ...serverToggle('session.dbus'),

@@ -2,7 +2,8 @@
 // together.
 
 import { expect, test } from '../support/test.ts';
-import { Desktop, type AppWindow } from '../support/desktop.ts';
+import { Desktop, TestApp, type AppWindow } from '../support/desktop.ts';
+import { ROOT } from '../support/webde.ts';
 
 test.describe('a window’s frame', () => {
   test('has its buttons on the left as icons, and the app’s icon on the right', async ({ desktop }) => {
@@ -236,3 +237,32 @@ test('a window whose picture the browser lost is drawn again', async ({ desktop,
   }
   await expect.poll(solid, { timeout: 5000 }).toBe(true);
 });
+
+for (const scale of [1.5, 2]) {
+  test.describe(`on a screen of ${scale}×`, () => {
+    test.use({ deviceScaleFactor: scale });
+
+    test('an X11 app is sharp: each of its pixels is one of the screen', async ({ desktop, webde }) => {
+      const app = new TestApp(desktop, `${webde.folder}/x11`);
+      await desktop.waitForX11();
+      await desktop.spawn(`GDK_BACKEND=x11 python3 ${ROOT}/tests/apps/probe.py ${app.folder} x11`);
+      await app.waitLog('ready');
+      app.do('stripes');
+      const window = await desktop.window('x11 stripes');
+      // Its lines are a pixel wide, black and white by turns.
+      const lines = () => window.frame.locator('canvas').first().evaluate((canvas: HTMLCanvasElement) => {
+        if (!canvas.width) return []; // nothing drawn yet
+        const copy = document.createElement('canvas');
+        [copy.width, copy.height] = [canvas.width, canvas.height];
+        const context = copy.getContext('2d')!;
+        context.drawImage(canvas, 0, 0);
+        const row = context.getImageData(0, Math.round(canvas.height / 2), canvas.width, 1).data;
+        return Array.from({ length: canvas.width - 1 }, (_, x) => row[x * 4]);
+      });
+      await expect.poll(async () => {
+        const row = await lines();
+        return row.length > 250 && row.every((v, x) => (x % 2 ? v > 250 : v < 5));
+      }, { message: 'lines a pixel wide' }).toBe(true);
+    });
+  });
+}

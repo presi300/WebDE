@@ -19,6 +19,10 @@ pub fn app_env(state: &State) -> Vec<(String, String)> {
     // X11 apps go to our Xwayland (never the host's real X display).
     if let Some(n) = state.xdisplay {
         env.push(("DISPLAY".into(), format!(":{n}")));
+        // Qt 5 would make 1.5× 2×.
+        if state.config.session.sharp_x11 {
+            env.push(("QT_SCALE_FACTOR_ROUNDING_POLICY".into(), "PassThrough".into()));
+        }
     }
     if let Some(bus) = &state.bus {
         env.push(("DBUS_SESSION_BUS_ADDRESS".into(), bus.address.clone()));

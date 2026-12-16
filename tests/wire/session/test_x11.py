@@ -144,3 +144,130 @@ def test_the_screen_a_game_sees(page):
     app.do("big")
     window = page.expect(message("new_toplevel", title="probe big"), 10, "a window that's full screen before it's shown")
     assert window["fullscreen"]
+
+
+# ---- on a screen with a scale (xwayland.rs, "scale")
+
+# 1.44 is what a browser zoomed to 144% has, as WebDE rounds it: no size
+# divides by it.
+SCALES = [1.5, 2, 173 / 120]
+
+
+def set_scale(page, scale):
+    page.send({"t": "output", "w": SCREEN[0], "h": SCREEN[1], "scale": scale})
+    page.pump(0.5)
+
+
+def ask(app, question):
+    """What the app answers: the numbers in it."""
+    since = app.mark()
+    app.do(question)
+    line = app.wait_log(lambda line: line.startswith(f"{question} "), 5, f"its {question}", since)
+    return [int(word) for word in line.split() if word.lstrip("-").isdigit()]
+
+
+@pytest.mark.parametrize("scale", SCALES)
+def test_x11_apps_know_the_scale(page, scale):
+    """And full screen is exactly the screen: games hold the mouse only then."""
+    set_scale(page, scale)
+    app = Probe(page, "probe", x11=True)
+    gtk, dpi = ask(app, "scale")
+    assert (gtk, dpi) == (2 if scale == 2 else 1, round(96 * scale))
+
+    pixels = [round(side * scale) / gtk for side in SCREEN]
+    assert ask(app, "screen")[:2] == pixels
+    since = app.mark()
+    page.send({"t": "position", "id": app.id, "x": 0, "y": 0})
+    page.send({"t": "configure", "id": app.id, "w": SCREEN[0], "h": SCREEN[1], "maximized": False, "fullscreen": True})
+    app.wait_log(f"size {pixels[0]:g} {pixels[1]:g}", 5, "it to fill the screen to the pixel", since)
+    page.expect(message("geometry", id=app.id, w=SCREEN[0], h=SCREEN[1]), 5, "and the page to show it at the screen's size")
+
+
+@pytest.mark.parametrize("scale", SCALES)
+def test_x11_points_and_menus_at_a_scale(page, scale):
+    set_scale(page, scale)
+    app = Probe(page, "probe", x11=True)
+    gtk, _ = ask(app, "scale")
+    page.place(app.id, 100, 60)
+    page.pump(0.3)
+    at = (150, 130)
+    since = page.mark()
+    page.click(app.id, at, RIGHT)
+    menu = page.expect(message("new_override"), 10, "its menu", since)
+    x, y, left, top = ask(app, "pointer")
+    for got, want in ((left, 100), (top, 60), (x, 100 + at[0]), (y, 60 + at[1])):
+        assert abs(got * gtk - want * scale) <= 1 + gtk, f"{(x, y, left, top)} in the app's pixels"
+    for got, want in ((menu["x"], 100 + at[0]), (menu["y"], 60 + at[1])):
+        assert abs(got - want) <= 3, f"the menu is at {menu['x']}, {menu['y']}, not at the pointer"
+
+
+@pytest.mark.parametrize("scale", [1, *SCALES])
+def test_a_game_holding_the_mouse_at_a_scale(page, scale):
+    """Full screen, it gets the mouse, and as many of its own pixels as the
+    mouse moved on the screen."""
+    set_scale(page, scale)
+    app = Probe(page, "probe", x11=True)
+    page.focus(app.id)
+    page.place(app.id, 0, 0)
+    page.resize(app.id, SCREEN, fullscreen=True)
+    page.pump(1)
+    page.click(app.id, (600, 500))
+    page.pump(0.3)
+    since = page.mark()
+    app.do("capture")
+    app.wait_log("capture 0", 5, "its grab")
+    page.expect(message("pointer_lock", on=True), 5, "the page to be asked for the mouse", since)
+    page.pump(0.5)
+    since = app.mark()
+    for _ in range(10):
+        page.send({"t": "rel", "dx": 12, "dy": -6})
+        page.pump(0.05)
+    page.pump(0.3)
+    moves = [line.split()[1:] for line in app.lines(since) if line.startswith("moved ")]
+    for axis, want in ((0, 120), (1, -60)):
+        got = sum(int(move[axis]) for move in moves)
+        assert abs(got - want * scale) <= 12, f"{moves}"
+
+
+def test_x11_follows_a_new_scale(page):
+    """A window stays where it is and as big as it is; at 1x nobody's told
+    anything until then."""
+    app = Probe(page, "probe", x11=True)
+    page.place(app.id, 100, 60)
+    page.pump(0.5)
+    since = page.mark()
+    for scale in (2, 1.5, 1):
+        set_scale(page, scale)
+        page.until(lambda: ask(app, "scale")[1] == round(96 * scale), 5, f"it to hear of {scale}")
+        page.pump(0.5)
+        gtk, _ = ask(app, "scale")
+        assert [v * gtk for v in ask(app, "pointer")[2:]] == [100 * scale, 60 * scale]
+    sizes = [(m["w"], m["h"]) for m in page.seen[since:] if m.get("t") == "geometry" and m["id"] == app.id]
+    assert not sizes or sizes[-1] == (400, 300), sizes
+
+
+def test_x11_scrolls_alike_at_any_scale(page):
+    """An app makes each step as big as the scale asks for by itself."""
+    app = Probe(page, "probe", x11=True)
+    page.place(app.id)
+    moved = []
+    for scale in (1, 2):
+        set_scale(page, scale)
+        page.send({"t": "motion", "id": app.id, "x": 200, "y": 200, "dx": 0, "dy": 0})
+        since = app.mark()
+        for _ in range(10):
+            page.send({"t": "axis", "dx": 0, "dy": 20, "discrete": False})
+        page.pump(0.5)
+        moved.append(sum(float(line.split()[2]) for line in app.lines(since) if line.startswith("scroll ") and "stop" not in line))
+    assert moved[0] > 0 and abs(moved[1] - moved[0]) <= moved[0] / 8, moved
+
+
+def test_x11_at_1x_if_set_so(new_webde):
+    webde = new_webde(WEBDE__SESSION__SHARP_X11="false")
+    webde.set_up()
+    page = webde.new_session("blurry").connect()
+    set_scale(page, 2)
+    app = Probe(page, "probe", x11=True)
+    assert ask(app, "scale") == [1, 96]
+    assert ask(app, "screen")[:2] == list(SCREEN)
+    page.close()

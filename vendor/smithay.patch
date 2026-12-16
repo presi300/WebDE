@@ -1,6 +1,6 @@
 diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
---- RELEASE/Cargo.toml	2026-12-16 01:29:17.150915881 +0100
-+++ smithay/Cargo.toml	2026-12-16 01:29:17.186370027 +0100
+--- RELEASE/Cargo.toml	2026-12-16 20:03:46.816799331 +0100
++++ smithay/Cargo.toml	2026-12-11 01:01:23.404163824 +0100
 @@ -433,3 +433,10 @@
  [profile.release-with-debug]
  debug = 2
@@ -13,8 +13,8 @@ diff -ruN -x .cargo-ok RELEASE/Cargo.toml smithay/Cargo.toml
 +deprecated = "allow"
 +function_casts_as_integer = "allow"
 diff -ruN -x .cargo-ok RELEASE/src/backend/allocator/dmabuf.rs smithay/src/backend/allocator/dmabuf.rs
---- RELEASE/src/backend/allocator/dmabuf.rs	2026-12-16 01:29:17.152233438 +0100
-+++ smithay/src/backend/allocator/dmabuf.rs	2026-12-16 01:29:17.187003057 +0100
+--- RELEASE/src/backend/allocator/dmabuf.rs	2026-12-16 20:03:46.818897139 +0100
++++ smithay/src/backend/allocator/dmabuf.rs	2026-12-16 01:25:57.793870924 +0100
 @@ -50,6 +50,28 @@
      /// This is inferred from client apis, however there is no kernel api or guarantee this is correct
      #[cfg(feature = "backend_drm")]
@@ -71,8 +71,8 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/allocator/dmabuf.rs smithay/src/backe
      ///
      /// Usually used to block applying surface state on the readiness of an attached dmabuf.
 diff -ruN -x .cargo-ok RELEASE/src/backend/egl/display.rs smithay/src/backend/egl/display.rs
---- RELEASE/src/backend/egl/display.rs	2026-12-16 01:29:17.156742305 +0100
-+++ smithay/src/backend/egl/display.rs	2026-12-16 01:29:17.188194487 +0100
+--- RELEASE/src/backend/egl/display.rs	2026-12-16 20:03:46.824850492 +0100
++++ smithay/src/backend/egl/display.rs	2026-12-16 01:26:47.143722779 +0100
 @@ -24,7 +24,7 @@
  use crate::backend::egl::{BufferAccessError, EGLBuffer, Format};
  use crate::{
@@ -107,8 +107,8 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/egl/display.rs smithay/src/backend/eg
  
          unsafe {
 diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/mod.rs smithay/src/backend/renderer/gles/mod.rs
---- RELEASE/src/backend/renderer/gles/mod.rs	2026-12-16 01:29:17.159644401 +0100
-+++ smithay/src/backend/renderer/gles/mod.rs	2026-12-16 01:29:17.189157267 +0100
+--- RELEASE/src/backend/renderer/gles/mod.rs	2026-12-16 20:03:46.834336005 +0100
++++ smithay/src/backend/renderer/gles/mod.rs	2026-12-16 01:26:47.144827166 +0100
 @@ -842,6 +842,7 @@
                              y_inverted: false,
                              size: (width, height).into(),
@@ -153,8 +153,8 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/mod.rs smithay/src/back
          if let Some(egl_images) = texture.0.egl_images.as_ref() {
              if egl_images[0] == ffi_egl::NO_IMAGE_KHR {
 diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/texture.rs smithay/src/backend/renderer/gles/texture.rs
---- RELEASE/src/backend/renderer/gles/texture.rs	2026-12-16 01:29:17.160312006 +0100
-+++ smithay/src/backend/renderer/gles/texture.rs	2026-12-16 01:29:17.189407748 +0100
+--- RELEASE/src/backend/renderer/gles/texture.rs	2026-12-16 20:03:46.835541447 +0100
++++ smithay/src/backend/renderer/gles/texture.rs	2026-12-16 01:25:57.794207487 +0100
 @@ -36,6 +36,7 @@
              y_inverted: false,
              size,
@@ -172,9 +172,23 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/texture.rs smithay/src/
      pub(super) size: Size<i32, BufferCoord>,
      pub(super) egl_images: Option<Vec<EGLImage>>,
      pub(super) destruction_callback_sender: Sender<CleanupResource>,
+diff -ruN -x .cargo-ok RELEASE/src/wayland/compositor/mod.rs smithay/src/wayland/compositor/mod.rs
+--- RELEASE/src/wayland/compositor/mod.rs	2026-12-16 20:03:46.852440975 +0100
++++ smithay/src/wayland/compositor/mod.rs	2026-12-16 19:51:56.567588339 +0100
+@@ -247,7 +247,9 @@
+     /// associated with this commit has been displayed on the screen.
+     pub frame_callbacks: Vec<wl_callback::WlCallback>,
+ 
+-    pub(crate) client_scale: f64,
++    /// How many of the client's own logical pixels one of ours is, as of this
++    /// commit (see [`CompositorClientState::set_client_scale`]).
++    pub client_scale: f64,
+ }
+ 
+ impl Default for SurfaceAttributes {
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/mod.rs
---- RELEASE/src/xwayland/xwm/mod.rs	2026-12-16 01:29:17.183920361 +0100
-+++ smithay/src/xwayland/xwm/mod.rs	2026-12-16 01:29:17.196250543 +0100
+--- RELEASE/src/xwayland/xwm/mod.rs	2026-12-16 20:03:46.879847822 +0100
++++ smithay/src/xwayland/xwm/mod.rs	2026-12-16 19:51:56.568018778 +0100
 @@ -127,7 +127,7 @@
          xproto::{
              Atom, AtomEnum, ChangeWindowAttributesAux, ConfigWindow, ConfigureNotifyEvent,
@@ -200,13 +214,14 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
              ],
          )?;
          conn.change_property32(
-@@ -1079,6 +1081,19 @@
+@@ -1079,6 +1081,39 @@
          self.update_stacking_order_impl(order, StackingDirection::Upwards)
      }
  
 +    /// Set the part of the screen that bars and panels leave free
 +    /// (`_NET_WORKAREA`), where X clients place their menus and windows.
 +    pub fn set_work_area(&self, area: Rectangle<i32, Logical>) -> Result<(), ConnectionError> {
++        let area: Rectangle<i32, Client> = area.to_client_precise_round(self.client_scale.load(Ordering::Acquire));
 +        self.conn.change_property32(
 +            PropMode::REPLACE,
 +            self.screen.root,
@@ -217,10 +232,29 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
 +        self.conn.flush()
 +    }
 +
++    /// The X resources (`RESOURCE_MANAGER`): what `xrdb -query` shows.
++    pub fn resources(&self) -> Result<String, ReplyError> {
++        let (root, property) = (self.screen.root, AtomEnum::RESOURCE_MANAGER);
++        let reply = self.conn.get_property(false, root, property, AtomEnum::STRING, 0, u32::MAX)?.reply()?;
++        Ok(String::from_utf8_lossy(&reply.value).into_owned())
++    }
++
++    /// Replace the X resources, as `xrdb -load` does.
++    pub fn set_resources(&self, text: &str) -> Result<(), ConnectionError> {
++        self.conn.change_property8(
++            PropMode::REPLACE,
++            self.screen.root,
++            AtomEnum::RESOURCE_MANAGER,
++            AtomEnum::STRING,
++            text.as_bytes(),
++        )?;
++        self.conn.flush()
++    }
++
      /// Set the default cursor used by X clients.
      ///
      /// `pixels` is expected to be in `rgba`-format with each channel encoded as an u8.
-@@ -1425,6 +1440,9 @@
+@@ -1425,6 +1460,9 @@
          return Ok(());
      }
  
@@ -230,7 +264,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
      match event {
          Event::CreateNotify(n) => {
              if n.window == xwm.wm_window
-@@ -1439,7 +1457,7 @@
+@@ -1439,7 +1477,7 @@
  
              xwm.conn.change_window_attributes(
                  n.window,
@@ -239,7 +273,18 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
              )?;
              xwm.conn.flush()?;
  
-@@ -1526,6 +1544,21 @@
+@@ -1452,7 +1490,9 @@
+                 (geo.x as i32, geo.y as i32).into(),
+                 (geo.width as i32, geo.height as i32).into(),
+             )
+-            .to_logical(xwm.client_scale.load(Ordering::Acquire) as i32);
++            .to_f64()
++            .to_logical(xwm.client_scale.load(Ordering::Acquire))
++            .to_i32_round();
+ 
+             let surface = X11Surface::new(
+                 Some(xwm),
+@@ -1526,6 +1566,21 @@
                      // to prevent `set_mapped` and `configure` from failing.
                      surface.state.lock().unwrap().override_redirect = false;
  
@@ -261,7 +306,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                      drop(_guard);
                      state.map_window_request(xwm_id, surface);
                  }
-@@ -1676,7 +1709,26 @@
+@@ -1676,7 +1731,26 @@
              }
          }
          Event::UnmapNotify(n) => {
@@ -289,7 +334,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                  xwm.client_list.retain(|w| *w != surface.window_id());
                  xwm.client_list_stacking.retain(|w| *w != surface.window_id());
                  {
-@@ -1698,8 +1750,15 @@
+@@ -1698,8 +1772,15 @@
                          AtomEnum::WINDOW,
                          &xwm.client_list_stacking,
                      )?;
@@ -306,7 +351,7 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
                          conn.reparent_window(
                              n.window,
                              xwm.screen.root,
-@@ -2234,23 +2293,31 @@
+@@ -2234,23 +2315,31 @@
                  }
              }
          }
@@ -349,8 +394,8 @@ diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/
          Event::ClientMessage(msg) => {
              if let Some(reply) = conn.get_atom_name(msg.type_)?.reply_unchecked()? {
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/surface.rs smithay/src/xwayland/xwm/surface.rs
---- RELEASE/src/xwayland/xwm/surface.rs	2026-12-16 01:29:17.184458603 +0100
-+++ smithay/src/xwayland/xwm/surface.rs	2026-12-16 01:29:17.196312910 +0100
+--- RELEASE/src/xwayland/xwm/surface.rs	2026-12-16 20:03:46.880492251 +0100
++++ smithay/src/xwayland/xwm/surface.rs	2026-12-11 02:23:29.727185597 +0100
 @@ -75,7 +75,7 @@
      hints: Option<WmHints>,
      normal_hints: Option<WmSizeHints>,

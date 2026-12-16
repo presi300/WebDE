@@ -280,6 +280,12 @@ pub struct State {
     pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,
     pub xwayland_restarts: crate::session::restart::Restarts,
     pub x11_windows: Vec<X11Surface>,
+    /// Xwayland's own connection.
+    pub x11_client: Option<Client>,
+    /// The scale X11 apps were last told (1: nothing yet).
+    pub x11_told: f64,
+    /// When that last changed with apps open.
+    pub x11_scaled: Option<std::time::Instant>,
     pub xwayland_shell_state: XWaylandShellState,
     pub focused: Option<u32>,
 
@@ -537,7 +543,9 @@ impl State {
                     st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
                 });
                 // CSS cursors are drawn at 1 device px per CSS px.
-                match frame::compose(&s, 1.0, self.gpu.as_mut()) {
+                let times = self.x11_cursor_scale(&s);
+                let hotspot = hotspot.to_f64().upscale(times).to_i32_round();
+                match frame::compose(&s, times, self.gpu.as_mut()) {
                     Some((img, _)) if img.w <= 256 && img.h <= 256 => {
                         self.send_binary(pixels::encode_cursor(&img, hotspot));
                     }
