@@ -308,7 +308,7 @@ export function Gallery() {
         <Panel>
           <Section title="Menus and overlays">
             <div className="gallery-row">
-              <Button data-popover-anchor onClick={toggle}>Popover</Button>
+              <Button onClick={toggle}>Popover</Button>
               <Button onContextMenu={(e) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }} onClick={(e) => setMenuAt({ x: e.clientX, y: e.clientY })}>Context menu</Button>
               <Button variant="primary" onClick={() => setDialog(true)}>Dialog</Button>
             </div>

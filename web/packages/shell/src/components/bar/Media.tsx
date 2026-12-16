@@ -70,7 +70,7 @@ export function MediaWidget({ s, vertical }: { s: Session | null; vertical: bool
   if (!s || !p) return null;
   return (
     <div className={`media-widget${p.status === 'Playing' ? ' playing' : ''}`}>
-      <button className="bar-btn media-now" data-popover-anchor title={[p.title, p.artist, p.app].filter(Boolean).join(' — ')} onClick={toggle}>
+      <button className="bar-btn media-now" title={[p.title, p.artist, p.app].filter(Boolean).join(' — ')} onClick={toggle}>
         {p.art ? <img className="media-thumb" src={p.art} alt="" draggable={false} /> : <span className="media-note"><Icon icon={Music} /></span>}
         {!vertical && <span className="media-label">{p.title || p.app}</span>}
       </button>

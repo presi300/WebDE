@@ -17,7 +17,7 @@ export function SessionsModule({ s, vertical }: ModuleProps) {
   useEffect(() => { if (anchor) manager.refresh(); }, [anchor]);
   return (
     <>
-      <button className={cls('bar-btn', 'sessions-btn', vertical && 'icon', anchor && 'open')} data-popover-anchor onClick={toggle} title="Sessions">
+      <button className={cls('bar-btn', 'sessions-btn', vertical && 'icon', anchor && 'open')} onClick={toggle} title="Sessions">
         <Icon icon={Layers} />
         {!vertical && <span>{s ? s.name : 'No session'}</span>}
       </button>

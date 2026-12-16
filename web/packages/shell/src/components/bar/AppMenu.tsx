@@ -28,7 +28,7 @@ export function MenuModule({ s, vertical, props }: ModuleProps) {
   useEffect(() => onLauncherKey(() => setAnchor((a) => (a || !button.current ? null : anchorOf(button.current)))), []);
   return (
     <>
-      <button ref={button} className={cls('bar-btn', 'menu-btn', !label && 'icon', anchor && 'open')} data-popover-anchor
+      <button ref={button} className={cls('bar-btn', 'menu-btn', !label && 'icon', anchor && 'open')}
         onClick={(e) => { const at = anchorOf(e.currentTarget); setAnchor((a) => (a ? null : at)); }} title="Apps (Super, Alt+F1)">
         <Icon icon={LayoutGrid} />
         {label && <span>Apps</span>}

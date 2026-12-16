@@ -70,3 +70,13 @@ test('its link scrolls Settings to the setting, and nothing else', async ({ desk
     .filter((e) => (e.scrollTop || e.scrollLeft) && !e.closest('.settings-body')).map((e) => e.className || e.tagName));
   expect(scrolled).toEqual([]);
 });
+
+test('another bar button closes it and opens its own menu', async ({ desktop }) => {
+  const popovers = desktop.page.locator('.k-popover[role=dialog]');
+  await desktop.bar.locator('.clock').click();
+  await expect(desktop.quickSettings).toBeHidden();
+  await expect(popovers).toHaveCount(1);
+  // Its own button still closes it.
+  await desktop.bar.locator('.clock').click();
+  await expect(popovers).toHaveCount(0);
+});

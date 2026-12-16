@@ -110,7 +110,7 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
   const title = n === 0 ? g.name : n === 1 ? `${g.name}: ${g.windows[0].title}` : `${g.name}: ${n} windows`;
   return (
     <button className={cls('bar-btn', 'task-icon', n > 0 && 'running', active && 'active', open && 'open', vertical && 'vertical')}
-      data-popover-anchor aria-label={title} title={open ? undefined : title}
+      aria-label={title} title={open ? undefined : title}
       onPointerEnter={(e) => onEnter(e.currentTarget, e)}
       onClick={click}
       onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}

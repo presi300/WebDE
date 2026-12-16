@@ -29,7 +29,7 @@ export function ClockModule({ s, vertical, size, props }: ModuleProps) {
   const [anchor, toggle, close] = usePopover();
   return (
     <>
-      <button className={cls('bar-btn', 'clock', vertical && 'vertical', anchor && 'open')} data-popover-anchor onClick={toggle}
+      <button className={cls('bar-btn', 'clock', vertical && 'vertical', anchor && 'open')} onClick={toggle}
         title={now.toLocaleDateString([], { dateStyle: 'full' }) + (waiting ? ` · ${waiting} notification${waiting > 1 ? 's' : ''}` : '')}>
         {waiting > 0 && <span className="clock-dot" aria-label={`${waiting} notification${waiting > 1 ? 's' : ''}`} />}
         <span className="time">{time}</span>

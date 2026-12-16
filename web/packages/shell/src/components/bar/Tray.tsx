@@ -70,7 +70,7 @@ function RunningAppsButton({ s }: { s: Session }) {
   const [anchor, toggle, close] = usePopover();
   return (
     <>
-      <button className={cls('bar-btn', 'icon', anchor && 'open')} data-popover-anchor onClick={toggle} title="Running apps">
+      <button className={cls('bar-btn', 'icon', anchor && 'open')} onClick={toggle} title="Running apps">
         <Icon icon={AppWindow} />
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="apps-panel" label="Running apps"><RunningApps s={s} close={close} /></Popover>}

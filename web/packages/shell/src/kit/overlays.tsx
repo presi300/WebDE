@@ -12,16 +12,20 @@ import { returnFocusToApp } from '@webde/client';
 import { cls, Icon, IconButton, Kbd, type LucideIcon } from './Button';
 
 /** A screen rectangle an overlay is placed next to. */
-export interface Anchor { x: number; y: number; w: number; h: number }
+export interface Anchor {
+  x: number; y: number; w: number; h: number;
+  /** The button it was measured from, which closes what it opened. */
+  el?: Element;
+}
 
 export function anchorOf(el: Element): Anchor {
   const r = el.getBoundingClientRect();
   // A button on a bar (`data-panel`): measured from the bar's edge across
   // it, so what opens from it never covers the bar.
   const p = el.closest('[data-panel]')?.getBoundingClientRect();
-  if (p && p.width >= p.height) return { x: r.left, y: p.top, w: r.width, h: p.height };
-  if (p) return { x: p.left, y: r.top, w: p.width, h: r.height };
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
+  if (p && p.width >= p.height) return { x: r.left, y: p.top, w: r.width, h: p.height, el };
+  if (p) return { x: p.left, y: r.top, w: p.width, h: r.height, el };
+  return { x: r.left, y: r.top, w: r.width, h: r.height, el };
 }
 
 /** An overlay's own size, without the transforms of its opening animation
@@ -44,13 +48,13 @@ export function placeNear(a: Anchor, size: { width: number; height: number }) {
   return { left: Math.max(MARGIN, Math.min(left, vw - size.width - MARGIN)), top: Math.max(MARGIN, top) };
 }
 
-/** Closes on Escape and on a press outside `ref` (and outside elements
- * marked data-popover-anchor: the button that opened it toggles it). */
-function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, escape = true) {
+/** Closes on Escape and on a press outside `ref`. Not on one on `opener`,
+ * the button that opened it: its click closes it. */
+function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, { escape = true, opener }: { escape?: boolean; opener?: Element } = {}) {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (ref.current && !ref.current.contains(t) && !t.closest?.('[data-popover-anchor]')) onClose();
+      if (ref.current && !ref.current.contains(t) && !opener?.contains(t)) onClose();
     };
     // After what's inside had its turn (a field clearing itself, a dialog
     // on top): those stop the key. Escape in another overlay is its own.
@@ -67,7 +71,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key);
     };
-  }, [ref, onClose, escape]);
+  }, [ref, onClose, escape, opener]);
 }
 
 /** Takes the keyboard on open (the first field marked autoFocus, else the
@@ -107,7 +111,7 @@ export function Popover({ anchor, onClose, children, className, label, passive, 
     ro.observe(el);
     return () => ro.disconnect();
   }, [anchor.x, anchor.y, anchor.w, anchor.h]);
-  useDismiss(ref, onClose, !passive);
+  useDismiss(ref, onClose, { escape: !passive, opener: anchor.el });
   useOverlayFocus(ref, !passive);
   return createPortal(
     <div ref={ref} className={cls('k-popover', passive && 'k-passive', className)} data-overlay={passive ? undefined : ''} role={passive ? 'tooltip' : 'dialog'}

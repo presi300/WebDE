@@ -32,8 +32,6 @@ test('what slows the session down shows where it’s looked for', async ({ deskt
   await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The GPU is full');
 
   // The status widget, on the bar, and the desktop's.
-  await desktop.bar.locator('.quick-btn').click();
-  await expect(desktop.quickSettings).toBeHidden();
   await page.evaluate(() => webde.shell.update((config) => {
     config.bars[0].widgets.push({ id: 'status', type: 'status' });
     config.desktop.widgets = [{ id: 'stats', type: 'stats', x: 20, y: 20 }];
@@ -42,7 +40,6 @@ test('what slows the session down shows where it’s looked for', async ({ deskt
   await expect(page.locator('.monitor-slow')).toHaveText('GPU');
   await desktop.bar.locator('.status-btn').click();
   await expect(page.locator('.status-menu .k-notice')).toContainText('The GPU is full');
-  await page.keyboard.press('Escape');
   await desktop.openQuickSettings();
 
   await say({ cause: 'app', sure: false, window: null, ago: 1 });

@@ -88,7 +88,7 @@ export function SoundWidget({ s }: { s: Session | null }) {
   const title = !audioPref.on ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
   return (
     <>
-      <button className={`bar-btn icon sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`} data-popover-anchor
+      <button className={`bar-btn icon sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
         title={`${title}${s.mic.on ? ' · microphone shared' : ''}\nScroll to change the volume, middle-click to mute`}
         onClick={toggle}
         onAuxClick={(e) => { if (e.button === 1 && out) { e.preventDefault(); s.setVolume('sink', { mute: !out.mute }); } }}

@@ -116,7 +116,7 @@ export function QuickModule({ s }: ModuleProps) {
   const sound = !s?.audioAvailable ? '' : !audioPref.on ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
-      <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} data-popover-anchor onClick={toggle} disabled={!s}
+      <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
         title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {
           if (!s || !out) return;

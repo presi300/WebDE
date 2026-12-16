@@ -21,8 +21,6 @@ More will be added as I use WebDE more.
 14. The rest of the shell seemed to slow down a ton when a game is running, even in the background, barely being able to maintain 20FPS on the kiosk with a ton of compression
 15. Games slow down for a few seconds now and then, though the game and WebDE both say 60 FPS; the same with and without VSync (2026-12-16, Warframe, with zero-copy).
 
-16. Clicking another button on the bar while a button's menu is open leaves both menus open (seen 2026-12-16 with the quick settings and the Status widget): `useDismiss` in the kit's overlays.tsx skips every bar button, not just the menu's own.
-
 *Pinned 2026-12-09: 10–14 wait for the optimization and rendering pass, then are looked at together. Notes so far:*
 - *11: probably not a broken cap. The cap applies to each window (src/session/pump.rs, `can_send`), while the fps counter adds up the frames of every window and popup in the session (web/public/net-worker.js), so several surfaces updating at once add up past 60. To decide then: count the busiest window instead, or cap the whole session (which may also help 14).*
 - *12–14 need data. The log has it now, at debug (see 15 in done_work.md): pointer locks and movements, full-screen sizes, and per busy window and second what was drawn, sent, read, composed and encoded. Then a live session: the user plays Warframe (A: Wayland fullscreen, B: Wayland windowed, C: Xwayland fullscreen until the cursor breaks, D: game in the background while using the shell) and says in chat what happens; Claude follows the session log and samples CPU/GPU from /proc and the driver.*

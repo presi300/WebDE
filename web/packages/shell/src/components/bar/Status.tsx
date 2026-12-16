@@ -36,7 +36,7 @@ export function StatusModule({ s, vertical, props }: ModuleProps) {
   const stats = !!props.stats && !vertical && conn === 'up' && s;
   return (
     <>
-      <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} data-popover-anchor onClick={toggle}
+      <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} onClick={toggle}
         title={`${text}${slow ? `. ${slowTitle(slow)}` : ''}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
         <ConnDot s={s} />
         {stats && <span className="stats">{s.stats.fps} fps · {kib(s.stats.kbps)}{s.stats.video ? ' · video' : ''}</span>}
