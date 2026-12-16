@@ -1166,6 +1166,10 @@ fn pump_once(state: &mut State) {
             if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
             }
+            if let Some(w) = state.win_mut(id) {
+                let what = w.stream.waits_for(max_in_flight);
+                w.stream.log.waiting(now, what);
+            }
             continue;
         }
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
@@ -1328,9 +1332,11 @@ fn pump_once(state: &mut State) {
         // Let the client draw the next frame now if another may be in
         // flight; otherwise when the browser catches up.
         let release = w.stream.unacked() < max_in_flight;
-        w.stream.callbacks_pending = !release;
         if release {
+            w.stream.callbacks_pending = false;
             state.release_callbacks(id, now);
+        } else {
+            w.stream.hold_app(now);
         }
         if let Some(root) = taken {
             state.content_taken(&root, Some(shown));

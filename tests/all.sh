@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
 # the release build without warnings, the page's size budget, clippy, the
-# unit tests, the web client's typecheck, then the wire tests (tests/wire) and
+# unit tests, the web client's typecheck and unit tests, then the wire tests (tests/wire) and
 # the browser tests (tests/browser), each with WebDEs of its own on spare
 # ports (tests/README.md). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
@@ -46,6 +46,7 @@ run bundle bundle
 run clippy cargo clippy --workspace --all-targets --quiet -- -D warnings
 run unit cargo test --workspace --quiet
 run typecheck sh -c 'cd web && npm run typecheck --silent'
+run web-unit sh -c 'cd web && npm test --silent'
 run wire ./tests/wire.sh -n 6
 run browser ./tests/browser.sh
 

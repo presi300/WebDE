@@ -584,6 +584,62 @@ pub struct FrameLog {
     drawn: u32,
     compose: Duration,
     encode: Duration,
+    waits: Waits,
+}
+
+/// What kept a window's frames from going out, or its app from drawing.
+#[derive(Default)]
+struct Waits {
+    last_frame: Option<Instant>,
+    /// The longest time between two frames.
+    gap: Duration,
+    /// The frame waiting now: since when, and what for.
+    frame: Option<(Instant, WaitsFor)>,
+    encoder: Duration,
+    browser: Duration,
+    /// The app isn't told to draw on until the browser catches up.
+    app: Option<Instant>,
+    app_total: Duration,
+    /// The longest time until the browser said it showed a frame, and how
+    /// much of that it spent on the frame itself.
+    ack: (Duration, Duration),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WaitsFor {
+    Encoder,
+    /// Too many frames on their way to the browser.
+    Browser,
+    /// The frame rate cap.
+    Slot,
+}
+
+impl Waits {
+    fn end_frame(&mut self, now: Instant) {
+        if let Some((since, what)) = self.frame.take() {
+            let took = now.saturating_duration_since(since);
+            match what {
+                WaitsFor::Encoder => self.encoder += took,
+                WaitsFor::Browser => self.browser += took,
+                WaitsFor::Slot => {}
+            }
+        }
+    }
+
+    fn end_app(&mut self, now: Instant) {
+        if let Some(since) = self.app.take() {
+            self.app_total += now.saturating_duration_since(since);
+        }
+    }
+
+    /// Starts over, with what's still waiting counted from `now`.
+    fn take(&mut self, now: Instant) -> Waits {
+        let (frame, app) = (self.frame, self.app);
+        self.end_frame(now);
+        self.end_app(now);
+        let next = Waits { last_frame: self.last_frame, frame: frame.map(|f| (now, f.1)), app: app.map(|_| now), ..Default::default() };
+        std::mem::replace(self, next)
+    }
 }
 
 /// Fewer frames a second than this aren't worth a line.
@@ -619,6 +675,22 @@ impl FrameLog {
         self.bytes += d.bytes;
     }
 
+    /// A frame is ready but can't go out yet.
+    pub fn waiting(&mut self, now: Instant, what: WaitsFor) {
+        if self.waits.frame.is_none_or(|f| f.1 != what) {
+            self.waits.end_frame(now);
+            self.waits.frame = Some((now, what));
+        }
+    }
+
+    /// A frame goes out.
+    fn frame(&mut self, now: Instant) {
+        self.waits.end_frame(now);
+        if let Some(last) = self.waits.last_frame.replace(now) {
+            self.waits.gap = self.waits.gap.max(now.saturating_duration_since(last));
+        }
+    }
+
     /// Once a second: the line for the second past, if the window was busy.
     pub fn line(&mut self, now: Instant, video: bool) -> Option<String> {
         let since = *self.since.get_or_insert(now);
@@ -626,14 +698,15 @@ impl FrameLog {
         if secs < 1.0 {
             return None;
         }
-        let l = std::mem::take(self);
-        self.since = Some(now);
+        let w = self.waits.take(now);
+        let next = FrameLog { since: Some(now), waits: std::mem::take(&mut self.waits), ..Default::default() };
+        let l = std::mem::replace(self, next);
         if l.commits.max(l.encoded) < LOG_MIN_FRAMES {
             return None;
         }
         let ms = |d: Duration, n: u32| d.as_secs_f64() * 1000.0 / n.max(1) as f64;
         Some(format!(
-            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode",
+            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode; longest gap {:.0} ms; waited {:.0} ms for the encoder, {:.0} for the browser, the app {:.0} to draw on; slowest answer {:.0} ms ({:.0} in the browser)",
             l.commits,
             l.encoded,
             if video { "video" } else { "stills" },
@@ -644,6 +717,12 @@ impl FrameLog {
             ms(l.compose, l.composed),
             l.drawn,
             ms(l.encode, l.encoded),
+            ms(w.gap, 1),
+            ms(w.encoder, 1),
+            ms(w.browser, 1),
+            ms(w.app_total, 1),
+            ms(w.ack.0, 1),
+            ms(w.ack.1, 1),
         ))
     }
 }
@@ -696,6 +775,7 @@ impl WinStream {
         let passed = self.last_frame.map_or(1.0, |t| at.saturating_duration_since(t).as_secs_f64() / refresh(max_fps).as_secs_f64());
         self.refreshes += (passed.round() as u64).max(1);
         self.last_frame = Some(at);
+        self.log.frame(now);
         Shown { at, seq: self.refreshes }
     }
 
@@ -709,6 +789,13 @@ impl WinStream {
         self.last_callback = Some(Self::slot(self.last_callback, now, max_fps));
         self.callbacks_pending = false;
         self.callback_due = false;
+        self.log.waits.end_app(now);
+    }
+
+    /// The app may only draw on once the browser has caught up.
+    pub fn hold_app(&mut self, now: Instant) {
+        self.callbacks_pending = true;
+        self.log.waits.app.get_or_insert(now);
     }
 
     /// Tell the app to draw on as soon as its frame arrives (before it's
@@ -736,6 +823,17 @@ impl WinStream {
         self.encoding < MAX_ENCODING && self.unacked() < max_in_flight && self.next_slot(max_fps).is_none_or(|t| now >= t)
     }
 
+    /// What a frame that can't be sent now waits for.
+    pub fn waits_for(&self, max_in_flight: u32) -> WaitsFor {
+        if self.encoding >= MAX_ENCODING {
+            WaitsFor::Encoder
+        } else if self.unacked() >= max_in_flight {
+            WaitsFor::Browser
+        } else {
+            WaitsFor::Slot
+        }
+    }
+
     /// When the frame rate cap allows the next frame.
     pub fn next_slot(&self, max_fps: u32) -> Option<Instant> {
         self.last_frame.map(|t| t + Self::interval(max_fps))
@@ -743,7 +841,7 @@ impl WinStream {
 
     /// Waiting only for the frame rate cap (not the encoder or the browser)?
     pub fn waiting_for_slot(&self, max_fps: u32, max_in_flight: u32, now: Instant) -> Option<Instant> {
-        if self.encoding >= MAX_ENCODING || self.unacked() >= max_in_flight {
+        if self.waits_for(max_in_flight) != WaitsFor::Slot {
             return None;
         }
         self.next_slot(max_fps).filter(|t| *t > now)
@@ -799,6 +897,10 @@ impl WinStream {
                 break;
             }
             self.sent.pop_front();
+            let took = t.elapsed();
+            if bytes > 0 && took > self.log.waits.ack.0 {
+                self.log.waits.ack = (took, held);
+            }
             if let Some(n) = net.as_deref_mut()
                 && bytes > 0 {
                 n.on_ack(t, bytes, held);

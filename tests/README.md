@@ -6,6 +6,7 @@ typecheck and the tests below. Run it before calling work done.
 | Where | What it tests | How |
 | --- | --- | --- |
 | `src/**` (`#[cfg(test)]`) | one piece of logic | `cargo test --workspace` |
+| `web/packages/*/src/**/*.test.ts` | one piece of the page's logic | `cd web && npm test` |
 | `tests/wire/` | WebDE without a browser: the server, and what a session does for apps | `./tests/wire.sh` |
 | `tests/browser/` | the default shell and the example shell, used in a real browser | `./tests/browser.sh` |
 
@@ -14,6 +15,18 @@ Everything here runs inside `nix develop`, which has the programs and test apps.
 **None of it touches a WebDE you're running.** Each test starts its own, on a spare port,
 with temporary folders, and ends what it started (found by a marker in the environment of
 its processes). Nothing changes your sound volumes, settings or files.
+
+## Unit tests
+
+They sit with the code they test: `#[cfg(test)]` in Rust, `name.test.ts` next to `name.ts`
+in the page, run by [Vitest](https://vitest.dev). They're for logic that takes something and
+gives something back (shortcuts' names, merging settings): no session, no WebDE. If a test
+needs to imitate much of the page, write a browser test instead.
+
+```sh
+nix develop -c sh -c 'cd web && npm test'               # all of the page's
+nix develop -c sh -c 'cd web && npx vitest shortcuts'   # one file, again at each change
+```
 
 ## Wire tests
 
