@@ -313,10 +313,9 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   [vendor/README.md](../vendor/README.md) describes the patch
 - `nix/`: package, NixOS module, login-screen session
 - `contrib/`: a systemd unit
-- `tests/`: every check in one command (`tests/all.sh`), the smoke test, HTTP fuzzer,
-  session test (`tests/session.sh`, `tests/session_test.py`) and its apps (`tests/apps/`),
-  the recovery test (`tests/recovery.sh`, `tests/recovery_test.py`) and the shell test
-  (`tests/shell.sh`, `tests/shell_test.py`)
+- `tests/`: every check in one command (`tests/all.sh`), the tests without a browser
+  (`tests/wire/`), those in one (`tests/shell_test.py`, `tests/ui_test.py`) and the apps they
+  run (`tests/apps/`); see [tests/README.md](../tests/README.md)
 - `web/examples/minimal-shell/`: the example shell (see SHELLS.md)
 - `fuzz/`: the cargo-fuzz target for `parse.rs`
 - `examples/`: encoder benchmarks
@@ -326,46 +325,18 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 **`nix develop -c ./tests/all.sh`** runs every check below (and the build and clippy) and
 lists what failed. Each test starts a WebDE of its own on a spare port with temporary
 folders; none touches a running WebDE or anything user-wide.
+[tests/README.md](../tests/README.md) says how to run some of them, and how to write one.
 
-- **`nix develop -c ./tests/smoke.sh`** builds everything and starts a WebDE of its own,
-  on a spare port with temporary folders. It checks:
-  - logins and the security headers
-  - the settings' layers: system defaults, your changes and Reset, locked deployment
-    settings, the command line, migrating an old config.toml
-  - a session, with an app that draws and takes keyboard and mouse input
-  - sound
-  - reconnecting and locking
-  - 1500 mangled requests to everything reachable without a login (`tests/fuzz_http.py`)
-
-  It talks the wire protocol itself, so **it doesn't run the web client**.
-- **`nix develop -c ./tests/session.sh`**: what a session does for apps, over the wire
-  protocol (no browser), with the test apps in `tests/apps/` (`tests/apps/probe.py`, a GTK app driven
-  through a FIFO that logs what it gets; `tests/apps/layer.py`, a layer-shell bar or launcher;
-  `tests/apps/tray_item.py`; `tests/apps/media_player.py`). It checks:
-  - windows: resize, maximize and fullscreen requests, dialogs, menus, closing; the same
-    for an X11 app through Xwayland
-  - layer-shell: the work area, a launcher taking the keyboard
-  - the clipboard both ways
-  - D-Bus: the private bus, notifications and their actions, the tray and its menu, media
-    players
-  - activation: apps don't come to the front on their own
-  - the mixer (read-only: WirePlumber would remember a volume change user-wide)
-  - the microphone: the browser's reaches an app recording in the session
-  - input: side buttons, touchpad scrolling and its end, touch
-  - a second session, independent of the first, ending
-
-  `--only windows,x11` runs some checks; `--keep` keeps the logs.
-- **`nix develop -c ./tests/recovery.sh`**: a session getting over failures, caused on
-  purpose to the test's own processes only. It checks:
-  - Xwayland killed: started again on the same display, a new X11 app works
-  - the session's bus killed: started again, a new tray icon shows
-  - the session's own speaker removed (as a sound server restart does): set up again, an
-    app playing shows in the mixer
-  - the session frozen (SIGSTOP): "not responding", then responding again
-  - a session killed: offered for restoring, restored with its windows' places and sizes;
-    ended, not offered; with `session.restore = "always"`, back by itself, but not in a loop
-
-  `--only`, `--keep` as above.
+- **`nix develop -c ./tests/wire.sh`**: WebDE without a browser. The test acts as the page,
+  over HTTP and the wire protocol, so **it doesn't run the web client**. `tests/wire/` has
+  - `server/`: logging in, locking, devices; the security headers, and 1500 mangled requests
+    to everything reachable without a login; the settings' layers; serving a shell
+  - `session/`: what a session does for apps, a file per topic: windows, X11, input (pens and
+    gestures too), what's drawn and when, the GPU, layer-shell, the clipboard, D-Bus
+    (notifications, the tray, media players), sound and the microphone, sandboxes, several
+    sessions and reconnecting
+  - `recovery/`: Xwayland, the session's bus or its sound devices dying; a session that hangs
+    or crashes, and restoring it. Only the test's own processes are ever killed.
 - **`cargo test --workspace`**: unit tests: logins and locking, passwords, pairing and
   tickets, request parsing, logging, the kiosk's sway snippet, the settings' layers
   (`src/settings/tests.rs`), restart limits, the watchdog, matching restored windows, the

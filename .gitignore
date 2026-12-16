@@ -8,3 +8,4 @@ web/examples/*/node_modules/
 # Build output from before the npm workspaces.
 web/dist/
 __pycache__/
+.pytest_cache/

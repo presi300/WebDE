@@ -1,8 +1,8 @@
 """Black-box fuzzing of everything a browser can reach without logging in.
 
-Run by smoke.py as its last step (random login tokens count as failed
-logins, which would hold up later logins), or on its own against a running
-test WebDE: `python3 tests/fuzz_http.py PORT [REQUESTS] [SEED]`.
+Run by server/test_security.py, on a WebDE of its own (random login tokens
+count as failed logins, which would hold up later ones), or by hand against a
+running test WebDE: `python3 fuzz_http.py PORT [REQUESTS] [SEED]`.
 
 Sends malformed and mangled requests, over HTTPS and plain HTTP, to
 /login, /handoff, /api/pair, /api/auth/drop, /api/ping, the API without a

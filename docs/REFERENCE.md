@@ -536,8 +536,8 @@ as Tailscale), not on the open internet.
 - **Connections:** at most 256 open at once from one address and 2048 in all; more are
   closed at once (logged, at most once a minute). Loopback isn't limited: the kiosk, and
   proxies and tunnels, whose users all arrive from there.
-- **Tested:** the request parser has a fuzz target (`fuzz/`, see Development), and every
-  smoke test run sends 1500 mangled requests to everything reachable without a login.
+- **Tested:** the request parser has a fuzz target (`fuzz/`, see Development), and the
+  wire tests send 1500 mangled requests to everything reachable without a login.
 
 ## Sessions
 
@@ -1093,18 +1093,14 @@ rebuilding the client; `cargo build --no-default-features` builds WebDE without 
 to run with `--shell-dir`. In the browser console, `webde.manager` and `webde.shell` give access
 to the sessions and the shell settings.
 
-Checks: `nix develop -c ./tests/smoke.sh` builds everything, starts a WebDE of its own (own
-port and folders; a running WebDE isn't touched) and checks logins, locking, a session, an
-app with keyboard input, sound, reconnecting, the security headers, the settings' layers,
-and fuzzes everything
-reachable without a login (tests/fuzz_http.py). `nix develop -c ./tests/session.sh` checks
-what a session does for apps (windows, X11, layer-shell, clipboard, D-Bus, the microphone, input) with the
-test apps in tests/apps; `nix develop -c ./tests/recovery.sh` breaks a session's helpers
-on purpose (Xwayland, its D-Bus bus, its sound devices, freezing it, killing it) and checks
-it recovers and restores; `nix develop -c ./tests/shell.sh` runs the example shell in
-headless Chromium (see ARCHITECTURE.md's Testing). `cargo test` runs the unit tests.
-`nix develop -c ./tests/all.sh` runs all of them, the build and clippy. The fuzz
-targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
+Checks: `nix develop -c ./tests/all.sh` runs all of them, the build and clippy. Each test
+starts a WebDE of its own (own port and folders; a running WebDE isn't touched).
+`nix develop -c ./tests/wire.sh` runs those without a browser: the server, what a session does
+for apps, and recovering from crashes; `nix develop -c ./tests/shell.sh` runs the example shell
+in headless Chromium and `nix develop -c ./tests/ui.sh` the default one.
+[tests/README.md](../tests/README.md) says more. `cargo test` runs the unit tests.
+The fuzz targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's
+stable Rust:
 `cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
 
 ## HTTP API (JSON)

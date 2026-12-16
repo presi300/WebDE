@@ -31,10 +31,10 @@ The essentials:
   without reading [vendor/README.md](vendor/README.md).
 - The developer's own WebDE may be running (by default on port 8080). Don't stop, restart
   or connect to it, and don't end its sessions. Test against a WebDE of your own on a spare
-  port with temporary folders, as `tests/smoke.sh` does.
+  port with temporary folders, as the tests do (`tests/README.md`).
 - Tests must not change anything user-wide (sound volumes, settings, files outside their
   own folders).
 - Before calling work done: `nix develop -c ./tests/all.sh` (build without warnings,
-  clippy, unit tests, typecheck, the smoke, session, recovery, shell and default shell tests). For changes to the
+  clippy, unit tests, typecheck, the wire, shell and default shell tests). For changes to the
   default shell, also run it in a browser against your own WebDE.
 - New files need `git add` before a Nix build.

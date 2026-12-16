@@ -1,0 +1,107 @@
+"""Logging in: links, the password, devices, and what's refused without them."""
+
+import urllib.parse
+
+import pytest
+
+from harness.server import PASSWORD
+from harness.wait import until
+
+NEW_PASSWORD = "wire test pass 2"
+# As if asked from another computer, through a proxy.
+REMOTE = {"X-Forwarded-For": "10.9.8.7"}
+
+
+def pair(webde, name):
+    """Add a device, as "Add a device" in the settings does; its cookie."""
+    reply = webde.post("/api/devices", {"name": name}, cookie=webde.owner)
+    assert reply.status == 200, f"a link for {name}: {reply}"
+    return webde.log_in(reply.body["urls"][0], headers=REMOTE)
+
+
+def change_password(webde, current, new):
+    return webde.post("/api/password", {"current": current, "new": new}, cookie=webde.owner)
+
+
+def unlock(webde, cookie, password, **options):
+    return webde.post("/api/unlock", {"password": password}, cookie=cookie, **options)
+
+
+def test_first_start(fresh_webde):
+    webde = fresh_webde
+    reply = webde.get("/api/me")
+    assert (reply.status, reply.body.get("error")) == (401, "login"), "a browser without a login is told to log in"
+    refused = webde.command("--login-link", "--device", "X")
+    assert refused.returncode != 0 and "password" in refused.stderr, "links for devices need a password first"
+
+    cookie = webde.log_in(webde.login_link())
+    assert webde.login_state(cookie) == "setup", "logged in, but there's no password yet"
+    assert webde.get("/api/sessions", cookie=cookie).status == 401, "nothing works before it's set"
+    assert webde.post("/api/password", {"new": "short"}, cookie=cookie).status == 400, "a short one is refused"
+    assert webde.post("/api/password", {"new": PASSWORD}, cookie=cookie).status == 200
+    assert webde.login_state(cookie) == "ok", "setting it unlocks"
+
+
+def test_first_session_starts_by_itself(fresh_webde):
+    fresh_webde.set_up()
+    until(lambda: any(s["state"] == "running" for s in fresh_webde.sessions()), 30, "the first session to run")
+
+
+def test_changing_the_password_locks_other_devices(own_webde):
+    webde = own_webde
+    phone = pair(webde, "Phone")
+    assert webde.login_state(phone, headers=REMOTE) == "ok", "a device just added is unlocked"
+
+    reply = change_password(webde, "wrong", NEW_PASSWORD)
+    assert (reply.status, reply.body.get("left")) == (403, 4), "changing it needs the current one"
+    assert change_password(webde, PASSWORD, NEW_PASSWORD).status == 200
+    assert webde.login_state(webde.owner) == "ok", "the one that changed it stays unlocked"
+    assert webde.login_state(phone, headers=REMOTE) == "locked"
+    assert unlock(webde, phone, NEW_PASSWORD, headers=REMOTE).status == 200
+    assert webde.login_state(phone, headers=REMOTE) == "ok"
+
+
+def test_wrong_passwords_unpair_a_device(own_webde):
+    tablet = pair(own_webde, "Tablet")
+    change_password(own_webde, PASSWORD, NEW_PASSWORD)  # which locks it
+    for _ in range(5):
+        reply = unlock(own_webde, tablet, "wrong", headers=REMOTE)
+    assert reply.body.get("unpaired"), f"the fifth wrong one: {reply}"
+    assert own_webde.login_state(tablet, headers=REMOTE) == "login"
+
+
+def test_kiosk_starts_locked_and_waits_after_wrong_passwords(own_webde):
+    token = own_webde.command("--kiosk-token").stdout.strip()
+    kiosk = own_webde.log_in(f"/login?t={token}&to=kiosk")
+    assert own_webde.login_state(kiosk) == "locked"
+    for _ in range(3):
+        unlock(own_webde, kiosk, "wrong")
+    reply = unlock(own_webde, kiosk, PASSWORD)
+    assert reply.status == 429 and reply.body.get("retry_at"), f"even the right one has to wait: {reply}"
+
+
+def test_a_locked_device_loses_its_connection(own_webde):
+    phone = pair(own_webde, "Phone")
+    page = own_webde.new_session().connect(cookie=phone)
+    assert change_password(own_webde, PASSWORD, NEW_PASSWORD).status == 200
+    with pytest.raises(EOFError):
+        page.pump(5)
+
+
+def test_handing_the_login_to_another_address(webde):
+    """The login screen at one address of the server can take over the login
+    from another one."""
+    here, there = webde.host, f"localhost:{webde.port}"
+    reply = webde.get("/api/me", host=there)
+    assert f"https://{here}" in reply.body.get("origins", []), f"the login screen offers the other address: {reply}"
+
+    evil = webde.get("/handoff?to=https%3A%2F%2Fevil.example", cookie=webde.owner)
+    assert evil.status == 400, "only to an address of the same server"
+
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    to = urllib.parse.quote(f"https://{there}", safe="")
+    reply = webde.post("/handoff", f"to={to}", cookie=webde.owner, headers=form)
+    link = reply.headers["Location"]
+    assert reply.status == 303 and link.startswith(f"https://{there}/login?t="), f"a link to the other address: {link}"
+    cookie = webde.log_in(link, host=there)
+    assert webde.login_state(cookie, host=there) == "ok"

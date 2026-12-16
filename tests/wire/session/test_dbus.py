@@ -1,0 +1,63 @@
+"""What a session does on its own D-Bus bus: notifications, the tray, media
+players."""
+
+from harness.apps import LogOnly, Probe
+from harness.page import message
+
+
+def test_apps_get_the_sessions_own_bus(page, webde):
+    """Never the user's: two desktops would answer to the same names."""
+    assert f"{webde.folder}/run" in page.output_of('echo "$DBUS_SESSION_BUS_ADDRESS"')
+    assert page.hello["tray"]
+    assert page.hello["app_shortcuts_problem"] is None, "apps can ask for shortcuts"
+
+
+def test_a_notifications_action_reaches_the_app(page):
+    probe = Probe(page, "probe")
+    probe.do("notify")
+    notification = page.expect(message("notify", summary="Probe"), 10, "the notification")
+    assert "default" in [action["key"] for action in notification["actions"]]
+    page.shell_click({"t": "notification_action", "id": notification["id"], "action": "default"})
+    probe.wait_log("action default", 10, "the action to reach the app")
+
+
+def test_tray_icon_and_menu(page):
+    app = LogOnly(page, "tray_item.py")
+
+    def items(m):
+        return [item for item in m.get("items", []) if item.get("app") == "webde-test-tray"] if m["t"] == "tray" else []
+
+    item = items(page.expect(items, 15, "the icon"))[0]
+    assert item["title"] == "Test Tray" and item["menu"]
+    assert item["icon"].startswith("data:image/png")
+
+    page.shell_click({"t": "tray_activate", "id": item["id"], "kind": "primary", "x": 1, "y": 1})
+    app.wait_log(lambda line: line.startswith("Activate"), 10, "a click on the icon")
+
+    page.send({"t": "tray_menu", "id": item["id"]})
+    menu = str(page.expect(message("tray_menu", id=item["id"]), 10, "its menu")["items"])
+    assert "Hello" in menu and "Inner item" in menu and "Hidden" not in menu
+    page.shell_click({"t": "tray_menu_event", "id": item["id"], "item": 1})
+    app.wait_log("Event 1 clicked", 10, "a click on a menu item")
+
+
+def test_media_player(page):
+    LogOnly(page, "media_player.py")
+
+    def player(**fields):
+        """Matches a message with such a player, and gives it."""
+
+        def find(m):
+            players = m.get("players", []) if m["t"] == "media" else []
+            return next((p for p in players if all(p.get(k) == v for k, v in fields.items())), None)
+
+        return find
+
+    first = player(title="First Song")
+    found = first(page.expect(first, 15, "the player"))
+    assert (found["status"], found["app"]) == ("Playing", "Test Player") and found["can_next"]
+
+    page.send({"t": "media", "player": found["id"], "action": "next"})
+    page.expect(player(title="Second Song"), 10, "the next track")
+    page.send({"t": "media", "player": found["id"], "action": "play_pause"})
+    page.expect(player(status="Paused"), 10, "it to pause")

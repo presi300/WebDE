@@ -1,0 +1,101 @@
+"""Frames that apps draw on the GPU. Skipped where there's none."""
+
+import re
+
+import pytest
+
+from harness.apps import Protocols
+from harness.page import H264, message
+from test_frames import wait_corner
+
+# As many frames as the page's screen shows in a second, with some slack.
+REFRESHES = 66
+
+
+@pytest.fixture
+def desktop(gpu, new_webde):
+    """A session that uses the GPU, and compares each frame it draws with
+    what the CPU would have drawn (WEBDE_CHECK_DAMAGE)."""
+    webde = new_webde(gpu=True, WEBDE_CHECK_DAMAGE="true")
+    webde.set_up()
+    session = webde.new_session()
+    yield session
+    wrong = [line for line in session.log().splitlines() if "damage check" in line or ("drawing check" in line and "right" not in line)]
+    assert not wrong, f"some pixels aren't what they should be: {wrong[0]}"
+
+
+def open_cube(page, size, mode):
+    """vkcube; mode 1 (mailbox) never waits for the screen, 2 (fifo) does."""
+    page.spawn(f"vkcube --wsi wayland --present_mode {mode} --width {size[0]} --height {size[1]} --suppress_popups")
+    window = page.expect(message("new_toplevel"), 20, "the cube's window")["id"]
+    page.wait_frame(window)
+    return window
+
+
+def rates(log):
+    """From the session's log: frames drawn by the app, and read from the
+    GPU, a second."""
+    entries = re.findall(r"in ([\d.]+) s: (\d+) frames drawn, .*?\((\d+) read\)", log)
+    assert entries, "the session logs its frames"
+    seconds, drawn, read = (sum(map(float, column)) for column in zip(*entries))
+    return drawn / seconds, read / seconds
+
+
+def test_an_app_that_draws_without_waiting(desktop):
+    """Only the frames that are shown are read from the GPU, and the app is
+    held to a few a refresh, not all it can draw."""
+    page = desktop.connect()
+    cube = open_cube(page, (200, 200), mode=1)
+    page.pump(2.5)
+    assert page.corners[cube] == (51, 51, 51, 255), "the cube's grey background"
+    drawn, read = rates(desktop.log())
+    assert read <= REFRESHES
+    assert drawn <= REFRESHES * 8
+
+    # Out of sight it goes on, unread, and shows again at once.
+    page.send({"t": "hidden", "id": cube, "on": True})
+    page.pump(0.5)
+    page.forget_frames()
+    page.pump(2)
+    assert cube not in page.codecs, "nothing is sent of a hidden window"
+    since = len(desktop.log())
+    page.send({"t": "hidden", "id": cube, "on": False})
+    page.wait_frame(cube, 3, "its frames, once shown again")
+    page.pump(1.5)
+    drawn, read = rates(desktop.log()[since:])
+    assert drawn > REFRESHES, "it kept drawing"
+    assert read <= REFRESHES, "and little of it was read"
+
+
+def test_video_stays_on_the_gpu(desktop):
+    """Frames sent as video are drawn and encoded there, never read back."""
+    page = desktop.connect()
+    page.send({"t": "caps", "h264": True, "webp": True})
+    # (An odd size: video's are even.)
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(4)
+    log = desktop.log()
+    if re.search("GPU buffer:|encoder unavailable|can't take windows", log):
+        pytest.skip("no video encoder on the GPU here")
+    assert page.codecs[cube][-5:] == [H264] * 5
+    by_gpu = re.findall(r"\((\d+) by the GPU\)", log)
+    assert by_gpu and int(by_gpu[-1]) >= 30, f"frames drawn by the GPU: {by_gpu}"
+    assert log.count("drawing check: 501x301 right") >= 60, "drawn as the CPU would"
+
+
+def test_colours_of_a_video_players_buffers(desktop):
+    """What colours YUV buffers hold is up to the app to say
+    (color-representation): matrix/range, where 2 is BT.709, 4 BT.601 and
+    6 BT.2020; 1 is full range and 2 limited."""
+    page = desktop.connect()
+    app = Protocols(page, "yuv")
+    wait_corner(page, app.id, (204, 98, 24, 255), "unless told, a small one is BT.601", tolerance=2)
+    for said, colour in (
+        ("2/2", (214, 104, 20, 255)),
+        ("2/1", (202, 105, 31, 255)),
+        ("4/1", (193, 99, 35, 255)),
+        ("6/2", (208, 96, 18, 255)),
+        ("4/2", (204, 98, 24, 255)),
+    ):
+        app.do(said)
+        wait_corner(page, app.id, colour, f"the colour as {said}", tolerance=2)

@@ -120,6 +120,8 @@ are.
 
 ## Tests
 
+How to run and write them: [tests/README.md](../tests/README.md).
+
 - **Tests never touch anything outside their own folders and processes.** A developer's own
   WebDE may be running (by default on port 8080). Tests start their own on a spare port with
   temporary folders, and never restart it or end its sessions.
@@ -136,10 +138,9 @@ are.
      clean;
    - `cargo test --workspace`;
    - `cd web && npm run typecheck`;
-   - the smoke test, the session test, the recovery test, the shell test and the default
-     shell test (`tests/smoke.sh`, `tests/session.sh`, `tests/recovery.sh`,
-     `tests/shell.sh`, `tests/ui.sh`; each runs alone too, `--keep` keeps its logs).
-2. A new thing a session does for apps gets a check in the session test (with a test app
+   - the wire tests, the shell test and the default shell test (`tests/wire.sh`,
+     `tests/shell.sh`, `tests/ui.sh`; each runs alone too).
+2. A new thing a session does for apps gets a test in `tests/wire/session/` (with a test app
    in `tests/apps/` if needed); a fixed bug gets one where it can.
 3. Anything the default shell does: run it in a browser against a WebDE on a spare port,
    and give what can be checked a step in the default shell test (`tests/ui_test.py`).

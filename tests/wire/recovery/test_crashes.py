@@ -1,0 +1,100 @@
+"""Sessions that hang or crash."""
+
+import json
+import os
+import signal
+
+from harness.apps import Probe
+from harness.page import message
+from harness.wait import until
+
+
+def test_a_session_that_hangs(session):
+    """The session list says so, and that it's fine again. (A loop stuck
+    while its process runs is for its watchdog, which has unit tests: it
+    can't be caused from outside.)"""
+    assert session.info()["responding"] is True
+    pid = session.pid()
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        until(lambda: session.info()["responding"] is False, 20, "it to be called not responding")
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    until(lambda: session.info()["responding"] is True, 10, "it to respond again")
+
+
+def layout(session):
+    """What WebDE has saved of a session to restore it (every 10 s)."""
+    try:
+        with open(f"{session.webde.folder}/logs/layouts/{session.id}.json") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"apps": []}
+
+
+def saved_windows(session):
+    return {window["title"]: window for app in layout(session)["apps"] for window in app["windows"]}
+
+
+def offered(session):
+    """How it's offered for restoring, if it is."""
+    return next((s for s in session.webde.restorable() if s["id"] == session.id), None)
+
+
+def test_restoring_a_crashed_session(webde):
+    session = webde.new_session("Restore me")
+    page = session.connect()
+    small, maximized = Probe(page, "small"), Probe(page, "maximized")
+    page.resize(small.id, (520, 340))
+    page.expect(message("geometry", id=small.id, w=520, h=340), 10, "the new size")
+    places = {"small": {"x": 40, "y": 60, "z": 1}, "maximized": {"x": 300, "y": 80, "z": 2, "max": True}}
+    page.send({"t": "wm", "id": small.id, "s": places["small"]})
+    page.send({"t": "wm", "id": maximized.id, "s": places["maximized"]})
+
+    page.until(lambda: len(saved_windows(session)) == 2, 25, "both windows to be saved")
+    saved = saved_windows(session)
+    assert (saved["small"]["w"], saved["small"]["h"]) == (520, 340)
+    assert saved["maximized"]["wm"] == places["maximized"]
+
+    session.kill()
+    offer = until(lambda: offered(session), 15, "it to be offered for restoring")
+    assert offer["name"] == "Restore me" and offer["apps"] == ["webde-probe", "webde-probe"]
+
+    reply = webde.post(f"{session.path}/restore", cookie=webde.owner)
+    assert reply.status == 200, reply
+    assert (reply.body["id"], reply.body["name"]) == (session.id, "Restore me")
+    assert webde.post(f"{session.path}/restore", cookie=webde.owner).status == 409, "not twice"
+    assert not offered(session), "not offered while it runs"
+
+    page = session.connect()
+    for title, place in places.items():
+        window = page.expect(message("new_toplevel", title=title), 30, f"the window {title}")
+        assert window["wm"] == place, f"{title} is where it was"
+        if title == "small":
+            page.expect(message("geometry", id=window["id"], w=520, h=340), 15, "its size")
+
+    session.end()
+    until(lambda: not layout(session)["apps"], 10, "what was saved to go")
+    assert not offered(session), "a session the user ended isn't offered"
+
+
+def test_restoring_by_itself_but_not_in_a_loop(own_webde):
+    """(session.restore = "always") Crashing again soon after, it's only
+    offered: what it restores may be what crashes it."""
+    reply = own_webde.request("PATCH", "/api/config", {"session": {"restore": "always"}}, cookie=own_webde.owner)
+    assert reply.status == 200, reply
+    session = own_webde.new_session("Always")
+    page = session.connect()
+    Probe(page, "probe")
+    page.until(lambda: saved_windows(session), 25, "its window to be saved")
+
+    old = session.kill()
+    until(lambda: session.info().get("pid") not in (None, old), 20, "it to come back by itself")
+    assert session.info()["name"] == "Always"
+    session.connect().expect(message("new_toplevel", title="probe"), 30, "its window")
+
+    session.kill()
+    until(lambda: offered(session), 15, "it to be offered")
+    until(lambda: not session.info(), 5, "it to be gone from the list")
+    reply = own_webde.request("DELETE", f"{session.path}/layout", cookie=own_webde.owner)
+    assert reply.status == 200 and not offered(session), "it can be forgotten"

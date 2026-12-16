@@ -34,7 +34,8 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   endless unmap loop") and `3a08ff960e90e5ee472f6195254d02167571f428` ("Handle ICCCM 4.1.4
   withdraw requests"), and the check for override-redirect windows that newer Smithay has
   around the move.
-- *Checked by:* `x11_blink` in `tests/session_test.py`, which fails without the patch.
+- *Checked by:* `test_a_menu_hidden_and_shown_at_once_stays` in
+  `tests/wire/session/test_x11.py`, which fails without the patch.
 
 **2. `src/xwayland/xwm/mod.rs`: X11 knows which window is active.**
 
@@ -54,7 +55,8 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   `a6a3fa4192cfb4f7de2b6aab22e425f48c77c03e`, `1fcc4850af5113751807f7d760ac474ca134db4f` and
   `deede709128604a98f5ea8dbc03a628a6a6f2eb3`, and the parts of
   `5b299688e8e653cc8694a7fed964a4a43fe20c5e` about focus (not its new window states).
-- *Checked by:* `x11_state` in `tests/session_test.py`.
+- *Checked by:* `test_x11_hears_which_window_is_active` in
+  `tests/wire/session/test_x11.py`.
 
 **3. `src/xwayland/xwm/surface.rs`: a window can be minimized.**
 
@@ -68,7 +70,8 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   WebDE uses it in `set_minimized` (`src/xwayland.rs`).
 - *Where it's from:* Smithay's `7b8ee4cf402716cbe1e6d55bee538ce148ff4bf8` ("handle WM_STATE
   correctly for unmapped and hidden windows"), its `set_mapped`.
-- *Checked by:* `x11_state` in `tests/session_test.py`.
+- *Checked by:* `test_x11_hears_that_it_is_minimized` in
+  `tests/wire/session/test_x11.py`.
 
 **4. `src/xwayland/xwm/mod.rs`: a window can be full screen before it's shown.**
 
@@ -78,7 +81,8 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
 - *The fix:* it's read when the app asks to show the window (`MapRequest`). `net_state` in
   `surface.rs` is `pub(super)` for that.
 - *Where it's from:* Smithay's `5b299688e8e653cc8694a7fed964a4a43fe20c5e`, that part of it.
-- *Checked by:* `x11_screen` in `tests/session_test.py`.
+- *Checked by:* `test_the_screen_a_game_sees` in
+  `tests/wire/session/test_x11.py`.
 
 **5. `src/xwayland/xwm/mod.rs`: the work area. Ours, not from Smithay.**
 
@@ -87,7 +91,8 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   the bars. Smithay has nothing for it, and only its X11 window manager can write it.
 - *What:* `X11Wm::set_work_area`, the `_NET_WORKAREA` atom, and that atom in
   `_NET_SUPPORTED`. WebDE calls it from `tell_x11_work_area` (`src/layer.rs`).
-- *Checked by:* `x11_screen` in `tests/session_test.py`.
+- *Checked by:* `test_the_screen_a_game_sees` in
+  `tests/wire/session/test_x11.py`.
 
 **6. `src/backend/allocator/dmabuf.rs`, `egl/display.rs`, `renderer/gles`: how a YUV buffer
 encodes colours. Ours, not from Smithay.**
@@ -98,7 +103,8 @@ encodes colours. Ours, not from Smithay.**
 - *What:* `Dmabuf::set_yuv_encoding` (with `YuvEncoding` and `YuvMatrix`), passed on as EGL
   hints in `create_image_from_dmabuf`. A buffer already imported with another encoding is
   imported again. WebDE sets it in `src/yuv.rs`.
-- *Checked by:* `gpu` in `tests/session_test.py`.
+- *Checked by:* `test_colours_of_a_video_players_buffers` in
+  `tests/wire/session/test_gpu.py`.
 
 **7. `Cargo.toml`: three compiler warnings are turned off** (`unused_imports`, `deprecated`,
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
