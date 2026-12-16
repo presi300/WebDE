@@ -36,6 +36,21 @@ impl R {
         let (x1, y1) = ((self.x + self.w).min(o.x + o.w), (self.y + self.h).min(o.y + o.h));
         (x1 > x0 && y1 > y0).then(|| R::new(x0, y0, x1 - x0, y1 - y0))
     }
+
+    /// What's left of it without `o`: above, below, left and right of that.
+    pub fn without(self, o: R) -> Vec<R> {
+        let Some(o) = self.intersect(o) else { return vec![self] };
+        let (right, bottom) = (self.x + self.w, self.y + self.h);
+        [
+            R::new(self.x, self.y, self.w, o.y - self.y),
+            R::new(self.x, o.y + o.h, self.w, bottom - o.y - o.h),
+            R::new(self.x, o.y, o.x - self.x, o.h),
+            R::new(o.x + o.w, o.y, right - o.x - o.w, o.h),
+        ]
+        .into_iter()
+        .filter(|r| r.w > 0 && r.h > 0)
+        .collect()
+    }
 }
 
 /// A changed area: x, y, width, height, in device pixels.
@@ -376,6 +391,16 @@ mod tests {
             }
         }
         Image { w, h, px }
+    }
+
+    #[test]
+    fn a_window_without_its_middle_is_its_edges() {
+        let window = R::new(0, 0, 100, 80);
+        let edges = window.without(R::new(10, 5, 80, 60));
+        assert_eq!(edges, [R::new(0, 0, 100, 5), R::new(0, 65, 100, 15), R::new(0, 5, 10, 60), R::new(90, 5, 10, 60)]);
+        assert_eq!(edges.iter().map(|r| r.w * r.h).sum::<i32>(), 100 * 80 - 80 * 60);
+        assert!(window.without(window).is_empty());
+        assert_eq!(window.without(R::new(200, 0, 9, 9)), [window]);
     }
 
     #[test]

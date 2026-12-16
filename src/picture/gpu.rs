@@ -20,10 +20,10 @@ use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::allocator::{Allocator, Buffer, Modifier};
 use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLContext, EGLDisplay};
-use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
+use smithay::backend::renderer::gles::{GlesFrame, GlesMapping, GlesRenderer, GlesTexProgram, GlesTexture};
 use smithay::backend::allocator::dmabuf::AsDmabuf;
 use smithay::backend::renderer::sync::SyncPoint;
-use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, ImportMem, Offscreen, Renderer, TextureFilter, TextureMapping};
+use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, ImportMem, Offscreen, Renderer, Texture, TextureFilter, TextureMapping};
 use smithay::utils::{Buffer as BufferCoord, Physical, Rectangle, Size, Transform};
 
 use crate::picture::pixels::{Image, R};
@@ -62,7 +62,29 @@ pub struct Targets {
     size: (u32, u32),
     level: u8,
     bufs: Vec<Arc<Dmabuf>>,
+    /// What a window with see-through parts is drawn into first.
+    blended: Option<GlesTexture>,
 }
+
+/// Part of a drawn window, read back once the GPU gets to it.
+pub struct Readback {
+    pub r: R,
+    mapping: GlesMapping,
+}
+
+/// Video has no transparency: this takes the colours as they are without
+/// it, not darkened by their opacity (the page applies that: shape.rs).
+const STRAIGHT: &str = "#version 100
+//_DEFINES_
+precision highp float;
+uniform sampler2D tex;
+uniform float alpha;
+varying vec2 v_coords;
+void main() {
+    vec4 c = texture2D(tex, v_coords);
+    gl_FragColor = vec4(c.a > 0.0 ? min(c.rgb / c.a, 1.0) : c.rgb, 1.0);
+}
+";
 
 /// A picture to be drawn into a target.
 pub struct Layer {
@@ -89,6 +111,8 @@ pub struct Gpu {
     /// For `Targets`, and the buffer layouts (modifiers) we can draw into.
     allocator: GbmAllocator<std::fs::File>,
     layouts: Vec<Modifier>,
+    /// `STRAIGHT`, unless the GPU doesn't take it.
+    straight: Option<GlesTexProgram>,
     // Keep the EGL display (and thus the GBM device) alive.
     _display: EGLDisplay,
 }
@@ -140,7 +164,8 @@ impl Gpu {
         // Scaled down (a resolution below 100 %), averaging keeps text legible.
         let _ = renderer.downscale_filter(TextureFilter::Linear);
         let layouts = renderer.egl_context().dmabuf_render_formats().iter().filter(|f| f.code == TARGET_FORMAT).map(|f| f.modifier).collect();
-        Ok(Gpu { renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
+        let straight = renderer.compile_custom_texture_shader(STRAIGHT, &[]).map_err(|e| tracing::warn!("windows with see-through parts are drawn on the CPU: {e}")).ok();
+        Ok(Gpu { straight, renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
     }
 
     /// A buffer of `size` that nobody uses. None: the encoder is behind, or
@@ -148,7 +173,7 @@ impl Gpu {
     pub fn target(&mut self, t: &mut Targets, size: (u32, u32)) -> Option<Arc<Dmabuf>> {
         let level = TARGETS.load(Ordering::Relaxed);
         if (t.size, t.level) != (size, level) {
-            *t = Targets { size, level, bufs: Vec::new() };
+            *t = Targets { size, level, ..Default::default() };
         }
         if let Some(b) = t.bufs.iter().find(|b| Arc::strong_count(b) == 1) {
             return Some(b.clone());
@@ -179,16 +204,67 @@ impl Gpu {
         let phys = Size::<i32, Physical>::from((size.w, size.h));
         let mut draw = || {
             let mut frame = self.renderer.render(&mut fb, phys, Transform::Normal)?;
-            for l in layers {
-                let src = Rectangle::<f64, BufferCoord>::new((l.src.0, l.src.1).into(), (l.src.2, l.src.3).into());
-                let dst = Rectangle::<i32, Physical>::new((l.dst.x, l.dst.y).into(), (l.dst.w, l.dst.h).into());
-                let all = [Rectangle::from_size(dst.size)];
-                let opaque: &[_] = if l.opaque { &all } else { &[] };
-                Frame::render_texture_from_to(&mut frame, &l.tex, src, dst, &all, opaque, Transform::Normal, l.alpha)?;
-            }
+            draw_layers(&mut frame, layers, None)?;
             frame.finish()
         };
         draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()
+    }
+
+    /// `draw` for a window of `size` with see-through parts. Also gives
+    /// back how `parts` of it came out.
+    pub fn draw_see_through(&mut self, t: &mut Targets, target: &Dmabuf, size: (u32, u32), layers: &[Layer], parts: &[R]) -> Option<(SyncPoint, Vec<Readback>)> {
+        let program = self.straight.clone()?;
+        let flipped = self.rows_flipped?;
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        if t.blended.as_ref().is_none_or(|b| (b.width(), b.height()) != size) {
+            t.blended = self.renderer.create_buffer(Fourcc::Abgr8888, (w, h).into()).map_err(|e| tracing::warn!("GPU texture: {e}")).ok();
+        }
+        let blended = t.blended.as_mut()?;
+        let phys = Size::<i32, Physical>::from((w, h));
+        let mut blend = || {
+            let mut fb = self.renderer.bind(blended)?;
+            let mut frame = self.renderer.render(&mut fb, phys, Transform::Normal)?;
+            frame.clear(Color32F::TRANSPARENT, &[Rectangle::from_size(phys)])?;
+            draw_layers(&mut frame, layers, None)?;
+            let _ = frame.finish()?;
+            let read = |r: &R| {
+                // (Rows: see `read_into`.)
+                let y = if flipped { h - r.y - r.h } else { r.y };
+                let mapping = self.renderer.copy_framebuffer(&fb, Rectangle::new((r.x, y).into(), (r.w, r.h).into()), Fourcc::Abgr8888)?;
+                Ok(Readback { r: *r, mapping })
+            };
+            parts.iter().map(read).collect::<Result<Vec<_>, smithay::backend::renderer::gles::GlesError>>()
+        };
+        let parts = blend().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()?;
+
+        let full = target.size();
+        let src = (0.0, 0.0, w as f64, h as f64);
+        let layer = |w, h| Layer { tex: blended.clone(), src, dst: R::new(0, 0, w, h), alpha: 1.0, opaque: true };
+        // (An odd size: the repeated column and row are from one that fills it.)
+        let layers = if (full.w, full.h) == (w, h) { vec![layer(w, h)] } else { vec![layer(full.w, full.h), layer(w, h)] };
+        let mut target = target.clone();
+        let mut draw = || {
+            let mut fb = self.renderer.bind(&mut target)?;
+            let mut frame = self.renderer.render(&mut fb, (full.w, full.h).into(), Transform::Normal)?;
+            draw_layers(&mut frame, &layers, Some(&program))?;
+            frame.finish()
+        };
+        let done = draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()?;
+        Some((done, parts))
+    }
+
+    /// The rows of `part`, from its top: R, G, B, A, as blended.
+    pub fn rows<'a>(&mut self, part: &'a Readback) -> Option<impl Iterator<Item = &'a [u8]> + use<'a>> {
+        let flipped = self.rows_flipped?;
+        let data = self.renderer.map_texture(&part.mapping).map_err(|e| tracing::warn!("reading a window's edge: {e}")).ok()?;
+        let (row, h) = (part.r.w as usize * 4, part.r.h as usize);
+        if data.len() < row * h {
+            return None;
+        }
+        Some((0..h).map(move |y| {
+            let y = if flipped { h - 1 - y } else { y };
+            &data[y * row..][..row]
+        }))
     }
 
     /// Called when a client creates a dmabuf-backed wl_buffer: can we use it?
@@ -278,4 +354,15 @@ impl Gpu {
         tracing::trace!("gpu read {r:?}: draw+readback {t1:?}, map {t2:?}, total {:?}", t0.elapsed());
         Some(changed)
     }
+}
+
+fn draw_layers(frame: &mut GlesFrame<'_, '_>, layers: &[Layer], program: Option<&GlesTexProgram>) -> Result<(), smithay::backend::renderer::gles::GlesError> {
+    for l in layers {
+        let src = Rectangle::<f64, BufferCoord>::new((l.src.0, l.src.1).into(), (l.src.2, l.src.3).into());
+        let dst = Rectangle::<i32, Physical>::new((l.dst.x, l.dst.y).into(), (l.dst.w, l.dst.h).into());
+        let all = [Rectangle::from_size(dst.size)];
+        let opaque: &[_] = if l.opaque { &all } else { &[] };
+        frame.render_texture_from_to(&l.tex, src, dst, &all, opaque, Transform::Normal, l.alpha, program, &[])?;
+    }
+    Ok(())
 }

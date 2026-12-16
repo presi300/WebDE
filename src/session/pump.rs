@@ -146,8 +146,11 @@ fn pump_once(state: &mut State) {
             // Only now are frames on the GPU read: those in between weren't.
             // Those sent as video aren't at all, if the GPU can draw them.
             let t0 = std::time::Instant::now();
+            if let Some(gpu) = state.gpu.as_mut() {
+                w.canvas.update_shape(gpu, &mut w.stream.shape, now);
+            }
             let drawn = match state.gpu.as_mut() {
-                Some(gpu) if w.stream.on_gpu(net) => frame::draw_window(&root, scale, &mut w.canvas, gpu),
+                Some(gpu) if w.stream.on_gpu(net) => frame::draw_window(&root, scale, &mut w.canvas, &mut w.stream.shape, gpu, now),
                 _ => None,
             };
             let composed = if let Some((logical, shot)) = drawn {
@@ -240,7 +243,9 @@ fn pump_once(state: &mut State) {
                     let Some(shot) = shot else { continue };
                     w.stream.drawn(shot.share, net, now);
                     let size = (shot.w, shot.h);
-                    w.stream.shape.drawn(size.0, size.1, now);
+                    if !shot.see_through {
+                        w.stream.shape.drawn(size.0, size.1, now);
+                    }
                     (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
                 }
                 Composed::Pixels(changed) => {

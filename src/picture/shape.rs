@@ -6,6 +6,10 @@
 //! (net-worker.js; erasing over the whole window took a browser that draws
 //! on the CPU longer than the video). It rarely changes: what moves in a
 //! window is its content.
+//!
+//! It's found by looking at the window's pixels (`look`), or while the GPU
+//! draws them, by reading back just the edges its app doesn't call solid
+//! (`update`; frame.rs, `draw_window`).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -25,6 +29,10 @@ const LOOK_AFTER: Duration = Duration::from_millis(250);
 /// ...then after twice as long each time it's still the same, up to this:
 /// reading the pixels back holds up the video.
 const LOOK_AT_LEAST: Duration = Duration::from_secs(4);
+
+/// An opacity this close is the same: Firefox draws its round corners a
+/// little differently each time. (A window that settles is sent exactly.)
+const CLOSE: u8 = 16;
 
 /// See-through areas are found in squares of this many pixels...
 const CELL: usize = 64;
@@ -51,6 +59,15 @@ pub struct Shape {
     restless: Option<Instant>,
 }
 
+/// See `Shape::needs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    Changed,
+    All,
+    /// ...and before the frame is sent: the page has no shape for it.
+    AllNow,
+}
+
 impl Shape {
     /// Look at the window's pixels: can it be sent as video? `shapes`: the
     /// page understands them.
@@ -68,12 +85,23 @@ impl Shape {
         if !shapes || self.restless.is_some_and(|t| now < t) {
             return false;
         }
-        if self.seen.as_ref().is_some_and(|(w, h, a)| (*w, *h) == (img.w, img.h) && a.iter().zip(px).all(|(a, p)| *a == p[3])) {
+        if self.seen.as_ref().is_some_and(|(w, h, a)| (*w, *h) == (img.w, img.h) && a.iter().zip(px).all(|(a, p)| a.abs_diff(p[3]) <= CLOSE)) {
             if due {
                 self.again_after = (self.again_after * 2).min(LOOK_AT_LEAST);
             }
             return true;
         }
+        if !self.may_change(now) {
+            return false;
+        }
+        self.seen = Some((img.w, img.h, px.iter().map(|p| p[3]).collect()));
+        self.unsent = true;
+        self.again_after = LOOK_AFTER;
+        true
+    }
+
+    /// A change, unless there are too many.
+    fn may_change(&mut self, now: Instant) -> bool {
         self.changes.push_back(now);
         while self.changes.front().is_some_and(|t| now - *t > Duration::from_secs(1)) {
             self.changes.pop_front();
@@ -82,10 +110,55 @@ impl Shape {
             self.restless = Some(now + SETTLE);
             return false;
         }
-        self.seen = Some((img.w, img.h, px.iter().map(|p| p[3]).collect()));
-        self.unsent = true;
-        self.again_after = LOOK_AFTER;
         true
+    }
+
+    /// What has to be read back of a frame of this size that's drawn on the
+    /// GPU, for `update`: none of it's known, or it's time to look at all
+    /// of it again; or else only what may have changed.
+    pub fn needs(&self, size: (u32, u32), now: Instant) -> Needs {
+        match &self.seen {
+            Some((w, h, _)) if (*w, *h) == size => {}
+            _ => return Needs::AllNow,
+        }
+        if self.look_due(now) { Needs::All } else { Needs::Changed }
+    }
+
+    /// Parts of a window of `size` with see-through edges as the GPU drew
+    /// them, each with its rows of pixels: that's its shape now. (Ours may
+    /// differ a little: it scales differently.)
+    pub fn update<'a, Rows: Iterator<Item = &'a [u8]>>(&mut self, size: (u32, u32), parts: impl Iterator<Item = (R, Rows)>, now: Instant) {
+        let (w, h) = size;
+        let due = self.look_due(now);
+        let resized = self.seen.as_ref().is_none_or(|s| (s.0, s.1) != size);
+        if resized {
+            self.seen = Some((w, h, vec![255; (w * h) as usize]));
+        }
+        let seen = &mut self.seen.as_mut().unwrap().2;
+        let (mut changed, mut whole) = (resized, false);
+        for (r, rows) in parts {
+            whole |= (r.w as u32, r.h as u32) == size;
+            for (y, row) in (r.y as usize..).zip(rows) {
+                let seen = &mut seen[y * w as usize + r.x as usize..][..r.w as usize];
+                for (s, p) in seen.iter_mut().zip(row.as_chunks::<4>().0) {
+                    if s.abs_diff(p[3]) > CLOSE {
+                        (*s, changed) = (p[3], true);
+                    }
+                }
+            }
+        }
+        if whole {
+            self.looked = Some(now);
+            if due && !changed {
+                self.again_after = (self.again_after * 2).min(LOOK_AT_LEAST);
+            }
+        }
+        if changed {
+            self.unsent = true;
+            self.again_after = LOOK_AFTER;
+            // Too many: `look` sends it as stills.
+            self.stale |= !self.may_change(now);
+        }
     }
 
     fn look_due(&self, now: Instant) -> bool {
@@ -96,7 +169,7 @@ impl Shape {
     /// app says so; some leave a see-through line all the same).
     pub fn drawn(&mut self, w: u32, h: u32, now: Instant) {
         let due = self.look_due(now);
-        self.stale = self.seen.as_ref().is_some_and(|s| (s.0, s.1) != (w, h) || due);
+        self.stale |= self.seen.as_ref().is_some_and(|s| (s.0, s.1) != (w, h) || due);
     }
 
     /// The page may have lost it.
@@ -266,6 +339,29 @@ mod tests {
         s.look(&image([255, 0, 255, 255]), true, later + LOOK_AFTER * 2);
         s.drawn(2, 2, later + LOOK_AFTER * 3);
         assert!(s.stale, "a new one");
+    }
+
+    #[test]
+    fn while_the_gpu_draws_its_edges_are_the_shape() {
+        let (mut s, now) = (Shape::default(), Instant::now());
+        s.look(&image([0, 255, 255, 255]), true, now);
+        s.take();
+        let (size, row) = ((2, 2), R::new(0, 0, 2, 1));
+        let top = |s: &mut Shape, a: u8, now| s.update(size, [(row, [&[0, 0, 0, a, 0, 0, 0, 254][..]].into_iter())].into_iter(), now);
+        assert_eq!(s.needs(size, now), Needs::Changed);
+        assert_eq!(s.needs(size, now + LOOK_AFTER), Needs::All);
+        assert_eq!(s.needs((3, 2), now), Needs::AllNow);
+        top(&mut s, 9, now);
+        assert!(s.take().is_none(), "as good as the same");
+        top(&mut s, 90, now);
+        assert_eq!(s.take().unwrap()[0].1.px[..8], [0, 0, 0, 165, 0, 0, 0, 0]);
+        for a in [0, 50] {
+            top(&mut s, a, now);
+            assert!(!s.stale);
+        }
+        top(&mut s, 100, now);
+        assert!(s.stale, "it keeps changing");
+        assert!(!s.look(&image([9, 255, 255, 255]), true, now), "not as video");
     }
 
     #[test]

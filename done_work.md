@@ -229,4 +229,4 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *The link simulator is tests/browser/support/link.ts, used by slow-links.spec.ts.*
     - *Small things that keep moving (2026-12-16): Zen still took 100 Mbit/s for minutes, as lossless stills of a small part changing 30 times a second. Such a part is lossy now until it stops: a 480×270 video in a page, 41 → 7 Mbit/s.*
     - *Zen choppy on remote clients, and Chromium never sent as video at a fractional scale (both seen before): the same see-through pixels; better with Zen since (the user, 2026-12-16).*
-
+    - *Windows with a shadow ran much slower than maximized ones (reported with Zen and VS Code; 2026-12-16): the GPU path only took solid windows, so each frame was read back and drawn on the CPU (about 28 ms for Firefox at 2538×1428). Now they're drawn on the GPU too, and only their edges are read back, a frame later. Scrolling without a pause: Firefox 24 → 60 fps, Chromium about 40 → 60. Still on the CPU: windows see-through all over, and every window without VAAPI.*

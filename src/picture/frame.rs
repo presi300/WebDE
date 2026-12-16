@@ -3,7 +3,7 @@
 
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer;
@@ -13,6 +13,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes, SurfaceData, with_states};
 
+use crate::picture::gpu::{Gpu, Layer, Readback};
+use crate::picture::shape::{Needs, Shape};
 use crate::picture::pixels::{Image, Paint, R, Rect, blit, diff_rects, extract, pixel_for_pixel};
 use crate::picture::surfaces::{Content, Region, View, check_damage, pending_damage, read_tree, surface_buf, surface_tree, view_of};
 
@@ -34,12 +36,24 @@ pub struct Canvas {
     /// (`compose_window` catches up), and it was drawn with this layout.
     gpu: Option<(Vec<Placement>, f64)>,
     targets: crate::picture::gpu::Targets,
+    /// Parts of the last frame drawn on the GPU that may be see-through, and
+    /// that frame's size: for the window's shape (`update_shape`).
+    edges: ((u32, u32), Vec<Readback>),
 }
 
 impl Canvas {
     /// What the browser shows was drawn on the GPU: `img` is behind.
     pub fn behind(&self) -> bool {
         self.gpu.is_some()
+    }
+
+    /// Take the window's shape from the last frame, if it was drawn on the
+    /// GPU and its edges were. (By now it's done: nothing waits for it.)
+    pub fn update_shape(&mut self, gpu: &mut Gpu, shape: &mut Shape, now: Instant) {
+        let (size, parts) = std::mem::take(&mut self.edges);
+        if !parts.is_empty() {
+            shape.update(size, parts.iter().filter_map(|p| Some((p.r, gpu.rows(p)?))), now);
+        }
     }
 
     /// No video for now: the buffers for it needn't take up the GPU's memory.
@@ -165,6 +179,9 @@ pub struct Shot {
     pub h: u32,
     /// How much of the window changed (0 to 1).
     pub share: f32,
+    /// It has see-through edges; the shape has been told (or will be, by
+    /// `Canvas::update_shape`).
+    pub see_through: bool,
     /// Readable once the GPU has drawn it.
     pub done: Option<OwnedFd>,
 }
@@ -179,40 +196,62 @@ impl Shot {
     }
 }
 
-/// The root has no see-through parts: its format has no alpha, or the app
-/// says so.
-fn opaque(states: &SurfaceData, view: &View) -> bool {
-    if view.alpha != 255 {
-        return false;
-    }
+/// More pixels than this that may be see-through aren't read back while a
+/// window is drawn on the GPU: then it's as well drawn by us.
+const MOST_UNSURE: i32 = 1_000_000;
+/// ...nor in more pieces (an app may describe round corners row by row).
+const MOST_PIECES: usize = 16;
+
+/// The parts of the root that may be see-through, in the pixels of a window
+/// of `whole`: those its app doesn't say are solid (shadows, round corners).
+/// None of them: its format has no alpha, or the app says all is solid.
+fn unsure(states: &SurfaceData, scale: f64, whole: R) -> Vec<R> {
     let buf = surface_buf(states).lock().unwrap();
     if buf.as_ref().and_then(|c| c.held.as_ref()).is_some_and(|h| !smithay::backend::allocator::format::has_alpha(h.dmabuf.format().code)) {
-        return true;
+        return Vec::new();
     }
     let mut guard = states.cached_state.get::<SurfaceAttributes>();
-    guard.current().opaque_region.as_ref().is_some_and(|r| {
-        let whole = |(k, r): &(RectangleKind, smithay::utils::Rectangle<i32, Logical>)| {
-            matches!(k, RectangleKind::Add) && r.loc.x <= 0 && r.loc.y <= 0 && r.loc.x + r.size.w >= view.logical.w && r.loc.y + r.size.h >= view.logical.h
-        };
-        r.rects.iter().any(whole) && r.rects.iter().all(|r| matches!(r.0, RectangleKind::Add))
-    })
+    let Some(region) = guard.current().opaque_region.as_ref().filter(|r| r.rects.iter().all(|r| matches!(r.0, RectangleKind::Add))) else {
+        return vec![whole];
+    };
+    let solid: Vec<R> = region
+        .rects
+        .iter()
+        .filter_map(|(_, r)| {
+            // Rounded inwards; what reaches the window's end is all of it.
+            let (x0, y0) = ((r.loc.x as f64 * scale).ceil() as i32, (r.loc.y as f64 * scale).ceil() as i32);
+            let (x1, y1) = (((r.loc.x + r.size.w) as f64 * scale).floor() as i32, ((r.loc.y + r.size.h) as f64 * scale).floor() as i32);
+            let end = |v: i32, end: i32| if v >= end - 1 { end } else { v };
+            R::new(x0, y0, end(x1, whole.w) - x0, end(y1, whole.h) - y0).intersect(whole)
+        })
+        .collect();
+    let rest = solid.iter().fold(vec![whole], |rest, s| rest.into_iter().flat_map(|r| r.without(*s)).collect());
+    if rest.len() <= MOST_PIECES {
+        return rest;
+    }
+    solid.into_iter().max_by_key(|r| r.w * r.h).map_or(vec![whole], |s| whole.without(s))
 }
 
-/// Draw a window on the GPU, to be encoded from there. Only for an opaque
-/// window with something in a GPU buffer; `None` if it can't be done: then
-/// `compose_window`. Returns the root's logical size and, unless nothing
+/// Draw a window on the GPU, to be encoded from there. Only for a window
+/// that's solid apart from its edges, with something in a GPU buffer;
+/// `None` if it can't be done: then `compose_window`. Returns the root's logical size and, unless nothing
 /// changed, the picture.
-pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut crate::picture::gpu::Gpu) -> Option<(Size<i32, Logical>, Option<Shot>)> {
+pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, shape: &mut Shape, gpu: &mut Gpu, now: Instant) -> Option<(Size<i32, Logical>, Option<Shot>)> {
     let tree = surface_tree(root);
     let layout = layout(root);
-    // Subsurfaces below the root are covered by it: only the root's own
-    // place in the stack matters.
     let root_view = layout.iter().find(|l| l.0 == root.id())?.2?;
     let on_gpu = |(s, _): &(WlSurface, _)| with_states(s, |st| surface_buf(st).lock().unwrap().as_ref().is_some_and(|c| c.held.is_some()));
-    if !tree.iter().any(on_gpu) || !with_states(root, |st| opaque(st, &root_view)) {
+    if !tree.iter().any(on_gpu) || root_view.alpha != 255 {
         return None;
     }
     let logical = root_view.logical;
+    let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
+    let (w, h) = (px(logical.w), px(logical.h));
+    let unsure = with_states(root, |st| unsure(st, scale, R::new(0, 0, w as i32, h as i32)));
+    let see_through = !unsure.is_empty();
+    if unsure.iter().map(|r| r.w * r.h).sum::<i32>() > MOST_UNSURE {
+        return None;
+    }
     let same = canvas.gpu.as_ref().is_some_and(|(l, s)| *l == layout && *s == scale);
     let mut changed: Option<R> = None;
     for ((s, loc), place) in tree.iter().zip(&layout) {
@@ -228,14 +267,13 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut 
         }
     }
     let whole = R::new(0, 0, logical.w, logical.h);
-    let share = match changed.and_then(|r| r.intersect(whole)) {
+    let changed = changed.and_then(|r| r.intersect(whole));
+    let share = match changed {
         _ if !same => 1.0,
         Some(r) => (r.w as f32 * r.h as f32) / (logical.w as f32 * logical.h as f32),
         None => return Some((logical, None)),
     };
 
-    let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
-    let (w, h) = (px(logical.w), px(logical.h));
     let even = ((w + 1) & !1, (h + 1) & !1);
     if w.min(h) < crate::picture::stream::MIN_VIDEO {
         return None;
@@ -243,7 +281,8 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut 
     let buf = gpu.target(&mut canvas.targets, even)?;
     let mut layers = Vec::new();
     let mut scaled = false;
-    for ((s, loc), place) in tree.iter().zip(&layout).skip_while(|((s, _), _)| s != root) {
+    // Subsurfaces below a solid root are covered by it.
+    for ((s, loc), place) in tree.iter().zip(&layout).skip_while(|((s, _), _)| !see_through && s != root) {
         let Some(v) = place.2 else { continue };
         let is_root = s == root;
         let tex = with_states(s, |st| {
@@ -259,25 +298,45 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut 
         })?;
         let (dw, dh) = (px(v.logical.w), px(v.logical.h));
         let (x, y) = ((loc.x as f64 * scale).round() as i32, (loc.y as f64 * scale).round() as i32);
-        let mut layer = crate::picture::gpu::Layer { tex, src: v.src, dst: R::new(x, y, dw as i32, dh as i32), alpha: v.alpha as f32 / 255.0, opaque: is_root };
+        let mut layer = Layer { tex, src: v.src, dst: R::new(x, y, dw as i32, dh as i32), alpha: v.alpha as f32 / 255.0, opaque: is_root && !see_through };
         if pixel_for_pixel(v.src, dw, dh) {
             let (sw, sh) = (v.src.2.min(dw as f64), v.src.3.min(dh as f64));
-            if is_root && (sw, sh) != (even.0 as f64, even.1 as f64) {
+            if is_root && !see_through && (sw, sh) != (even.0 as f64, even.1 as f64) {
                 // The repeated column and row: from a copy that fills it all.
                 let dst = R::new(0, 0, even.0 as i32, even.1 as i32);
-                layers.push(crate::picture::gpu::Layer { tex: layer.tex.clone(), src: v.src, dst, alpha: 1.0, opaque: true });
+                layers.push(Layer { tex: layer.tex.clone(), src: v.src, dst, alpha: 1.0, opaque: true });
             }
             (layer.src.2, layer.src.3) = (sw, sh);
             (layer.dst.w, layer.dst.h) = (sw as i32, sh as i32);
         } else {
             scaled = true;
         }
-        if scaled && is_root {
+        if scaled && is_root && !see_through {
             layer.dst = R::new(0, 0, even.0 as i32, even.1 as i32);
         }
         layers.push(layer);
     }
-    let drawn = gpu.draw(&buf, &layers)?;
+    let drawn = if see_through {
+        // Look only at the edges that were drawn on.
+        let on = changed.map(|r| {
+            let (x0, y0) = ((r.x as f64 * scale).floor() as i32, (r.y as f64 * scale).floor() as i32);
+            let (x1, y1) = (((r.x + r.w) as f64 * scale).ceil() as i32, ((r.y + r.h) as f64 * scale).ceil() as i32);
+            R::new(x0, y0, x1 - x0, y1 - y0)
+        });
+        let needs = shape.needs((w, h), now);
+        let parts: Vec<R> = match needs {
+            Needs::Changed if same => unsure.iter().filter_map(|r| r.intersect(on?)).collect(),
+            _ => vec![R::new(0, 0, w as i32, h as i32)],
+        };
+        let (drawn, edges) = gpu.draw_see_through(&mut canvas.targets, &buf, (w, h), &layers, &parts)?;
+        canvas.edges = ((w, h), edges);
+        if needs == Needs::AllNow {
+            canvas.update_shape(gpu, shape, now);
+        }
+        drawn
+    } else {
+        gpu.draw(&buf, &layers)?
+    };
     for (s, _) in &tree {
         with_states(s, |st| {
             if let Some(h) = surface_buf(st).lock().unwrap().as_mut().and_then(|c| c.held.as_mut()) {
@@ -295,7 +354,7 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut 
         check_drawn(root, scale, canvas, gpu, &buf, (w, h));
     }
     canvas.gpu = Some((layout, scale));
-    Some((logical, Some(Shot { buf, w, h, share, done })))
+    Some((logical, Some(Shot { buf, w, h, share, see_through, done })))
 }
 
 /// Debug aid (WEBDE_CHECK_DAMAGE=true): compare what the GPU drew with what
@@ -314,7 +373,8 @@ fn check_drawn(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut crat
     for y in 0..h as usize {
         let row = |i: &Image| y * i.w as usize * 4..(y * i.w as usize + w as usize) * 4;
         for (a, b) in got.px[row(&got)].as_chunks::<4>().0.iter().zip(want.px[row(want)].as_chunks::<4>().0) {
-            let off = (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap();
+            // (Drawn as bright as without its opacity.)
+            let off = (0..3).map(|i| ((a[i] as u32 * b[3] as u32 + 127) / 255).abs_diff(b[i] as u32)).max().unwrap();
             if off > 2 {
                 bad += 1;
                 worst = worst.max(off);

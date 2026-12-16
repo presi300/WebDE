@@ -972,9 +972,10 @@ the link:
   decoded by the browser's WebCodecs. A window returns to lossless updates when it calms
   down.
 - **On the GPU**: with VAAPI, the frames of a busy window never reach the CPU. The GPU draws
-  the window, scales it, converts its colours and encodes it. That needs a window that's
-  opaque and has its contents in GPU buffers; others (shared memory, see-through windows,
-  x264) are composited on the CPU first. A hardware-decoded video goes from the decoder to
+  the window, scales it, converts its colours and encodes it. That needs a window that
+  has its contents in GPU buffers and is solid but for its edges, as its app describes it
+  (shadows, round corners: only those are read back, to notice when they change); others
+  (shared memory, windows see-through all over, x264) are composited on the CPU first. A hardware-decoded video goes from the decoder to
   the encoder this way, with the colours the player describes (`color-representation`:
   BT.601, BT.709 or BT.2020, limited or full range; undescribed ones count as BT.709 from
   720 lines up, as BT.601 below). After 30 frames with nothing new in them, an app
