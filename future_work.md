@@ -19,6 +19,7 @@ More will be added as I use WebDE more.
 12. Fullscreen bug: A game (warframe, running on wayland via PROTON_ENABLE_WAYLAND) has a bug with running extremely poorly until I moved it to "windowed" mode, after which the performance became normal-ish (though still somewhat poor for running on the kiosk), notably, the performance issues and mouse skipping were less pronounced when running in Xwayland, though Xwayland had a separate bug where mouse inputs completely broke when the game was running in "Fullscreen" mode (the cursor just started going crazy) 
 13. The same game also has mouse skipping issues, as well as the performance being suboptiomal
 14. The rest of the shell seemed to slow down a ton when a game is running, even in the background, barely being able to maintain 20FPS on the kiosk with a ton of compression
+15. Games slow down for a few seconds now and then, though the game and WebDE both say 60 FPS; the same with and without VSync (2026-12-16, Warframe, with zero-copy).
 
 *Pinned 2026-12-09: 10–14 wait for the optimization and rendering pass, then are looked at together. Notes so far:*
 - *11: probably not a broken cap. The cap applies to each window (src/browser.rs, `can_send`), while the fps counter adds up the frames of every window and popup in the session (web/public/net-worker.js), so several surfaces updating at once add up past 60. To decide then: count the busiest window instead, or cap the whole session (which may also help 14).*
@@ -27,10 +28,11 @@ More will be added as I use WebDE more.
 - *From Warframe under Xwayland on the kiosk at 2560×1440, 2026-12-11 (what's fixed and the figures are in done_work.md, under bug 10 and item 8):*
   - *10, the game's window down and to the right until clicked, and borderless not filling the screen: fixed 2026-12-11, to be confirmed with the game. Wine marks the window full screen before showing it, which wasn't read (vendor/README.md, 4); the screen apps know was without the bars (2560×1396); and a full-screen window was resized each time the bars came and went. Reproduced with a small Direct3D program under Wine 11.*
   - *12, the mouse going wrong after changing display mode or resolution: probably fixed 2026-12-11 with the same change, to be confirmed with the game. The bars' coming and going changed the rounding, so the game flipped between 1633×1025 and 1633×1026 as it switched. With that flipping, the test game under Wine got stuck in full screen after asking for a window. Warframe's log has it playing for two stretches after the switch without the mouse held: Xwayland holds it only if the game's area lies inside its window, which one pixel breaks (not reproduced). If it comes back: look at whether `pointer lock: window N` follows the switch in the session log.*
-  - *13, mouse skipping: only inside the game, on the kiosk; not seen on the remote client. Zero-copy (8) is in now, so first see whether it still happens. Ideas: with the pointer locked, movement comes once per frame the kiosk's browser draws (`pointermove` only), and those movements aren't in the log yet.*
+  - *13, mouse skipping: not seen any more with zero-copy (2026-12-16). If it comes back: with the pointer locked, movement comes once per frame the kiosk's browser draws (`pointermove` only), and those movements aren't in the log yet.*
+  - *15: in 245 s of steady play in that session's log, the game twice went to about half the frames (23–37 a second) for 4–5 s. Both the frames drawn and the frames sent dropped, with encoding as fast as ever, so something held the game back. Cause unknown.*
   - *Zen browser: very choppy on remote clients, so-so on the kiosk (2026-12-11). Possibly Zen itself; not looked at yet.*
   - *Chromium's windows at a fractional scale are never sent as video, only as stills (seen 2026-12-16 at scale 1.53): probably an edge that isn't quite opaque. To look at with Zen.*
-  - *Still to measure: full screen and windowed under Wayland, and the desktop's smoothness with a game behind it.*
+  - *Still to measure: the desktop's smoothness with a game behind it.*
 
 ## Improvements
 
@@ -49,7 +51,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 *Reordered 2026-12-10: streaming comes before the rest of the shell work.*
 
-4. **Streaming:** measure with a game (8), the bugs pinned for this pass (10–14), 18, 7, 2, then 17 (needs 2's settings). *Protocols (15) and zero-copy (8) are done.*
+4. **Streaming:** the bugs pinned for this pass (10–15), 18, 7, 2, then 17 (needs 2's settings). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 5. **The shell, still open:** 26 (PWA), 3's UI, 16's settings.
@@ -115,10 +117,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - Docs state the impact of a breach accurately: full access as the WebDE user (files, browser sessions, keys), not root unless that user has passwordless sudo.
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 7. Sharp X11 apps on high-DPI screens: they render at 1× and are upscaled (Steam, Wine games look soft). Let Xwayland render at the browser's scale.
-8. Zero-copy video: done (2026-12-16, see done_work.md), apart from measuring it with a real game:
-    - Play Warframe on the new build, with VSync on and off, also on the remote client, and with the desktop in use while the game is behind it. Compare with the figures from before (done_work.md, 8).
-    - Then decide whether to hold games to the screen's refresh rate.
-    - Limits: with the GPU full, our drawing still waits behind the game's, so the game's stream may lag while the desktop stays smooth. Only AMD can be tested here; Intel should work the same way.
 10. Smaller polish:
     - Clipboard: rich text (HTML) and files, both ways (only text and PNG cross now).
     - Drag and drop between X11 and Wayland apps (XDND bridge), and out of WebDE to the browser's device.
@@ -161,6 +159,10 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the two parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and how it fits with 7 (X11 apps on high-DPI screens).
+32. Rework the quality settings (asked 2026-12-16). Automatic looks poor in games although the link and the encoder have room, Lossless is nearly useless, and there are too few steps. Known so far:
+    - Automatic gave Warframe 22–33 Mbit/s at 1440p on the kiosk, where the link isn't a limit. The bandwidth estimate (`Net::on_ack`) only learns from frames that arrive late, so on a fast link it stays far too low; it also flips the bitrate, and each change restarts the encoder.
+    - Higher bitrates cost little time on the RX 6800 XT (1440p, hard content, H.264): 33 Mbit/s 6.4 ms a frame, 66 7.1 ms, 100 7.6 ms, 150 8.4 ms. Likeness to the original (SSIM): 0.78, 0.84, 0.87, 0.89.
+    - Constant quality (CQP 20) was nearly clean (0.96) but took 15 ms a frame and 647 Mbit/s.
 
 ## Basic functionality
 
