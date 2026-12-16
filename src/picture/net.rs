@@ -12,6 +12,11 @@
 //! Only with enough of our data on its way to make one, though: an answer
 //! to next to nothing is late for another reason (Wi-Fi naps between
 //! packets, up to 100 ms).
+//!
+//! The estimate follows a link's good moments, and Wi-Fi has others. So what
+//! got through when data queued is remembered too, and planned with until it
+//! has slowly risen out of the way (`Ceiling`); without it the bitrate went
+//! right back up and the queue came back, every few seconds.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -60,6 +65,16 @@ const QUEUE_BYTES: usize = 16_000;
 /// Once congested, only throughput samples this recent still count.
 const CONGESTED_RATE_WINDOW: Duration = Duration::from_secs(1);
 
+/// The ceiling starts at this share of what got through while data queued...
+const CEILING_SHARE: f64 = 0.85;
+/// ...and rises by this much a second: back where it failed after some 5 s.
+/// Half as fast each time it fails again, down to the second value: each try
+/// may cost a stutter, but a link that got better should be found out.
+const CEILING_RISE: f64 = 0.04;
+const CEILING_SLOWEST: f64 = 0.005;
+/// What got through counts this much less with each second.
+const CARRIED_FADES: f64 = 0.1;
+
 /// What the browser can decode (sent in its `caps` message).
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Caps {
@@ -70,6 +85,13 @@ pub struct Caps {
     /// Applies a window's shape to its video (shape.rs).
     #[serde(default)]
     pub shape: bool,
+}
+
+/// What the link proved to carry, for as long as it counts.
+struct Ceiling {
+    kbps: f64,
+    /// Its rise, as a share a second.
+    rise: f64,
 }
 
 /// Connection-wide bandwidth estimate and the browser's preferences.
@@ -100,6 +122,10 @@ pub struct Net {
     queue: Duration,
     congested_since: Option<Instant>,
     pub congested: bool,
+    ceiling: Option<Ceiling>,
+    /// The most that got through in a second lately (kbit/s), forgotten
+    /// slowly: one second alone may have been an unlucky one.
+    carried: f64,
 }
 
 impl Net {
@@ -120,6 +146,8 @@ impl Net {
             queue: Duration::ZERO,
             congested_since: None,
             congested: false,
+            ceiling: None,
+            carried: 0.0,
         }
     }
 
@@ -201,8 +229,15 @@ impl Net {
         let delivered = self.delivered(now, bytes);
         let since = self.last_ack.replace(now).map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
         let unmeasured = self.last_sample.is_none_or(|t| now.saturating_duration_since(t) > NO_SAMPLE);
-        if unmeasured && !self.congested && self.queue < QUEUE_LIMIT / 2 && self.bw_kbps < RAISE_TO && delivered >= self.bw_kbps * USED {
+        if unmeasured && !self.congested && self.ceiling.is_none() && self.queue < QUEUE_LIMIT / 2 && self.bw_kbps < RAISE_TO && delivered >= self.bw_kbps * USED {
             self.bw_kbps = (self.bw_kbps * (1.0 + RAISE * since.as_secs_f64().min(1.0))).min(RAISE_TO);
+        }
+        self.carried = delivered.max(self.carried * (1.0 - CARRIED_FADES * since.as_secs_f64().min(1.0)));
+        if let Some(c) = self.ceiling.as_mut().filter(|_| !self.congested) {
+            c.kbps *= 1.0 + c.rise * since.as_secs_f64().min(1.0);
+            if c.kbps > self.bw_kbps {
+                self.ceiling = None;
+            }
         }
         // Queuing: what's left after the frame's own transmission time.
         let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
@@ -220,6 +255,8 @@ impl Net {
                 if self.rates.is_empty() {
                     self.bw_kbps = delivered.clamp(1_000.0, self.bw_kbps.max(1_000.0));
                 }
+                let rise = self.ceiling.as_ref().map_or(CEILING_RISE, |c| (c.rise / 2.0).max(CEILING_SLOWEST));
+                self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), rise });
             }
         } else if self.queue < limit / 2 {
             self.congested_since = None;
@@ -254,6 +291,7 @@ impl Net {
     pub fn budget_kbps(&self) -> f64 {
         // While data is queuing, plan with less than the link carried.
         let bw = if self.congested { self.bw_kbps * 0.6 } else { self.bw_kbps };
+        let bw = self.ceiling.as_ref().map_or(bw, |c| bw.min(c.kbps));
         match self.prefs.max_kbps {
             0 => bw,
             cap => bw.min(cap as f64),
@@ -373,6 +411,45 @@ mod tests {
         assert!(net.congested);
         net.idle();
         assert!(!net.congested);
+    }
+
+    /// When `bytes` sent at `at` (µs) are through, on Wi-Fi as it often is:
+    /// 150 Mbit/s, and 70 for a second and a half of every five.
+    fn uneven(at: u64, bytes: usize) -> u64 {
+        let mbit = if at % 5_000_000 < 3_500_000 { 150 } else { 70 };
+        at + bytes as u64 * 8 / mbit
+    }
+
+    #[test]
+    fn an_uneven_link_isnt_choked_again_and_again() {
+        // A game's video that uses what it's given, for a minute.
+        let mut net = Net::new(StreamConfig::default());
+        let (start, base) = (Instant::now(), Duration::from_millis(4));
+        let (mut free, mut acks) = (0, VecDeque::<(Instant, Instant, usize)>::new());
+        let (mut late, mut given) = (0, 0.0);
+        for i in 0..3600u64 {
+            let now = i * 16_667;
+            let sent = start + Duration::from_micros(now);
+            while let Some((at, s, bytes)) = acks.front().copied().filter(|a| a.0 <= sent) {
+                let on_the_way = acks.iter().map(|a| a.2).sum();
+                acks.pop_front();
+                net.on_ack(s, bytes, on_the_way, Duration::ZERO, at);
+            }
+            if let Some(n) = net.probe(sent) {
+                net.on_pong(n, sent + base);
+            }
+            let kbps = net.budget_kbps() * 0.75;
+            let bytes = (kbps * 1000.0 / 60.0 / 8.0) as usize;
+            free = uneven(now.max(free), bytes);
+            acks.push_back((start + Duration::from_micros(free) + base, sent, bytes));
+            if i >= 600 {
+                late += net.congested as u32;
+                given += kbps / 3000.0;
+            }
+        }
+        println!("congested for {late} of 3000 frames, {given:.0} kbit/s");
+        assert!(late < 150, "congested for {late} of 3000 frames");
+        assert!(given > 40_000.0, "{given} kbit/s of 70,000 at worst");
     }
 
     #[test]

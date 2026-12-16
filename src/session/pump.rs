@@ -7,7 +7,8 @@ use tungstenite::Message;
 
 use crate::picture::encoder::hardware_video;
 use crate::picture::{frame, pixels, surfaces};
-use crate::session::state::{State, input_bbox, size_limits, window_geometry};
+use crate::picture::frame_log::WaitsFor;
+use crate::session::state::{State, Win, input_bbox, size_limits, window_geometry};
 
 /// A window nobody can see may draw this often: enough for its app to stay
 /// alive without spending the CPU.
@@ -28,6 +29,12 @@ impl Composed {
             Composed::Gpu(shot) => shot.is_none(),
         }
     }
+}
+
+/// Whether the window shows a game or a video: it's full screen, or says so.
+fn is_game(w: &Win) -> bool {
+    use crate::wayland::timing::{Content, content_of};
+    w.is_fullscreen() || content_of(&w.wl) == Content::Motion
 }
 
 /// Called every tick: encode and send dirty windows, and keep clients
@@ -123,9 +130,19 @@ fn pump_once(state: &mut State) {
             if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
             }
-            if let Some(w) = state.win_mut(id) {
-                let what = w.stream.waits_for(max_in_flight);
-                w.stream.log.waiting(now, what);
+            let Some(w) = state.win_mut(id) else { continue };
+            let what = w.stream.waits_for(max_in_flight);
+            w.stream.log.waiting(now, what);
+            // A game isn't held up by the connection: its frames meanwhile
+            // aren't sent (the newest is, once it can be), but it runs on at
+            // its speed. Held, it stuttered by itself on Wi-Fi.
+            if what == WaitsFor::Browser && is_game(w) {
+                if let Some(t) = w.stream.callback_slot(max_fps, now) {
+                    wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
+                } else {
+                    state.release_callbacks(id, now);
+                    state.content_taken(&root, None);
+                }
             }
             continue;
         }
@@ -136,7 +153,7 @@ fn pump_once(state: &mut State) {
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
         let fullscreen = w.is_fullscreen();
-        let game = fullscreen || crate::wayland::timing::content_of(&w.wl) == crate::wayland::timing::Content::Motion;
+        let game = is_game(w);
         let mut taken = None;
         let shown = if empty { w.stream.last_shown(now) } else { w.stream.take_slot(now, max_fps) };
         let (img_w, img_h, work) = if w.dirty {
@@ -316,10 +333,14 @@ fn pump_once(state: &mut State) {
         w.stream.submit(job, &enc_done);
         // Let the client draw the next frame now if another may be in
         // flight; otherwise when the browser catches up.
-        let release = w.stream.unacked() < max_in_flight;
-        if release {
+        // (A game at the next refresh, whatever the browser does.)
+        if w.stream.unacked() < max_in_flight {
             w.stream.callbacks_pending = false;
             state.release_callbacks(id, now);
+        } else if game {
+            w.stream.callback_due = true;
+            let t = w.stream.callback_slot(max_fps, now).unwrap_or(now);
+            wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
         } else {
             w.stream.hold_app(now);
         }

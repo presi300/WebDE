@@ -1012,7 +1012,9 @@ the link:
   the GPU composed.
 - **Flow control**: a window has only a few frames in flight; the browser acknowledges each,
   and apps get their frame callbacks as acknowledgements come in, so they render at what the
-  link and the browser can show. The link's capacity is measured from how fast big frames
+  link and the browser can show. Games and videos (full-screen windows, and those that say
+  so) aren't held back that way: they draw on at the screen's rate, and frames the link has no
+  room for aren't sent, only the newest. The link's capacity is measured from how fast big frames
   arrive (a high percentile of the last 10 s); one that arrives at once counts as having
   taken 2 ms, so the fastest links show as at least that fast. The base latency comes from a
   small message before a frame, twice a second. While nothing queues, the estimate falls
@@ -1021,7 +1023,13 @@ the link:
   the browser spends decoding isn't counted either, so a slow decoder lowers the frame rate
   rather than the picture quality. The link is congested when round trips exceed the base
   latency by more than the frames' own size explains, for over 150 ms (Wi-Fi's brief
-  spikes don't count); then fewer frames are in flight and they're planned smaller.
+  spikes don't count); then fewer frames are in flight and they're planned smaller. What got
+  through just before is remembered: for a while no more than 85 % of that is planned with,
+  rising by 4 % a second, and half as fast each time the link chokes again.
+- **Even pictures**: an uneven connection delivers video in bunches. While two pictures come
+  for one refresh of the screen more than about twice a second, the page shows one per refresh
+  and keeps up to two for the next ones, so they're seen up to two refreshes later (about 15 ms
+  on average). On an even connection each is drawn as it comes.
 - **Quality** (`stream.quality`) says how much video may use, if the link has it:
 
   | Level | Bits per pixel | 2560×1440 at 60 fps | Big still changes |

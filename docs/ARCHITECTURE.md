@@ -125,7 +125,8 @@ device shows the desktop as it was.
 5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame
    (`createImageBitmap`, or WebCodecs for H.264) and draws it into the window's
    OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
-   once it's drawn.
+   once it's drawn. Video that comes in bunches is drawn one picture per refresh of the
+   screen (`pace`).
 6. The session uses the acknowledgements for flow control (frames in flight per window) and
    to estimate bandwidth (`src/picture/net.rs`). It sends the estimate to the page every second (`net`). Lossy
    areas are re-sent losslessly once they stop changing.
@@ -411,7 +412,7 @@ folders; none touches a running WebDE or anything user-wide.
   tickets, request parsing, logging, the kiosk's sway snippet, the settings' layers
   (`src/settings/tests.rs`), restart limits, the watchdog, matching restored windows, the
   logout check.
-- **`cd web && npm test`**: the page's unit tests (`*.test.ts`, next to the code): key
+- **`cd web && npm test`**: the page's unit tests (`*.test.ts`, next to the code): video's pace, key
   combinations and their names, apps' suggested shortcuts, the Mac's Command key, combining
   settings.
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development

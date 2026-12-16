@@ -27,6 +27,7 @@ class WebSocket:
         connection = socket.create_connection(("127.0.0.1", port), timeout=10)
         self.socket = tls.wrap_socket(connection, server_hostname="127.0.0.1")
         self.closed = False
+        self.answers = True  # acknowledge each frame, as a page that keeps up
         self._unread = b""
         self._handshake(port, path, cookie)
 
@@ -121,6 +122,6 @@ class WebSocket:
         return data
 
     def _acknowledge(self, data):
-        if data[0] == FRAME and len(data) >= 20 and not data[18] & MORE_TO_COME:
+        if self.answers and data[0] == FRAME and len(data) >= 20 and not data[18] & MORE_TO_COME:
             window, sequence = struct.unpack("<II", data[1:9])
             self.send({"t": "ack", "id": window, "seq": sequence})

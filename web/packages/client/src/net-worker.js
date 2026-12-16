@@ -143,7 +143,10 @@ function newWin(canvas) {
     shapes: [], // the same, for video frames still decoding
     parts: [], // still regions of the frame being received
     decStart: new Map(), // timestamp (seq) -> when it went to the decoder
+    queue: [], // decoded video pictures, each for a refresh of the screen to come
     draws: 0, // video pictures drawn since the screen's last refresh
+    came: 0, // and that came out of the decoder since then
+    uneven: 0, // how often two came for one refresh, lately
     lastIn: 0, // when the last of them had come
   };
 }
@@ -158,6 +161,7 @@ function resetWin(id) {
   w.parts = [];
   w.shapes = [];
   w.shape = null;
+  for (const picture of w.queue.splice(0)) picture.frame.close();
   releaseGeometry(w);
   for (const r of w.pending.splice(0)) r();
 }
@@ -199,33 +203,81 @@ function videoDecoder(id, w) {
         w.decStart.delete(frame.timestamp);
         noteDecode(performance.now() - t0);
       }
-      // Resized when the picture of the new size is ready, not before (a
-      // resized canvas is blank).
       const meta = w.sizes.get(frame.timestamp);
-      if (meta) { w.sizes.delete(frame.timestamp); if (meta.bw) resize(id, w, meta); }
-      // Video encoded at half size (smoothness preferred) is drawn twice
-      // as big; full-size video can be a pixel larger (even sizes), which
-      // the canvas crops.
-      const k = Math.max(1, Math.round(w.canvas.width / frame.displayWidth));
-      if (k === 1) w.ctx.drawImage(frame, 0, 0);
-      else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
-      frame.close();
-      cut(w, frame.timestamp);
-      noteDraw(w, t0 ?? performance.now());
-      drawn(w, meta?.geometry);
-      const r = w.pending.shift();
-      if (r) r();
+      w.sizes.delete(frame.timestamp);
+      pace(w, { frame, meta, arrived: t0 ?? performance.now() });
     },
     error: (e) => {
       console.warn(`window ${id}: video decoder error`, e);
       if (w.dec === dec) w.dec = null;
       w.needKey = true;
+      drawQueued(w);
       for (const r of w.pending.splice(0)) r();
       requestKey(id, w);
     },
   });
   dec.configure(AVC);
   return dec;
+}
+
+// A connection (Wi-Fi above all) delivers an even 60 pictures a second in
+// bunches. Drawn as they come, one replaces another before the screen shows
+// it, and the last stays for two refreshes: a stutter. So the screen gets one
+// picture each time it refreshes: what comes early waits for the next. That's
+// later by up to a refresh or two, so only while they come unevenly: on a good
+// connection pictures are drawn as they come.
+/** Pictures that may wait. More than these and they're late, not uneven. */
+const MOST_QUEUED = 2;
+/** Pictures wait if two came for one refresh about this often a second.
+ * (Once now and then is how the app's clock and the screen's drift apart.) */
+const UNEVEN = 2;
+/** What's left of that count after each refresh: it looks back a second. */
+const UNEVEN_FADES = 0.985;
+/** The screen refreshes no more (a hidden page) after this long, in ms. */
+const NO_REFRESH = 100;
+
+/** A picture came out of the decoder: draw it, or keep it for a refresh. */
+function pace(w, picture) {
+  if (++w.came === 2) w.uneven++;
+  w.queue.push(picture);
+  const refreshing = watching && performance.now() - lastRefresh < NO_REFRESH;
+  if (!refreshing || w.uneven < UNEVEN) { drawQueued(w); return; }
+  if (!w.draws && w.queue.length === 1) drawVideo(w, w.queue.shift());
+  // (Drawn and not skipped: it may have resized the window.)
+  while (w.queue.length > MOST_QUEUED) drawVideo(w, w.queue.shift());
+  clearTimeout(w.queueTimer);
+  if (w.queue.length) w.queueTimer = setTimeout(() => drawQueued(w), NO_REFRESH);
+}
+
+/** Draw all that wait, without waiting for more refreshes. */
+function drawQueued(w) {
+  while (w.queue.length) drawVideo(w, w.queue.shift());
+}
+
+/** The screen has refreshed: the next picture's turn. */
+function nextPicture(w) {
+  w.draws = 0;
+  w.came = 0;
+  w.uneven *= UNEVEN_FADES;
+  if (w.queue.length) drawVideo(w, w.queue.shift());
+}
+
+function drawVideo(w, { frame, meta, arrived }) {
+  // Resized when the picture of the new size is ready, not before (a
+  // resized canvas is blank).
+  if (meta?.bw) resize(w.id, w, meta);
+  // Video encoded at half size (smoothness preferred) is drawn twice
+  // as big; full-size video can be a pixel larger (even sizes), which
+  // the canvas crops.
+  const k = Math.max(1, Math.round(w.canvas.width / frame.displayWidth));
+  if (k === 1) w.ctx.drawImage(frame, 0, 0);
+  else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
+  frame.close();
+  cut(w, frame.timestamp);
+  noteDraw(w, arrived);
+  drawn(w, meta?.geometry);
+  const r = w.pending.shift();
+  if (r) r();
 }
 
 /** A see-through area came, for video frame `seq`: how see-through it is. */
@@ -289,7 +341,7 @@ function onFrame(buf) {
   // decoding or drawing falls behind, then acks wait for it (and the host
   // slows down). (Not going by the decoder's own queue: it's empty while
   // frames wait before it, or its pictures after it, seconds late.)
-  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.undrawn < MOST_WAITING && !w.needKey;
+  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.undrawn - w.queue.length < MOST_WAITING && !w.needKey;
   if (codec === H264) w.undrawn++;
   if (early) ack(id, seq);
   // The geometry sent just before this frame belongs to it.
@@ -325,7 +377,7 @@ function onFrame(buf) {
     .catch((e) => frameFailed(id, e))
     .then(() => {
       if (early || more) return;
-      if (w.undrawn < MOST_WAITING || !w.lastVideo) { ack(id, seq, arrived); return; }
+      if (w.undrawn - w.queue.length < MOST_WAITING || !w.lastVideo) { ack(id, seq, arrived); return; }
       const limit = new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT));
       Promise.race([w.lastVideo, limit]).then(() => ack(id, seq, arrived));
     });
@@ -397,6 +449,7 @@ function noteDecode(ms) {
 const shown = { drawn: 0, refreshes: 0, skipped: 0, bunched: 0 };
 const WARM_UP = 2000; // ms a video's first pictures (and the decoder) get to settle
 let watching = 0, lastDraw = 0, between = 0; // watching: since when
+let lastRefresh = 0;
 function noteDraw(w, arrived) {
   const now = performance.now(), apart = arrived - w.lastIn;
   if (apart < 200) between = between ? between * 0.95 + apart * 0.05 : apart;
@@ -409,13 +462,13 @@ function noteDraw(w, arrived) {
   w.lastIn = arrived;
   lastDraw = now;
   if (!watching && typeof requestAnimationFrame === 'function') {
-    watching = now;
+    watching = lastRefresh = now;
     requestAnimationFrame(refreshed);
   }
 }
 function refreshed() {
-  for (const w of wins.values()) w.draws = 0;
-  const now = performance.now();
+  const now = lastRefresh = performance.now();
+  for (const w of wins.values()) nextPicture(w);
   if (now - lastDraw > 500) { watching = 0; return; }
   if (now - watching > WARM_UP) shown.refreshes++;
   requestAnimationFrame(refreshed);

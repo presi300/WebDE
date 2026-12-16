@@ -3,7 +3,7 @@
 import pytest
 
 from harness.apps import Protocols, fields
-from harness.page import H264
+from harness.page import H264, SCREEN
 
 
 def wait_corner(page, window, colour, what, tolerance=1):
@@ -44,6 +44,15 @@ def test_queued_frames_are_each_shown(timing):
     got = timing.ask("fifo")
     assert (got["shown"], got["steps"], got["clock"]) == ("20", "ok", "1"), got
     assert 250 <= int(got["span"]) <= 1500, f"at the display's pace: {got}"
+
+
+def test_a_game_runs_on_when_the_page_falls_behind(page, timing):
+    """Its frames aren't sent meanwhile, but it isn't held up."""
+    page.resize(timing.id, SCREEN, fullscreen=True)
+    page.pump(0.5)
+    page.socket.answers = False
+    got = timing.ask("fifo")
+    assert int(got["discarded"]) >= 10, f"most weren't sent: {got}"
 
 
 def test_without_a_queue_only_the_newest_is_shown(timing):
