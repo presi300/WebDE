@@ -97,7 +97,21 @@ export interface Win {
 
 export type Status = 'connecting' | 'open' | 'offline' | 'replaced' | 'ended';
 
-export interface NetStats { bw_kbps: number; rtt_ms: number; min_rtt_ms: number; congested: boolean; prefs?: StreamSettings }
+export interface NetStats {
+  bw_kbps: number;
+  rtt_ms: number;
+  min_rtt_ms: number;
+  congested: boolean;
+  prefs?: StreamSettings;
+  /** The last slowdown (null: none lately; undefined: the session is from
+   * before it could tell). */
+  slow?: Slow | null;
+}
+
+/** What slowed the session down (src/session/slow.rs). `window`: whose
+ * frames showed it; `ago`: seconds. */
+export interface Slow { cause: SlowCause; sure: boolean; window: number | null; ago: number }
+export type SlowCause = 'gpu' | 'cpu' | 'encoder' | 'network' | 'browser' | 'screen' | 'app' | 'webde';
 
 export type MixerTarget = 'sink' | 'source' | 'sink_input' | 'source_output';
 

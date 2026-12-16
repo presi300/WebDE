@@ -5,6 +5,7 @@ import {
   Image as ImageIcon, LayoutDashboard as LayoutDashboardIcon, LayoutGrid as LayoutGridIcon, LayoutPanelTop as LayoutPanelTopIcon, Pencil as PencilIcon, Play as PlayIcon,
   Plus as PlusIcon, Settings as SettingsIcon, SquareTerminal as SquareTerminalIcon, X as XIcon,
 } from 'lucide-react';
+import { slowNow, slowShort } from './Slowdown';
 import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
@@ -194,7 +195,7 @@ export function StreamMonitor() {
   const s = manager.active;
   useEmitter(s);
   if (!s) return <div className="k-weak">No session is shown.</div>;
-  const n = s.net;
+  const n = s.net, slow = slowNow(s);
   return (
     <div className="monitor">
       <div className="monitor-title">{s.name}</div>
@@ -204,6 +205,7 @@ export function StreamMonitor() {
         <dt>Received</dt><dd>{s.stats.kbps < 1024 ? `${s.stats.kbps.toFixed(0)} KiB/s` : `${(s.stats.kbps / 1024).toFixed(1)} MiB/s`}</dd>
         {n && <><dt>Link estimate</dt><dd>{n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`}</dd></>}
         {n && <><dt>Latency</dt><dd>{n.rtt_ms.toFixed(0)} ms (base {n.min_rtt_ms.toFixed(0)}){n.congested ? ' · congested' : ''}</dd></>}
+        {slow && <><dt>Slowed down by</dt><dd className="monitor-slow">{slowShort(slow)}</dd></>}
       </dl>
     </div>
   );

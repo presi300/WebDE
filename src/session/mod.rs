@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod procs;
 pub mod pump;
 pub mod restart;
+pub mod slow;
 pub mod state;
 pub mod watchdog;
 
@@ -199,8 +200,15 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     // Link statistics for the page (settings / status display).
     handle.insert_source(Timer::from_duration(NET_STATS_EVERY), |_, _, state| {
         if state.web.is_some() {
+            let now = Instant::now();
+            if state.visible {
+                state.slow.tick(now, state.net.congested, state.gpu.as_ref().map(|g| g.path.as_path()));
+            } else {
+                state.slow.unwatched();
+            }
             let mut stats = state.net.stats();
             stats["t"] = "net".into();
+            stats["slow"] = state.slow.report(now);
             state.send_json(stats);
         }
         TimeoutAction::ToDuration(NET_STATS_EVERY)
@@ -220,6 +228,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
 
     // Frame pump.
     handle.insert_source(Timer::from_duration(TICK), |_, _, state| {
+        state.slow.pass(Instant::now(), TICK);
         pump::pump_frames(state);
         TimeoutAction::ToDuration(TICK)
     })?;
@@ -308,6 +317,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         pen: Default::default(),
         x11_grab: None,
         net: net::Net::new(config.stream.clone()),
+        slow: Default::default(),
         enc_done,
         config,
         session: own,

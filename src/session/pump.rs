@@ -5,6 +5,7 @@
 use serde_json::json;
 use tungstenite::Message;
 
+use crate::picture::encoder::hardware_video;
 use crate::picture::{frame, pixels, surfaces};
 use crate::session::state::{State, input_bbox, size_limits, window_geometry};
 
@@ -165,8 +166,11 @@ fn pump_once(state: &mut State) {
                 w.stream.log.composed(t0.elapsed());
                 composed.map(|(logical, changed)| (logical, Composed::Pixels(changed)))
             };
-            if let Some(line) = w.stream.log.line(now, w.stream.video) {
-                tracing::debug!("window {id}: {line}");
+            if let Some(second) = w.stream.log.second(now, w.stream.video) {
+                if second.busy() {
+                    tracing::debug!("window {id}: {second}");
+                }
+                state.slow.second(now, id, &second, game, !hardware_video(net.prefs.video), max_fps);
             }
             let Some((logical, changed)) = composed else {
                 state.send_frame_callbacks(id);

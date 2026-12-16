@@ -8,12 +8,13 @@ import {
 } from 'lucide-react';
 import { audioPref, manager, streamPrefs, toasts, type Quality, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, IconButton, Popover, SliderRow, StatusDot, Tabs, ToggleTile, usePopover, type LucideIcon } from '../../kit';
+import { Button, cls, IconButton, Popover, SliderRow, Tabs, ToggleTile, usePopover, type LucideIcon } from '../../kit';
 import { logOut } from '../../shell/logout';
 import { SessionList } from './Sessions';
 import { RunningApps } from './Tray';
-import { connection, CONN_TONE } from './Status';
+import { ConnDot, connection } from './Status';
 import type { ModuleProps } from './modules';
+import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
 import { Mixer, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
@@ -51,7 +52,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
   return (
     <div className={cls('quick', phone && 'phone')}>
       <div className="quick-head">
-        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} />
+        <ConnDot s={s} />
         <span className="quick-head-text">
           <b>{text}</b>
           <small className="k-weak">{s.name}{conn === 'up' ? ` · ${s.stats.fps} fps · ${kib(s.stats.kbps)}` : ''}</small>
@@ -62,6 +63,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
           </span>
         )}
       </div>
+      <SlowNotice s={s} />
       <div className={phone ? 'm-tiles' : 'quick-tiles'}>
         {tile(audioPref.on, audioPref.on ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
         {tile(s.mic.on, s.mic.on ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
@@ -107,20 +109,21 @@ export function QuickModule({ s }: ModuleProps) {
   useEmitter(s);
   useEmitter(quiet);
   const [anchor, toggle, close] = usePopover();
-  const [text, conn] = connection(s);
+  const [text] = connection(s);
+  const slow = slowNow(s);
   const out = s?.audioAvailable ? s.mixer?.output : undefined;
   const muted = !audioPref.on || !!out?.mute;
   const sound = !s?.audioAvailable ? '' : !audioPref.on ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} data-popover-anchor onClick={toggle} disabled={!s}
-        title={`Quick settings\n${text}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
+        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {
           if (!s || !out) return;
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));
           if (v !== out.volume || out.mute) s.setVolume('sink', { volume: v, ...(out.mute ? { mute: false } : {}) });
         }}>
-        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} />
+        <ConnDot s={s} />
         {s?.audioAvailable && <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={17} />}
         {s?.mic.on && <Mic size={15} aria-label="Microphone shared" className="quick-mic" />}
         {quiet.on && <BellOff size={15} aria-label="Do not disturb" />}

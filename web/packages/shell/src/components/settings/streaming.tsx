@@ -10,6 +10,7 @@ import {
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
+import { SlowLine } from '../Slowdown';
 import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
@@ -56,7 +57,7 @@ function useStream(): StreamSettings {
 
 // ------------------------------------------------------------ this browser
 
-/** The session's numbers right now, as tiles. */
+/** The session's numbers right now, as tiles, and what slows it down. */
 function Live() {
   const s = useSession();
   useEmitter(s);
@@ -68,7 +69,12 @@ function Live() {
     ['Connection', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'congested' : undefined],
     ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…'],
   ];
-  return <Stats className="set-live" look="plain" items={tiles.map(([label, value, note]) => ({ label, value: <>{value}{note && <span className="set-live-note">{note}</span>}</> }))} />;
+  return (
+    <div className="set-now">
+      <Stats className="set-live" look="plain" items={tiles.map(([label, value, note]) => ({ label, value: <>{value}{note && <span className="set-live-note">{note}</span>}</> }))} />
+      <SlowLine s={s} />
+    </div>
+  );
 }
 
 function QualityCards() {
@@ -173,7 +179,7 @@ const RESIZE_HINT = 'Automatic is live on the server and on fast networks, other
 export const streaming: SettingDef[] = [
   {
     id: 'stream.live', section: 'streaming', group: HERE, scope: 'none', layout: 'stacked', label: 'Right now',
-    description: 'The session shown in this tab.', words: 'monitor fps latency ping bandwidth statistics', Control: Live,
+    description: 'The session shown in this tab.', words: 'monitor fps latency ping bandwidth statistics slow stutter lag gpu cpu', Control: Live,
   },
   {
     id: 'stream.own.quality', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Quality',

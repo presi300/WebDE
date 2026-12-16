@@ -133,6 +133,17 @@ device shows the desktop as it was.
 Cursors, sound, clipboard images, window icons and drag icons travel on the same socket as
 other binary kinds; REFERENCE.md lists them.
 
+### What slows it down
+
+Each busy window's second is added up (`src/picture/frame_log.rs`: frames drawn and sent, and
+what they waited for). `src/session/slow.rs` looks for signs of trouble in it, in how late the
+main loop runs, in the bandwidth estimate, and in what the page says of the pictures that
+never reached the screen (`shown`, counted in `net-worker.js` against the screen's refreshes).
+If there's one, it reads how busy the CPU and GPU are and names one cause. The page gets it with `net`
+(`slow`) and shows it in the status menu, the quick settings, the desktop's stream widget and
+Settings → Streaming (`web/packages/shell/src/components/Slowdown.tsx`); the log has it with
+its numbers.
+
 ## Life of a key press
 
 1. The page keeps keyboard focus on a hidden textarea, the keysink
@@ -232,6 +243,7 @@ file goes.
 | `messages.rs` | those messages, as they arrive (`In`) |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
+| `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
 | `notifications.rs` | the notifications kept for the page's list |
 | `files.rs` | folders and files for the page's file dialog |
 | `procs.rs` | the session's running apps, including ones without windows |

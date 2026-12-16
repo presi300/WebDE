@@ -6,10 +6,11 @@ import { type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { cls, Icon, Popover, Stats, StatusDot, usePopover, type LucideIcon } from '../../kit';
 import { openMonitor, openSettings } from '../WebApps';
+import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import type { ModuleProps } from './modules';
 
 type Conn = 'up' | 'down' | 'off';
-export const CONN_TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
+const CONN_TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
 
 /** The session's connection, in words and as up, down or off. */
 export function connection(s: Session | null): [string, Conn] {
@@ -19,18 +20,25 @@ export function connection(s: Session | null): [string, Conn] {
   return [s.status === 'connecting' ? 'Connecting…' : 'Reconnecting…', 'down'];
 }
 
+/** The connection's dot: it warns while something slows the session down. */
+export function ConnDot({ s, className }: { s: Session | null; className?: string }) {
+  const [text, conn] = connection(s), slow = slowNow(s);
+  return <StatusDot tone={slow ? 'warning' : CONN_TONE[conn]} label={slow ? `${text}. ${slowTitle(slow)}` : text} showLabel={false} className={className} />;
+}
+
 const kib = (k: number) => (k < 1024 ? `${k.toFixed(0)} KiB/s` : `${(k / 1024).toFixed(1)} MiB/s`);
 
 export function StatusModule({ s, vertical, props }: ModuleProps) {
   useEmitter(s);
   const [anchor, toggle, close] = usePopover();
   const [text, conn] = connection(s);
+  const slow = slowNow(s);
   const stats = !!props.stats && !vertical && conn === 'up' && s;
   return (
     <>
       <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} data-popover-anchor onClick={toggle}
-        title={`${text}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
-        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} />
+        title={`${text}${slow ? `. ${slowTitle(slow)}` : ''}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
+        <ConnDot s={s} />
         {stats && <span className="stats">{s.stats.fps} fps · {kib(s.stats.kbps)}{s.stats.video ? ' · video' : ''}</span>}
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="status-menu" label="Connection"><StatusMenu s={s} close={close} /></Popover>}
@@ -51,12 +59,13 @@ function StatusMenu({ s, close }: { s: Session | null; close: () => void }) {
   return (
     <div className="status-inner">
       <div className="status-head">
-        <StatusDot tone={CONN_TONE[conn]} label={text} showLabel={false} className="status-head-dot" />
+        <ConnDot s={s} className="status-head-dot" />
         <span className="status-head-text">
           <b>{text}</b>
           {s && <small>{s.name}{s.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}</small>}
         </span>
       </div>
+      <SlowNotice s={s} />
       {s && conn === 'up' && (
         <Stats items={[
           { label: 'Frames', value: `${s.stats.fps} fps${s.stats.video ? ' (video)' : ''}` },

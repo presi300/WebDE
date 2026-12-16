@@ -1,5 +1,6 @@
 //! What a busy window's frames cost, and what they waited for: one line a
-//! second in the session's log (at `debug`).
+//! second in the session's log (at `debug`). session/slow.rs reads the same
+//! numbers to say what's slowing the session down.
 
 use std::time::{Duration, Instant};
 
@@ -127,8 +128,8 @@ impl FrameLog {
         }
     }
 
-    /// Once a second: the line for the second past, if the window was busy.
-    pub fn line(&mut self, now: Instant, video: bool) -> Option<String> {
+    /// Once a second: the second past.
+    pub fn second(&mut self, now: Instant, video: bool) -> Option<Second> {
         let since = *self.since.get_or_insert(now);
         let secs = now.saturating_duration_since(since).as_secs_f64();
         if secs < 1.0 {
@@ -137,28 +138,88 @@ impl FrameLog {
         let w = self.waits.take(now);
         let next = FrameLog { since: Some(now), waits: std::mem::take(&mut self.waits), ..Default::default() };
         let l = std::mem::replace(self, next);
-        if l.commits.max(l.encoded) < LOG_MIN_FRAMES {
-            return None;
-        }
-        let ms = |d: Duration, n: u32| d.as_secs_f64() * 1000.0 / n.max(1) as f64;
-        Some(format!(
-            "in {secs:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode; longest gap {:.0} ms; waited {:.0} ms for the encoder, {:.0} for the browser, the app {:.0} to draw on; slowest answer {:.0} ms ({:.0} in the browser)",
-            l.commits,
-            l.encoded,
-            if video { "video" } else { "stills" },
-            l.bytes as f64 * 8.0 / secs / 1e6,
-            ms(l.copy, l.commits),
-            ms(l.read, l.reads),
-            l.reads,
-            ms(l.compose, l.composed),
-            l.drawn,
-            ms(l.encode, l.encoded),
-            ms(w.gap, 1),
-            ms(w.encoder, 1),
-            ms(w.browser, 1),
-            ms(w.app_total, 1),
-            ms(w.ack.0, 1),
-            ms(w.ack.1, 1),
-        ))
+        let each = |d: Duration, n: u32| d / n.max(1);
+        Some(Second {
+            secs,
+            video,
+            drawn: l.commits,
+            sent: l.encoded,
+            bytes: l.bytes,
+            copy: each(l.copy, l.commits),
+            read: each(l.read, l.reads),
+            reads: l.reads,
+            compose: each(l.compose, l.composed),
+            by_gpu: l.drawn,
+            encode: each(l.encode, l.encoded),
+            gap: w.gap,
+            encoder: w.encoder,
+            browser: w.browser,
+            app: w.app_total,
+            ack: w.ack,
+        })
+    }
+}
+
+/// A window's second (or a little more: it ends with a frame).
+#[derive(Default)]
+pub struct Second {
+    pub secs: f64,
+    /// Sent as video.
+    pub video: bool,
+    /// Frames the app drew, and those sent.
+    pub drawn: u32,
+    pub sent: u32,
+    pub bytes: usize,
+    /// What each frame took: copying it from shared memory, reading it back
+    /// from the GPU (`reads` of them), composing (`by_gpu` of them by the
+    /// GPU), encoding.
+    pub copy: Duration,
+    pub read: Duration,
+    pub reads: u32,
+    pub compose: Duration,
+    pub by_gpu: u32,
+    pub encode: Duration,
+    /// The longest time between two frames sent.
+    pub gap: Duration,
+    /// How long frames waited for the encoder and for the browser, and the
+    /// app for leave to draw on.
+    pub encoder: Duration,
+    pub browser: Duration,
+    pub app: Duration,
+    /// The browser's slowest answer, and its own part of that.
+    pub ack: (Duration, Duration),
+}
+
+impl Second {
+    /// Busy enough for a line in the log.
+    pub fn busy(&self) -> bool {
+        self.drawn.max(self.sent) >= LOG_MIN_FRAMES
+    }
+}
+
+impl std::fmt::Display for Second {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        write!(
+            f,
+            "in {:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode; longest gap {:.0} ms; waited {:.0} ms for the encoder, {:.0} for the browser, the app {:.0} to draw on; slowest answer {:.0} ms ({:.0} in the browser)",
+            self.secs,
+            self.drawn,
+            self.sent,
+            if self.video { "video" } else { "stills" },
+            self.bytes as f64 * 8.0 / self.secs / 1e6,
+            ms(self.copy),
+            ms(self.read),
+            self.reads,
+            ms(self.compose),
+            self.by_gpu,
+            ms(self.encode),
+            ms(self.gap),
+            ms(self.encoder),
+            ms(self.browser),
+            ms(self.app),
+            ms(self.ack.0),
+            ms(self.ack.1),
+        )
     }
 }

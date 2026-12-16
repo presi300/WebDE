@@ -142,6 +142,15 @@
 .k-dot-critical { background: var(--critical); }
 .k-dot-accent { background: var(--accent); }
 
+/* A state in place: the colour is in the icon and a tint of the ground. */
+.k-notice { --k-tone: var(--warning); display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--k-tone) 12%, transparent); }
+.k-notice-ok { --k-tone: var(--ok); }
+.k-notice-critical { --k-tone: var(--critical); }
+.k-notice-icon { flex: none; margin-top: 2px; color: var(--k-tone); }
+.k-notice-text { display: flex; flex-direction: column; min-width: 0; }
+.k-notice-text b { font-weight: var(--weight-strong); }
+.k-notice-text small { color: var(--text-weak); font-size: var(--text-sm); }
+
 /* ---------------------------------------------------------------- fields */
 
 .k-field {

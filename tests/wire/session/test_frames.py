@@ -82,3 +82,14 @@ def test_only_a_game_is_video_from_its_first_frame(page, what, video):
     app.do("frame")
     page.wait_frame(app.id, what="its next frame")
     assert (page.codecs[app.id][0] == H264) == video
+
+
+def test_frames_the_browser_never_shows_are_noticed(page):
+    """It tells which pictures no refresh of its screen showed (`shown`); the
+    session says what that means, and remembers it."""
+    assert page.expect(lambda m: m["t"] == "net", 5, "the connection's numbers")["slow"] is None
+    for bunched, cause, sure in ((0, "screen", True), (20, "network", False)):
+        since = page.mark()
+        page.send({"t": "shown", "drawn": 60, "refreshes": 60, "skipped": 20, "bunched": bunched})
+        slow = page.expect(lambda m: m["t"] == "net" and (m["slow"] or {}).get("cause") == cause, 5, f"{cause} as the cause", since)["slow"]
+        assert (slow["sure"], slow["ago"]) == (sure, 0), slow

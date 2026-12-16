@@ -264,6 +264,7 @@ pub struct State {
     pub config: crate::config::Config,
     /// Bandwidth estimate and the browser's streaming preferences.
     pub net: crate::picture::net::Net,
+    pub slow: crate::session::slow::Slow,
     /// Encoder threads report finished jobs here.
     pub enc_done: smithay::reexports::calloop::channel::Sender<crate::picture::encoder::Done>,
 

@@ -62,6 +62,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | ListGroup | built | shortcuts; launcher, processes, running apps |
 | SliderRow | built | sound menu, sound settings, quick settings |
 | Stats | new | status menu, streaming "Right now", performance |
+| Notice | built | what slows the session down: status menu, quick settings, streaming |
 | EmptyState | new | lists with nothing in them |
 | DataTable | built | processes, sessions; file dialog, devices |
 | Graph, SortHeader | keep (SortHeader goes into DataTable) | monitor, status |
@@ -255,6 +256,14 @@ The name and value on one line with the slider under it, and an optional mute bu
 value by `wheelStep`, as the bar's sound button does, and doesn't scroll the page.
 `warnAbove` marks values past it (sound louder than 100 %). The mixer (bar, Settings,
 mobile) and the quick settings' volume use it.
+
+**Notice** (built). A state worth knowing, in place among what it's about: its icon, a
+title, and a line on what to do. It comes and goes with the state; something that
+*happened* is a Toast.
+
+```ts
+{ tone?: 'ok' | 'warning' | 'critical'; title: string; children?: ReactNode }
+```
 
 **Stats** (new). Facts as name and value pairs, aligned, with tabular numbers.
 

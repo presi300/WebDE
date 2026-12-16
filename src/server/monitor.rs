@@ -54,7 +54,8 @@ struct Sample {
 
 static LAST: Mutex<Option<Sample>> = Mutex::new(None);
 
-fn cpu_times() -> Vec<(u64, u64)> {
+/// Time spent so far (busy, all): all cores together, then each.
+pub fn cpu_times() -> Vec<(u64, u64)> {
     let stat = std::fs::read_to_string("/proc/stat").unwrap_or_default();
     stat.lines()
         .filter(|l| l.starts_with("cpu"))

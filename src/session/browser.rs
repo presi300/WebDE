@@ -61,6 +61,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.visible = true;
             // A new viewer: fresh estimate; it sends its caps and settings.
             state.net = crate::picture::net::Net::new(state.config.stream.clone());
+            state.slow.unwatched();
             // Uncompressed until it says it decodes Opus.
             state.audio_opus = false;
             sound_format(state);
@@ -570,6 +571,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 }
             }
         }
+        In::Shown(shown) => state.slow.shown(shown),
         In::Pong { n } => state.net.on_pong(n, std::time::Instant::now()),
         In::Ack { id, seq, held } => {
             let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));

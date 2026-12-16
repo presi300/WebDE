@@ -1,0 +1,52 @@
+// What's slowing the session down, in words (the session works it out, see
+// src/session/slow.rs): as a notice while it lasts, and as the last one for
+// Settings.
+
+import type { Session, Slow, SlowCause } from '@webde/client';
+import { Notice } from '../kit';
+
+/** It still counts as happening this long after (s): shown for a moment,
+ * nobody could read it. */
+const NOW = 8;
+
+/** The cause: in short, in a sentence (now, then), and what helps. */
+const WORDS: Record<SlowCause, { short: string; now: string; then: string; help: string }> = {
+  gpu: { short: 'GPU', now: 'The GPU is full', then: 'the GPU was full', help: 'Lower the game’s graphics settings, or the streaming resolution.' },
+  cpu: { short: 'CPU', now: 'The CPU is full', then: 'the CPU was full', help: 'The system monitor shows what uses it.' },
+  encoder: { short: 'Video encoding', now: 'Video encoding can’t keep up', then: 'video encoding couldn’t keep up', help: 'A lower resolution or frame rate helps.' },
+  network: { short: 'Connection', now: 'The connection is slow', then: 'the connection was slow', help: 'Frames wait on their way here. A lower quality needs less of it.' },
+  browser: { short: 'This browser', now: 'This browser can’t keep up', then: 'this browser couldn’t keep up', help: 'Frames arrive faster than it can show them. A lower resolution or frame rate helps.' },
+  screen: { short: 'This browser', now: 'This browser skips frames', then: 'this browser skipped frames', help: 'They arrive in time, but not each one reaches the screen.' },
+  app: { short: 'The app', now: 'The app is drawing slowly', then: 'the app was drawing slowly', help: 'Nothing holds it up: the GPU and the CPU have room left.' },
+  webde: { short: 'WebDE', now: 'WebDE was held up', then: 'WebDE was held up', help: 'Its log says for how long.' },
+};
+/** Not sure: the server can't tell how busy its GPU is. */
+const APP_UNSURE = 'Or the GPU is full: the server can’t tell how busy it is.';
+
+const sentence = (w: Slow, text: string) => (w.sure ? text : `${text}, probably`);
+
+/** The slowdown going on, if any. */
+export function slowNow(s: Session | null): Slow | null {
+  const w = s?.status === 'open' ? s.net?.slow : null;
+  return w && w.ago <= NOW && WORDS[w.cause] ? w : null;
+}
+
+export const slowTitle = (w: Slow) => sentence(w, WORDS[w.cause].now);
+export const slowShort = (w: Slow) => `${WORDS[w.cause].short}${w.sure ? '' : ' (probably)'}`;
+
+/** The slowdown going on, with what helps. Nothing while all is well. */
+export function SlowNotice({ s }: { s: Session | null }) {
+  const w = slowNow(s);
+  if (!w) return null;
+  return <Notice tone="warning" title={slowTitle(w)}>{w.cause === 'app' && !w.sure ? APP_UNSURE : WORDS[w.cause].help}</Notice>;
+}
+
+/** The same, or else the last one, or that there was none. */
+export function SlowLine({ s }: { s: Session }) {
+  const w = s.net?.slow;
+  if (w === undefined || s.status !== 'open') return null;
+  if (slowNow(s)) return <SlowNotice s={s} />;
+  if (!w || !WORDS[w.cause]) return <div className="k-weak slow-line">Nothing has slowed it down lately.</div>;
+  const ago = w.ago < 60 ? `${w.ago} seconds` : w.ago < 120 ? 'a minute' : `${Math.floor(w.ago / 60)} minutes`;
+  return <div className="k-weak slow-line">Last slowdown, {ago} ago: {sentence(w, WORDS[w.cause].then)}.</div>;
+}

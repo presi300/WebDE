@@ -106,6 +106,8 @@ pub enum In {
     /// Frame `seq` of window `id` is on screen.
     /// `held`: ms the browser kept it before acknowledging (decoding).
     Ack { id: u32, #[serde(default)] seq: u32, #[serde(default)] held: f64 },
+    /// Once a second while video plays: which of its frames were seen.
+    Shown(crate::session::slow::Shown),
     /// The browser's video decoder for a window needs a keyframe.
     Keyframe { id: u32 },
     /// The page shows this session (or not: another session is in front,

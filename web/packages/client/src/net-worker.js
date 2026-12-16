@@ -10,7 +10,7 @@
 // Page → worker: {t:'connect', url} {t:'close'} {t:'send', data}
 //   {t:'canvas', id, canvas} {t:'drop', id} {t:'drain', n}
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
-//   {t:'size', id, w, h} {t:'stats', frames, bytes, video} {t:'drained', n}
+//   {t:'size', id, w, h} {t:'stats', frames, bytes, video, shown} {t:'drained', n}
 
 const HEADER = 37;
 const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
@@ -129,6 +129,8 @@ function newWin(canvas) {
     geoTimer: 0,
     parts: [], // still regions of the frame being received
     decStart: new Map(), // timestamp (seq) -> when it went to the decoder
+    draws: 0, // video pictures drawn since the screen's last refresh
+    lastIn: 0, // when the last of them had come
   };
 }
 
@@ -177,6 +179,7 @@ function videoDecoder(id, w) {
       if (k === 1) w.ctx.drawImage(frame, 0, 0);
       else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
       frame.close();
+      noteDraw(w, t0 ?? performance.now());
       drawn(w, meta?.geometry);
       const r = w.pending.shift();
       if (r) r();
@@ -310,9 +313,41 @@ function noteDecode(ms) {
   }
 }
 
+// Which video pictures are seen: one drawn over before the screen refreshed
+// never is (and another stays for two refreshes: a stutter, though every
+// frame came). `bunched`: those that had come right before the next one, so
+// the connection is to blame, not this browser. Counted while video plays.
+const shown = { drawn: 0, refreshes: 0, skipped: 0, bunched: 0 };
+const WARM_UP = 2000; // ms a video's first pictures (and the decoder) get to settle
+let watching = 0, lastDraw = 0, between = 0; // watching: since when
+function noteDraw(w, arrived) {
+  const now = performance.now(), apart = arrived - w.lastIn;
+  if (apart < 200) between = between ? between * 0.95 + apart * 0.05 : apart;
+  const counts = watching && now - watching > WARM_UP;
+  if (counts) shown.drawn++;
+  if (w.draws++ && counts) {
+    shown.skipped++;
+    if (apart < between / 2) shown.bunched++;
+  }
+  w.lastIn = arrived;
+  lastDraw = now;
+  if (!watching && typeof requestAnimationFrame === 'function') {
+    watching = now;
+    requestAnimationFrame(refreshed);
+  }
+}
+function refreshed() {
+  for (const w of wins.values()) w.draws = 0;
+  const now = performance.now();
+  if (now - lastDraw > 500) { watching = 0; return; }
+  if (now - watching > WARM_UP) shown.refreshes++;
+  requestAnimationFrame(refreshed);
+}
+
 setInterval(() => {
-  post({ t: 'stats', ...stats, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null });
+  post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null });
   stats.frames = stats.bytes = stats.video = 0;
+  shown.drawn = shown.refreshes = shown.skipped = shown.bunched = 0;
 }, 1000);
 
 self.onmessage = (e) => {

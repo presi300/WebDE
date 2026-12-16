@@ -1075,6 +1075,11 @@ Each line carries a time (UTC), a level and the part of WebDE it comes from. The
 10 MB (5 MB for apps' output), keeping the previous part as `<name>.1`. Logs of the 10 most
 recent sessions are kept, and the 30 most recent crash reports.
 
+When something slows a session down, its log names the cause with the numbers behind it (`slow,
+window 3: the GPU is full (…)`): once per slowdown at `info`, every second of it at `debug`.
+Settings → Streaming shows the last one. How busy the GPU is comes from its driver
+(`gpu_busy_percent`: AMD's has it); without it, the answer says "probably".
+
 Errors in the page (uncaught errors, frames that failed to draw) are logged in `server.log`
 as `webde::client`, a few a minute at most. At `debug`, WebDE also logs how many files it
 has open every 30 s, and warns at any level when it nears the limit.
@@ -1219,7 +1224,7 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 (the whole state of a pen over a window: coords, `buttons` as in Pointer Events,
 `pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
-`seq` shown), `pong` (the answer to `ping`, with its `n`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
+`seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
 browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
 this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
@@ -1250,8 +1255,8 @@ and tooltips, desktop coordinates), `set_position` (an X11 app moved its window)
 `resize_request`, `maximize_request`, `minimize_request`, `focused`, `replaced` (another tab
 took the session), `pointer_lock`, `wake_lock`, `parent` (a window became another's dialog, or none's), `drag_window` (a window goes with
 the app's drag: `drag`, the point in it the pointer holds; also on `new_toplevel`), `modal`, `bell`, `ime` (caret rectangle),
-`dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion;
-every second), `ping` (`n`: to be answered with `pong` at once, to measure the latency), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
+`dnd` (an app drag started/ended), `net` (bandwidth estimate, round-trip times, congestion, and `slow`, the last slowdown or null: `cause`
+`gpu`/`cpu`/`encoder`/`network`/`browser`/`screen`/`app`/`webde`, `sure`, `window` (or null), `ago` in seconds; every second), `ping` (`n`: to be answered with `pong` at once, to measure the latency), `fullscreen_request`, `tray` (all items), `tray_menu` (an item's menu tree),
 `apps_running`, `new_layer` / `layer_moved` (a layer surface: desktop `x`/`y`, `layer` 0–3, `keyboard`
 none/exclusive/on_demand, `namespace`), `work_area` (the desktop minus exclusive zones), `notify` (with `time`, when it came), `notify_close`,
 `notifications` (the open ones, oldest first, when a page attaches), `desks` (the desktops as the last page left them, after `hello` and before the windows), `file_chooser` / `file_chooser_close` (an app's

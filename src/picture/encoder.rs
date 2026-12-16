@@ -116,7 +116,7 @@ static VAAPI_BROKEN: AtomicBool = AtomicBool::new(false);
 static X264_BROKEN: AtomicBool = AtomicBool::new(false);
 
 /// Whether video is encoded by the GPU.
-pub(super) fn hardware_video(choice: VideoEncoder) -> bool {
+pub fn hardware_video(choice: VideoEncoder) -> bool {
     video::candidates(choice).first() == Some(&video::Kind::Vaapi) && !VAAPI_BROKEN.load(Ordering::Relaxed)
 }
 

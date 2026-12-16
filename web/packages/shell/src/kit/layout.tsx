@@ -177,6 +177,18 @@ export function Stats({ items, columns, look = 'well', className }: {
   );
 }
 
+/** A state worth knowing, in place, among what it's about: its icon, a title
+ * and words on what to do. It comes and goes with the state (a `Toast` is
+ * for something that happened). */
+export function Notice({ tone = 'warning', title, children, className }: { tone?: 'ok' | 'warning' | 'critical'; title: string; children?: ReactNode; className?: string }) {
+  return (
+    <div className={cls('k-notice', `k-notice-${tone}`, className)} role="status">
+      <Icon icon={TOAST_ICON[tone]!} className="k-notice-icon" />
+      <div className="k-notice-text"><b>{title}</b>{children && <small>{children}</small>}</div>
+    </div>
+  );
+}
+
 /** In place of a list with nothing in it: what's missing, and what to do
  * next (`action`: the button that does it). */
 export function EmptyState({ icon, title, children, action, tone }: { icon?: LucideIcon; title: string; children?: ReactNode; action?: ReactNode; tone?: Tone }) {

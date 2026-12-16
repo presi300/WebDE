@@ -161,6 +161,8 @@ export abstract class Connection extends Emitter {
         break;
       case 'stats':
         this.stats = { fps: m.frames, kbps: m.bytes / 1024, video: m.video > 0, decodeMs: m.decode_ms };
+        // (Sessions from before don't know it, nor send `slow`.)
+        if (m.shown && this.net?.slow !== undefined) this.send({ t: 'shown', ...m.shown });
         this.changed();
         break;
       case 'drained': {
