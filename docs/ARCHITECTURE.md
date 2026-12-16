@@ -341,6 +341,9 @@ folders; none touches a running WebDE or anything user-wide.
   tickets, request parsing, logging, the kiosk's sway snippet, the settings' layers
   (`src/settings/tests.rs`), restart limits, the watchdog, matching restored windows, the
   logout check.
+- **`cd web && npm test`**: the page's unit tests (`*.test.ts`, next to the code): key
+  combinations and their names, apps' suggested shortcuts, the Mac's Command key, combining
+  settings.
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
 - **`nix develop -c ./tests/browser.sh`**: the web client, in headless Chromium.

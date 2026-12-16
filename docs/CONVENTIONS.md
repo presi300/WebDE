@@ -137,7 +137,7 @@ How to run and write them: [tests/README.md](../tests/README.md).
    - `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
      clean;
    - `cargo test --workspace`;
-   - `cd web && npm run typecheck`;
+   - `cd web && npm run typecheck` and `npm test` (the page's unit tests);
    - the wire tests and the browser tests (`tests/wire.sh`, `tests/browser.sh`; each runs
      alone too).
 2. A new thing a session does for apps gets a test in `tests/wire/session/` (with a test app

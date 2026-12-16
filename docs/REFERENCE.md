@@ -1098,7 +1098,8 @@ starts a WebDE of its own (own port and folders; a running WebDE isn't touched).
 `nix develop -c ./tests/wire.sh` runs those without a browser: the server, what a session does
 for apps, and recovering from crashes; `nix develop -c ./tests/browser.sh` uses the
 default shell and the example shell in headless Chromium.
-[tests/README.md](../tests/README.md) says more. `cargo test` runs the unit tests.
+[tests/README.md](../tests/README.md) says more. `cargo test` runs the unit
+tests, `cd web && npm test` the page's.
 The fuzz targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's
 stable Rust:
 `cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
