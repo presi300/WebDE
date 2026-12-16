@@ -171,6 +171,21 @@ function requestKey(id, w) {
   send(JSON.stringify({ t: 'keyframe', id }));
 }
 
+// The browser may take a canvas's picture away (the graphics driver started
+// over, the computer slept) and give it back blank. The host doesn't know:
+// it would only send what changes next, on an otherwise missing window. So
+// ask for all of it, once the canvases lost together are all back (some
+// take a moment longer; a picture drawn before is lost with them).
+const BACK_TOGETHER = 150;
+function repaintWhenRestored(w, canvas) {
+  canvas.addEventListener('contextrestored', () => {
+    clearTimeout(w.repaintTimer);
+    w.repaintTimer = setTimeout(() => {
+      if (wins.get(w.id) === w) send(JSON.stringify({ t: 'keyframe', id: w.id }));
+    }, BACK_TOGETHER);
+  });
+}
+
 function videoDecoder(id, w) {
   const dec = new VideoDecoder({
     output: (frame) => {
@@ -217,6 +232,7 @@ function addArea(w, { seq, bw, bh, x, y }, bitmap) {
   // the GPU each time.
   const picture = new OffscreenCanvas(bitmap.width, bitmap.height);
   picture.getContext('2d').drawImage(bitmap, 0, 0);
+  repaintWhenRestored(w, picture);
   bitmap.close();
   shape.areas.push({ x, y, picture });
 }
@@ -408,7 +424,7 @@ self.onmessage = (e) => {
     case 'connect': connect(m.url); break;
     case 'close': if (ws) ws.close(); break;
     case 'send': send(m.data); break;
-    case 'canvas': { const w = newWin(m.canvas); w.id = m.id; wins.set(m.id, w); break; }
+    case 'canvas': { const w = newWin(m.canvas); w.id = m.id; wins.set(m.id, w); repaintWhenRestored(w, m.canvas); break; }
     case 'drop': resetWin(m.id); wins.delete(m.id); break;
     case 'drain': {
       // Resolves when the socket's send buffer is small again (uploads).

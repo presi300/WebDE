@@ -187,3 +187,35 @@ test('a see-through window stays see-through as video', async ({ desktop }) => {
     await page.waitForTimeout(100);
   }
 });
+
+// Browsers may take a canvas's picture away (the graphics driver started
+// over, the computer slept) and give it back blank.
+test('a window whose picture the browser lost is drawn again', async ({ desktop, page }) => {
+  const worker = page.workers().find((w) => w.url().includes('net-worker'))!;
+  // So that the test can get at the canvases it draws on.
+  await worker.evaluate(() => {
+    const kept: OffscreenCanvas[] = (self as any).canvases = [], get = OffscreenCanvas.prototype.getContext as any;
+    OffscreenCanvas.prototype.getContext = function (this: OffscreenCanvas, ...a: unknown[]) { kept.push(this); return get.apply(this, a); } as any;
+  });
+  const window = await desktop.openTerminal();
+  const solid = () => window.frame.locator('canvas').first().evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    copy.width = copy.height = 16;
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0, 16, 16);
+    return context.getImageData(0, 0, 16, 16).data.filter((_, i) => i % 4 === 3).every((alpha) => alpha > 250);
+  });
+  await expect.poll(solid).toBe(true);
+  await page.waitForTimeout(1000); // it's done drawing
+  // Twice in a row, as they come: the second right after the first repaint was asked for.
+  for (const wait of [150, 0]) {
+    await worker.evaluate(() => {
+      for (const canvas of (self as any).canvases as OffscreenCanvas[]) {
+        canvas.width = canvas.width; // blank
+        canvas.dispatchEvent(new Event('contextrestored'));
+      }
+    });
+    await page.waitForTimeout(wait);
+  }
+  await expect.poll(solid, { timeout: 5000 }).toBe(true);
+});
