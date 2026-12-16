@@ -1,5 +1,5 @@
 // Game controllers: the browser's (Gamepad API) go to the session in
-// front, which makes virtual ones for its apps (src/gamepad.rs). Rumble
+// front, which makes virtual ones for its apps (src/input/gamepad.rs). Rumble
 // comes back.
 //
 // Browsers only show a page its controllers after a button is pressed

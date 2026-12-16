@@ -8,7 +8,7 @@ import { keyNames, shortcuts, type App, type Binding, type Session, type Step } 
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { Button, Dialog, IconButton, KeyField, Kbd, Select, TextField } from '../../kit';
 import { appLabel, appOf, windowKey } from '../bar/apps';
-import { keysLabel, keysNote } from '../AppShortcuts';
+import { keysLabel, keysNote } from '../dialogs/AppShortcuts';
 import { kindOf, KEPT_BY_BROWSER, MAX_WAIT_MS, STEP_ACTIONS, type Kind } from '../../shell/shortcuts';
 
 /** What each kind is called, in the editor's title and the add menu. */

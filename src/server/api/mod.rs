@@ -16,7 +16,7 @@ pub(super) struct Api<'a> {
     pub req: &'a Req,
     pub parts: &'a [&'a str],
     pub body: &'a [u8],
-    pub device: &'a crate::access::Device,
+    pub device: &'a crate::login::access::Device,
     pub ctx: &'a Ctx,
 }
 
@@ -34,7 +34,7 @@ impl std::error::Error for NoRoute {}
 
 pub(super) type Answer = Result<(), Box<dyn std::error::Error>>;
 
-pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str, device: &crate::access::Device, ctx: &Ctx) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str, device: &crate::login::access::Device, ctx: &Ctx) -> Result<(), Box<dyn std::error::Error>> {
     let reading = req.method == "GET" || req.method == "HEAD";
     // Changes must come from our page: same origin, and a header only a
     // script can set (which a cross-site form or image can't send, and a

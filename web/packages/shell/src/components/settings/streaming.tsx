@@ -13,7 +13,7 @@ import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, type Lucid
 import { serverNumber, serverSelect, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
-import { GAMES_QUALITY, QUALITY } from '../streamChoices';
+import { GAMES_QUALITY, QUALITY } from './streamChoices';
 
 const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
 

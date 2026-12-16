@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EVDEV, keyPrefs, manager, type CmdKey } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Kbd, Panel, Select } from '../../kit';
-import { kiosk } from '../Kiosk';
+import { kiosk } from './Kiosk';
 import { serverSelect, serverText, useLabel } from './controls';
 import type { SettingDef } from './model';
 

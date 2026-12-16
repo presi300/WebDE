@@ -67,7 +67,7 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   keyboard focus from then on and never came back.
 - *The fix:* `set_mapped(true)` writes "iconic" for a window marked hidden
   (`set_suspended`), "normal" otherwise; `set_mapped(false)` writes "withdrawn".
-  WebDE uses it in `set_minimized` (`src/xwayland.rs`).
+  WebDE uses it in `set_minimized` (`src/wayland/xwayland.rs`).
 - *Where it's from:* Smithay's `7b8ee4cf402716cbe1e6d55bee538ce148ff4bf8` ("handle WM_STATE
   correctly for unmapped and hidden windows"), its `set_mapped`.
 - *Checked by:* `test_x11_hears_that_it_is_minimized` in
@@ -90,7 +90,7 @@ not the release from crates.io. `[patch.crates-io]` in the root `Cargo.toml` poi
   `_NET_WORKAREA` tells them which part is free, so they don't put menus and windows under
   the bars. Smithay has nothing for it, and only its X11 window manager can write it.
 - *What:* `X11Wm::set_work_area`, the `_NET_WORKAREA` atom, and that atom in
-  `_NET_SUPPORTED`. WebDE calls it from `tell_x11_work_area` (`src/layer.rs`).
+  `_NET_SUPPORTED`. WebDE calls it from `tell_x11_work_area` (`src/wayland/layer.rs`).
 - *Checked by:* `test_the_screen_a_game_sees` in
   `tests/wire/session/test_x11.py`.
 
@@ -102,7 +102,7 @@ encodes colours. Ours, not from Smithay.**
   HD video came out with wrong colours. Only the code that imports the buffer can tell it.
 - *What:* `Dmabuf::set_yuv_encoding` (with `YuvEncoding` and `YuvMatrix`), passed on as EGL
   hints in `create_image_from_dmabuf`. A buffer already imported with another encoding is
-  imported again. WebDE sets it in `src/yuv.rs`.
+  imported again. WebDE sets it in `src/wayland/yuv.rs`.
 - *Checked by:* `test_colours_of_a_video_players_buffers` in
   `tests/wire/session/test_gpu.py`.
 

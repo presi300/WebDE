@@ -142,11 +142,11 @@ fn alive(pid: u32) -> bool {
 }
 
 fn remove_files(dir: &Path, id: &str) {
-    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf")), crate::watchdog::alive_path(dir, id)] {
+    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf")), crate::session::watchdog::alive_path(dir, id)] {
         let _ = std::fs::remove_file(p);
     }
     let _ = std::fs::remove_dir_all(dir.join(format!("{id}.services")));
-    for d in crate::portal::files(dir, id) {
+    for d in crate::services::portal::files(dir, id) {
         let _ = std::fs::remove_dir_all(d);
     }
 }
@@ -162,7 +162,7 @@ pub fn list(dir: &Path) -> Vec<Info> {
         let Some(meta) = read_json::<Meta>(&e.path()) else { continue };
         match read_json::<Run>(&run_path(dir, id)) {
             Some(run) if alive(run.pid) => {
-                let responding = crate::watchdog::responding(dir, id);
+                let responding = crate::session::watchdog::responding(dir, id);
                 out.push(Info { meta, state: "running", responding, run: Some(run) });
             }
             // Just created; the process hasn't reported in yet.
@@ -210,7 +210,7 @@ pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io:
 /// Start a session again from its saved layout (layout.rs), with the same
 /// id and name.
 pub fn restore(dir: &Path, id: &str, config: &Config) -> std::io::Result<Info> {
-    let layout = crate::layout::load(id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no saved layout"))?;
+    let layout = crate::session::layout::load(id).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no saved layout"))?;
     if get(dir, id).is_some() {
         return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "the session is running"));
     }
@@ -223,7 +223,7 @@ pub fn restore(dir: &Path, id: &str, config: &Config) -> std::io::Result<Info> {
 /// `session.restore = "always"`), else a new one.
 pub fn start_first(dir: &Path, config: &Config) -> std::io::Result<Vec<Info>> {
     if config.session.restore == crate::config::Restore::Always {
-        let restored: Vec<Info> = crate::layout::saved()
+        let restored: Vec<Info> = crate::session::layout::saved()
             .iter()
             .filter_map(|l| restore(dir, &l.id, config).inspect_err(|e| tracing::warn!("can't restore session {}: {e}", l.id)).ok())
             .collect();
@@ -255,7 +255,7 @@ fn start(dir: &Path, id: &str, name: &str, mobile: bool, config: &Config, restor
         .arg(dir)
         .env(CONFIG_ENV, toml)
         .env(MOBILE_ENV, if mobile { "1" } else { "" })
-        .env(crate::layout::RESTORE_ENV, if restoring { "1" } else { "" })
+        .env(crate::session::layout::RESTORE_ENV, if restoring { "1" } else { "" })
         .stdin(std::process::Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -290,7 +290,7 @@ fn start(dir: &Path, id: &str, name: &str, mobile: bool, config: &Config, restor
         }
         crate::logging::session_died(&rid, &rname, Some(status));
         let again = !restoring || started.elapsed() > RESTORE_AGAIN_AFTER;
-        if rconfig.session.restore == crate::config::Restore::Always && again && crate::layout::load(&rid).is_some() {
+        if rconfig.session.restore == crate::config::Restore::Always && again && crate::session::layout::load(&rid).is_some() {
             tracing::info!("restoring session {rid} ({rname:?})");
             if let Err(e) = restore(&rdir, &rid, &rconfig) {
                 tracing::warn!("can't restore session {rid}: {e}");
@@ -327,7 +327,7 @@ pub fn rename(dir: &Path, id: &str, name: &str) -> bool {
 /// End a session (its apps are closed with it, and not brought back).
 pub fn end(dir: &Path, id: &str) -> bool {
     let ended = stop(dir, id);
-    crate::layout::remove(id);
+    crate::session::layout::remove(id);
     ended
 }
 

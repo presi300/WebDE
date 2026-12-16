@@ -5,7 +5,7 @@
 import { keyCodes, keyNames, launch, manager, shortcuts, toasts, type Binding, type ShellAction, type Step } from '@webde/client';
 import { appLabel, loadApps, windowsOf } from '../components/bar/apps';
 import { toggleLauncher } from '../components/bar/launcher';
-import { switchWindows } from '../components/WindowSwitcher';
+import { switchWindows } from '../components/windows/WindowSwitcher';
 import { overview } from '../components/overview/state';
 import { logOut } from './logout';
 

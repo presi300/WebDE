@@ -11,7 +11,7 @@ from .wait import Failed
 SCREEN = (1280, 800)
 
 # How long after a click in the shell an app may come to the front, in
-# seconds (SHELL_CLICK_GRACE in src/protocols.rs).
+# seconds (SHELL_CLICK_GRACE in src/wayland/protocols.rs).
 SHELL_CLICK_GRACE = 5
 
 # Input codes, as in linux/input-event-codes.h.

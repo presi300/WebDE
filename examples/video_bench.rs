@@ -2,7 +2,7 @@
 // H.264 encoder speed (VAAPI and x264) on synthetic frames:
 //   cargo run --release --example video_bench [-- WIDTH HEIGHT]
 #[path = "../src/config.rs"] mod config;
-#[path = "../src/video.rs"] mod video;
+#[path = "../src/picture/video.rs"] mod video;
 /// What config.rs needs from logging.rs (all of it would pull in the rest
 /// of WebDE).
 mod logging {

@@ -95,9 +95,9 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     let Api { server, req, parts, body, .. } = *a;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
-        ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::cursors::themes()),
+        ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::server::cursors::themes()),
         ("GET", ["cursor", theme, size, name]) => {
-            let v = crate::cursors::cursor(&percent_decode(theme), size.parse().unwrap_or(24), name);
+            let v = crate::server::cursors::cursor(&percent_decode(theme), size.parse().unwrap_or(24), name);
             if v.is_null() {
                 json_response(stream, "404 Not Found", &json!({"error": "no such cursor"}))
             } else {
@@ -133,7 +133,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             r
         }
         ("GET", ["monitor"]) => {
-            let v = crate::monitor::sample(&server.dir, &server.traffic, server.started);
+            let v = crate::server::monitor::sample(&server.dir, &server.traffic, server.started);
             let mut v = v;
             let attached = server.attached.lock().unwrap().clone();
             v["webde"]["tabs"] = attached.values().sum::<usize>().into();
@@ -150,7 +150,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             };
             let mut protected: Vec<i32> = sessions::list(&server.dir).iter().filter_map(|s| s.run.as_ref().map(|r| r.pid as i32)).collect();
             protected.push(std::process::id() as i32);
-            match crate::monitor::end(pid as i32, start, args["kill"].as_bool() == Some(true), &protected) {
+            match crate::server::monitor::end(pid as i32, start, args["kill"].as_bool() == Some(true), &protected) {
                 Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
                 Err(e) => bad(stream, e.into()),
             }

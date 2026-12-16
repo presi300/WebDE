@@ -9,9 +9,9 @@ import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { anchorOf, cls, Popover, WindowCard, type Anchor } from '../../kit';
 import { useShell } from '../../shell/config';
-import { WindowIcon, WindowStill } from '../thumb';
+import { WindowIcon, WindowStill } from '../windows/thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
-import { windowMenu } from '../Windows';
+import { windowMenu } from '../windows/Windows';
 import { appActions, appGroups, Elsewhere, loadApps, pin, unpin, type AppGroup } from './apps';
 import type { ModuleProps } from './modules';
 

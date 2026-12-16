@@ -12,8 +12,8 @@ import { cls, Icon, type LucideIcon } from '../../kit';
 import { shell, useShell, type Bar, type BarWidgetType } from '../../shell/config';
 import { AppIcon, ask, openMenu } from '../ui';
 import { openSettings } from '../WebApps';
-import { MediaWidget } from '../Media';
-import { SoundWidget } from '../Sound';
+import { MediaWidget } from './Media';
+import { SoundWidget } from './Sound';
 import { addToDesktop, Elsewhere, unpin } from './apps';
 import { MenuModule } from './AppMenu';
 import { ClockModule } from './Clock';
@@ -21,9 +21,9 @@ import { SessionsModule } from './Sessions';
 import { StatusModule } from './Status';
 import { TasksModule } from './TaskManager';
 import { TrayModule } from './Tray';
-import { QuickModule } from '../QuickSettings';
+import { QuickModule } from './QuickSettings';
 import { overview } from '../overview/state';
-import { DesksModule } from '../Desks';
+import { DesksModule } from '../windows/Desks';
 
 /** What a module's view gets. */
 export interface ModuleProps {

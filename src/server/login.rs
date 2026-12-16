@@ -9,8 +9,8 @@ use super::*;
 /// Check the password entered on `device`, counting wrong ones: other
 /// devices are unpaired after a few, the kiosk waits longer each time.
 /// `Err` is the answer to send (and whether the device is gone).
-pub(super) fn try_password(server: &Server, device: &crate::access::Device, config: &Config, password: &str) -> Result<(), (&'static str, Value, bool)> {
-    use crate::access::{Kind, MAX_UNLOCK_FAILURES, now};
+pub(super) fn try_password(server: &Server, device: &crate::login::access::Device, config: &Config, password: &str) -> Result<(), (&'static str, Value, bool)> {
+    use crate::login::access::{Kind, MAX_UNLOCK_FAILURES, now};
     let t = now();
     let kiosk = device.kind == Kind::Kiosk;
     let d = server.access.get(&device.id).unwrap_or_else(|| device.clone());
@@ -106,12 +106,12 @@ pub(super) fn handoff_origins(server: &Server, req: &Req, local: bool, secure: b
 /// the form POSTs back here, then the browser goes to a one-time link
 /// there.
 pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool) -> Result<(), Box<dyn std::error::Error>> {
-    use crate::access::{Kind, State};
+    use crate::login::access::{Kind, State};
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     // Only its own inline script runs (by nonce; the rest is escaped).
     // No form-action: the form's answer redirects to the other address.
     let page = |stream: &mut Conn, status: &str, body: &str| {
-        let nonce = crate::access::random_hex(16);
+        let nonce = crate::login::access::random_hex(16);
         let body = body.replace("<script>", &format!("<script nonce=\"{nonce}\">"));
         let html = format!(
             "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
@@ -165,7 +165,7 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
     if kind == Kind::Device && !config.device_links && !is_loopback_host(Some(host)) {
         return page(stream, "403 Forbidden", "<h2>Turned off</h2><p>Login links for other devices are turned off here (device_links).</p>");
     }
-    let token = crate::access::new_link_with(&server.dir, &device.name, kind, device.lock_after)?;
+    let token = crate::login::access::new_link_with(&server.dir, &device.name, kind, device.lock_after)?;
     tracing::info!("{} handed off to {to}", device.name);
     let location = format!("{to}/login?t={token}");
     respond(stream, "303 See Other", "text/plain", b"handing off", &[("Location", &location)])
@@ -283,7 +283,7 @@ pub fn link_urls(tls: bool, port: u16, host: Option<&str>, token: &str) -> Vec<S
         Ok(std::net::IpAddr::V4(_)) => 4,
         Ok(std::net::IpAddr::V6(_)) => 5,
     };
-    let mut names: Vec<String> = crate::tls::local_names()
+    let mut names: Vec<String> = crate::server::tls::local_names()
         .into_iter()
         .filter(|n| n != "localhost" && !n.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()))
         .collect();

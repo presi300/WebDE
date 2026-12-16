@@ -1,6 +1,6 @@
 // A cursor theme for the pointer the browser draws: the shell's cursors
 // and apps' named ones (cursor-shape-v1) come from the theme's images
-// (served as PNGs by the server, src/cursors.rs).
+// (served as PNGs by the server, src/server/cursors.rs).
 
 import { Emitter } from './store';
 

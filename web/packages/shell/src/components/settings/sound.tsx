@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { audioDevices, devicePrefs, saveDevicePrefs, type DevicePrefs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Select, Toggle } from '../../kit';
-import { Mixer } from '../Sound';
+import { Mixer } from '../bar/Sound';
 import { serverToggle, useLabel } from './controls';
 import type { SettingDef } from './model';
 import { useSession } from './state';

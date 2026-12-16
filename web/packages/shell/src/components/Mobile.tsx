@@ -11,13 +11,13 @@ import {
 import { type App, type Session, type Win, audioPref, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
-import { WEB_ICONS } from './Windows';
+import { WEB_ICONS } from './windows/Windows';
 import { shell, timeFormat, useShell } from '../shell/config';
 import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, appActions, launcherOf, loadApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
-import { drawThumbnail } from './thumb';
-import { QuickPanel } from './QuickSettings';
-import { MediaCard } from './Media';
+import { drawThumbnail } from './windows/thumb';
+import { QuickPanel } from './bar/QuickSettings';
+import { MediaCard } from './bar/Media';
 
 /** The quick settings sheet (pulled down from the status bar). */
 const sheet = new (class extends Emitter {

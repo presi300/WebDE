@@ -20,7 +20,7 @@ pub(super) fn control(server: &Server, id: &str, msg: &str) -> Result<(), Box<dy
 }
 
 /// Proxy a tab's WebSocket to its session.
-pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::access::Device) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::login::access::Device) -> Result<(), Box<dyn std::error::Error>> {
     let mut stream = stream;
     if !web::origin_ok(req.header("origin"), req.header("host")) {
         tracing::warn!("rejected websocket from origin {:?}", req.header("origin"));

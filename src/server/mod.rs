@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::config::{self, Cli, Config};
 use crate::settings::{self, Layers};
-use crate::{icons, kiosk, sessions, web};
+use crate::{icons, sessions, web};
 
 /// How often locked devices lose their connections and active ones are
 /// marked as used (see `sweep`).
@@ -51,10 +51,16 @@ const MAX_CONNS: usize = 2048;
 const LIMIT_WARN_EVERY: Duration = Duration::from_secs(60);
 
 mod api;
+pub mod cursors;
+pub mod hostapps;
 mod http;
+pub mod kiosk;
 mod shell;
+pub mod tls;
 mod login;
+pub mod monitor;
 pub(crate) mod parse;
+pub mod polkit;
 mod proxy;
 
 use self::http::*;
@@ -67,7 +73,7 @@ use self::api::serve_api;
 
 struct Server {
     /// The WebDE password (see password.rs).
-    password: crate::password::Password,
+    password: crate::login::password::Password,
     /// Recent wrong passwords on devices other than the kiosk (all of them
     /// together, against guessing with several stolen devices).
     unlock_failures: Mutex<std::collections::VecDeque<u64>>,
@@ -90,14 +96,14 @@ struct Server {
     /// both create "the first" session).
     creating: Mutex<()>,
     /// Authentication prompts (the polkit agent).
-    auth: Arc<crate::polkit::Auth>,
+    auth: Arc<crate::server::polkit::Auth>,
     /// Bytes streamed per session (for the system monitor).
-    traffic: crate::monitor::Counters,
+    traffic: crate::server::monitor::Counters,
     started: Instant,
     /// Logged-in browsers (see access.rs).
-    access: crate::access::Access,
+    access: crate::login::access::Access,
     /// Paired login services (see trust.rs).
-    trust: crate::trust::Trust,
+    trust: crate::login::trust::Trust,
     port: u16,
     /// The web page: the built-in shell or one from a folder.
     shell: ShellFiles,
@@ -131,7 +137,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let port = listener.local_addr()?.port();
     let tls = if config.tls {
         let dir = cli.config_path().parent().map(|p| p.join("tls")).unwrap_or_else(|| PathBuf::from("tls"));
-        match crate::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &dir) {
+        match crate::server::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &dir) {
             Ok(c) => Some(c),
             Err(e) => {
                 tracing::warn!("HTTPS unavailable: {e}");
@@ -148,16 +154,16 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     // sets the address in its environment).
     let _ = std::fs::write(dir.join("server.json"), json!({"port": port, "tls": tls.is_some(), "loopback": loopback}).to_string());
     let config_dir = cli.config_path().parent().map(PathBuf::from).unwrap_or_default();
-    let access = crate::access::Access::open(&config_dir, &dir, port);
-    let trust = crate::trust::Trust::open(&config_dir, &dir);
+    let access = crate::login::access::Access::open(&config_dir, &dir, port);
+    let trust = crate::login::trust::Trust::open(&config_dir, &dir);
     // Run from a terminal: a link to log in with, as the page needs one.
     if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
-        match crate::access::new_link(&dir, "", crate::access::Kind::Local) {
+        match crate::login::access::new_link(&dir, "", crate::login::access::Kind::Local) {
             Ok(t) => eprintln!("\nwebde: log in on the server: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
             Err(e) => tracing::warn!("can't make a login link: {e}"),
         }
     }
-    let password = crate::password::Password::open(&config_dir);
+    let password = crate::login::password::Password::open(&config_dir);
     let server = Arc::new(Server {
         password,
         unlock_failures: Mutex::default(),
@@ -175,13 +181,13 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         loopback,
         attached: Mutex::default(),
         creating: Mutex::default(),
-        auth: crate::polkit::Auth::start(dir_for_auth),
+        auth: crate::server::polkit::Auth::start(dir_for_auth),
         traffic: Default::default(),
         started: Instant::now(),
     });
 
     if login_session().is_none() {
-        crate::polkit::check_logout();
+        crate::server::polkit::check_logout();
     }
     let running = sessions::list(&server.dir);
     if running.is_empty() {
@@ -287,7 +293,7 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
                     tracing::debug!("connection ended: {e}");
                 }
             });
-            let r = crate::tls::relay(stream, outer, config.clone());
+            let r = crate::server::tls::relay(stream, outer, config.clone());
             let _ = handler.join();
             r.map_err(Into::into)
         }
@@ -359,7 +365,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     let (config, status, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);
     if upgrade {
-        let Some((device, crate::access::State::Ok)) = found else {
+        let Some((device, crate::login::access::State::Ok)) = found else {
             consume(&mut stream, req.head_len)?;
             return respond(&mut stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
         };
@@ -372,7 +378,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
     };
     // Locked, or no password yet: only what it takes to unlock or set one.
-    if state != crate::access::State::Ok && !matches!(api.as_str(), "me" | "unlock" | "password") {
+    if state != crate::login::access::State::Ok && !matches!(api.as_str(), "me" | "unlock" | "password") {
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
     }
     let ctx = Ctx { local, state, config, status, lock };
@@ -382,23 +388,23 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
 /// What a request's device may do (see access.rs and password.rs).
 struct Ctx {
     local: bool,
-    state: crate::access::State,
+    state: crate::login::access::State,
     config: Config,
-    status: crate::password::Status,
-    lock: crate::access::Lock,
+    status: crate::login::password::Status,
+    lock: crate::login::access::Lock,
 }
 
 /// The settings, the password's state, and the lock times now.
-fn lock_now(server: &Server) -> (Config, crate::password::Status, crate::access::Lock) {
+fn lock_now(server: &Server) -> (Config, crate::login::password::Status, crate::login::access::Lock) {
     // config.toml unreadable: the system's settings still count (a
     // password file, say).
     let config = session_config(server)
         .or_else(|_| crate::settings::Layers::load_system(&server.cli).and_then(|l| l.config()))
         .unwrap_or_default();
     let status = server.password.status(&config);
-    let lock = crate::access::Lock {
+    let lock = crate::login::access::Lock {
         epoch: status.epoch,
-        has_password: status.source != crate::password::Source::None,
+        has_password: status.source != crate::login::password::Source::None,
         device_secs: config.lock_after_days as u64 * 86400,
         kiosk_secs: config.kiosk_lock_minutes as u64 * 60,
     };
@@ -410,11 +416,11 @@ fn lock_now(server: &Server) -> (Config, crate::password::Status, crate::access:
 fn sweep(server: &Server) {
     let (_, _, lock) = lock_now(server);
     let ids: Vec<String> = server.conns.lock().unwrap().keys().cloned().collect();
-    let t = crate::access::now();
+    let t = crate::login::access::now();
     for id in ids {
         match server.access.get(&id) {
-            Some(d) if d.state(&lock, t) == crate::access::State::Ok => {
-                if d.kind != crate::access::Kind::Kiosk {
+            Some(d) if d.state(&lock, t) == crate::login::access::State::Ok => {
+                if d.kind != crate::login::access::Kind::Kiosk {
                     server.access.touch(&id, &lock);
                 }
             }

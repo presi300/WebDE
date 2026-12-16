@@ -27,12 +27,12 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .collect();
             // Saved layouts of sessions not running (layout.rs).
             let live: Vec<&str> = list.iter().filter_map(|s| s["id"].as_str()).collect();
-            let restorable: Vec<Value> = crate::layout::saved()
+            let restorable: Vec<Value> = crate::session::layout::saved()
                 .into_iter()
                 .filter(|l| !live.contains(&l.id.as_str()))
                 .map(|l| json!({"id": l.id, "name": l.name, "saved": l.saved, "mobile": l.mobile, "apps": l.apps.iter().map(|a| &a.name).collect::<Vec<_>>()}))
                 .collect();
-            json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
+            json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
         }
         ("POST", ["sessions"]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
@@ -69,7 +69,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("POST", ["host-apps", "close"]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let names: Vec<String> = args["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
-            let n = crate::hostapps::close(&server.dir, single_instance, &names);
+            let n = crate::server::hostapps::close(&server.dir, single_instance, &names);
             json_response(stream, "200 OK", &json!({"closed": n}))
         }
         ("POST", ["sessions", id, "close-apps"]) => {
@@ -105,7 +105,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         }
         // Forget a saved layout.
         ("DELETE", ["sessions", id, "layout"]) => {
-            crate::layout::remove(id);
+            crate::session::layout::remove(id);
             json_response(stream, "200 OK", &json!({"ok": true}))
         }
         ("DELETE", ["sessions", id]) => {

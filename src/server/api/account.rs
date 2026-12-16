@@ -2,21 +2,21 @@
 
 use super::*;
 
-pub(super) fn device_json(server: &Server, d: &crate::access::Device, current: &crate::access::Device, lock: &crate::access::Lock) -> Value {
+pub(super) fn device_json(server: &Server, d: &crate::login::access::Device, current: &crate::login::access::Device, lock: &crate::login::access::Lock) -> Value {
     let open = server.conns.lock().unwrap().get(&d.id).map_or(0, Vec::len);
-    let locks = d.kind != crate::access::Kind::Ticket;
+    let locks = d.kind != crate::login::access::Kind::Ticket;
     json!({
         "id": d.id, "name": d.name, "kind": d.kind, "browser": d.browser, "created": d.created, "last_seen": d.last_seen,
         "current": d.id == current.id, "open": open, "user": d.user, "method": d.method, "service": d.service, "expires": d.expires,
-        "state": d.state(lock, crate::access::now()),
+        "state": d.state(lock, crate::login::access::now()),
         "lock_after": if locks { d.lock_secs(lock) } else { 0 }, "lock_custom": d.lock_after != 0,
         "active": d.active.max(d.created),
     })
 }
 
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
-    use crate::access::State;
-    use crate::password::Source;
+    use crate::login::access::State;
+    use crate::login::password::Source;
     let Api { server, req, parts, body, device, ctx } = *a;
     let local = ctx.local;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
@@ -26,7 +26,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             json_response(
                 stream,
                 "200 OK",
-                &json!({"device": device_json(server, device, device, &ctx.lock), "local": local, "state": ctx.state, "password": ctx.status.source, "retry_at": retry, "min_password": crate::password::MIN_LEN}),
+                &json!({"device": device_json(server, device, device, &ctx.lock), "local": local, "state": ctx.state, "password": ctx.status.source, "retry_at": retry, "min_password": crate::login::password::MIN_LEN}),
             )
         }
         // The password, on a locked device.
@@ -64,7 +64,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 }
                 Source::None => {}
             }
-            if let Err(e) = crate::password::check_new(new) {
+            if let Err(e) = crate::login::password::check_new(new) {
                 return bad(stream, e);
             }
             let epoch = match server.password.set(new) {
@@ -100,14 +100,14 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             }
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let name = args["name"].as_str().unwrap_or("");
-            let token = match crate::access::new_link(&server.dir, name, crate::access::Kind::Device) {
+            let token = match crate::login::access::new_link(&server.dir, name, crate::login::access::Kind::Device) {
                 Ok(t) => t,
                 Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
             };
             let urls = link_urls(server.tls.is_some(), server.port, req.header("host"), &token);
-            let qr = urls.first().and_then(|u| crate::access::qr_svg(u));
+            let qr = urls.first().and_then(|u| crate::login::access::qr_svg(u));
             tracing::info!("login link made for a device named {name:?}");
-            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "expires": crate::access::now() + crate::access::LINK_TTL.as_secs(), "reachable": !server.loopback}))
+            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "expires": crate::login::access::now() + crate::login::access::LINK_TTL.as_secs(), "reachable": !server.loopback}))
         }
         ("POST" | "PATCH", ["devices", id]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
@@ -143,8 +143,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             json_response(stream, "200 OK", &json!({"ok": true}))
         }
         // A pairing code for a login service (see trust.rs).
-        ("POST", ["login-services"]) => match crate::trust::new_code(&server.dir) {
-            Ok(code) => json_response(stream, "200 OK", &json!({"code": code, "instance": server.trust.instance(), "expires": crate::access::now() + crate::trust::CODE_TTL.as_secs()})),
+        ("POST", ["login-services"]) => match crate::login::trust::new_code(&server.dir) {
+            Ok(code) => json_response(stream, "200 OK", &json!({"code": code, "instance": server.trust.instance(), "expires": crate::login::access::now() + crate::login::trust::CODE_TTL.as_secs()})),
             Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
         },
         // Unpair one: it can't log anyone in any more, and the devices it

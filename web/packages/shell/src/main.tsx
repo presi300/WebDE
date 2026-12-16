@@ -7,7 +7,7 @@ import { App } from './App';
 import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts, setWindowPolicy } from '@webde/client';
 import { choose } from './components/ui';
-import { LockScreen, LoginScreen } from './components/Devices';
+import { LockScreen, LoginScreen } from './components/login/Devices';
 import { installShortcuts } from './shell/shortcuts';
 import { openSettings } from './components/WebApps';
 import '@webde/client/base.css';

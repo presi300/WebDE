@@ -1,7 +1,7 @@
 // The shell: bars around the desktop, the sessions of this tab, and the
 // overlays (menus, dialogs, toasts).
 
-import { AuthHost } from './components/Auth';
+import { AuthHost } from './components/dialogs/Auth';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
@@ -9,8 +9,8 @@ import { useShell, type Edge } from './shell/config';
 import { applyTheme, MessageCard } from './kit';
 import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
-import { SessionDesktop } from './components/SessionDesktop';
-import { WindowSwitcher } from './components/WindowSwitcher';
+import { SessionDesktop } from './components/windows/SessionDesktop';
+import { WindowSwitcher } from './components/windows/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
 import { Notifications } from './components/Notifications';
