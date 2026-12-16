@@ -225,6 +225,10 @@ in the ways they look for:
 - **Wine, xterm** and other apps that go by neither come out small. For Wine, set the DPI
   in `winecfg` (Graphics): 96 times the scale. WebDE doesn't change Wine's settings.
 - **Games** in full screen see the screen's real size, and are offered the smaller ones too.
+  They keep the size they started with: while an X11 window is full screen, or any Wine or
+  Proton app is open, X doesn't follow a new scale, and pictures are scaled to fit instead.
+  (Proton's games never hear of a new screen size, and would go on in a corner of it.) To
+  play at a new resolution, start the game again.
 - Mouse pointers that an app loads at the size for 1×, as most do, are shown at that size.
 
 On a screen at 1×, apps are told nothing. `session.sharp_x11 = false` (Settings → Apps →

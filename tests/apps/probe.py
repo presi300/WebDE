@@ -6,7 +6,8 @@ Usage: probe.py DIR [TITLE]
 It shows one window (title TITLE, default "probe"; app id `webde-probe`)
 with a button, and reads commands, one per line, from the FIFO DIR/ctl (made
 if missing). It appends what happens to DIR/log, one line each, so a test can
-wait for it. Run it with GDK_BACKEND=x11 to test X11 apps the same way.
+wait for it. Run it with GDK_BACKEND=x11 to test X11 apps the same way, and
+with PROBE_CLASS set for another X11 class than GTK's (Wine's end in ".exe").
 
 Commands:
   unmenu             closes the menu a right click opened (on Wayland an
@@ -72,6 +73,8 @@ def log(*a):
 
 
 GLib.set_prgname("webde-probe")
+if "PROBE_CLASS" in os.environ:
+    Gdk.set_program_class(os.environ["PROBE_CLASS"])
 win = Gtk.Window(title=TITLE)
 win.set_default_size(400, 300)
 button = Gtk.Button(label="Probe")

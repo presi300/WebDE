@@ -246,6 +246,49 @@ def test_x11_follows_a_new_scale(page):
     assert not sizes or sizes[-1] == (400, 300), sizes
 
 
+def screen_of(page, app, scale):
+    """X's screen is this one's pixels at that scale."""
+    page.until(lambda: ask(app, "screen")[:2] == [round(side * scale) for side in SCREEN], 5, f"the screen to be at {scale}")
+
+
+def test_a_full_screen_game_keeps_its_resolution(page):
+    """Games don't follow a new one: they'd go on in a corner of the screen.
+    Its picture is scaled to fill it, until it leaves full screen."""
+    set_scale(page, 1.25)
+    app = Probe(page, "probe", x11=True)
+    page.place(app.id, 0, 0)
+    page.resize(app.id, SCREEN, fullscreen=True)
+    page.pump(1)
+    screen_of(page, app, 1.25)
+    since = page.mark()
+    log = app.mark()
+    set_scale(page, 1.5)
+    page.pump(1)
+    screen_of(page, app, 1.25)
+    assert not [line for line in app.lines(log) if line.startswith("size ")], "it was resized"
+    # It's still the whole screen, for the page and for the mouse.
+    assert all((m["w"], m["h"]) == SCREEN for m in page.seen[since:] if m.get("t") == "geometry" and m["id"] == app.id)
+    page.send({"t": "motion", "id": app.id, "x": 800, "y": 400, "dx": 0, "dy": 0})
+    page.pump(0.3)
+    assert ask(app, "pointer")[:2] == [1000, 500]
+    page.resize(app.id, (400, 300))
+    screen_of(page, app, 1.5)
+    assert ask(app, "scale")[1] == round(96 * 1.5)
+
+
+def test_wine_keeps_the_screen_it_started_with(page):
+    """Proton's games never hear of a new one, even in a window, so it's kept
+    until the last of them has gone."""
+    set_scale(page, 1.25)
+    other = Probe(page, "other", x11=True)
+    wine = Probe(page, "game", x11=True, x11_class="game.exe")
+    set_scale(page, 1.5)
+    page.pump(1)
+    screen_of(page, other, 1.25)
+    page.close_window(wine.id)
+    screen_of(page, other, 1.5)
+
+
 def test_x11_scrolls_alike_at_any_scale(page):
     """An app makes each step as big as the scale asks for by itself."""
     app = Probe(page, "probe", x11=True)

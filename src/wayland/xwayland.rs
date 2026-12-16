@@ -129,18 +129,49 @@ impl State {
 const DPI: f64 = 96.0;
 
 impl State {
-    /// How many of X11's pixels one logical pixel is: what Wayland apps are
-    /// told too (Settings → Streaming → Resolution included).
-    pub fn x11_scale(&self) -> f64 {
+    /// The scale X11 should be at: what Wayland apps are told too (Settings →
+    /// Streaming → Resolution included).
+    fn x11_scale_wanted(&self) -> f64 {
         if self.config.session.sharp_x11 { self.output_scale() } else { 1.0 }
+    }
+
+    /// Whether X has to keep the scale it's at, and with it its screen's size
+    /// in pixels: games don't follow a new one, and would go on drawing at the
+    /// old size, in a corner of a black screen. (Scaled, their picture fills
+    /// it.) That's any window that's full screen; and Wine's even when they
+    /// aren't, as Proton never hears of a new size and would go full screen
+    /// at the old one.
+    fn x11_holds_scale(&self) -> bool {
+        self.x11_windows.iter().any(|x| x.alive() && (x.is_fullscreen() || is_wine(&x.class())))
     }
 
     /// Have smithay convert everything between us and X. It has to know
     /// before Xwayland hears of the screen's new size.
-    pub fn scale_x11_client(&self) {
-        if let Some(data) = self.x11_client.as_ref().and_then(|c| c.get_data::<XWaylandClientData>()) {
-            data.compositor_state.set_client_scale(self.x11_scale());
+    pub fn scale_x11_client(&mut self) {
+        let wanted = self.x11_scale_wanted();
+        if wanted != self.x11_scale {
+            if self.x11_holds_scale() {
+                tracing::debug!("X11 apps stay at {} (not {wanted}): a game or a Wine app is open", self.x11_scale);
+            } else {
+                self.x11_scale = wanted;
+            }
         }
+        if let Some(data) = self.x11_client.as_ref().and_then(|c| c.get_data::<XWaylandClientData>()) {
+            data.compositor_state.set_client_scale(self.x11_scale);
+        }
+    }
+
+    /// What kept X at an old scale may be gone: go to the screen's.
+    pub fn release_x11_scale(&mut self) {
+        if self.x11_scale == self.x11_scale_wanted() || self.x11_holds_scale() {
+            return;
+        }
+        self.scale_x11_client();
+        // Nothing about the screen changed, but its size is another for X.
+        for output in [&self.output, &self.desk_output] {
+            output.change_current_state(output.current_mode(), None, None, None);
+        }
+        self.follow_x11_scale();
     }
 
     /// The screen's scale changed: tell the apps, and give the open windows
@@ -161,7 +192,7 @@ impl State {
     /// user has set up, as ever.
     /// Whether there was something new to tell.
     fn tell_x11_scale(&mut self) -> bool {
-        let scale = self.x11_scale();
+        let scale = self.x11_scale;
         let Some(xwm) = self.xwm.as_mut().filter(|_| scale != self.x11_told) else { return false };
         self.x11_told = scale;
         let (whole, dpi) = gtk_scale(scale);
@@ -184,6 +215,13 @@ impl State {
     }
 }
 
+/// Whether an X11 window's class is one of Wine's: a program's file name, or
+/// what Proton calls a game.
+fn is_wine(class: &str) -> bool {
+    let class = class.to_ascii_lowercase();
+    class.ends_with(".exe") || class.starts_with("steam_app_") || class == "steam_proton"
+}
+
 /// The cursor themes' size, unless Settings → Appearance says another.
 const CURSOR_SIZE: f64 = 24.0;
 
@@ -192,7 +230,7 @@ impl State {
     /// screen: not at all (1), but X11 apps mostly load theirs at the size for
     /// 1× whatever the scale, and those would be too small to see.
     pub fn x11_cursor_scale(&self, cursor: &WlSurface) -> f64 {
-        let scale = self.x11_scale();
+        let scale = self.x11_scale;
         if self.x11_client.is_none() || cursor.client() != self.x11_client {
             return 1.0;
         }
@@ -415,6 +453,7 @@ impl XwmHandler for State {
             self.remove_window_by_id(id);
         }
         self.x11_windows.retain(|x| !same(x, &window));
+        self.release_x11_scale();
     }
 
     fn configure_request(
@@ -658,6 +697,12 @@ mod tests {
     fn scales_for_gtk() {
         let told: Vec<_> = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0].map(gtk_scale).into();
         assert_eq!(told, [(1, 96), (1, 120), (1, 144), (2, 168), (2, 192), (2, 240), (3, 288)]);
+    }
+
+    #[test]
+    fn wines_windows() {
+        assert!(["Warframe.x64.exe", "EXPLORER.EXE", "steam_app_230410", "steam_proton"].iter().all(|c| is_wine(c)));
+        assert!(!["steam", "firefox", "Code", ""].iter().any(|c| is_wine(c)));
     }
 
     #[test]

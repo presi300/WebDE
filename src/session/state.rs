@@ -282,6 +282,9 @@ pub struct State {
     pub x11_windows: Vec<X11Surface>,
     /// Xwayland's own connection.
     pub x11_client: Option<Client>,
+    /// How many of X11's pixels one logical pixel is: the screen's scale,
+    /// except while something needs the old one (see `x11_holds_scale`).
+    pub x11_scale: f64,
     /// The scale X11 apps were last told (1: nothing yet).
     pub x11_told: f64,
     /// When that last changed with apps open.

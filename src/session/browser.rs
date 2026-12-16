@@ -443,7 +443,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
             // X11 apps scroll by steps, which they make as big as the scale
             // asks for themselves; smithay would make each bigger again.
             let x11 = state.pointer.win.and_then(|id| state.win(id)).is_some_and(|w| w.x11().is_some());
-            let steps = if x11 { state.x11_scale() } else { 1.0 };
+            let steps = if x11 { state.x11_scale } else { 1.0 };
             let mut f = AxisFrame::new(time).source(if discrete { AxisSource::Wheel } else { AxisSource::Finger });
             for (axis, v) in [(Axis::Horizontal, dx / steps), (Axis::Vertical, dy / steps)] {
                 if v != 0.0 {
@@ -534,6 +534,9 @@ pub fn handle_msg(state: &mut State, msg: In) {
                 let _ = x.set_maximized(maximized && !fullscreen);
                 let _ = x.set_fullscreen(fullscreen);
                 let _ = x.configure(Rectangle::new(win.pos, (w.max(1), h.max(1)).into()));
+                if !fullscreen {
+                    state.release_x11_scale();
+                }
             }
             if let Some(WinKind::Toplevel(t)) = state.win(id).map(|w| &w.kind) {
                 t.with_pending_state(|s| {

@@ -291,6 +291,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         xwayland_restarts: Default::default(),
         x11_windows: Vec::new(),
         x11_client: None,
+        x11_scale: 1.0,
         x11_told: 1.0,
         x11_scaled: None,
         xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh),

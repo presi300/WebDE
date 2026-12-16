@@ -62,11 +62,15 @@ class Probe(App):
     # A point in its window, below its button.
     BODY = (200, 220)
 
-    def __init__(self, page, name, x11=False):
+    def __init__(self, page, name, x11=False, x11_class=None):
+        """`x11_class`: another than GTK's own."""
         if x11:
             page.wait_for_x11()
+        env = f"GDK_BACKEND={'x11' if x11 else 'wayland'}"
+        if x11_class:
+            env += f" PROBE_CLASS={x11_class}"
         since = page.mark()
-        super().__init__(page, name, "probe.py", name, env=f"GDK_BACKEND={'x11' if x11 else 'wayland'}")
+        super().__init__(page, name, "probe.py", name, env=env)
         self.window = page.expect(message("new_toplevel", title=name), 15, f"{name}'s window", since)
         self.id = self.window["id"]
         page.wait_frame(self.id, what=f"a frame of {name}")
