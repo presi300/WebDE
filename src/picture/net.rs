@@ -7,6 +7,9 @@
 //! Data is queuing when round trips exceed the base latency by more than a
 //! frame's own size explains, for a while (Wi-Fi's brief spikes don't
 //! count); then frames slow down and get smaller until the queue drains.
+//! Only with enough of our data on its way to make one, though: an answer
+//! to next to nothing is late for another reason (Wi-Fi naps between
+//! packets, up to 100 ms).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -40,6 +43,9 @@ const INITIAL_MIN_RTT: Duration = Duration::from_millis(20);
 /// `CONGESTION_HOLD` is congestion, not one late frame.
 const QUEUE_LIMIT: Duration = Duration::from_millis(30);
 const CONGESTION_HOLD: Duration = Duration::from_millis(150);
+/// With fewer bytes on their way, a late answer isn't a queue of ours. (Not
+/// more: on a slow link frames are small, and a few of them are a queue.)
+const QUEUE_BYTES: usize = 16_000;
 /// Once congested, only throughput samples this recent still count.
 const CONGESTED_RATE_WINDOW: Duration = Duration::from_secs(1);
 
@@ -134,7 +140,9 @@ impl Net {
     /// acknowledging it (decoding, drawing). That's not the network's
     /// doing, so it's left out: a slow decoder (Firefox) must lower the
     /// frame rate, not make the link look congested and the picture worse.
-    pub fn on_ack(&mut self, sent: Instant, bytes: usize, held: Duration, now: Instant) {
+    /// `on_the_way`: the bytes of every window's unacknowledged frames, this
+    /// one's included.
+    pub fn on_ack(&mut self, sent: Instant, bytes: usize, on_the_way: usize, held: Duration, now: Instant) {
         let now = now.checked_sub(held).filter(|t| *t > sent).unwrap_or(sent);
         let rtt = now - sent;
         self.note_rtt(now, rtt);
@@ -173,7 +181,7 @@ impl Net {
         }
         // Queuing: what's left after the frame's own transmission time.
         let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
-        let q = beyond.saturating_sub(own);
+        let q = if on_the_way < QUEUE_BYTES { Duration::ZERO } else { beyond.saturating_sub(own) };
         self.queue = self.queue.mul_f64(0.75) + q.mul_f64(0.25);
         // A lasting queue (not one late frame) is congestion.
         let limit = QUEUE_LIMIT.max(self.min_rtt);
@@ -188,6 +196,20 @@ impl Net {
             self.congested_since = None;
             self.congested = false;
         }
+    }
+
+    /// Nothing is on its way to the browser: no queue either. (Otherwise
+    /// only the next acknowledgement would tell, and with every window still
+    /// there's none.)
+    pub fn idle(&mut self) {
+        self.queue = Duration::ZERO;
+        self.congested_since = None;
+        self.congested = false;
+    }
+
+    /// The usual round trip lately, with the frames themselves in it.
+    pub fn round_trip(&self) -> Duration {
+        self.rtt
     }
 
     /// Bandwidth to plan with: the estimate, within the user's cap.
@@ -242,6 +264,7 @@ mod tests {
         let carry = |bytes: usize| Duration::from_secs_f64(bytes as f64 * 8.0 / kbps / 1000.0);
         let bytes = (video_kbps * 1000.0 / 60.0 / 8.0) as usize;
         let mut free = start;
+        let mut arrivals = Vec::new();
         for i in 0..480u32 {
             let sent = start + frame * i;
             let go = free.max(sent);
@@ -250,9 +273,40 @@ mod tests {
             }
             free = go + carry(bytes);
             let delay = if late > 0 && i % late == 0 { Duration::from_millis(6) } else { Duration::ZERO };
-            net.on_ack(sent, bytes, Duration::ZERO, free + base + delay);
+            let arrives = free + base + delay;
+            arrivals.push(arrives);
+            let on_the_way = arrivals.iter().filter(|t| **t > sent).count() * bytes;
+            net.on_ack(sent, bytes, on_the_way, Duration::ZERO, arrives);
         }
         net
+    }
+
+    #[test]
+    fn a_napping_radio_is_no_congestion() {
+        // A clock's window, over Wi-Fi: a little every 400 ms, answered
+        // whenever the radio wakes up.
+        let mut net = Net::new(StreamConfig::default());
+        let start = Instant::now();
+        for i in 0..60u32 {
+            let sent = start + Duration::from_millis(400) * i;
+            let late = Duration::from_millis(3 + (i as u64 * 37) % 100);
+            net.on_ack(sent, 300, 300, Duration::ZERO, sent + late);
+            assert!(!net.congested, "after {i}");
+        }
+    }
+
+    #[test]
+    fn a_small_video_can_still_congest_a_slow_link() {
+        let net = net_after(2_000.0, 40, 3_000.0, 0);
+        assert!(net.congested);
+    }
+
+    #[test]
+    fn congestion_ends_with_the_traffic() {
+        let mut net = net_after(20_000.0, 10, 30_000.0, 0);
+        assert!(net.congested);
+        net.idle();
+        assert!(!net.congested);
     }
 
     #[test]

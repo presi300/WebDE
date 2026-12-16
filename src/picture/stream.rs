@@ -301,8 +301,14 @@ impl WinStream {
         }
     }
 
-    /// The browser showed frame `seq`.
-    pub fn ack(&mut self, seq: u32, held: Duration, net: Option<&mut Net>) {
+    /// Bytes sent that the browser hasn't acknowledged.
+    pub fn on_the_way(&self) -> usize {
+        self.sent.iter().map(|s| s.2).sum()
+    }
+
+    /// The browser showed frame `seq`. `net`: the connection, and the bytes
+    /// of every window on their way (`on_the_way`).
+    pub fn ack(&mut self, seq: u32, held: Duration, net: Option<(&mut Net, usize)>) {
         if seq.wrapping_sub(self.acked_seq) as i32 <= 0 {
             return;
         }
@@ -317,9 +323,9 @@ impl WinStream {
             if bytes > 0 && took > self.log.waits.ack.0 {
                 self.log.waits.ack = (took, held);
             }
-            if let Some(n) = net.as_deref_mut()
+            if let Some((n, on_the_way)) = net.as_mut()
                 && bytes > 0 {
-                n.on_ack(t, bytes, held, Instant::now());
+                n.on_ack(t, bytes, *on_the_way, held, Instant::now());
             }
         }
     }

@@ -575,8 +575,9 @@ pub fn handle_msg(state: &mut State, msg: In) {
         In::Pong { n } => state.net.on_pong(n, std::time::Instant::now()),
         In::Ack { id, seq, held } => {
             let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));
+            let on_the_way = state.windows.iter().map(|w| w.stream.on_the_way()).sum();
             if let Some(w) = state.windows.iter_mut().find(|w| w.id == id) {
-                w.stream.ack(seq, held, Some(&mut state.net));
+                w.stream.ack(seq, held, Some((&mut state.net, on_the_way)));
             }
             release_window(state, id);
             state.queue_pump();

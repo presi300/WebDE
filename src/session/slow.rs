@@ -8,7 +8,8 @@
 //! nothing. The answer goes to the page with `net`, and to the log with the
 //! numbers behind it.
 //!
-//! An app that draws little isn't slow: most have nothing to draw. Only one
+//! Waiting alone isn't slow: frames that all came out, evenly, may have
+//! waited a little each. An app that draws little isn't slow: most have nothing to draw. Only one
 //! that's full screen (or says it's a game or a video) and had been drawing
 //! steadily is, and only once it goes on drawing afterwards: it may just
 //! have stopped.
@@ -23,13 +24,17 @@ use crate::picture::frame_log::Second;
 
 /// The share of a second frames may wait, all together, before it counts.
 const WAITED: f64 = 0.15;
+/// Frames that stopped for this long are missed, however many the rest of
+/// the second had.
+const HITCH: Duration = Duration::from_millis(120);
 /// The main loop being this late holds up every window.
 const LOOP_LATE: Duration = Duration::from_millis(150);
 /// Busy from here up (%): nothing is left for who needs more.
 const GPU_FULL: f64 = 93.0;
 const CPU_FULL: f64 = 90.0;
-/// An app below this share of the frame rate cap is slow...
-const APP_SLOW: f64 = 0.85;
+/// From this share of the frame rate cap up, nothing is missing. An app
+/// below it is slow...
+const FULL_RATE: f64 = 0.85;
 /// ...if it had been drawing for as many seconds without a pause (scrolling
 /// through a page in full screen isn't a slow game)...
 const STEADY_SECONDS: u32 = 5;
@@ -40,8 +45,9 @@ const PAUSE: Duration = Duration::from_secs(2);
 /// Rates films and capped games run at, evenly: that's not slow.
 const USUAL_FPS: [f64; 6] = [24.0, 25.0, 30.0, 40.0, 48.0, 50.0];
 /// The page's frames that were never seen: as many, and this share, count.
+/// (Pictures and refreshes drift past each other, so a few always are.)
 const SKIPPED: u32 = 5;
-const SKIPPED_SHARE: f64 = 0.1;
+const SKIPPED_SHARE: f64 = 0.25;
 /// The page is told of the last slowdown for this long.
 const REMEMBER: Duration = Duration::from_secs(600);
 /// A slowdown after a quiet spell this long is a new one, for the log.
@@ -125,8 +131,19 @@ fn blame(trouble: Trouble, load: Load) -> (Cause, bool) {
     }
 }
 
+/// Whether `frames` of that second are all there should be: the cap's worth,
+/// or a film's, evenly.
+fn full_rate(s: &Second, frames: u32, max_fps: u32) -> bool {
+    let fps = frames as f64 / s.secs;
+    let even = s.gap.as_secs_f64() < 1.6 / fps.max(1.0);
+    fps >= max_fps as f64 * FULL_RATE || even && USUAL_FPS.iter().any(|u| (fps - u).abs() <= 1.5)
+}
+
 /// What a window's frames waited for, if it was too much.
-fn waited(s: &Second, software: bool) -> Option<Trouble> {
+fn waited(s: &Second, software: bool, max_fps: u32) -> Option<Trouble> {
+    if full_rate(s, s.sent, max_fps) && s.gap < HITCH {
+        return None;
+    }
     let much = Duration::from_secs_f64(s.secs * WAITED);
     if s.encoder >= much {
         Some(Trouble::Encoder { software })
@@ -141,10 +158,7 @@ fn waited(s: &Second, software: bool) -> Option<Trouble> {
 
 /// Whether an app that should keep drawing drew too little.
 fn app_slow(s: &Second, max_fps: u32) -> bool {
-    let fps = s.drawn as f64 / s.secs;
-    let even = s.gap.as_secs_f64() < 1.6 / fps.max(1.0);
-    let usual = even && USUAL_FPS.iter().any(|u| (fps - u).abs() <= 1.5);
-    fps < max_fps as f64 * APP_SLOW && !usual && s.gap < PAUSE
+    !full_rate(s, s.drawn, max_fps) && s.gap < PAUSE
 }
 
 /// What the page's screen made of the last second's video (its `shown`).
@@ -229,7 +243,7 @@ impl Slow {
                 steady = 0;
             }
         }
-        let waited = waited(s, software);
+        let waited = waited(s, software, max_fps);
         if let Some(trouble) = waited {
             self.find(trouble, Some(id), s.to_string());
         }
@@ -370,6 +384,9 @@ mod tests {
         assert_eq!(found(&[s(0, 300, (80, 70))]), Some(Trouble::Browser));
         assert_eq!(found(&[s(0, 300, (80, 5))]), Some(Trouble::Answers));
         assert_eq!(found(&[s(60, 60, (80, 5))]), None);
+        assert_eq!(found(&[Second { encoder: MS * 170, ..second(59, 25) }]), None, "nothing was lost");
+        assert_eq!(found(&[Second { encoder: MS * 170, ..second(30, 35) }]), None, "nor of a film");
+        assert_eq!(found(&[Second { encoder: MS * 170, ..second(53, 180) }]), Some(Trouble::Encoder { software: false }), "a hitch");
     }
 
     #[test]
@@ -389,8 +406,9 @@ mod tests {
     fn frames_never_seen() {
         let shown = |skipped, bunched| Shown { drawn: 60, refreshes: 60, skipped, bunched }.trouble();
         assert_eq!(shown(1, 0), None);
-        assert_eq!(shown(12, 1), Some(Trouble::Screen));
-        assert_eq!(shown(12, 11), Some(Trouble::Bunched));
+        assert_eq!(shown(11, 7), None, "pictures drifting past the refreshes");
+        assert_eq!(shown(18, 1), Some(Trouble::Screen));
+        assert_eq!(shown(18, 16), Some(Trouble::Bunched));
     }
 
     #[test]

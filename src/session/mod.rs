@@ -201,6 +201,9 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     handle.insert_source(Timer::from_duration(NET_STATS_EVERY), |_, _, state| {
         if state.web.is_some() {
             let now = Instant::now();
+            if state.windows.iter().all(|w| w.stream.unacked() == 0) {
+                state.net.idle();
+            }
             if state.visible {
                 state.slow.tick(now, state.net.congested, state.gpu.as_ref().map(|g| g.path.as_path()));
             } else {
