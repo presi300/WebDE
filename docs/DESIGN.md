@@ -76,7 +76,9 @@ Rules:
   that sit in their container get no shadow. Separate them with a surface change or
   spacing first, and a `--border` line only when that isn't enough.
 - **Blur is optional.** People can turn it off (`:root.no-blur`), so a surface must read
-  well solid. Don't design anything that depends on it.
+  well solid. Don't design anything that depends on it. What sets a `backdrop-filter` or a
+  see-through background of its own, not through `--blur` and `--surface`, needs its own
+  `:root.no-blur` rule.
 - **Spacing** is the `--space-*` scale. Related things sit closer than unrelated ones:
   `--space-2` inside a group, `--space-4` to `--space-5` between groups.
 - **Touch targets** are at least `--control-h`. On the mobile shell, at least 44 px.

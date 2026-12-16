@@ -54,6 +54,15 @@ test.describe('a session for a phone', () => {
     expect(await settings.getAttribute('aria-pressed')).toBeNull();
   });
 
+  test('is solid without translucent panels', async ({ desktop: { page } }) => {
+    await page.evaluate(() => webde.shell.update((c) => { c.theme.blur = false; return c; }));
+    const look = (of: string) => page.locator(of).evaluate((el) => { const { backgroundColor, backdropFilter } = getComputedStyle(el); return [backgroundColor, backdropFilter]; });
+    const solid = [expect.stringMatching(/^rgb\(/), 'none'];
+    expect(await look('.m-home')).toEqual(solid);
+    await page.getByTitle('Open apps').click();
+    expect(await look('.m-switcher')).toEqual(solid);
+  });
+
   test('its app switcher has a card per window, which closes it', async ({ desktop }) => {
     const { page } = desktop;
     await page.locator('.m-clock').click();

@@ -107,3 +107,27 @@ test('the order of the bar’s widgets is changed by keyboard and by dragging', 
   await page.mouse.up();
   await expect(names).toHaveText(before);
 });
+
+// Blurring what's behind them is most of what drawing the shell costs a
+// browser without a GPU.
+test('without translucent panels nothing is see-through, nor blurred', async ({ desktop, page }) => {
+  await desktop.openTerminal();
+  await desktop.settings.search.fill('transparency');
+  await desktop.settings.body.locator('[data-setting="theme.blur"]').getByRole('switch').click();
+  const glass = () => page.evaluate(() => [...document.querySelectorAll('body *')]
+    .filter((el) => getComputedStyle(el).backdropFilter !== 'none').map((el) => el.className));
+  const background = (of: string) => page.locator(of).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const solid = /^rgb\(/;
+
+  expect(await glass()).toEqual([]);
+  expect(await background('.bar')).toMatch(solid);
+  await desktop.openLauncher();
+  expect(await glass()).toEqual([]);
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Meta+w');
+  await expect(page.locator('.overview')).toBeVisible();
+  expect(await glass()).toEqual([]);
+  expect(await background('.overview')).toMatch(solid);
+  await page.keyboard.press('Escape');
+});

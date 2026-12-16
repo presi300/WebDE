@@ -355,6 +355,8 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 
 /* App switcher */
 .m-switcher { position: absolute; inset: 0; z-index: 80000; background: rgba(0, 0, 0, 0.55); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow-y: auto; touch-action: pan-y; padding: var(--space-4) var(--space-3) 70px; }
+/* (Dark in the light theme too: what they show on it is white.) */
+:root.no-blur :is(.m-home, .m-switcher) { background: #121218; }
 .m-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-4); }
 .m-card { border-radius: var(--radius); background: var(--surface-solid); color: var(--text); box-shadow: var(--shadow-lg); transition: transform 0.15s, opacity 0.15s; touch-action: pan-y; --wcard-w: 100%; }
 .m-card .k-wcard-still { aspect-ratio: auto; }

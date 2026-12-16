@@ -906,7 +906,8 @@ other) or by right-clicking bars, the desktop, icons and title bars:
 - **Desktop**: app shortcuts (from the app menu, "Add to desktop", or any command),
   arranged by dragging; widgets (clock, sticky note, stream monitor).
 - **Appearance**: dark/light theme, accent colour, wallpaper (presets, a colour or an image
-  URL), window corner radius, title bar button side, text size, translucency, animations
+  URL), window corner radius, title bar button side, text size, translucent panels (off: the
+  whole shell is drawn solid, for browsers that draw slowly), animations
   (windows opening, closing and minimizing, menus, dialogs, the mobile shell; off when
   the system asks for reduced motion), font, cursor theme and size (the shell's cursors and
   apps' named ones are drawn from the theme; new apps get `XCURSOR_THEME`/`XCURSOR_SIZE`

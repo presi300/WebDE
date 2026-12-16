@@ -65,7 +65,7 @@ export const appearance: SettingDef[] = [
   },
   {
     id: 'theme.blur', section: 'appearance', group: 'Style', scope: 'shell', label: 'Translucent panels',
-    description: 'Frosted-glass bars and menus. Uses more GPU.', words: 'blur glass transparency transparent',
+    description: 'Frosted-glass bars, menus and All windows. Turn it off if the desktop feels slow.', words: 'blur glass transparency transparent effects performance slow gpu',
     ...shellToggle((c) => c.theme.blur, (c, v) => { c.theme.blur = v; }),
   },
   {
