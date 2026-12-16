@@ -138,12 +138,12 @@ How to run and write them: [tests/README.md](../tests/README.md).
      clean;
    - `cargo test --workspace`;
    - `cd web && npm run typecheck`;
-   - the wire tests, the shell test and the default shell test (`tests/wire.sh`,
-     `tests/shell.sh`, `tests/ui.sh`; each runs alone too).
+   - the wire tests and the browser tests (`tests/wire.sh`, `tests/browser.sh`; each runs
+     alone too).
 2. A new thing a session does for apps gets a test in `tests/wire/session/` (with a test app
    in `tests/apps/` if needed); a fixed bug gets one where it can.
 3. Anything the default shell does: run it in a browser against a WebDE on a spare port,
-   and give what can be checked a step in the default shell test (`tests/ui_test.py`).
+   and give what can be checked a test in `tests/browser/default-shell/`.
    Changes to the client library: SHELLS.md updated for anything a shell uses.
 4. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
    the change moves where something lives.

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
 # the release build without warnings, the page's size budget, clippy, the
-# unit tests, the web client's typecheck, then the wire tests (tests/wire),
-# the shell test and the default shell test, each with WebDEs of its own on
-# spare ports (tests/README.md). Run inside `nix develop`:
+# unit tests, the web client's typecheck, then the wire tests (tests/wire) and
+# the browser tests (tests/browser), each with WebDEs of its own on spare
+# ports (tests/README.md). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
 # It runs everything and lists what failed at the end.
 cd "$(dirname "$0")/.."
@@ -47,8 +47,7 @@ run clippy cargo clippy --workspace --all-targets --quiet -- -D warnings
 run unit cargo test --workspace --quiet
 run typecheck sh -c 'cd web && npm run typecheck --silent'
 run wire ./tests/wire.sh -n 6
-run shell ./tests/shell.sh
-run ui ./tests/ui.sh
+run browser ./tests/browser.sh
 
 if [ -n "$failed" ]; then
     echo "FAILED:$failed"

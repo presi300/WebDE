@@ -35,6 +35,6 @@ The essentials:
 - Tests must not change anything user-wide (sound volumes, settings, files outside their
   own folders).
 - Before calling work done: `nix develop -c ./tests/all.sh` (build without warnings,
-  clippy, unit tests, typecheck, the wire, shell and default shell tests). For changes to the
+  clippy, unit tests, typecheck, the wire and browser tests). For changes to the
   default shell, also run it in a browser against your own WebDE.
 - New files need `git add` before a Nix build.

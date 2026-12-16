@@ -1,0 +1,15 @@
+{
+  "name": "webde-browser-tests",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "WebDE in a real browser, with Playwright (see tests/README.md).",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

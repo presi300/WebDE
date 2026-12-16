@@ -1,0 +1,9 @@
+{
+  "extends": "../../web/tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "noUnusedParameters": false
+  },
+  "include": ["."]
+}

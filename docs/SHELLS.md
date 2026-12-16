@@ -20,7 +20,7 @@ For apps (what WebDE runs inside a shell, and how they fit in) see [APPS.md](APP
 - **The default shell** (`web/packages/shell`, `@webde/shell`): a Vite + React app built on
   the library. The full-featured reference: when unsure how something is done, look there.
 - **The example shell** (`web/examples/minimal-shell`): the library alone, no framework.
-  `tests/shell.sh` builds it and drives it in a browser, so it stays working.
+  `tests/browser.sh` builds it and drives it in a browser, so it stays working.
 
 The library isn't published to npm yet (its API is settling); a shell lives in the `web/`
 npm workspace (add its folder to `workspaces` in `web/package.json`) and depends on
@@ -234,7 +234,7 @@ WebDE), then open the login link WebDE printed with the dev server's address ins
 **As it will be served**: `npm run build` in your shell's folder, then start WebDE with
 `--shell-dir path/to/dist`.
 
-**Testing**: [`tests/shell_test.py`](../tests/shell_test.py) drives the example in headless
-Chromium through the DevTools protocol (log in, open an app, move it, type into it, close
-it, settings, no page errors); copy it for your own shell. Run it with
-`nix develop -c ./tests/shell.sh`.
+**Testing**: [`minimal-shell.spec.ts`](../tests/browser/example-shell/minimal-shell.spec.ts)
+uses the example in headless Chromium (log in, open an app, move it, type into it, close it,
+settings, no page errors); copy it for your own shell. Run it with
+`nix develop -c ./tests/browser.sh minimal-shell`.

@@ -314,8 +314,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 - `nix/`: package, NixOS module, login-screen session
 - `contrib/`: a systemd unit
 - `tests/`: every check in one command (`tests/all.sh`), the tests without a browser
-  (`tests/wire/`), those in one (`tests/shell_test.py`, `tests/ui_test.py`) and the apps they
-  run (`tests/apps/`); see [tests/README.md](../tests/README.md)
+  (`tests/wire/`), those in one (`tests/browser/`) and the apps they run
+  (`tests/apps/`); see [tests/README.md](../tests/README.md)
 - `web/examples/minimal-shell/`: the example shell (see SHELLS.md)
 - `fuzz/`: the cargo-fuzz target for `parse.rs`
 - `examples/`: encoder benchmarks
@@ -343,36 +343,16 @@ folders; none touches a running WebDE or anything user-wide.
   logout check.
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
-- **`nix develop -c ./tests/shell.sh`** builds the example shell and WebDE, serves the
-  shell with `shell_dir` and drives it in headless Chromium: logging in, an app window
-  (placed by the shell's window policy, started with the shell's own settings) that draws,
-  moves, takes keys and closes, saving the shell's settings, and no page errors. It tests
-  the client library as a shell uses it.
-- **`nix develop -c ./tests/ui.sh`** builds WebDE and drives the default shell in headless
-  Chromium (`tests/ui_test.py`): the app menu opens with its search focused and filters,
-  and works by keyboard (Alt+F1 and Super, through the shortcut registry, categories, Enter, the Frequent row, WebDE's
-  own entries, the empty state);
-  the status menu shows the connection and opens Settings, which has every section; its
-  search finds
-  settings across sections (choices and advanced ones too), marks the words, shows an empty
-  state, clears with Escape and shows the first result with Enter; Advanced unfolds; a
-  system setting changed in the results is saved to config.toml with the Save bar and
-  reset; a shell setting applies at once; the desktop's "Change wallpaper…" opens at that
-  setting; the kiosk's settings (with its answers faked in the page) show and send changes; the
-  Streaming section shows live numbers, keeps a quality picked on its cards, and its
-  resolution slider makes an app draw at a quarter of the pixels and back;
-  the task manager starts a pinned app, marks its windows, opens another on a middle-click,
-  shows the windows with stills on hover (without taking the keyboard) and lists them on a
-  click, closes one from its preview, and switches to a button per window; window buttons
-  sit on the left and leave the keyboard with the app; the title bar's menu works by
-  keyboard; a rename dialog takes Enter and Escape; an app's file dialog lists, selects by
-  keyboard, finds a folder below by searching, opens it, goes up and returns the file; an
-  app's notification shows its actions and can be dismissed; desktop widgets are added and
-  removed from their menus; the launcher opens the system monitor, which finds a process by its command
-  line and ends it with Delete, ends an app from its menu, shows a resource in detail and
-  marks this tab's session; an authentication prompt
-  (faked in the page) takes the password with Enter; the session picker opens a session; a
-  mobile session shows its home screen and quick settings; a password change elsewhere locks
-  the browser, whose lock screen refuses a wrong password and takes the right one; without
-  its cookie the browser shows the login screen; no page errors. Other changes to the default shell are also checked by running it in a
-  browser against a WebDE on a spare port.
+- **`nix develop -c ./tests/browser.sh`**: the web client, in headless Chromium.
+  - `tests/browser/default-shell/` uses the default shell as a person does, a file per part:
+    the desktop and its widgets, the launcher, the quick settings, Settings and its search,
+    streaming, the task bar, windows and snapping, the overview and virtual desktops, the
+    window switcher, shortcuts (apps' own too), notifications, the file dialog, the system
+    monitor, sessions (a phone's too), login and lock screens, pens, and games that hold the
+    mouse. The kiosk's settings and polkit's prompts get made-up answers from the server.
+  - `tests/browser/example-shell/` logs in to the example shell, and opens, moves, types into
+    and closes a window: the client library as a shell uses it.
+
+  Each test also fails on any error the page reports. What the tests can't see (how it looks
+  and feels) is checked by using the changed shell in a browser, against a WebDE on a spare
+  port.

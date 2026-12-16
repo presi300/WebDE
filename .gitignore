@@ -9,3 +9,5 @@ web/examples/*/node_modules/
 web/dist/
 __pycache__/
 .pytest_cache/
+tests/browser/node_modules/
+tests/browser/test-results/

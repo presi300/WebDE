@@ -7,8 +7,7 @@ typecheck and the tests below. Run it before calling work done.
 | --- | --- | --- |
 | `src/**` (`#[cfg(test)]`) | one piece of logic | `cargo test --workspace` |
 | `tests/wire/` | WebDE without a browser: the server, and what a session does for apps | `./tests/wire.sh` |
-| `tests/shell_test.py` | the example shell, in a browser | `./tests/shell.sh` |
-| `tests/ui_test.py` | the default shell, in a browser | `./tests/ui.sh` |
+| `tests/browser/` | the default shell and the example shell, used in a real browser | `./tests/browser.sh` |
 
 Everything here runs inside `nix develop`, which has the programs and test apps.
 
@@ -69,3 +68,59 @@ def test_a_dialog_has_its_parent(page):
 - **If no test app does what you need**, add a command to one. Each app's file starts with
   a list of its commands and what it logs.
 - **Sound goes through your sound server.** See the top of `session/test_sound.py` first.
+
+## Browser tests
+
+They're TypeScript, run by [Playwright](https://playwright.dev/docs/intro) in the dev
+shell's Chromium, with no window to see.
+
+```sh
+nix develop -c ./tests/browser.sh                     # all, four at a time
+nix develop -c ./tests/browser.sh launcher            # files with that in their name
+nix develop -c ./tests/browser.sh -g "dropped on"     # tests with that in theirs
+nix develop -c ./tests/browser.sh --last-failed       # those that failed last time
+nix develop -c ./tests/browser.sh --repeat-each 10 switcher   # is it flaky?
+```
+
+`WEBDE_BINARY=PATH` tests another build.
+
+```
+tests/browser/
+  support/test.ts       what a test gets: `desktop`, `webde`
+  support/webde.ts      starts a WebDE of the test's own
+  support/desktop.ts    the default shell's parts, windows, Settings, test apps
+  support/shortcuts.ts  the Keyboard shortcuts page
+  default-shell/        a file per part of the shell
+  example-shell/        web/examples/minimal-shell
+```
+
+**When one fails**, Playwright shows the line and what it found instead. It also keeps a
+recording: `npx playwright show-trace test-results/…/trace.zip` (in `tests/browser`) has
+the page before and after every step, its console and its requests. `error-context.md` next
+to it has the page as text. WebDE's own logs are kept too; the report says where.
+
+### Writing one
+
+```ts
+test('Escape stays on the same window', async ({ desktop }) => {
+  const window = await desktop.openTerminal();
+  await desktop.page.keyboard.press('Alt+F1');
+  await expect(desktop.launcher).toBeVisible();
+  await desktop.page.keyboard.press('Escape');
+  await expect(desktop.launcher).toBeHidden();
+  expect(await desktop.focusedId()).toBe(window.id);
+});
+```
+
+- **Use the page as a person does**: real clicks, keys and drags. A scripted
+  `element.click()` works on things nobody can reach, and hides bugs.
+- **Find things by what they say** (`getByRole`, `getByLabel`) or by the kit's class names.
+  What several tests need goes in `support/`.
+- **`expect(locator)` and `expect.poll` wait** until it's true; a plain `expect` looks once.
+  `waitForTimeout` is only for checking that something does *not* happen.
+- **A window's state** that the page doesn't show (`tiled`, `desk`…) is in
+  `window.expect({ … })`. Inside `page.evaluate`, `webde` has the shell's own objects, typed.
+- **The page's errors fail the test**, whatever else it checked. Ones a test causes on
+  purpose go in `test.use({ expectedErrors: [/…/] })`.
+- **Answers of the server that can't be had here** (the kiosk, polkit) are made up with
+  `page.route`.

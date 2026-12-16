@@ -1,0 +1,70 @@
+// Sessions: renaming, choosing one, and one for a phone.
+
+import { expect, test } from '../support/test.ts';
+import type { Desktop } from '../support/desktop.ts';
+
+test('renaming one: Enter renames, Escape cancels', async ({ desktop }) => {
+  const { page } = desktop;
+  const button = desktop.bar.locator('.sessions-btn'), name = button.locator('span').first(), field = desktop.dialog.getByRole('textbox');
+  const before = await name.innerText();
+  await button.click();
+  const rename = async () => {
+    await desktop.openMenu(page.locator('.session-row').first());
+    await desktop.chooseFromMenu(/^Rename/);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(before);
+  };
+  await rename();
+  await field.fill('Not this');
+  await field.press('Escape');
+  await expect(field).toBeHidden();
+  await expect(name).toHaveText(before);
+  if (!await page.locator('.session-row').first().isVisible()) await button.click();
+  await rename();
+  await field.fill('Renamed');
+  await field.press('Enter');
+  await expect(name).toHaveText('Renamed');
+});
+
+test('with none open, the page offers them', async ({ desktop }) => {
+  await desktop.page.evaluate(() => webde.manager.list.forEach((session) => webde.manager.detach(session.id)));
+  const picker = desktop.page.locator('.picker');
+  await picker.locator('.session-main').first().click();
+  await expect(picker).toBeHidden();
+  await desktop.waitConnected();
+});
+
+test.describe('a session for a phone', () => {
+  const tiles = (desktop: Desktop) => desktop.page.locator('.m-sheet .m-tile');
+
+  test.beforeEach(async ({ desktop: { page } }) => {
+    await page.evaluate(() => webde.manager.create(undefined, true));
+    await expect(page.locator('.m-home .m-app').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.shell.mobile .m-nav')).toBeVisible();
+  });
+
+  test('its quick settings say each setting’s state in words', async ({ desktop }) => {
+    await desktop.page.locator('.m-clock').click();
+    await expect(tiles(desktop).nth(5)).toBeVisible();
+    const keyboard = tiles(desktop).filter({ hasText: 'Keyboard' });
+    await expect(keyboard).toHaveAttribute('aria-pressed', /true|false/);
+    await expect(keyboard.locator('.k-toggle-tile-state')).toHaveText(/^(On|Off)$/);
+    const settings = tiles(desktop).filter({ hasText: 'Settings' });
+    await expect(settings.locator('.k-toggle-tile-state'), 'a button isn’t on or off').toHaveCount(0);
+    expect(await settings.getAttribute('aria-pressed')).toBeNull();
+  });
+
+  test('its app switcher has a card per window, which closes it', async ({ desktop }) => {
+    const { page } = desktop;
+    await page.locator('.m-clock').click();
+    await tiles(desktop).filter({ hasText: 'Settings' }).click();
+    await expect(desktop.settings.window).toBeVisible();
+    await page.getByTitle('Open apps').click();
+    const card = page.locator('.m-switcher .m-card');
+    await expect(card.locator('.k-wcard-title')).toHaveText('Settings');
+    await card.hover();
+    await card.locator('.k-wcard-close').click();
+    await expect(card).toHaveCount(0);
+    await expect(desktop.settings.window).toBeHidden();
+  });
+});

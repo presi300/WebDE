@@ -1,0 +1,168 @@
+// App windows: their title bars and menus, snapping, and windows that belong
+// together.
+
+import { expect, test } from '../support/test.ts';
+import type { AppWindow, Desktop } from '../support/desktop.ts';
+
+test.describe('a window’s frame', () => {
+  test('has its buttons on the left as icons, and the app’s icon on the right', async ({ desktop }) => {
+    const { titleBar } = await desktop.openTerminal();
+    await expect(titleBar.locator('.k-wbtns button')).toHaveClass([/k-close/, /k-max/, /k-min/]);
+    await expect(titleBar.locator('.k-wbtns.k-circles')).toHaveCount(0);
+    await expect(titleBar.locator('> :last-child')).toHaveClass(/k-wicon/);
+  });
+
+  test('its buttons leave the keyboard with the app', async ({ desktop }) => {
+    const window = await desktop.openTerminal();
+    await window.titleBar.locator('.k-min').click();
+    await window.expect({ minimized: true });
+    await expect(desktop.page.locator('.k-wbtn:focus')).toHaveCount(0);
+  });
+
+  test('its menu works by keyboard', async ({ desktop }) => {
+    const window = await desktop.openTerminal();
+    await desktop.openMenu(window.titleBar);
+    const items = desktop.menu.getByRole('menuitem');
+    const names = await items.allInnerTexts();
+    expect(names).toEqual(expect.arrayContaining(['Minimize', 'Close']));
+    const focused = desktop.menu.locator(':focus');
+    const first = await focused.innerText();
+    await desktop.page.keyboard.press('ArrowDown');
+    await expect(focused).not.toHaveText(first);
+    await desktop.page.keyboard.press('Escape');
+    await expect(desktop.menu).toBeHidden();
+  });
+});
+
+test.describe('snapping', () => {
+  let window: AppWindow, width: number, height: number, own: { w: number; h: number };
+  const outline = '.snap-preview';
+
+  test.beforeEach(async ({ desktop }) => {
+    window = await desktop.openTerminal();
+    const { w, h } = (await window.state())!.geo!;
+    own = { w, h };
+    ({ w: width, h: height } = await desktop.page.evaluate(() => webde.manager.active!.workArea));
+  });
+
+  const drag = (desktop: Desktop, x: number, y: number, hold = false) =>
+    desktop.drag(window.titleBar.locator('.k-titlebar-title'), { x, y }, { hold });
+  const size = async () => (await window.state())!.geo!;
+
+  test('to a half: an outline first, then the window, and its own size back', async ({ desktop }) => {
+    const { page } = desktop;
+    await drag(desktop, 1, height / 2, true);
+    await expect.poll(() => page.locator(outline).boundingBox()).toEqual({ x: 0, y: 0, width: Math.round(width / 2), height });
+    await page.mouse.up();
+    await expect(page.locator(outline)).toBeHidden();
+    await window.expect({ tiled: 'left' });
+    await expect.poll(async () => Math.abs((await size()).w - width / 2), 'the app takes half the screen').toBeLessThanOrEqual(2);
+
+    await drag(desktop, width / 2, height / 3);
+    await expect.poll(async () => (await window.state())!.tiled).toBeFalsy();
+    await expect.poll(size).toMatchObject(own);
+  });
+
+  test('to the top maximizes, and to a corner takes a quarter', async ({ desktop }) => {
+    await drag(desktop, width / 2, 1);
+    await window.expect({ maximized: true });
+    await drag(desktop, width - 1, 1);
+    await window.expect({ tiled: 'top-right', maximized: false });
+    // (A terminal's size goes in steps of a character.)
+    await expect.poll(async () => Math.abs((await size()).w - width / 2)).toBeLessThanOrEqual(2);
+    await expect.poll(async () => Math.abs((await size()).h - height / 2)).toBeLessThanOrEqual(66);
+  });
+
+  test('from the window’s menu and by keyboard', async ({ desktop }) => {
+    await desktop.openMenu(window.titleBar);
+    await desktop.chooseFromMenu('Left half');
+    await window.expect({ tiled: 'left' });
+    await desktop.openMenu(window.titleBar);
+    await expect(desktop.menuItem('Left half')).toBeChecked();
+    await desktop.chooseFromMenu('Left half');
+    await expect.poll(size, 'the same item undoes it').toMatchObject(own);
+
+    await drag(desktop, width - 1, 1);
+    await window.expect({ tiled: 'top-right' });
+    await desktop.openMenu(window.titleBar);
+    await desktop.chooseFromMenu('Own size again');
+    await expect.poll(size).toMatchObject(own);
+
+    await window.focus();
+    await desktop.page.keyboard.press('Meta+ArrowRight');
+    await window.expect({ tiled: 'right' });
+    await desktop.page.keyboard.press('Meta+ArrowRight');
+    await expect.poll(async () => (await window.state())!.tiled, 'again undoes it').toBeFalsy();
+  });
+
+  test('not when it’s off in Settings', async ({ desktop }) => {
+    await desktop.page.evaluate(() => webde.shell.update((config) => { config.theme.snap = false; return config; }));
+    await drag(desktop, 1, height / 2, true);
+    await expect(desktop.page.locator(outline)).toBeHidden();
+    await desktop.page.mouse.up();
+    expect((await window.state())!.tiled).toBeFalsy();
+  });
+});
+
+test('a dialog of another app’s window stays above it', async ({ desktop }) => {
+  const app = await desktop.startTestApp('windows');
+  const main = await desktop.window('protocols windows'), dialog = await desktop.window('protocols dialog');
+  app.do('join');
+  await dialog.expect({ parent: main.id });
+  await main.focus();
+  expect((await dialog.state())!.z).toBeGreaterThan((await main.state())!.z!);
+  expect(await desktop.page.evaluate(() => webde.manager.active!.deskWindows.map((w) => w.title)), 'it has no place of its own in the task bar').not.toContain('protocols dialog');
+});
+
+test('a window’s own icon shows in the task bar', async ({ desktop }) => {
+  const app = await desktop.startTestApp('windows');
+  const main = await desktop.window('protocols windows');
+  app.do('icon');
+  await expect.poll(async () => (await main.state())!.icon).toBeTruthy();
+  const { icon } = (await main.state())!;
+  const shown = desktop.bar.locator(`img[src="${icon}"]`);
+  await expect.poll(() => shown.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(128);
+  app.do('noicon');
+  await expect.poll(async () => (await main.state())!.icon).toBeFalsy();
+});
+
+test('a tab pulled out of a window goes with the pointer, and snaps', async ({ desktop }) => {
+  const { mouse } = desktop.page;
+  const app = await desktop.startTestApp('tab');
+  const main = await desktop.window('protocols main');
+  const box = (await main.frame.locator('.hit').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await mouse.move(x, y);
+  await mouse.down();
+  app.do('pull');
+  const tab = await desktop.window('protocols tab');
+  await tab.expect({ carried: true });
+
+  await mouse.move(x + 40, y + 30);
+  await expect.poll(async () => {
+    const held = (await tab.frame.locator('.content').boundingBox())!;
+    return [Math.round(x + 40 - held.x), Math.round(y + 30 - held.y)];
+  }, 'held where the app said').toEqual([20, 10]);
+  const below = await desktop.page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.closest('.window')!.getAttribute('data-id'), [x + 40, y + 30]);
+  expect(below, 'the pointer reaches what’s below it').toBe(String(main.id));
+
+  await mouse.move(2, 400, { steps: 3 });
+  await expect(desktop.page.locator('.snap-preview')).toBeVisible();
+  await mouse.up();
+  await tab.expect({ tiled: 'left' });
+  await expect.poll(async () => (await tab.state())!.carried).toBeFalsy();
+});
+
+test('an app’s window comes back where it was', async ({ desktop }) => {
+  const app = await desktop.startTestApp('named-launch');
+  const window = await desktop.window('protocols named');
+  await window.place(333, 211);
+  await desktop.page.waitForTimeout(1000); // the page tells the session in batches
+  await app.stop();
+  await window.waitClosed();
+
+  await desktop.startTestApp('named-launch');
+  const again = await desktop.window('protocols named');
+  await again.expect({ x: 333, y: 211 });
+  expect(await desktop.focusedId(), 'in front').toBe(again.id);
+});

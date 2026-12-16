@@ -1,0 +1,109 @@
+// Settings: finding a setting, changing it, and the Appearance section.
+
+import { expect, test } from '../support/test.ts';
+
+const SECTIONS = ['Appearance', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & sign-in', 'System', 'About'];
+
+test.beforeEach(({ desktop }) => desktop.openSettings());
+
+test('every section has something in it', async ({ desktop: { settings } }) => {
+  await expect(settings.sections()).toHaveText(SECTIONS);
+  for (const name of SECTIONS) {
+    await settings.openSection(name);
+    await expect(settings.body.locator('[data-setting]').first(), name).toBeVisible();
+  }
+});
+
+test.describe('search', () => {
+  for (const [words, ids] of [
+    ['microphone', ['sound.input', 'sound.echoCancellation']],
+    ['dark', ['theme.mode']], // one of its choices
+    ['frame rate', ['stream.own.max_fps', 'stream.max_fps']], // advanced ones
+  ] as const) {
+    test(`“${words}” finds ${ids.join(' and ')}`, async ({ desktop: { settings } }) => {
+      await settings.search.fill(words);
+      await expect.poll(() => settings.shown()).toEqual(expect.arrayContaining([...ids]));
+      await expect(settings.body.locator('mark').first(), 'the words are marked').toBeVisible();
+    });
+  }
+
+  test('says when there’s nothing, and Escape clears it', async ({ desktop: { settings } }) => {
+    await settings.search.fill('xyzzy');
+    await expect(settings.window.locator('.settings-empty')).toContainText('No settings match');
+    await settings.search.press('Escape');
+    await expect(settings.search).toHaveValue('');
+  });
+
+  test('Enter shows the first result in its section', async ({ desktop: { settings } }) => {
+    await settings.search.fill('wallpaper');
+    await settings.search.press('Enter');
+    await expect(settings.section).toHaveText('Appearance');
+    await expect(settings.target).toHaveAttribute('data-setting', 'theme.wallpaper');
+  });
+});
+
+test('advanced settings are folded away until opened', async ({ desktop: { settings } }) => {
+  await settings.openSection('Displays & input');
+  await expect(settings.setting('keys.test')).toBeHidden();
+  await settings.window.locator('.settings-advanced').getByRole('button').first().click();
+  await expect(settings.setting('keys.test')).toBeVisible();
+});
+
+test('a system setting is saved with the Save bar, and can be reset', async ({ desktop: { settings }, webde }) => {
+  await settings.search.fill('restore sessions');
+  const restore = settings.setting('session.restore'), select = restore.getByRole('combobox');
+  await select.selectOption('never');
+  await expect(settings.saveBar).toContainText('1 system setting changed');
+  await settings.saveBar.getByRole('button', { name: 'Save' }).click();
+  await expect(settings.saveBar).toBeHidden();
+  expect(webde.read('config/config.toml')).toMatch(/\[session\]\s+restore = "never"/);
+
+  await restore.getByRole('button', { name: 'Reset' }).click();
+  await expect(select, 'back to the default').toHaveValue('ask');
+  await settings.saveBar.getByRole('button', { name: 'Discard' }).click();
+  await expect(settings.saveBar).toBeHidden();
+  await expect(select).toHaveValue('never');
+});
+
+test('the theme is picked from pictures and applies at once', async ({ desktop: { page, settings } }) => {
+  await settings.openSection('Appearance');
+  await expect(settings.setting('theme.mode').locator('.k-card .k-mini .k-titlebar'), 'each with a window').toHaveCount(2);
+  await expect(page.locator('html')).toHaveClass(/light/);
+  await settings.card('theme.mode', 'dark').click();
+  await expect(page.locator('html')).not.toHaveClass(/light/);
+});
+
+test('window buttons: their style and their side are separate', async ({ desktop: { page, settings } }) => {
+  await settings.openSection('Appearance');
+  // (Settings' own title bar, not those in the pictures.)
+  const buttons = (side: string, style: string) => page.locator(`.window > .k-titlebar.k-${side} .k-wbtns${style}`);
+  await settings.card('theme.buttonStyle', 'circles').click();
+  await expect(buttons('left', '.k-circles')).toBeVisible();
+  await settings.card('theme.buttons', 'right').click();
+  await expect(buttons('right', '.k-circles')).toBeVisible();
+  await expect(settings.setting('theme.buttons').locator('.k-mini .k-circles'), 'the pictures of the sides show the style').toHaveCount(2);
+  await settings.card('theme.buttonStyle', 'icons').click();
+  await expect(buttons('right', ':not(.k-circles)')).toBeVisible();
+});
+
+test('the order of the bar’s widgets is changed by keyboard and by dragging', async ({ desktop: { page, settings } }) => {
+  await settings.openSection('Desktop & bars');
+  const list = settings.window.locator('.set-bar .k-reorder').first(), names = list.locator('.k-reorder-label');
+  const before = await names.allInnerTexts(), moved = [before[1], before[0], ...before.slice(2)];
+
+  await list.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(names).toHaveText(moved);
+  await expect(settings.window.locator('.set-bar .k-sr').first(), 'screen readers hear it').toHaveText(`${before[0]} moved to 2 of ${before.length}`);
+
+  const items = list.locator('.k-reorder-item');
+  const grip = (await items.nth(1).locator('.k-reorder-grip').boundingBox())!, first = (await items.nth(0).boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  await page.mouse.move(x, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, first.y + 4, { steps: 5 });
+  await expect(list.locator('.k-lifted')).toBeVisible();
+  await page.mouse.up();
+  await expect(names).toHaveText(before);
+});

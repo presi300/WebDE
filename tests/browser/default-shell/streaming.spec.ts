@@ -1,0 +1,66 @@
+// Settings → Streaming: how windows and sound are sent to this browser.
+
+import { expect, test } from '../support/test.ts';
+
+test.beforeEach(({ desktop }) => desktop.openSettings('streaming'));
+
+const kept = () => JSON.parse(localStorage.getItem('webde.stream') ?? '{}');
+
+test('shows live numbers, and keeps the quality picked', async ({ desktop: { page, settings } }) => {
+  await expect(settings.section).toHaveText('Streaming');
+  await expect(settings.window.locator('.set-live .k-stat')).toHaveCount(4);
+  const low = settings.card('stream.own.quality', 'low');
+  await low.click();
+  await expect(low).toBeChecked();
+  await expect.poll(() => page.evaluate(kept)).toMatchObject({ quality: 'low' });
+});
+
+test('the resolution makes apps send fewer pixels, at the same size', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  const app = await desktop.openTerminal(), canvas = app.frame.locator('canvas').first();
+  // (Not getBoundingClientRect, which the opening animation changes.)
+  const size = () => canvas.evaluate((c: HTMLCanvasElement) => [c.offsetWidth, c.offsetHeight]);
+  const pixels = () => canvas.evaluate((c: HTMLCanvasElement) => c.width / c.offsetWidth);
+  await expect.poll(pixels).toBeCloseTo(1, 1);
+  const before = await size();
+
+  const slider = settings.setting('stream.own.resolution').getByRole('slider');
+  await slider.fill('25');
+  await slider.dispatchEvent('pointerup');
+  await expect.poll(pixels).toBeCloseTo(0.25, 1);
+  // (Apps still draw at 1×: they get smaller scales wrong.)
+  expect(await size()).toEqual(before);
+  await expect(page.locator('.set-resolution .k-weak')).toHaveText(/^320 × /);
+
+  await slider.fill('100');
+  await slider.dispatchEvent('pointerup');
+  await expect.poll(pixels).toBeCloseTo(1, 1);
+});
+
+test('sound is compressed, unless its quality says not to', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  expect(await page.evaluate(() => webde.manager.active!.audioAvailable), 'the session has sound (is PipeWire or PulseAudio running?)').toBe(true);
+  // Count what comes and what the browser's decoder makes of it.
+  await page.evaluate(() => {
+    const player = (webde.manager.active as any).player, counts = { opus: 0, uncompressed: 0, decoded: 0 };
+    const push = player.push.bind(player), decoded = player.decoded.bind(player);
+    player.push = (data: ArrayBuffer) => { counts[new Uint8Array(data, 0, 1)[0] === 8 ? 'opus' : 'uncompressed']++; push(data); };
+    player.decoded = (sound: AudioData) => { counts.decoded++; decoded(sound); };
+    Object.assign(window, { counts });
+    webde.manager.active!.startAudio();
+  });
+  const counts = () => page.evaluate(() => (window as any).counts as Record<'opus' | 'uncompressed' | 'decoded', number>);
+  // Short, with no volume set, and never moved to the user's speakers (see
+  // tests/wire/session/test_sound.py).
+  await desktop.spawn('head -c 1536000 /dev/urandom | timeout 9 pacat --rate=48000 --channels=2 --format=s16le --property=node.dont-reconnect=true');
+  await expect.poll(async () => (await counts()).decoded, { timeout: 15_000 }).toBeGreaterThan(20);
+  expect((await counts()).uncompressed).toBe(0);
+
+  await settings.card('stream.own.sound', 'uncompressed').click();
+  await expect.poll(async () => (await counts()).uncompressed).toBeGreaterThan(10);
+  expect(await page.evaluate(kept)).toMatchObject({ sound: 'uncompressed' });
+
+  await settings.card('stream.own.sound', 'high').click();
+  const before = (await counts()).opus;
+  await expect.poll(async () => (await counts()).opus).toBeGreaterThan(before + 10);
+});
