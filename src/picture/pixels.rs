@@ -335,13 +335,17 @@ pub(super) fn diff_rects(old: &[u8], old_is_region: bool, img: &Image, r: R) -> 
 }
 
 pub fn unpremultiply(p: &[u8], out: &mut Vec<u8>) {
+    out.extend_from_slice(&straight([p[0], p[1], p[2], p[3]]));
+}
+
+/// One pixel, its colour no longer darkened by its opacity.
+pub fn straight(p: [u8; 4]) -> [u8; 4] {
     let a = p[3] as u32;
     if a == 255 || a == 0 {
-        out.extend_from_slice(p);
-    } else {
-        let un = |c: u8| ((c as u32 * 255 + a / 2) / a).min(255) as u8;
-        out.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), p[3]]);
+        return p;
     }
+    let un = |c: u8| ((c as u32 * 255 + a / 2) / a).min(255) as u8;
+    [un(p[0]), un(p[1]), un(p[2]), p[3]]
 }
 
 /// Binary cursor message:

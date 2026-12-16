@@ -166,3 +166,24 @@ test('an app’s window comes back where it was', async ({ desktop }) => {
   await again.expect({ x: 333, y: 211 });
   expect(await desktop.focusedId(), 'in front').toBe(again.id);
 });
+
+test('a see-through window stays see-through as video', async ({ desktop }) => {
+  const { page, webde } = desktop;
+  const app = await desktop.openScrolling({ columns: 15 });
+  const log = () => webde.read(`logs/${webde.files('logs').find((name) => /^session-\w+\.log$/.test(name))}`) ?? '';
+  await expect.poll(log, { message: 'it to be sent as video' }).toMatch(/frames drawn, \d+ sent \(video\)/);
+  // Pixels right of its text, as the page has them.
+  const opacity = () => app.frame.locator('canvas').first().evaluate((c: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [c.width, c.height];
+    const ctx = copy.getContext('2d')!;
+    ctx.drawImage(c, 0, 0);
+    return ctx.getImageData(Math.round(c.width * 0.97), Math.round(c.height / 2), 1, 1).data[3];
+  });
+  for (let i = 0; i < 10; i++) {
+    const a = await opacity();
+    expect(a).toBeGreaterThan(110);
+    expect(a).toBeLessThan(145);
+    await page.waitForTimeout(100);
+  }
+});

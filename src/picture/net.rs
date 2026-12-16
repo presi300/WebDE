@@ -3,7 +3,9 @@
 //!
 //! Bandwidth is estimated from acknowledgements. The link's capacity is
 //! the best recent delivery rate of big frames (their bytes over the time
-//! they took beyond the base latency): measured, never guessed upwards.
+//! they took beyond the base latency). A low estimate makes every frame too
+//! small to measure, so it would stay low: then it's raised step by step,
+//! while what it allows is used and gets through without queuing.
 //! Data is queuing when round trips exceed the base latency by more than a
 //! frame's own size explains, for a while (Wi-Fi's brief spikes don't
 //! count); then frames slow down and get smaller until the queue drains.
@@ -35,6 +37,15 @@ const MIN_SAMPLE_DELAY: Duration = Duration::from_millis(2);
 /// late now and then (a busy browser) aren't a slower link, and every swing
 /// of the bit rate costs a key frame.
 const RATE_EASE: Duration = Duration::from_secs(3);
+/// Without a sample for this long, the estimate is raised by this much a
+/// second...
+const NO_SAMPLE: Duration = Duration::from_secs(2);
+const RAISE: f64 = 0.2;
+/// ...if at least this share of it got through in the last second (a video
+/// gets half of it, and rarely uses all of that), and up to this (kbit/s):
+/// beyond, pictures are good anyway.
+const USED: f64 = 0.2;
+const RAISE_TO: f64 = 50_000.0;
 /// How often the base latency is measured with a message of its own.
 const PROBE_EVERY: Duration = Duration::from_millis(500);
 /// The base latency assumed before the first frame comes back.
@@ -56,6 +67,9 @@ pub struct Caps {
     pub h264: bool,
     #[serde(default)]
     pub webp: bool,
+    /// Applies a window's shape to its video (shape.rs).
+    #[serde(default)]
+    pub shape: bool,
 }
 
 /// Connection-wide bandwidth estimate and the browser's preferences.
@@ -73,6 +87,9 @@ pub struct Net {
     /// is the capacity.
     rates: VecDeque<(Instant, f64)>,
     last_sample: Option<Instant>,
+    /// Bytes acknowledged in the last second, and when.
+    acked: VecDeque<(Instant, usize)>,
+    last_ack: Option<Instant>,
     /// The latest "ping": its number and when it went out.
     ping: (u32, Option<Instant>),
     /// When the browser last answered one (shells with a client library from
@@ -96,6 +113,8 @@ impl Net {
             rtt: Duration::ZERO,
             rates: VecDeque::new(),
             last_sample: None,
+            acked: VecDeque::new(),
+            last_ack: None,
             ping: (0, None),
             ponged: None,
             queue: Duration::ZERO,
@@ -179,6 +198,12 @@ impl Net {
                 best
             };
         }
+        let delivered = self.delivered(now, bytes);
+        let since = self.last_ack.replace(now).map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
+        let unmeasured = self.last_sample.is_none_or(|t| now.saturating_duration_since(t) > NO_SAMPLE);
+        if unmeasured && !self.congested && self.queue < QUEUE_LIMIT / 2 && self.bw_kbps < RAISE_TO && delivered >= self.bw_kbps * USED {
+            self.bw_kbps = (self.bw_kbps * (1.0 + RAISE * since.as_secs_f64().min(1.0))).min(RAISE_TO);
+        }
         // Queuing: what's left after the frame's own transmission time.
         let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
         let q = if on_the_way < QUEUE_BYTES { Duration::ZERO } else { beyond.saturating_sub(own) };
@@ -191,11 +216,24 @@ impl Net {
                 self.congested = true;
                 // The link carries less than it did: measure afresh.
                 self.rates.retain(|(t, _)| now - *t < CONGESTED_RATE_WINDOW);
+                // What gets through while data queues is what it carries.
+                if self.rates.is_empty() {
+                    self.bw_kbps = delivered.clamp(1_000.0, self.bw_kbps.max(1_000.0));
+                }
             }
         } else if self.queue < limit / 2 {
             self.congested_since = None;
             self.congested = false;
         }
+    }
+
+    /// What got through in the last second, kbit/s, with these `bytes` now.
+    fn delivered(&mut self, now: Instant, bytes: usize) -> f64 {
+        self.acked.push_back((now, bytes));
+        while self.acked.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > Duration::from_secs(1)) {
+            self.acked.pop_front();
+        }
+        self.acked.iter().map(|a| a.1).sum::<usize>() as f64 * 8.0 / 1000.0
     }
 
     /// Nothing is on its way to the browser: no queue either. (Otherwise
@@ -293,6 +331,34 @@ mod tests {
             net.on_ack(sent, 300, 300, Duration::ZERO, sent + late);
             assert!(!net.congested, "after {i}");
         }
+    }
+
+    #[test]
+    fn an_estimate_that_is_too_low_recovers() {
+        // A video that uses the half it's given, over 8 Mbit/s.
+        let mut net = Net::new(StreamConfig::default());
+        net.bw_kbps = 1_000.0;
+        let (start, frame, base) = (Instant::now(), Duration::from_secs(1) / 60, Duration::from_millis(80));
+        let (mut free, mut arrivals, mut highest) = (start, VecDeque::new(), 0f64);
+        for i in 0..3600u32 {
+            let sent = start + frame * i;
+            if let Some(n) = net.probe(sent) {
+                net.on_pong(n, free.max(sent) + base);
+            }
+            let bytes = (net.budget_kbps() * 0.5 * 1000.0 / 60.0 / 8.0) as usize;
+            free = free.max(sent) + Duration::from_secs_f64(bytes as f64 * 8.0 / 8_000_000.0);
+            arrivals.push_back((free + base, bytes));
+            while arrivals.front().is_some_and(|a| a.0 <= sent) {
+                arrivals.pop_front();
+            }
+            let on_the_way = arrivals.iter().map(|a| a.1).sum();
+            net.on_ack(sent, bytes, on_the_way, Duration::ZERO, free + base);
+            highest = highest.max(net.bw_kbps);
+            if i > 1200 {
+                assert!(net.bw_kbps > 5_000.0, "{} kbit/s after {i}", net.bw_kbps);
+            }
+        }
+        assert!(highest < 24_000.0, "{highest} kbit/s");
     }
 
     #[test]

@@ -102,6 +102,7 @@ tests/browser/
   support/test.ts       what a test gets: `desktop`, `webde`
   support/webde.ts      starts a WebDE of the test's own
   support/desktop.ts    the default shell's parts, windows, Settings, test apps
+  support/link.ts       a slow or uneven connection to it (Wi-Fi, VPN, a phone's)
   support/shortcuts.ts  the Keyboard shortcuts page
   default-shell/        a file per part of the shell
   example-shell/        web/examples/minimal-shell

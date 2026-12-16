@@ -1225,7 +1225,8 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 `pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
 `seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
-browser decodes), `stream` (this browser's streaming settings), `visible` (the page shows
+browser decodes; `shape`: the page applies a window's shape to its video, see the frame region's flags; without it
+windows that aren't all solid are never video), `stream` (this browser's streaming settings), `visible` (the page shows
 this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
 `ime_preedit`, `ime_commit`, `text` (from a phone keyboard: committed to a text-input app,
@@ -1279,7 +1280,10 @@ Session → browser (binary):
   u32 x | u32 y | u32 w | u32 h | data` (device pixels). Codecs: 1 PNG, 2 WebP, 3 JPEG
   (premultiplied RGBA images), 4 H.264 (Annex B, whole window). Flags: 1 = keyframe,
   2 = more regions of this frame follow (the browser acknowledges a frame at its last
-  region).
+  region), 4 = not a region of the picture but of the window's shape: a PNG or WebP that's as
+  opaque as the window is see-through there. Those of one frame come before its video, which
+  has no transparency: they're erased from that video frame and those after it (canvas:
+  `destination-out`), until a frame brings others. One with no data: the window is all solid.
 - cursor image: `u8 2 | u32 w | u32 h | i32 hotspotX | i32 hotspotY | RGBA`
 - clipboard image: `u8 3 | PNG`
 - audio: `u8 4 | s16le stereo 48 kHz` (10 ms chunks), or, when the page said it decodes

@@ -285,6 +285,7 @@ file goes.
 | `gpu.rs` | GPU buffers: importing, drawing windows with them, reading them back |
 | `stream.rs` | how each window is sent: codec choice, quality, flow control |
 | `net.rs` | what the connection can carry: bandwidth, latency, congestion |
+| `shape.rs` | the see-through parts of windows sent as video, which go as a picture of their own |
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 through FFmpeg |

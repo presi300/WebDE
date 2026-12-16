@@ -113,8 +113,12 @@ fn pump_once(state: &mut State) {
         let empty = w.dirty && !w.drew && frame::up_to_date(&w.wl, scale, &w.canvas);
         // Sharpening isn't held to the frame rate: an app that redraws all
         // the time, changing nothing, would keep taking its turn.
-        let cap = if idle_lossy { u32::MAX } else { max_fps };
-        if !empty && !w.stream.can_send(cap, max_in_flight, now) {
+        // Two at a time on their way: what changes next waits behind them.
+        let (cap, in_flight) = if idle_lossy { (u32::MAX, max_in_flight.min(2)) } else { (max_fps, max_in_flight) };
+        if !empty && !w.stream.can_send(cap, in_flight, now) {
+            if idle_lossy {
+                continue; // until an answer comes
+            }
             tracing::trace!("window {id}: waiting (encoding {}, unacked {}/{max_in_flight})", w.stream.encoding, w.stream.unacked());
             if let Some(t) = w.stream.waiting_for_slot(max_fps, max_in_flight, now) {
                 wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
@@ -211,9 +215,18 @@ fn pump_once(state: &mut State) {
             // What every video frame is sent with.
             let video = |stream: &mut WinStream, img: Picture, (iw, ih): (u32, u32)| {
                 stream.note_lossy(pixels::R::new(0, 0, iw as i32, ih as i32));
+                let key = std::mem::take(&mut stream.need_key);
+                if key {
+                    stream.shape.again();
+                }
+                let codec = if net.caps.webp { crate::picture::encoder::Codec::Webp } else { crate::picture::encoder::Codec::Png };
                 Work::Video {
                     img,
-                    key: std::mem::take(&mut stream.need_key),
+                    shape: stream.shape.take().map(|areas| {
+                        tracing::debug!("window {id}: its shape as video: {:?}", areas.iter().map(|a| a.0).collect::<Vec<_>>());
+                        areas.into_iter().map(|(r, img)| crate::picture::encoder::Region { x: r.x as u32, y: r.y as u32, img, codec, quality: 100 }).collect()
+                    }),
+                    key,
                     kbps: WinStream::video_kbps(net, iw, ih, max_fps, game),
                     fps: max_fps,
                     encoder: net.prefs.video,
@@ -227,6 +240,7 @@ fn pump_once(state: &mut State) {
                     let Some(shot) = shot else { continue };
                     w.stream.drawn(shot.share, net, now);
                     let size = (shot.w, shot.h);
+                    w.stream.shape.drawn(size.0, size.1, now);
                     (size.0, size.1, video(&mut w.stream, Picture::Gpu(shot), size))
                 }
                 Composed::Pixels(changed) => {
@@ -234,8 +248,8 @@ fn pump_once(state: &mut State) {
                     let rects: Vec<pixels::R> = changed.iter().map(|&(x, y, cw, ch)| pixels::R::new(x as i32, y as i32, cw as i32, ch as i32)).collect();
                     let work = match w.stream.plan(net, img, &rects, crate::wayland::timing::content_of(&root), now) {
                         None => {
-                            let copy = pixels::Image { w: img.w, h: img.h, px: img.px.clone() };
-                            video(&mut w.stream, Picture::Pixels(copy), (img.w, img.h))
+                            let colours = w.stream.shape.colours(img);
+                            video(&mut w.stream, Picture::Pixels(colours), (img.w, img.h))
                         }
                         Some(plans) => Work::Still(
                             rects
@@ -280,6 +294,12 @@ fn pump_once(state: &mut State) {
                 w.stream.leave_video(now);
             }
             let Some(r) = lossy else { continue };
+            let whole = r;
+            let r = WinStream::piece(whole, net);
+            if r.h < whole.h {
+                // The rest once this is on its way.
+                w.stream.lossy = Some(pixels::R::new(whole.x, whole.y + r.h, whole.w, whole.h - r.h));
+            }
             tracing::trace!("window {id}: refining {r:?}");
             let codec = if net.budget_kbps() >= 150_000.0 || !net.caps.webp { crate::picture::encoder::Codec::Png } else { crate::picture::encoder::Codec::Webp };
             let px = pixels::extract(img, r);

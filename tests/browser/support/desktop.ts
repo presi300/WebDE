@@ -115,6 +115,16 @@ export class Desktop {
   /** Open a terminal, the simplest ordinary app. */
   openTerminal() { return this.newWindow(() => this.spawn('foot')); }
 
+  /** A half see-through window with solid text that keeps scrolling, as a
+   * page in a browser with a see-through frame: `columns` of numbers, four
+   * characters each. */
+  openScrolling({ columns, options = '' }: { columns: number; options?: string }) {
+    const script = `BEGIN { for (i = 0; i < 2000; i++) { for (r = 0; r < 50; r++) { s = "\\033[44m"; for (c = 0; c < ${columns}; c++) s = s (i * r + c) % 900 + 100 " "; print s "\\033[0m" } fflush(); system("sleep 0.03") } }`;
+    const file = `${this.webde.folder}/scroll.awk`;
+    writeFileSync(file, script);
+    return this.newWindow(() => this.spawn(`foot --override=colors-dark.alpha=0.5 --override=colors.alpha=0.5 ${options} awk -f ${file}`));
+  }
+
   /** The apps' windows (not the shell's own, such as Settings), dialogs
    * included, oldest first. */
   windowIds() {

@@ -120,6 +120,12 @@ export class WebDE {
     return existsSync(at) ? readFileSync(at, 'utf8') : null;
   }
 
+  /** The names of the files in one of its folders. */
+  files(folder: string): string[] {
+    const at = `${this.folder}/${folder}`;
+    return existsSync(at) ? readdirSync(at) : [];
+  }
+
   /** What's wrong in its logs: parts of it that crashed. */
   panics(): string[] {
     const logs = existsSync(`${this.folder}/logs`) ? readdirSync(`${this.folder}/logs`).filter((name) => name.endsWith('.log')) : [];

@@ -15,6 +15,12 @@
 const HEADER = 37;
 const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
 const H264 = 4;
+// Video frames a window may have here that aren't drawn yet.
+const MOST_WAITING = 3;
+// A frame beyond those is acknowledged once drawn, or after this long (ms):
+// some decoders want more frames before they give the first one out.
+const LONGEST_WAIT = 250;
+const KEY = 1, MORE = 2, SHAPE = 4; // a frame region's flags
 // High profile, level 5.2: anything up to 4K at 60 fps.
 const AVC = { codec: 'avc1.640034', optimizeForLatency: true, hardwareAcceleration: 'no-preference' };
 
@@ -36,7 +42,7 @@ const caps = (async () => {
     (await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))).close();
     webp = true;
   } catch { /* not supported */ }
-  return { h264, webp };
+  return { h264, webp, shape: true };
 })();
 
 // Frames that failed: told to the page, which logs them (a few only).
@@ -123,10 +129,13 @@ function newWin(canvas) {
     dec: null,
     needKey: true,
     lastKeyReq: 0,
+    undrawn: 0, // video frames that came and aren't drawn yet
     pending: [], // resolvers of frames given to the decoder, in order
     sizes: new Map(), // seq -> buffer size, for video frames still decoding
     geometry: null, // held until its frame is drawn
     geoTimer: 0,
+    shape: null, // what's see-through in its video: { seq, bw, bh, areas: [{ x, y, picture }] }
+    shapes: [], // the same, for video frames still decoding
     parts: [], // still regions of the frame being received
     decStart: new Map(), // timestamp (seq) -> when it went to the decoder
     draws: 0, // video pictures drawn since the screen's last refresh
@@ -142,6 +151,8 @@ function resetWin(id) {
   w.needKey = true;
   w.sizes.clear();
   w.parts = [];
+  w.shapes = [];
+  w.shape = null;
   releaseGeometry(w);
   for (const r of w.pending.splice(0)) r();
 }
@@ -179,6 +190,7 @@ function videoDecoder(id, w) {
       if (k === 1) w.ctx.drawImage(frame, 0, 0);
       else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
       frame.close();
+      cut(w, frame.timestamp);
       noteDraw(w, t0 ?? performance.now());
       drawn(w, meta?.geometry);
       const r = w.pending.shift();
@@ -196,6 +208,30 @@ function videoDecoder(id, w) {
   return dec;
 }
 
+/** A see-through area came, for video frame `seq`: how see-through it is. */
+function addArea(w, { seq, bw, bh, x, y }, bitmap) {
+  let shape = w.shapes[w.shapes.length - 1];
+  if (!shape || shape.seq !== seq) w.shapes.push(shape = { seq, bw, bh, areas: [] });
+  if (!bitmap) return; // all solid
+  // Kept as a canvas: drawn with every frame, a bitmap would be uploaded to
+  // the GPU each time.
+  const picture = new OffscreenCanvas(bitmap.width, bitmap.height);
+  picture.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+  shape.areas.push({ x, y, picture });
+}
+
+/** Video has no see-through parts: erase them from the picture just drawn,
+ * frame `seq`. */
+function cut(w, seq) {
+  while (w.shapes.length && w.shapes[0].seq <= seq) w.shape = w.shapes.shift();
+  // (Of another size: the next one is on its way.)
+  if (!w.shape || w.shape.bw !== w.canvas.width || w.shape.bh !== w.canvas.height) return;
+  w.ctx.globalCompositeOperation = 'destination-out';
+  for (const a of w.shape.areas) w.ctx.drawImage(a.picture, a.x, a.y);
+  w.ctx.globalCompositeOperation = 'source-over';
+}
+
 function onFrame(buf) {
   const arrived = performance.now();
   const dv = new DataView(buf);
@@ -205,8 +241,8 @@ function onFrame(buf) {
   const bh = dv.getUint32(13, true);
   const codec = dv.getUint8(17);
   const flags = dv.getUint8(18);
-  const key = (flags & 1) === 1;
-  const more = (flags & 2) === 2; // more regions of this frame follow
+  const key = (flags & KEY) !== 0;
+  const more = (flags & MORE) !== 0; // more regions of this frame follow
   const [x, y, fw, fh] = [21, 25, 29, 33].map((o) => dv.getUint32(o, true));
   const data = new Uint8Array(buf, HEADER);
   if (!more) stats.frames++;
@@ -214,11 +250,22 @@ function onFrame(buf) {
   if (codec === H264) stats.video++;
   const w = wins.get(id);
   if (!w) { if (!more) ack(id, seq); return; }
+  if (flags & SHAPE) {
+    // For the video frame that follows.
+    const bitmap = data.length ? createImageBitmap(new Blob([data], { type: MIME[codec] })) : Promise.resolve(null);
+    bitmap.catch(() => {});
+    w.chain = w.chain
+      .then(async () => addArea(w, { seq, bw, bh, x, y }, await bitmap))
+      .catch((e) => frameFailed(id, e));
+    return;
+  }
   // Video frames are acknowledged on arrival: the decoder pipelines them,
   // and the host should see network latency, not decoding time. Unless
-  // the decoder falls behind, then acks wait for it (and the host slows
-  // down).
-  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.dec.decodeQueueSize < 3 && !w.needKey;
+  // decoding or drawing falls behind, then acks wait for it (and the host
+  // slows down). (Not going by the decoder's own queue: it's empty while
+  // frames wait before it, or its pictures after it, seconds late.)
+  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.undrawn < MOST_WAITING && !w.needKey;
+  if (codec === H264) w.undrawn++;
   if (early) ack(id, seq);
   // The geometry sent just before this frame belongs to it.
   let geometry = null;
@@ -251,7 +298,12 @@ function onFrame(buf) {
   w.chain = w.chain
     .then(() => apply(id, w, f))
     .catch((e) => frameFailed(id, e))
-    .then(() => { if (!early && !more) ack(id, seq, arrived); });
+    .then(() => {
+      if (early || more) return;
+      if (w.undrawn < MOST_WAITING || !w.lastVideo) { ack(id, seq, arrived); return; }
+      const limit = new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT));
+      Promise.race([w.lastVideo, limit]).then(() => ack(id, seq, arrived));
+    });
 }
 
 function resize(id, w, f) {
@@ -284,20 +336,20 @@ async function apply(id, w, f) {
     requestKey(id, w);
     // Skipped, but its geometry still applies.
     if (f.geometry) post({ t: 'meta', id: w.id, geometry: f.geometry });
+    w.undrawn--;
     return;
   }
   w.needKey = false;
-  const shown = new Promise((resolve) => w.pending.push(resolve));
+  const shown = new Promise((resolve) => w.pending.push(resolve)).then(() => { w.undrawn--; });
   if (w.decStart.size > 64) w.decStart.clear();
   w.decStart.set(f.seq, performance.now());
   if (w.sizes.size > 64) w.sizes.clear();
   const grow = w.canvas.width !== f.bw || w.canvas.height !== f.bh;
   if (grow || f.geometry) w.sizes.set(f.seq, { ...(grow ? { bw: f.bw, bh: f.bh } : {}), geometry: f.geometry });
   w.dec.decode(new EncodedVideoChunk({ type: f.key ? 'key' : 'delta', timestamp: f.seq, data: f.data }));
-  // Only wait for the picture if a still frame may come next (it must
-  // be drawn after); otherwise keep feeding the decoder.
-  if (w.dec.decodeQueueSize >= 3) await shown;
-  else w.lastVideo = shown;
+  // Not waited for here (the decoder must be kept fed), only by a still
+  // frame that comes next: it must be drawn after.
+  w.lastVideo = shown;
 }
 
 // Video decoding speed. Some browsers (or setups without hardware

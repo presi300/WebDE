@@ -608,7 +608,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
             state.queue_pump();
         }
         In::Caps(caps) => {
-            tracing::info!("browser decodes: h264 {}, webp {}", caps.h264, caps.webp);
+            tracing::info!("browser decodes: h264 {}, webp {}, shapes {}", caps.h264, caps.webp, caps.shape);
             state.net.caps = caps;
         }
         In::Stream(prefs) => {

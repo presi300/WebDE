@@ -15,7 +15,8 @@
 //! - JPEG for big opaque changes when bandwidth is short (or the quality
 //!   setting asks for it), re-sent losslessly once the area stops changing;
 //! - H.264 video for windows that keep changing a lot (games, video,
-//!   animations), also refined losslessly when they calm down.
+//!   animations), also refined losslessly when they calm down. What isn't
+//!   solid in them goes separately (shape.rs).
 //!
 //! The threads themselves are in encoder.rs, the bandwidth estimate in net.rs.
 
@@ -30,6 +31,7 @@ use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, 
 use crate::picture::frame_log::{FrameLog, WaitsFor};
 use crate::picture::net::Net;
 use crate::picture::pixels::{Image, R};
+use crate::picture::shape::Shape;
 use crate::wayland::timing::Content;
 
 // Tuning of the encoder choice. Each value is a
@@ -55,6 +57,16 @@ const HISTORY_TRIPS: u32 = 10;
 const LONGEST_HISTORY: Duration = Duration::from_secs(8);
 /// A window that left video this recently goes back to it at once.
 const VIDEO_STICKY: Duration = Duration::from_secs(30);
+
+/// A connection below this (kbit/s) is slow: a window's first big change
+/// goes as video at once. As a still it would hold up what comes next, for
+/// seconds if it's lossless.
+const SLOW_KBPS: f64 = 30_000.0;
+/// There, a window is sharpened in pieces that each take the connection
+/// about this long, so something new needn't wait for all of it.
+const PIECE: Duration = Duration::from_millis(150);
+/// A lossless pixel takes about this many bits: text much less, photos more.
+const LOSSLESS_BITS: f64 = 8.0;
 
 /// How early a frame may be, as a share of the frame interval.
 const EARLIEST: f64 = 0.9;
@@ -115,6 +127,8 @@ pub struct WinStream {
     video_left: Option<Instant>,
     /// The browser's decoder needs a keyframe.
     pub need_key: bool,
+    /// Its see-through parts, for video.
+    pub shape: Shape,
     /// Area sent lossily (JPEG or video), to be re-sent losslessly once it
     /// stops changing.
     pub lossy: Option<R>,
@@ -143,6 +157,7 @@ impl Default for WinStream {
             video_failed: false,
             video_left: None,
             need_key: true,
+            shape: Shape::default(),
             lossy: None,
             last_change: None,
             quiet: 0,
@@ -351,10 +366,15 @@ impl WinStream {
     /// Has the window been changing a lot, lately?
     /// `content`: what its app says it shows. A game or a video moves on
     /// from its first big change; a photo only counts by lasting motion.
-    fn busy(&self, now: Instant, prefer: Prefer, content: Content, round_trip: Duration) -> bool {
+    fn busy(&self, now: Instant, prefer: Prefer, content: Content, net: &Net) -> bool {
         if content == Content::Motion && self.history.back().is_some_and(|(_, f)| *f >= 0.25) {
             return true;
         }
+        let slow = net.budget_kbps() < SLOW_KBPS && prefer != Prefer::Sharpness && content != Content::Photo;
+        if slow && self.history.back().is_some_and(|(_, f)| *f >= 0.25) {
+            return true;
+        }
+        let round_trip = net.round_trip();
         let prefer = if content == Content::Photo { Prefer::Sharpness } else { prefer };
         // Scrolling, video, animation: several big changes in quick
         // succession. Each would be a big still image; video is a fraction
@@ -396,6 +416,17 @@ impl WinStream {
         }
     }
 
+    /// The part of `lossy` to sharpen now: all of it, or on a slow link a
+    /// piece from its top.
+    pub fn piece(lossy: R, net: &Net) -> R {
+        if net.budget_kbps() >= SLOW_KBPS {
+            return lossy;
+        }
+        let pixels = net.budget_kbps() * 1000.0 * PIECE.as_secs_f64() / LOSSLESS_BITS;
+        let rows = (pixels / lossy.w.max(1) as f64) as i32;
+        R::new(lossy.x, lossy.y, lossy.w, lossy.h.min(rows.max(16)))
+    }
+
     /// Should the window's frames stay on the GPU (frame::draw_window)? Once
     /// it's sent as video, if the GPU also encodes it. Not while its frames
     /// hold nothing new: some apps redraw all the time, and only comparing
@@ -403,6 +434,7 @@ impl WinStream {
     pub fn on_gpu(&self, net: &Net) -> bool {
         self.video
             && self.quiet < QUIET_FRAMES
+            && !self.shape.stale
             && self.video_ok(net)
             && hardware_video(net.prefs.video)
             && crate::picture::gpu::targets_work()
@@ -433,7 +465,7 @@ impl WinStream {
         // Video for windows that keep changing a lot.
         let video_ok = self.video_ok(net) && img.w.min(img.h) >= MIN_VIDEO;
         let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
-        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content, net.round_trip())) && is_opaque(&img.px) {
+        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content, net)) && self.shape.look(img, net.caps.shape, now) {
             if !self.video {
                 // The browser's decoder keeps its state between bursts, so
                 // no keyframe is needed (a new size gets one anyway).
@@ -443,7 +475,7 @@ impl WinStream {
             return None;
         }
         if self.video {
-            // Not opaque any more, or video was disabled.
+            // Its shape keeps changing, or video was disabled.
             self.leave_video(now);
         }
 
@@ -552,16 +584,31 @@ mod tests {
         // Stills so big that each takes 700 ms to get through.
         let busy = |prefer, round_trip| {
             let (mut w, mut now) = (WinStream::default(), Instant::now());
+            let mut net = Net::new(StreamConfig::default());
+            net.on_ack(now, 100, 100, Duration::ZERO, now + round_trip);
             for _ in 0..12 {
                 now += ms(700);
                 w.note_change(now, 1.0, round_trip);
             }
-            w.busy(now, prefer, Content::Unknown, round_trip)
+            w.busy(now, prefer, Content::Unknown, &net)
         };
         for prefer in [Prefer::Smoothness, Prefer::Balanced, Prefer::Sharpness] {
             assert!(busy(prefer, ms(700)), "{prefer:?}");
             assert!(!busy(prefer, ms(10)), "on a fast one it's a slide show ({prefer:?})");
         }
+    }
+
+    #[test]
+    fn a_slow_link_gets_small_pieces() {
+        let mut net = Net::new(StreamConfig::default());
+        let whole = R::new(0, 100, 2560, 1440);
+        assert_eq!(WinStream::piece(whole, &net).h, 1440);
+        net.bw_kbps = 8_000.0;
+        let piece = WinStream::piece(whole, &net);
+        assert_eq!((piece.x, piece.y, piece.w), (0, 100, 2560));
+        assert!((40..80).contains(&piece.h), "{} rows", piece.h);
+        net.bw_kbps = 1_000.0;
+        assert_eq!(WinStream::piece(R::new(0, 0, 2560, 9), &net).h, 9);
     }
 
     #[test]

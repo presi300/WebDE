@@ -54,7 +54,8 @@ pub enum Work {
     Still(Vec<Region>),
     /// The whole window as a video frame (`half`: encoded at half the
     /// width and height; the browser scales it up).
-    Video { img: Picture, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
+    /// `shape`: the window's see-through areas, if there's news (shape.rs).
+    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
 }
 
 /// A frame to be encoded as video.
@@ -130,9 +131,12 @@ fn broken(k: video::Kind) -> &'static AtomicBool {
 /// Frame message (one per region of a frame):
 /// u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0
 /// | u32 x | u32 y | u32 w | u32 h | encoded data
-/// Flags: 1 = keyframe, 2 = more regions of this frame follow.
+/// Flags: 1 = keyframe, 2 = more regions of this frame follow, 4 = not a
+/// region of it but how see-through the window is there, in this video frame
+/// and those after it (shape.rs; no data: it's all solid).
 const FLAG_KEY: u8 = 1;
 const FLAG_MORE: u8 = 2;
+const FLAG_SHAPE: u8 = 4;
 const FLAGS_AT: usize = 18;
 
 // Its arguments are the fields of one message (see the wire protocol).
@@ -218,7 +222,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                 })
                 .collect(),
-            Work::Video { img, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
+            Work::Video { img, shape, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
                 let (w, h) = img.size();
                 let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
@@ -255,7 +259,29 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     key = true;
                 }
                 match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
-                    Some(Ok((au, is_key))) => vec![frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, w, h), &au)],
+                    Some(Ok((au, is_key))) => {
+                        let part = |codec, at, data: &[u8]| {
+                            let mut m = frame_msg(job.id, job.seq, job.buf_w, job.buf_h, codec, false, at, data);
+                            m[FLAGS_AT] |= FLAG_SHAPE;
+                            m
+                        };
+                        let mut msgs: Vec<_> = match shape {
+                            None => Vec::new(),
+                            Some(areas) if areas.is_empty() => vec![part(Codec::Png, (0, 0, 0, 0), &[])],
+                            Some(areas) => areas
+                                .iter()
+                                .filter_map(|r| match encode_still(&r.img, r.codec, r.quality) {
+                                    Ok(data) => Some(part(r.codec, (r.x, r.y, r.img.w, r.img.h), &data)),
+                                    Err(e) => {
+                                        tracing::warn!("window {}: its shape: {e}", job.id);
+                                        None
+                                    }
+                                })
+                                .collect(),
+                        };
+                        msgs.push(frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, w, h), &au));
+                        msgs
+                    }
                     Some(Err(e)) => {
                         tracing::warn!("window {}: video encoding failed: {e}", job.id);
                         enc = None;
