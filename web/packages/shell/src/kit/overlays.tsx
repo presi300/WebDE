@@ -71,7 +71,9 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
 }
 
 /** Takes the keyboard on open (the first field marked autoFocus, else the
- * overlay itself); gives it back to the app on close. */
+ * overlay itself); gives it back to the app on close. While it's open it
+ * keeps it when the part that had it goes (a list's item with a button that
+ * removed it): otherwise the next key would go to the app behind. */
 function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
     if (!enabled) return;
@@ -79,7 +81,11 @@ function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enabled = tru
     if (el && !el.contains(document.activeElement)) {
       (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el).focus({ preventScroll: true });
     }
-    return () => { setTimeout(() => returnFocusToApp(el), 0); };
+    const removals = new MutationObserver(() => {
+      if (document.activeElement === document.body) el?.focus({ preventScroll: true });
+    });
+    if (el) removals.observe(el, { childList: true, subtree: true });
+    return () => { removals.disconnect(); setTimeout(() => returnFocusToApp(el), 0); };
   }, [ref, enabled]);
 }
 

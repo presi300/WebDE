@@ -365,7 +365,7 @@ export abstract class Moving extends Windows {
       waiting = true;
       configure(sent);
       clearTimeout(answerTimer);
-      answerTimer = setTimeout(answer, ANSWER_WAIT);
+      answerTimer = window.setTimeout(answer, ANSWER_WAIT);
       return true;
     };
     if (mode !== 'live') this.resizes.set(w.id, { answer, finish });
@@ -395,7 +395,7 @@ export abstract class Moving extends Windows {
       w.preview = !sameSize(drawn, w.sizeOverride);
       this.layout(w);
       clearTimeout(pauseTimer);
-      if (mode === 'pause') pauseTimer = setTimeout(sendShown, RESIZE_PAUSE);
+      if (mode === 'pause') pauseTimer = window.setTimeout(sendShown, RESIZE_PAUSE);
     }, () => {
       if (mode === 'live') {
         flush();

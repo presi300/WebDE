@@ -50,6 +50,12 @@ function passwordScreen(state: string) {
   input.focus();
 }
 
+/** Put these elements in `parent`, if they aren't there already: taking one
+ * out and putting it back while the mouse is pressed on it loses the click. */
+function show(parent: HTMLElement, kids: Node[]) {
+  if (kids.length !== parent.childNodes.length || kids.some((kid, i) => kid !== parent.childNodes[i])) parent.replaceChildren(...kids);
+}
+
 /** The frames of one session's windows, kept between changes (so a drag
  * keeps its element). */
 const frames = new Map<number, { root: HTMLElement; title: HTMLElement; box: HTMLElement }>();
@@ -81,7 +87,7 @@ function frame(s: Session, w: Win) {
   // The library's surface (canvas + input area), and the window's menus.
   const kids: Node[] = w.surface ? [w.surface.clip] : [];
   for (const p of s.popupsOf(w.id)) kids.push(popup(s, p, p.px, p.py));
-  f.box.replaceChildren(...kids);
+  show(f.box, kids);
   return f.root;
 }
 
@@ -117,10 +123,10 @@ function desktop() {
     const wins = s ? [...s.wins.values()] : [];
     const tops = wins.filter((w) => w.kind === 'toplevel');
     for (const id of frames.keys()) if (!s?.wins.has(id)) frames.delete(id);
-    desk.replaceChildren(
+    show(desk, [
       ...tops.map((w) => frame(s!, w)),
       ...wins.filter((w) => w.kind === 'override' || w.kind === 'layer').map((w) => popup(s!, w, w.ox, w.oy)),
-    );
+    ]);
 
     const term = el('button', '', 'Terminal');
     term.onclick = () => s?.spawn(settings.terminal);
@@ -145,7 +151,7 @@ async function start() {
     if (me.state !== 'ok') return passwordScreen(me.state);
   } catch (e) {
     if (e instanceof LoginNeeded) {
-      app.textContent = 'Log in with a link: run `webde --login-link` on the machine.';
+      app.textContent = 'Log in with a link: run `webde --login-link` on the server.';
       return;
     }
     throw e;

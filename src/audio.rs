@@ -89,6 +89,15 @@ fn socket_alive(name: &str) -> bool {
     std::os::unix::net::UnixStream::connect(std::path::Path::new(&dir).join(name)).is_ok()
 }
 
+/// Waits until no other session is setting up its devices; held until the
+/// file is dropped. Without it (no runtime folder) they're set up anyway.
+fn devices_lock() -> Option<std::fs::File> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
+    let file = std::fs::File::create(std::path::Path::new(&dir).join("webde-audio.lock")).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
 fn load_module(args: &[&str]) -> Option<u32> {
     let mut a = vec!["load-module"];
     a.extend_from_slice(args);
@@ -114,6 +123,12 @@ impl Audio {
         let sink = format!("webde_{tag}");
         let mic_sink = format!("webde_{tag}_mic_in");
         let mic_source = format!("webde_{tag}_mic");
+
+        // One session at a time: the sound server gives a removed module's
+        // number to the next one, so what's a leftover here could be another
+        // starting session's new device by the time it's removed. (Let go
+        // when this returns.)
+        let _one_at_a_time = devices_lock();
 
         // Sessions that crashed: an earlier one with the same socket name,
         // and any whose socket nobody listens on any more.

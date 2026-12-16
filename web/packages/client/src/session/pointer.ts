@@ -177,9 +177,9 @@ export abstract class Pointer extends Moving {
       if (locking) this.pointerLock(w);
       // Implicit grab, like Wayland: the window keeps getting motion while
       // a button is held, even outside its bounds.
-      // (The browser refuses that while it captures the mouse, which does
-      // the same.)
-      if (!locking) c.setPointerCapture(e.pointerId);
+      // (The browser refuses that while it captures the mouse, or is about
+      // to as the app asked just now; capturing does the same.)
+      if (!locking && !this.lockPending) c.setPointerCapture(e.pointerId);
       if (!onPen(e)) {
         this.send({ t: 'motion', id: w.id, ...local(e) });
         this.send({ t: 'button', button: BTN[e.button], pressed: true });
