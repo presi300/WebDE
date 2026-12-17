@@ -16,35 +16,82 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock};
 
 use rustls::ServerConfig;
+use rustls::server::{ClientHello, ResolvesServerCert};
+use rustls::sign::CertifiedKey;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 /// TLS settings from a certificate and key (PEM), or a self-signed
-/// certificate kept in `dir`.
-pub fn server_config(cert: Option<&Path>, key: Option<&Path>, dir: &Path) -> Result<Arc<ServerConfig>, String> {
+/// certificate kept in `dir`; and the certificates by name, to add one for
+/// a name of the machine's (Tailscale's: see tailscale.rs) while it runs.
+pub fn server_config(cert: Option<&Path>, key: Option<&Path>, dir: &Path) -> Result<(Arc<ServerConfig>, Arc<Certs>), String> {
     let (cert, key) = match (cert, key) {
         (Some(c), Some(k)) => (c.to_path_buf(), k.to_path_buf()),
         (None, None) => self_signed(dir)?,
         _ => return Err("tls_cert and tls_key go together".into()),
     };
-    let certs = CertificateDer::pem_file_iter(&cert)
-        .and_then(|it| it.collect::<Result<Vec<_>, _>>())
-        .map_err(|e| format!("{}: {e}", cert.display()))?;
-    let key = PrivateKeyDer::from_pem_file(&key).map_err(|e| format!("{}: {e}", key.display()))?;
+    let certs = Arc::new(Certs { default: load(&cert, &key)?, named: RwLock::default() });
+    let config = ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_cert_resolver(certs.clone());
+    Ok((Arc::new(config), certs))
+}
+
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     // ring rather than aws-lc-rs: no C toolchain (cmake) needed to build.
     // Deprecated only for lacking post-quantum key exchange.
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
-    let config = ServerConfig::builder_with_provider(Arc::new(provider))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| e.to_string())?;
-    Ok(Arc::new(config))
+    Arc::new(provider)
+}
+
+/// A certificate (chain) and its key, from PEM files.
+pub fn load(cert: &Path, key: &Path) -> Result<Arc<CertifiedKey>, String> {
+    let chain = CertificateDer::pem_file_iter(cert)
+        .and_then(|it| it.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| format!("{}: {e}", cert.display()))?;
+    if chain.is_empty() {
+        return Err(format!("{}: no certificate", cert.display()));
+    }
+    let key = PrivateKeyDer::from_pem_file(key).map_err(|e| format!("{}: {e}", key.display()))?;
+    CertifiedKey::from_der(chain, key, &provider()).map(Arc::new).map_err(|e| e.to_string())
+}
+
+/// Which certificate a browser gets: the one for the name it asked for
+/// (SNI) when there is one, else the default (the user's own, or the
+/// self-signed one).
+#[derive(Debug)]
+pub struct Certs {
+    default: Arc<CertifiedKey>,
+    named: RwLock<HashMap<String, Arc<CertifiedKey>>>,
+}
+
+impl Certs {
+    /// Serve `cert` for `name` from now on (`None`: no longer).
+    pub fn set(&self, name: &str, cert: Option<Arc<CertifiedKey>>) {
+        let mut named = self.named.write().unwrap();
+        match cert {
+            Some(c) => named.insert(name.to_ascii_lowercase(), c),
+            None => named.remove(&name.to_ascii_lowercase()),
+        };
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.named.read().unwrap().contains_key(&name.to_ascii_lowercase())
+    }
+}
+
+impl ResolvesServerCert for Certs {
+    fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        let named = hello.server_name().and_then(|n| self.named.read().unwrap().get(&n.trim_end_matches('.').to_ascii_lowercase()).cloned());
+        Some(named.unwrap_or_else(|| self.default.clone()))
+    }
 }
 
 /// This machine's names and addresses, for the certificate.

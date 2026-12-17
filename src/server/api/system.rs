@@ -1,6 +1,6 @@
 //! Settings (config, kiosk, shell), logs and reports, the polkit prompts,
-//! the system monitor, installed apps and icons, cursors, restarting and
-//! logging out.
+//! the system monitor, installed apps and icons, cursors, Tailscale's
+//! state, restarting and logging out.
 
 use super::*;
 
@@ -171,6 +171,12 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 args["cancel"].as_bool() == Some(true),
             );
             json_response(stream, if ok { "200 OK" } else { "404 Not Found" }, &json!({"ok": ok}))
+        }
+        ("GET", ["tailscale"]) => {
+            // With the names it's reached at with Tailscale's certificate.
+            let mut v = serde_json::to_value(server.tailscale.status()).unwrap_or_default();
+            v["served"] = json!(server.served().names);
+            json_response(stream, "200 OK", &v)
         }
         ("GET", ["logs"]) => json_response(stream, "200 OK", &crate::logging::list()),
         ("GET", ["logs", name]) | ("GET", ["logs", "crashes", name]) => {

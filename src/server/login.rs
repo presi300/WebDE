@@ -77,7 +77,7 @@ pub(super) fn handoff_allowed(server: &Server, to: &str) -> bool {
     }
     let tls = server.tls.is_some();
     // (Any of the machine's names: the browser was at one of them.)
-    let every = crate::server::listen::Served { any: true, addrs: Vec::new() };
+    let every = crate::server::listen::Served { any: true, addrs: Vec::new(), names: server.tailscale.names(&server.listening.served()) };
     let mut own: Vec<String> = link_urls(tls, server.port, None, "", &every).iter().filter_map(|u| u.split("/login").next().map(String::from)).collect();
     for scheme in ["http", "https"] {
         for host in ["127.0.0.1", "localhost", "[::1]"] {
@@ -295,9 +295,24 @@ pub fn link_urls(tls: bool, port: u16, host: Option<&str>, token: &str, served: 
         .filter(|n| served.any || !served.reachable() || n.parse::<std::net::IpAddr>().is_ok_and(|ip| served.addrs.contains(&ip)))
         .collect();
     names.sort_by_key(rank);
-    names
+    // A name with a real certificate first: no warning to click through,
+    // and passkeys work there.
+    let certified = if tls { served.names.clone() } else { Vec::new() };
+    certified
         .into_iter()
-        .map(|n| if n.contains(':') { format!("[{n}]") } else { n })
+        .chain(names.into_iter().map(|n| if n.contains(':') { format!("[{n}]") } else { n }))
         .map(|n| format!("{scheme}://{n}:{port}/login?t={token}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_with_a_real_certificate_comes_first() {
+        let served = crate::server::listen::Served { any: true, addrs: Vec::new(), names: vec!["box.tail1.ts.net".into()] };
+        assert_eq!(link_urls(true, 8080, None, "T", &served)[0], "https://box.tail1.ts.net:8080/login?t=T");
+        assert!(!link_urls(false, 8080, None, "T", &served).iter().any(|u| u.contains("ts.net")), "not over plain HTTP");
+    }
 }

@@ -90,6 +90,9 @@ pub struct Served {
     pub any: bool,
     /// The addresses served, but for loopback.
     pub addrs: Vec<IpAddr>,
+    /// Names that reach it with a real certificate (Tailscale's), best
+    /// first.
+    pub names: Vec<String>,
 }
 
 impl Served {
@@ -137,7 +140,7 @@ impl Listening {
         let mut addrs: Vec<IpAddr> = std::iter::once(self.main.ip()).chain(extra.keys().map(|a| a.ip())).filter(|ip| !ip.is_loopback() && !ip.is_unspecified()).collect();
         addrs.sort();
         addrs.dedup();
-        Served { any, addrs }
+        Served { any, addrs, names: Vec::new() }
     }
 }
 
@@ -226,13 +229,14 @@ fn update(server: &Arc<Server>) {
 /// For `webde --login-link`, whose own settings may differ (a service sets
 /// the address in its environment): where the running server is.
 pub(super) fn write_state(server: &Server) {
-    let served = server.listening.served();
+    let served = server.served();
     let state = json!({
         "port": server.listening.port(),
         "tls": server.tls.is_some(),
         "loopback": !served.reachable(),
         "any": served.any,
         "addresses": served.addrs,
+        "names": served.names,
     });
     let _ = std::fs::write(server.dir.join("server.json"), state.to_string());
 }

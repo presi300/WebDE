@@ -139,6 +139,7 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
     let served = server::listen::Served {
         any: running["any"].as_bool().unwrap_or(host == "0.0.0.0" || host == "[::]"),
         addrs: running["addresses"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()?.parse().ok()).collect()).unwrap_or_default(),
+        names: running["names"].as_array().map(|a| a.iter().filter_map(|v| Some(v.as_str()?.to_string())).collect()).unwrap_or_default(),
     };
     let loopback_only = running["loopback"].as_bool().unwrap_or(!served.reachable() && (host.starts_with("127.") || host == "localhost" || host == "[::1]"));
     let minutes = access::LINK_TTL.as_secs() / 60;

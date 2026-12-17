@@ -274,6 +274,8 @@ export interface DeviceInfo {
   method?: string;
   service?: string;
   expires: number;
+  /** Connected over Tailscale: whose device it is (from `tailscale whois`). */
+  tailnet: { user: string; device: string } | null;
 }
 
 export type LockState = 'ok' | 'locked' | 'setup';

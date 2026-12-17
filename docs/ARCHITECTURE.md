@@ -226,7 +226,8 @@ file goes.
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
 | `http.rs` | connections, request heads and bodies, responses and their headers |
 | `listen.rs` | where it listens: `listen`, and the network interfaces chosen in `networks`, followed as they come and go |
-| `tls.rs` | HTTPS: the certificate, and the TLS relay |
+| `tls.rs` | HTTPS: the certificates, chosen by the name the browser asks for, and the TLS relay |
+| `tailscale.rs` | Tailscale, through its `tailscale` command: the machine's tailnet name and a real certificate for it, renewed; who each browser on the tailnet is |
 | `shell.rs` | the shell's files: built in (the `embedded-shell` feature) or from `shell_dir` |
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |

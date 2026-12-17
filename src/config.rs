@@ -29,6 +29,10 @@ pub struct Config {
     /// Certificate and key (PEM); default: a self-signed one.
     pub tls_cert: Option<PathBuf>,
     pub tls_key: Option<PathBuf>,
+    /// Use Tailscale where it's installed (server/tailscale.rs): the
+    /// machine's tailnet name with a real certificate, and who each
+    /// browser on the tailnet is. Off: WebDE never runs `tailscale`.
+    pub tailscale: bool,
     /// Apps launched when a session starts.
     pub apps: Vec<String>,
     pub session: Session,
@@ -454,6 +458,7 @@ impl Default for Config {
             tls: true,
             tls_cert: None,
             tls_key: None,
+            tailscale: true,
             apps: Vec::new(),
             session: Session::default(),
             keyboard: Keyboard::default(),
@@ -536,6 +541,9 @@ pub struct Cli {
     /// TLS private key (PEM)
     #[arg(long, env = "WEBDE_TLS_KEY", value_name = "FILE")]
     pub tls_key: Option<PathBuf>,
+    /// Use Tailscale where it's installed: a real certificate for its name, who's connecting [default: true]
+    #[arg(long, env = "WEBDE_TAILSCALE", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub tailscale: Option<bool>,
     /// Config file: your choices, as Settings saves them [default: $XDG_CONFIG_HOME/webde/config.toml]
     #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
@@ -715,6 +723,7 @@ impl Cli {
         add("tls", "tls", val(&self.tls));
         add("tls_cert", "tls_cert", val(&self.tls_cert));
         add("tls_key", "tls_key", val(&self.tls_key));
+        add("tailscale", "tailscale", val(&self.tailscale));
         add("apps", "apps", (!self.apps.is_empty()).then(|| json!(self.apps)));
         add("gpu", "session.gpu", val(&self.gpu));
         add("render_node", "session.render_node", val(&self.render_node));

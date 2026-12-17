@@ -51,10 +51,11 @@
           # pulseaudio provides pactl/parec/pacat, which WebDE uses for audio
           # with either PulseAudio or PipeWire)
           # Python with pytest for tests/wire, and with GTK and D-Bus for the
-          # test apps in tests/apps; gtk-layer-shell for the layer-shell one.
+          # test apps in tests/apps; gtk-layer-shell for the layer-shell one;
+          # openssl for the fake Tailscale's certificate (test_tailscale.py).
           packages = with pkgs; [
             (python3.withPackages (p: [ p.pygobject3 p.dbus-next p.pytest p.pytest-xdist ]))
-            foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus gtk-layer-shell
+            foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus gtk-layer-shell openssl
           ];
           # Where Python's GTK finds GTK 3's (and gtk-layer-shell's)
           # introspection data.

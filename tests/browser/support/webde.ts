@@ -45,6 +45,8 @@ export class WebDE {
       WEBDE_LOG: 'debug',
       WEBDE_TLS: 'true',
       WEBDE_GPU: 'false',
+      // Never the machine's real Tailscale.
+      WEBDE_TAILSCALE: 'false',
       XDG_DATA_DIRS: `${folder}/data:${process.env.XDG_DATA_DIRS ?? '/usr/local/share:/usr/share'}`,
       ...extra,
     };

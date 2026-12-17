@@ -11,6 +11,7 @@ pub(super) fn device_json(server: &Server, d: &crate::login::access::Device, cur
         "state": d.state(lock, crate::login::access::now()),
         "lock_after": if locks { d.lock_secs(lock) } else { 0 }, "lock_custom": d.lock_after != 0,
         "active": d.active.max(d.created),
+        "tailnet": server.tailscale.owner(&d.id),
     })
 }
 
@@ -87,7 +88,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             json_response(
                 stream,
                 "200 OK",
-                &json!({"devices": list, "reachable": server.listening.served().reachable(), "services": services, "device_links": links, "password": ctx.status.source, "lock_defaults": {"device": ctx.lock.device_secs, "kiosk": ctx.lock.kiosk_secs}}),
+                &json!({"devices": list, "reachable": server.served().reachable(), "services": services, "device_links": links, "password": ctx.status.source, "lock_defaults": {"device": ctx.lock.device_secs, "kiosk": ctx.lock.kiosk_secs}}),
             )
         }
         // A one-time link for another device.
@@ -104,10 +105,10 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Ok(t) => t,
                 Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
             };
-            let urls = link_urls(server.tls.is_some(), server.port, req.header("host"), &token, &server.listening.served());
+            let urls = link_urls(server.tls.is_some(), server.port, req.header("host"), &token, &server.served());
             let qr = urls.first().and_then(|u| crate::login::access::qr_svg(u));
             tracing::info!("login link made for a device named {name:?}");
-            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "expires": crate::login::access::now() + crate::login::access::LINK_TTL.as_secs(), "reachable": server.listening.served().reachable()}))
+            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "expires": crate::login::access::now() + crate::login::access::LINK_TTL.as_secs(), "reachable": server.served().reachable()}))
         }
         ("POST" | "PATCH", ["devices", id]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);

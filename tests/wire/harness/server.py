@@ -89,6 +89,9 @@ class WebDE:
             "WEBDE_LOG": "debug",
             "WEBDE_TLS": "true",
             "WEBDE_GPU": "true" if gpu else "false",
+            # Never the machine's real Tailscale (test_tailscale.py has a
+            # fake one).
+            "WEBDE_TAILSCALE": "false",
             **env,
         }
         os.makedirs(f"{folder}/config")

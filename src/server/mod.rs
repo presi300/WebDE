@@ -21,6 +21,8 @@
 //! - parse.rs: reading requests, queries, cookies and origins (fuzzed);
 //! - login.rs: `/login`, `/handoff`, the login service's calls, passwords;
 //! - proxy.rs: a tab's WebSocket to its session;
+//! - tls.rs: HTTPS, and which certificate a name gets;
+//! - tailscale.rs: Tailscale's name, certificate, and who's connecting;
 //! - api/: the JSON API, by area.
 
 use std::collections::HashMap;
@@ -59,6 +61,7 @@ mod http;
 pub mod kiosk;
 pub mod listen;
 mod shell;
+pub mod tailscale;
 pub mod tls;
 mod login;
 pub mod monitor;
@@ -87,6 +90,8 @@ struct Server {
     listening: listen::Listening,
     /// HTTPS (see tls.rs); `None` when off or unavailable.
     tls: Option<Arc<rustls::ServerConfig>>,
+    /// Tailscale, where it's installed (tailscale.rs).
+    tailscale: tailscale::Tailscale,
     /// Tell browsers to use only HTTPS here (HSTS): with a certificate of
     /// the user's own (browsers ignore it from a self-signed one anyway).
     hsts: bool,
@@ -137,17 +142,17 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     };
     let main = listener.local_addr()?;
     let port = main.port();
-    let tls = if config.tls {
-        let dir = cli.config_path().parent().map(|p| p.join("tls")).unwrap_or_else(|| PathBuf::from("tls"));
-        match crate::server::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &dir) {
-            Ok(c) => Some(c),
+    let tls_dir = cli.config_path().parent().map(|p| p.join("tls")).unwrap_or_else(|| PathBuf::from("tls"));
+    let (tls, certs) = if config.tls {
+        match crate::server::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &tls_dir) {
+            Ok((c, certs)) => (Some(c), Some(certs)),
             Err(e) => {
                 tracing::warn!("HTTPS unavailable: {e}");
-                None
+                (None, None)
             }
         }
     } else {
-        None
+        (None, None)
     };
     crate::logging::spawn_watcher(vec![crate::logging::server_log()], None);
     crate::logging::prune_sessions(&sessions::list(&dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
@@ -175,6 +180,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         conns: Mutex::default(),
         hsts: tls.is_some() && config.tls_cert.is_some(),
         tls,
+        tailscale: tailscale::Tailscale::new(certs, tls_dir),
         addr_conns: Mutex::default(),
         config_path: cli.config_path(),
         cli,
@@ -225,6 +231,10 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     {
         let server = server.clone();
         thread::spawn(move || listen::follow(server));
+    }
+    {
+        let server = server.clone();
+        thread::spawn(move || tailscale::follow(server));
     }
     listen::serve(&server, &listener, &AtomicBool::new(false));
     Ok(())
@@ -364,6 +374,9 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     }
     let (config, status, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);
+    if let (Some((device, _)), Some(peer)) = (&found, peer) {
+        server.tailscale.note(&device.id, peer);
+    }
     if upgrade {
         let Some((device, crate::login::access::State::Ok)) = found else {
             consume(&mut stream, req.head_len)?;
@@ -383,6 +396,15 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     }
     let ctx = Ctx { local, state, config, status, lock };
     serve_api(server, &mut stream, &req, &api, &device, &ctx)
+}
+
+impl Server {
+    /// What other devices can reach, and by which certified names.
+    fn served(&self) -> listen::Served {
+        let mut served = self.listening.served();
+        served.names = self.tailscale.names(&served);
+        served
+    }
 }
 
 /// What a request's device may do (see access.rs and password.rs).

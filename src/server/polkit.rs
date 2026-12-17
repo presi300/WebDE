@@ -549,7 +549,7 @@ fn get_prop(conn: &zbus::blocking::Connection, path: &str, iface: &str, name: &s
     }
 }
 
-fn current_user() -> String {
+pub(crate) fn current_user() -> String {
     // SAFETY: getuid has no preconditions.
     user_name(unsafe { libc::getuid() }).unwrap_or_default()
 }

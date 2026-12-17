@@ -397,6 +397,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--set NAME=VALUE` | `WEBDE__NAME__PARTS` | any | |
 | `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see below) |
 | `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
+| `--tailscale[=BOOL]` | `WEBDE_TAILSCALE` | `tailscale` | `true` (use Tailscale where it's installed: see "Tailscale" below. `false`: WebDE never runs `tailscale`) |
 | `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
 | `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
 | `--render-node PATH` | `WEBDE_RENDER_NODE` | `session.render_node` | first `/dev/dri/renderD*` |
@@ -459,6 +460,25 @@ addresses, and remade when it gains new ones (in `tls/` next to `config.toml`). 
 warns about it once per device; accept it (or install `tls/cert.pem` as trusted on the
 device). With TLS off and an insecure page, a notice says what's missing, and sound still
 plays through a fallback player (no microphone).
+
+### Tailscale
+
+Where Tailscale is installed (and `tailscale` isn't `false`), WebDE reads its state through
+the `tailscale` command every 15 s: the machine's MagicDNS name, its tailnet addresses,
+whether the tailnet has HTTPS certificates on (admin console → DNS → HTTPS Certificates),
+and whether WebDE's user may change tailscaled's settings (it's root, or tailscaled's
+operator: `tailscale set --operator=USER`).
+
+With HTTPS certificates on and that permission, WebDE gets a real certificate for the
+MagicDNS name (`tailscale cert`, Let's Encrypt), keeps it in `tls/<name>.crt` and `.key`,
+and runs `tailscale cert` again daily, which renews it when a third of its 90 days is left
+(after a failure: hourly). A browser opening the `.ts.net` name gets that certificate (by
+SNI): no warning, and passkeys work. Every other name still gets the self-signed one (or
+your own). When the tailnet reaches WebDE (`networks` has `tailscale0`, or `listen` is on
+every address), login links list the `.ts.net` name first.
+
+For browsers on the tailnet, `tailscale whois` says whose device each one is; Settings →
+Devices & sign-in shows it.
 
 A connection that sends no request within 30 s is closed (browsers open spare ones). A
 device that disappears without closing its connections (sleep, a lost network, a dropped
@@ -1249,7 +1269,14 @@ loopback host names are accepted (against DNS rebinding).
   `state`, `lock_after` (0: doesn't lock), `lock_custom` and `active`. Devices
   logged in through a login service also have `user`, `method`, `service` and `expires`;
   the list also has `services: [{id, name, url, paired}]`, `device_links`, `password` and
-  `lock_defaults: {device, kiosk}`.
+  `lock_defaults: {device, kiosk}`. A device that connected over Tailscale has
+  `tailnet: {user, device}` (from `tailscale whois`; otherwise `null`).
+- `GET /api/tailscale`: Tailscale's state, `{state, version, name, addrs, tailnet,
+  magic_dns, https, login_url, operator, cert, cert_error, error, served}`. `state` is
+  `off` (the `tailscale` setting), `missing` (not installed), `down` (tailscaled isn't
+  running), or tailscaled's own: `running`, `needslogin`, `needsmachineauth`, `stopped`,
+  `starting`. `cert` is `none`, `getting`, `ok` or `failed` (`cert_error` says why);
+  `served`: the names that reach WebDE with Tailscale's certificate.
 - `POST /api/login-services`: a pairing code, `{code, instance, expires}`;
   `DELETE /api/login-services/<id>`: unpair it (and log out the browsers it logged in).
 - From a login service, no cookie: `POST /api/pair` (a pairing request, made with the code:
