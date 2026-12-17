@@ -23,7 +23,7 @@ export function connection(s: Session | null): [string, Conn] {
 /** The connection's dot: it warns while something slows the session down. */
 export function ConnDot({ s, className }: { s: Session | null; className?: string }) {
   const [text, conn] = connection(s), slow = slowNow(s);
-  return <StatusDot tone={slow ? 'warning' : CONN_TONE[conn]} label={slow ? `${text}. ${slowTitle(slow)}` : text} showLabel={false} className={className} />;
+  return <StatusDot tone={slow ? 'warning' : CONN_TONE[conn]} label={slow ? `${text}. ${slowTitle(slow, s)}` : text} showLabel={false} className={className} />;
 }
 
 const kib = (k: number) => (k < 1024 ? `${k.toFixed(0)} KiB/s` : `${(k / 1024).toFixed(1)} MiB/s`);
@@ -37,7 +37,7 @@ export function StatusModule({ s, vertical, props }: ModuleProps) {
   return (
     <>
       <button className={cls('bar-btn', 'status-btn', !stats && 'icon', anchor && 'open')} onClick={toggle}
-        title={`${text}${slow ? `. ${slowTitle(slow)}` : ''}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
+        title={`${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${s?.socketName ? ` · WAYLAND_DISPLAY=${s.socketName}` : ''}`}>
         <ConnDot s={s} />
         {stats && <span className="stats">{s.stats.fps} fps · {kib(s.stats.kbps)}{s.stats.video ? ' · video' : ''}</span>}
       </button>

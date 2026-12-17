@@ -205,7 +205,7 @@ export function StreamMonitor() {
         <dt>Received</dt><dd>{s.stats.kbps < 1024 ? `${s.stats.kbps.toFixed(0)} KiB/s` : `${(s.stats.kbps / 1024).toFixed(1)} MiB/s`}</dd>
         {n && <><dt>Link estimate</dt><dd>{n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`}</dd></>}
         {n && <><dt>Latency</dt><dd>{n.rtt_ms.toFixed(0)} ms (base {n.min_rtt_ms.toFixed(0)}){n.congested ? ' · congested' : ''}</dd></>}
-        {slow && <><dt>Slowed down by</dt><dd className="monitor-slow">{slowShort(slow)}</dd></>}
+        {slow && <><dt>Slowed down by</dt><dd className="monitor-slow">{slowShort(slow, s)}</dd></>}
       </dl>
     </div>
   );

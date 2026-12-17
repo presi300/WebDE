@@ -178,7 +178,8 @@ fn pump_once(state: &mut State) {
             continue;
         }
         let mut pre: Vec<Message> = Vec::new();
-        if let Some(n) = state.net.probe(now) {
+        let on_the_way: usize = state.windows.iter().map(|w| w.stream.on_the_way()).sum();
+        if let Some(n) = state.net.probe(now, on_the_way) {
             pre.push(crate::web::text(json!({"t": "ping", "n": n}).to_string()));
         }
         let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);

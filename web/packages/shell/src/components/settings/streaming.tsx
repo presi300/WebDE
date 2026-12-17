@@ -10,7 +10,7 @@ import {
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, Toggle, type LucideIcon } from '../../kit';
-import { SlowLine } from '../Slowdown';
+import { SlowLine, uneven } from '../Slowdown';
 import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
@@ -63,15 +63,18 @@ function Live() {
   useEmitter(s);
   const n = s.net;
   const kbps = s.stats.kbps;
-  const tiles: [string, string, string?][] = [
+  // Each tile: label, value, a word beside it, and what that word means in full.
+  const tiles: [string, string, string?, string?][] = [
     ['Frame rate', `${s.stats.fps} fps`, s.stats.video ? 'video' : undefined],
     ['Received', kbps < 1024 ? `${kbps.toFixed(0)} KiB/s` : `${(kbps / 1024).toFixed(1)} MiB/s`],
-    ['Connection', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'congested' : undefined],
-    ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…'],
+    // What WebDE plans with, not a speed test: it finds out more only when
+    // there's more to send.
+    ['Connection', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'full' : 'estimate'],
+    ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…', n && uneven(s) ? 'uneven' : undefined, n ? `At best ${n.min_rtt_ms.toFixed(0)} ms` : undefined],
   ];
   return (
     <div className="set-now">
-      <Stats className="set-live" look="plain" items={tiles.map(([label, value, note]) => ({ label, value: <>{value}{note && <span className="set-live-note">{note}</span>}</> }))} />
+      <Stats className="set-live" look="plain" items={tiles.map(([label, value, note, full]) => ({ label, value: <>{value}{note && <span className="set-live-note" title={full}>{note}</span>}</> }))} />
       <SlowLine s={s} />
     </div>
   );

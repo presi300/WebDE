@@ -20,6 +20,20 @@ const WORDS: Record<SlowCause, { short: string; now: string; then: string; help:
   app: { short: 'The app', now: 'The app is drawing slowly', then: 'the app was drawing slowly', help: 'Nothing holds it up: the GPU and the CPU have room left.' },
   webde: { short: 'WebDE', now: 'WebDE was held up', then: 'WebDE was held up', help: 'Its log says for how long.' },
 };
+/** A link that isn't full but answers late by itself, as mobile data does. */
+const LATE = { short: 'Connection', now: 'The connection answers late', then: 'the connection answered late', help: 'It answers unevenly, as mobile data does. Frames wait for it, not for room on it, so a lower quality won’t help much.' };
+
+/** A link answers unevenly if it's usually this much later than its best
+ * (ms): Wi-Fi is a few ms, mobile data a hundred or more. */
+export const UNEVEN_MS = 50;
+
+export const uneven = (s: Session | null) => (s?.net?.spread_ms ?? 0) >= UNEVEN_MS;
+
+/** The words for what slowed it down. */
+function words(s: Session | null, w: Slow) {
+  return w.cause === 'network' && !s?.net?.congested && uneven(s) ? LATE : WORDS[w.cause];
+}
+
 /** Not sure: the server can't tell how busy its GPU is. */
 const APP_UNSURE = 'Or the GPU is full: the server can’t tell how busy it is.';
 
@@ -31,14 +45,14 @@ export function slowNow(s: Session | null): Slow | null {
   return w && w.ago <= NOW && WORDS[w.cause] ? w : null;
 }
 
-export const slowTitle = (w: Slow) => sentence(w, WORDS[w.cause].now);
-export const slowShort = (w: Slow) => `${WORDS[w.cause].short}${w.sure ? '' : ' (probably)'}`;
+export const slowTitle = (w: Slow, s: Session | null = null) => sentence(w, words(s, w).now);
+export const slowShort = (w: Slow, s: Session | null = null) => `${words(s, w).short}${w.sure ? '' : ' (probably)'}`;
 
 /** The slowdown going on, with what helps. Nothing while all is well. */
 export function SlowNotice({ s }: { s: Session | null }) {
   const w = slowNow(s);
   if (!w) return null;
-  return <Notice tone="warning" title={slowTitle(w)}>{w.cause === 'app' && !w.sure ? APP_UNSURE : WORDS[w.cause].help}</Notice>;
+  return <Notice tone="warning" title={slowTitle(w, s)}>{w.cause === 'app' && !w.sure ? APP_UNSURE : words(s, w).help}</Notice>;
 }
 
 /** The same, or else the last one, or that there was none. */
@@ -48,5 +62,5 @@ export function SlowLine({ s }: { s: Session }) {
   if (slowNow(s)) return <SlowNotice s={s} />;
   if (!w || !WORDS[w.cause]) return <div className="k-weak slow-line">Nothing has slowed it down lately.</div>;
   const ago = w.ago < 60 ? `${w.ago} seconds` : w.ago < 120 ? 'a minute' : `${Math.floor(w.ago / 60)} minutes`;
-  return <div className="k-weak slow-line">Last slowdown, {ago} ago: {sentence(w, WORDS[w.cause].then)}.</div>;
+  return <div className="k-weak slow-line">Last slowdown, {ago} ago: {sentence(w, words(s, w).then)}.</div>;
 }

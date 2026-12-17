@@ -117,7 +117,7 @@ export function QuickModule({ s }: ModuleProps) {
   return (
     <>
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
-        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
+        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {
           if (!s || !out) return;
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));

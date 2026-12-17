@@ -12,9 +12,11 @@ import { serverSettings } from './prefs';
 /** The players, in the audio thread. Exported for tests. */
 export const WORKLET = `
 const RATE = 48000;
-// Seconds of sound kept ahead: at least, at most (a stall longer than that
-// is better heard than waited for), and above that what's dropped.
-const LEAST = 0.04, MOST = 0.2, SPARE = 0.2;
+// Seconds of sound kept ahead: at least, at most (half a second rides out a
+// mobile link's usual hold-ups; a longer stall is better heard than waited
+// for, as the sound would lag the picture by that much), and above that
+// what's dropped.
+const LEAST = 0.04, MOST = 0.5, SPARE = 0.2;
 // Running out is a stall when what was held up then comes at once: more
 // than this (s) by the next time sound is played. Sound that had ended and
 // starts again comes one 10 ms chunk at a time.

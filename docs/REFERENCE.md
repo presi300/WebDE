@@ -127,7 +127,7 @@ protocols for desktop shells (the browser is the shell).
   all in the devshell): each instance creates a virtual sink "WebDE (<socket>)" and a
   virtual microphone. Apps launched from WebDE play into the sink (`PULSE_SINK`,
   `PIPEWIRE_NODE`); its output is streamed to the page in 10 ms chunks of 48 kHz stereo
-  (silence is not sent) and played with a jitter buffer: 40 ms ahead, more (up to 200 ms)
+  (silence is not sent) and played with a jitter buffer: 40 ms ahead, more (up to 500 ms)
   each time the connection holds sound up until it runs out, as a lost packet on a lossy
   link does, and 10 ms less after each 10 s without that. It's sent as Opus (encoded
   with FFmpeg's libopus, decoded by the browser with WebCodecs) at the bitrate of the
@@ -1033,8 +1033,13 @@ the link:
   when a frame is handed to the connection (encoding time isn't the network's), and time
   the browser spends decoding isn't counted either, so a slow decoder lowers the frame rate
   rather than the picture quality. The link is congested when round trips exceed the base
-  latency by more than the frames' own size explains, for over 150 ms (Wi-Fi's brief
-  spikes don't count); then fewer frames are in flight and they're planned smaller. What got
+  latency by more than the frames' own size and the link's usual unevenness explain, and
+  even the least of the last half second's did, for over 150 ms (Wi-Fi's brief spikes and a
+  mobile link's swings don't count; the usual unevenness is how far small messages sent
+  while nothing else is on the way come back late, three times in four, over 30 s). While
+  it isn't congested the estimate is never below what just got through, so a link that
+  answers unevenly isn't taken for a slow one, and up to 30 frames may be in flight, a
+  half-second's worth on a train. Then fewer frames are in flight and they're planned smaller. What got
   through just before is remembered: for a while no more than 85 % of that is planned with,
   rising by 4 % a second, and half as fast each time the link chokes again.
 - **Even pictures**: an uneven connection delivers video in bunches. While two pictures come

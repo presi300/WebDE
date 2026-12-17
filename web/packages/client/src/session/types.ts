@@ -105,6 +105,11 @@ export interface NetStats {
   rtt_ms: number;
   min_rtt_ms: number;
   congested: boolean;
+  /** How much later than `min_rtt_ms` the link answers by itself (mobile
+   * data's radio: unevenly), and the most that got through in a second
+   * lately (kbit/s). Absent from sessions before them. */
+  spread_ms?: number;
+  carried_kbps?: number;
   prefs?: StreamSettings;
   /** The last slowdown (null: none lately; undefined: the session is from
    * before it could tell). */

@@ -13,6 +13,13 @@
 //! to next to nothing is late for another reason (Wi-Fi naps between
 //! packets, up to 100 ms).
 //!
+//! Some links answer unevenly by themselves: mobile data's radio waits for
+//! its turn and sends in bursts, hundreds of milliseconds late at times.
+//! That delay isn't a queue of ours, nor slow transmission: how much of it
+//! the link has is measured with the pings (they go out with nothing of ours
+//! on the way) and left out of both (`spread`). Without that, a train's
+//! 20 Mbit/s looked like 1, and was used as if it were.
+//!
 //! The estimate follows a link's good moments, and Wi-Fi has others. So what
 //! got through when data queued is remembered too, and planned with until it
 //! has slowly risen out of the way (`Ceiling`); without it the bitrate went
@@ -51,6 +58,19 @@ const RAISE: f64 = 0.2;
 /// beyond, pictures are good anyway.
 const USED: f64 = 0.2;
 const RAISE_TO: f64 = 50_000.0;
+/// How much later than the base latency the link answers by itself: this
+/// share of pings come sooner (a high one, so a mobile link's usual swings
+/// are in it, but not its worst moments, which may be a queue)...
+const SPREAD_SHARE: f64 = 0.75;
+/// ...once there are this many in the last `SPREAD_WINDOW` (a ping goes
+/// out quiet now and then only, with video on the way).
+const SPREAD_PINGS: usize = 6;
+const SPREAD_WINDOW: Duration = Duration::from_secs(30);
+/// The most frames a window may have on their way: a round trip's worth at
+/// 60 a second over mobile data (300 ms). Their size follows the bandwidth
+/// estimate, so this doesn't fill a slow link. (It was 8: on a train, a
+/// third of a second's frames, and the frame rate fell with every swing.)
+const MOST_IN_FLIGHT: u32 = 30;
 /// How often the base latency is measured with a message of its own.
 const PROBE_EVERY: Duration = Duration::from_millis(500);
 /// The base latency assumed before the first frame comes back.
@@ -59,6 +79,9 @@ const INITIAL_MIN_RTT: Duration = Duration::from_millis(20);
 /// `CONGESTION_HOLD` is congestion, not one late frame.
 const QUEUE_LIMIT: Duration = Duration::from_millis(30);
 const CONGESTION_HOLD: Duration = Duration::from_millis(150);
+/// A queue is ours only if even the least of the last this long is one: a
+/// radio's swings come and go within it.
+const QUEUE_WINDOW: Duration = Duration::from_millis(500);
 /// With fewer bytes on their way, a late answer isn't a queue of ours. (Not
 /// more: on a slow link frames are small, and a few of them are a queue.)
 const QUEUE_BYTES: usize = 16_000;
@@ -108,6 +131,11 @@ pub struct Net {
     rtts: VecDeque<(Instant, Duration)>,
     min_rtt: Duration,
     rtt: Duration,
+    /// The round trips of the last 30 s of pings that went out with nothing
+    /// of ours on the way, and how much later than the base latency the link
+    /// answers by itself (`SPREAD_SHARE`).
+    pings: VecDeque<(Instant, Duration)>,
+    spread: Duration,
     /// Delivery rates of big frames (kbit/s) over the last 10 s: the best
     /// is the capacity.
     rates: VecDeque<(Instant, f64)>,
@@ -115,14 +143,19 @@ pub struct Net {
     /// Bytes acknowledged in the last second, and when.
     acked: VecDeque<(Instant, usize)>,
     last_ack: Option<Instant>,
-    /// The latest "ping": its number and when it went out.
-    ping: (u32, Option<Instant>),
+    /// The latest "ping": its number, when it went out, and whether it went
+    /// out with next to nothing of ours on the way (then only the link
+    /// itself is in its round trip).
+    ping: (u32, Option<Instant>, bool),
     /// When the browser last answered one (shells with a client library from
     /// before don't).
     ponged: Option<Instant>,
     /// Smoothed queuing delay: round trip beyond the base latency and the
     /// frame's own transmission time.
     queue: Duration,
+    /// Its samples of the last `QUEUE_WINDOW` (unsmoothed), and the least.
+    queued: VecDeque<(Instant, Duration)>,
+    floor: Duration,
     congested_since: Option<Instant>,
     pub congested: bool,
     ceiling: Option<Ceiling>,
@@ -140,13 +173,17 @@ impl Net {
             rtts: VecDeque::new(),
             min_rtt: INITIAL_MIN_RTT,
             rtt: Duration::ZERO,
+            pings: VecDeque::new(),
+            spread: Duration::ZERO,
             rates: VecDeque::new(),
             last_sample: None,
             acked: VecDeque::new(),
             last_ack: None,
-            ping: (0, None),
+            ping: (0, None, false),
             ponged: None,
             queue: Duration::ZERO,
+            queued: VecDeque::new(),
+            floor: Duration::ZERO,
             congested_since: None,
             congested: false,
             ceiling: None,
@@ -159,20 +196,34 @@ impl Net {
     /// arrived, so it measures the link and not what's on it. (A frame's
     /// own round trip includes its transmission: with only big frames, as a
     /// game's, the link would look slower to answer and faster to carry.)
-    pub fn probe(&mut self, now: Instant) -> Option<u32> {
+    /// `on_the_way`: the bytes of every window's unacknowledged frames.
+    pub fn probe(&mut self, now: Instant, on_the_way: usize) -> Option<u32> {
         if self.ping.1.is_some_and(|t| now - t < PROBE_EVERY) {
             return None;
         }
-        self.ping = (self.ping.0.wrapping_add(1), Some(now));
+        self.ping = (self.ping.0.wrapping_add(1), Some(now), on_the_way < QUEUE_BYTES);
         Some(self.ping.0)
     }
 
     /// The browser answered a ping.
     pub fn on_pong(&mut self, n: u32, now: Instant) {
-        if let (last, Some(sent)) = self.ping
+        if let (last, Some(sent), quiet) = self.ping
             && last == n {
             self.ponged = Some(now);
-            self.note_rtt(now, now.saturating_duration_since(sent));
+            let rtt = now.saturating_duration_since(sent);
+            self.note_rtt(now, rtt);
+            if quiet {
+                self.pings.push_back((now, rtt));
+            }
+            while self.pings.front().is_some_and(|(t, _)| now - *t > SPREAD_WINDOW) {
+                self.pings.pop_front();
+            }
+            // (Too few, with video on the way all the time: as it was.)
+            if self.pings.len() >= SPREAD_PINGS {
+                let mut late: Vec<Duration> = self.pings.iter().map(|(_, r)| r.saturating_sub(self.min_rtt)).collect();
+                late.sort();
+                self.spread = late[((late.len() - 1) as f64 * SPREAD_SHARE) as usize];
+            }
         }
     }
 
@@ -203,9 +254,13 @@ impl Net {
         let beyond = rtt.saturating_sub(self.min_rtt);
         // A frame that arrived at once shows the link carries at least that
         // much. Without those only the late ones counted, and the fastest
-        // links looked slow. (Only if the base latency is known for itself.)
+        // links looked slow. (Only if the base latency is known for itself,
+        // and the link answers evenly: on one that doesn't, a frame that
+        // came at a good moment says nothing. Counted, one such took a
+        // train's 20 Mbit/s for 130, and 8 MB went out at once.)
         let base_known = self.ponged.is_some_and(|t| now.saturating_duration_since(t) < RTT_WINDOW);
-        let sample = bytes >= MIN_SAMPLE_BYTES && (base_known || beyond >= MIN_SAMPLE_DELAY);
+        let at_once = base_known && self.spread < QUEUE_LIMIT / 2;
+        let sample = bytes >= MIN_SAMPLE_BYTES && (at_once || beyond >= MIN_SAMPLE_DELAY);
         if sample {
             let rate = bytes as f64 * 8.0 / beyond.max(MIN_SAMPLE_DELAY).as_secs_f64() / 1000.0;
             self.rates.push_back((now, rate.min(5_000_000.0)));
@@ -232,23 +287,40 @@ impl Net {
         let delivered = self.delivered(now, bytes);
         let since = self.last_ack.replace(now).map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
         let unmeasured = self.last_sample.is_none_or(|t| now.saturating_duration_since(t) > NO_SAMPLE);
-        if unmeasured && !self.congested && self.ceiling.is_none() && self.queue < QUEUE_LIMIT / 2 && self.bw_kbps < RAISE_TO && delivered >= self.bw_kbps * USED {
+        // (No queue: not even the least of late answers is one. A radio's
+        // swings make most answers late.)
+        if unmeasured && !self.congested && self.ceiling.is_none() && self.floor < QUEUE_LIMIT / 2 && self.bw_kbps < RAISE_TO && delivered >= self.bw_kbps * USED {
             self.bw_kbps = (self.bw_kbps * (1.0 + RAISE * since.as_secs_f64().min(1.0))).min(RAISE_TO);
         }
         self.carried = delivered.max(self.carried * (1.0 - CARRIED_FADES * since.as_secs_f64().min(1.0)));
+        // What got through, it carries. (A link that answers unevenly makes
+        // frames late, and so their samples low.)
+        if !self.congested {
+            self.bw_kbps = self.bw_kbps.max(self.carried);
+        }
         if let Some(c) = self.ceiling.as_mut().filter(|_| !self.congested) {
             c.kbps *= 1.0 + c.rise * since.as_secs_f64().min(1.0);
             if c.kbps > self.bw_kbps {
                 self.ceiling = None;
             }
         }
-        // Queuing: what's left after the frame's own transmission time.
+        // Queuing: what's left after the frame's own transmission time, and
+        // how late the link answers by itself.
         let own = Duration::from_secs_f64(bytes as f64 * 8.0 / (self.bw_kbps * 1000.0));
-        let q = if on_the_way < QUEUE_BYTES { Duration::ZERO } else { beyond.saturating_sub(own) };
+        let q = if on_the_way < QUEUE_BYTES { Duration::ZERO } else { beyond.saturating_sub(own + self.spread) };
         self.queue = self.queue.mul_f64(0.75) + q.mul_f64(0.25);
-        // A lasting queue (not one late frame) is congestion.
+        // The least of it lately: a queue of ours delays every frame, while
+        // a radio's swings come and go.
+        self.queued.push_back((now, q));
+        while self.queued.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > QUEUE_WINDOW) {
+            self.queued.pop_front();
+        }
+        self.floor = self.queued.iter().map(|(_, q)| *q).min().unwrap_or(q);
+        let floor = self.floor;
+        // A lasting queue (not one late frame, nor a radio's swing) is
+        // congestion.
         let limit = QUEUE_LIMIT.max(self.min_rtt);
-        if self.queue > limit {
+        if floor > limit / 2 {
             let since = *self.congested_since.get_or_insert(now);
             if !self.congested && now - since >= CONGESTION_HOLD {
                 self.congested = true;
@@ -261,7 +333,7 @@ impl Net {
                 let rise = self.ceiling.as_ref().map_or(CEILING_RISE, |c| (c.rise / 2.0).max(CEILING_SLOWEST));
                 self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), rise });
             }
-        } else if self.queue < limit / 2 {
+        } else if floor < limit / 4 {
             self.congested_since = None;
             self.congested = false;
         }
@@ -281,6 +353,8 @@ impl Net {
     /// there's none.)
     pub fn idle(&mut self) {
         self.queue = Duration::ZERO;
+        self.queued.clear();
+        self.floor = Duration::ZERO;
         self.congested_since = None;
         self.congested = false;
     }
@@ -313,7 +387,7 @@ impl Net {
         // acknowledgement before drawing on, and scrolling stuttered.
         let frame = 1.0 / self.prefs.max_fps.max(1) as f64;
         let rtt = self.rtt.max(self.min_rtt).as_secs_f64() * 1.5;
-        ((rtt / frame).ceil() as u32 + 1).clamp(3, 8)
+        ((rtt / frame).ceil() as u32 + 1).clamp(3, MOST_IN_FLIGHT)
     }
 
     pub fn stats(&self) -> serde_json::Value {
@@ -323,6 +397,11 @@ impl Net {
             "min_rtt_ms": self.min_rtt.as_secs_f64() * 1000.0,
             "congested": self.congested,
             "queue_ms": self.queue.as_secs_f64() * 1000.0,
+            // How much later than its best the link answers by itself, and
+            // the most that got through in a second lately: what the page
+            // says about the connection.
+            "spread_ms": self.spread.as_secs_f64() * 1000.0,
+            "carried_kbps": self.carried.round(),
             // The settings in effect, for the settings page.
             "prefs": self.prefs,
         })
@@ -347,7 +426,7 @@ mod tests {
         for i in 0..480u32 {
             let sent = start + frame * i;
             let go = free.max(sent);
-            if let Some(n) = net.probe(sent) {
+            if let Some(n) = net.probe(sent, arrivals.iter().filter(|t| **t > sent).count() * bytes) {
                 net.on_pong(n, go + base);
             }
             free = go + carry(bytes);
@@ -380,10 +459,13 @@ mod tests {
         let mut net = Net::new(StreamConfig::default());
         net.bw_kbps = 1_000.0;
         let (start, frame, base) = (Instant::now(), Duration::from_secs(1) / 60, Duration::from_millis(80));
-        let (mut free, mut arrivals, mut highest) = (start, VecDeque::new(), 0f64);
+        let (mut free, mut arrivals, mut highest) = (start, VecDeque::<(Instant, usize)>::new(), 0f64);
         for i in 0..3600u32 {
             let sent = start + frame * i;
-            if let Some(n) = net.probe(sent) {
+            while arrivals.front().is_some_and(|a| a.0 <= sent) {
+                arrivals.pop_front();
+            }
+            if let Some(n) = net.probe(sent, arrivals.iter().map(|a| a.1).sum()) {
                 net.on_pong(n, free.max(sent) + base);
             }
             let bytes = (net.budget_kbps() * 0.5 * 1000.0 / 60.0 / 8.0) as usize;
@@ -438,7 +520,7 @@ mod tests {
                 acks.pop_front();
                 net.on_ack(s, bytes, on_the_way, Duration::ZERO, at);
             }
-            if let Some(n) = net.probe(sent) {
+            if let Some(n) = net.probe(sent, acks.iter().map(|a| a.2).sum()) {
                 net.on_pong(n, sent + base);
             }
             let kbps = net.budget_kbps() * 0.75;
@@ -453,6 +535,51 @@ mod tests {
         println!("congested for {late} of 3000 frames, {given:.0} kbit/s");
         assert!(late < 150, "congested for {late} of 3000 frames");
         assert!(given > 40_000.0, "{given} kbit/s of 70,000 at worst");
+    }
+
+    /// Up to 300 ms more, unevenly, as mobile data gives (the radio waits
+    /// for its turn and sends in bursts): the same for packets that go out
+    /// together, never out of order.
+    fn radio(at: u64) -> u64 {
+        let slot = at / 40_000;
+        let r = (slot.wrapping_mul(2_654_435_761) >> 7) % 1000;
+        // Mostly little, now and then a lot.
+        r * r * r / 1_000_000 * 300
+    }
+
+    #[test]
+    fn a_link_that_answers_unevenly_isnt_taken_for_a_slow_one() {
+        // A video that uses what it's given, for a minute, over mobile data
+        // on a train: 20 Mbit/s, 80 ms there and back, and the radio's delay.
+        let mut net = Net::new(StreamConfig::default());
+        let (start, base) = (Instant::now(), 80_000u64);
+        let (mut free, mut last, mut acks) = (0u64, 0u64, VecDeque::<(Instant, Instant, usize)>::new());
+        let (mut congested, mut given) = (0, 0.0);
+        for i in 0..3600u64 {
+            let now = i * 16_667;
+            let sent = start + Duration::from_micros(now);
+            while let Some((at, s, bytes)) = acks.front().copied().filter(|a| a.0 <= sent) {
+                let on_the_way = acks.iter().map(|a| a.2).sum();
+                acks.pop_front();
+                net.on_ack(s, bytes, on_the_way, Duration::ZERO, at);
+            }
+            if let Some(n) = net.probe(sent, acks.iter().map(|a| a.2).sum()) {
+                let back = (now + base + radio(now)).max(last);
+                net.on_pong(n, start + Duration::from_micros(back));
+            }
+            let kbps = net.budget_kbps() * 0.75;
+            let bytes = (kbps * 1000.0 / 60.0 / 8.0) as usize;
+            free = now.max(free) + bytes as u64 * 8 / 20;
+            last = (free + base + radio(free)).max(last);
+            acks.push_back((start + Duration::from_micros(last), sent, bytes));
+            if i >= 600 {
+                congested += net.congested as u32;
+                given += kbps / 3000.0;
+            }
+        }
+        println!("congested for {congested} of 3000 frames, {given:.0} kbit/s");
+        assert!(congested < 300, "congested for {congested} of 3000 frames");
+        assert!(given > 6_000.0, "{given:.0} kbit/s of 20,000");
     }
 
     #[test]
