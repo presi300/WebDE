@@ -29,7 +29,7 @@ use serde_json::{Map, Value};
 use crate::config::{Cli, Config, expand};
 
 /// Settings that, once the system sets them, only the system changes.
-pub const DEPLOYMENT: &[&str] = &["listen", "tls", "tls_cert", "tls_key", "password_file", "password_hash", "shell_dir"];
+pub const DEPLOYMENT: &[&str] = &["listen", "networks", "tls", "tls_cert", "tls_key", "password_file", "password_hash", "shell_dir"];
 
 /// Settings that are absent unless set (not in the built-in layer).
 const OPTIONAL: &[&str] = &["password_file", "password_hash", "shell_dir"];

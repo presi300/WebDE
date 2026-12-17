@@ -139,8 +139,11 @@ pub(super) fn peek_head(stream: &Conn) -> std::io::Result<Req> {
     Err(ErrorKind::TimedOut.into())
 }
 
-pub(super) fn host_ok(server: &Server, req: &Req) -> bool {
-    !server.loopback || req.header("host").is_none() || is_loopback_host(req.header("host"))
+/// A request that came to a loopback address must be for a loopback name:
+/// a web page elsewhere could otherwise point a name of its own at
+/// 127.0.0.1 (DNS rebinding) and talk to WebDE as if from this machine.
+pub(super) fn host_ok(to_loopback: bool, req: &Req) -> bool {
+    !to_loopback || req.header("host").is_none() || is_loopback_host(req.header("host"))
 }
 
 /// A request from a browser on this machine: from loopback, to a loopback

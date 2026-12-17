@@ -22,6 +22,9 @@ let
     WEBDE_TLS = lib.boolToString cfg.tls;
   } // lib.optionalAttrs (cfg.logLevel != null) { WEBDE_LOG = cfg.logLevel; }
     // lib.optionalAttrs (cfg.settings != { }) { WEBDE_DEFAULTS = "${toml.generate "webde-defaults.toml" cfg.settings}"; }
+    // lib.optionalAttrs (cfg.networks != null) {
+      WEBDE_NETWORKS = if cfg.networks == [ ] then "none" else lib.concatStringsSep "," cfg.networks;
+    }
     // lib.optionalAttrs (cfg.passwordFile != null) { WEBDE_PASSWORD_FILE = cfg.passwordFile; }
     // lib.optionalAttrs (cfg.shell != null) { WEBDE_SHELL_DIR = "${cfg.shell}"; }
     // lib.optionalAttrs (cfg.singleInstanceApps != null) {
@@ -127,6 +130,18 @@ in
         but a logged-in one controls the desktop (and can run programs as the
         user). Keep it on localhost, or listen on a network you trust (a LAN,
         a VPN such as Tailscale or WireGuard), never straight on the internet.
+      '';
+    };
+
+    networks = mkOption {
+      type = types.nullOr (types.listOf types.str);
+      default = null;
+      example = [ "tailscale0" ];
+      description = ''
+        Network interfaces WebDE is also reachable on, at `listen`'s port, by
+        name (`tailscale0`, `wg0`), or `"*"` for every network. Followed as
+        they come and go. `null` leaves the choice to Settings → Remote
+        access; set here, it can't be changed there.
       '';
     };
 

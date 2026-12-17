@@ -16,6 +16,7 @@
 //! - this file: starting up, accepting connections, routing a request
 //!   (`handle`), and whether its device may do anything (`lock_now`,
 //!   `sweep`);
+//! - listen.rs: where it listens (`listen`, and the networks chosen);
 //! - http.rs: connections, requests and responses, the embedded client;
 //! - parse.rs: reading requests, queries, cookies and origins (fuzzed);
 //! - login.rs: `/login`, `/handoff`, the login service's calls, passwords;
@@ -25,6 +26,7 @@
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::AtomicBool;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -55,6 +57,7 @@ pub mod cursors;
 pub mod hostapps;
 mod http;
 pub mod kiosk;
+pub mod listen;
 mod shell;
 pub mod tls;
 mod login;
@@ -80,9 +83,8 @@ struct Server {
     cli: Cli,
     config_path: PathBuf,
     dir: PathBuf,
-    /// Only loopback host names are accepted when listening on loopback
-    /// (protects against DNS rebinding).
-    loopback: bool,
+    /// Where it listens (listen.rs).
+    listening: listen::Listening,
     /// HTTPS (see tls.rs); `None` when off or unavailable.
     tls: Option<Arc<rustls::ServerConfig>>,
     /// Tell browsers to use only HTTPS here (HSTS): with a certificate of
@@ -133,8 +135,8 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
-    let loopback = listener.local_addr()?.ip().is_loopback();
-    let port = listener.local_addr()?.port();
+    let main = listener.local_addr()?;
+    let port = main.port();
     let tls = if config.tls {
         let dir = cli.config_path().parent().map(|p| p.join("tls")).unwrap_or_else(|| PathBuf::from("tls"));
         match crate::server::tls::server_config(config.tls_cert.as_deref(), config.tls_key.as_deref(), &dir) {
@@ -150,9 +152,6 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     crate::logging::spawn_watcher(vec![crate::logging::server_log()], None);
     crate::logging::prune_sessions(&sessions::list(&dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
     let dir_for_auth = dir.clone();
-    // For `webde --login-link`, whose own settings may differ (a service
-    // sets the address in its environment).
-    let _ = std::fs::write(dir.join("server.json"), json!({"port": port, "tls": tls.is_some(), "loopback": loopback}).to_string());
     let config_dir = cli.config_path().parent().map(PathBuf::from).unwrap_or_default();
     let access = crate::login::access::Access::open(&config_dir, &dir, port);
     let trust = crate::login::trust::Trust::open(&config_dir, &dir);
@@ -180,7 +179,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         config_path: cli.config_path(),
         cli,
         dir,
-        loopback,
+        listening: listen::Listening::new(main),
         attached: Mutex::default(),
         creating: Mutex::default(),
         auth: crate::server::polkit::Auth::start(dir_for_auth),
@@ -222,16 +221,12 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    for stream in listener.incoming().flatten() {
-        let Some(slot) = Slot::take(&server, &stream) else { continue }; // dropped: closed
+    listen::write_state(&server);
+    {
         let server = server.clone();
-        thread::spawn(move || {
-            let _slot = slot;
-            if let Err(e) = accept(&server, stream) {
-                tracing::debug!("connection ended: {e}");
-            }
-        });
+        thread::spawn(move || listen::follow(server));
     }
+    listen::serve(&server, &listener, &AtomicBool::new(false));
     Ok(())
 }
 
@@ -282,6 +277,9 @@ impl Drop for Slot {
 fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::error::Error>> {
     keepalive(&stream);
     let peer = stream.peer_addr().ok().map(|a| a.ip());
+    // Come to a loopback address: only loopback host names (against DNS
+    // rebinding).
+    let to_loopback = stream.local_addr().is_ok_and(|a| a.ip().to_canonical().is_loopback());
     let mut first = [0u8; 1];
     stream.set_read_timeout(Some(FIRST_BYTE_TIMEOUT))?;
     let n = stream.peek(&mut first)?;
@@ -291,7 +289,7 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
             let (outer, inner) = std::os::unix::net::UnixStream::pair()?;
             let server2 = server.clone();
             let handler = thread::spawn(move || {
-                if let Err(e) = handle(&server2, Conn::Unix(inner), true, peer) {
+                if let Err(e) = handle(&server2, Conn::Unix(inner), true, peer, to_loopback) {
                     tracing::debug!("connection ended: {e}");
                 }
             });
@@ -299,7 +297,7 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
             let _ = handler.join();
             r.map_err(Into::into)
         }
-        _ => handle(server, Conn::Tcp(stream), false, peer),
+        _ => handle(server, Conn::Tcp(stream), false, peer, to_loopback),
     }
 }
 
@@ -315,13 +313,13 @@ fn print_session(s: &sessions::Info) {
     tracing::info!("session {} {:?}: {displays}  (log: {})", s.meta.id, s.meta.name, crate::logging::session_log(&s.meta.id).display());
 }
 
-fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net::IpAddr>) -> Result<(), Box<dyn std::error::Error>> {
+fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net::IpAddr>, to_loopback: bool) -> Result<(), Box<dyn std::error::Error>> {
     // A connection that never sends a request (browsers open spare ones)
     // or stops reading its answer mustn't hold a thread for ever.
     stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
     stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
     let req = peek_head(&stream)?;
-    if !host_ok(server, &req) {
+    if !host_ok(to_loopback, &req) {
         tracing::warn!("rejected request for host {:?}", req.header("host"));
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "403 Forbidden", "text/plain", b"bad host", &[]);

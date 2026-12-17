@@ -17,6 +17,11 @@ use serde_json::{Value, json};
 pub struct Config {
     /// Address the web client is served on.
     pub listen: String,
+    /// Network interfaces it's also served on, at `listen`'s port, by name
+    /// (Tailscale's `tailscale0`, WireGuard's `wg0`), or `*` for every
+    /// network. Followed as they come and go, and applied without a
+    /// restart (server/listen.rs). Empty: only `listen`.
+    pub networks: Vec<String>,
     /// Also serve HTTPS on the same port (browsers only give secure pages
     /// video decoding, sound and the clipboard); plain HTTP from other
     /// devices is sent there.
@@ -445,6 +450,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             listen: "127.0.0.1:8080".into(),
+            networks: Vec::new(),
             tls: true,
             tls_cert: None,
             tls_key: None,
@@ -518,6 +524,9 @@ pub struct Cli {
     /// Address to serve the web client on [default: 127.0.0.1:8080]
     #[arg(long, short, env = "WEBDE_LISTEN", value_name = "ADDR:PORT")]
     pub listen: Option<String>,
+    /// Network interfaces to serve on too, at the same port, comma-separated: e.g. tailscale0, or * for every network, none for none [default: none]
+    #[arg(long, env = "WEBDE_NETWORKS", value_name = "NAMES")]
+    pub networks: Option<String>,
     /// Serve HTTPS too (on the same port) [default: true]
     #[arg(long, env = "WEBDE_TLS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub tls: Option<bool>,
@@ -702,6 +711,7 @@ impl Cli {
             v.as_ref().map(|v| serde_json::to_value(v).expect("settings are plain values"))
         }
         add("listen", "listen", val(&self.listen));
+        add("networks", "networks", self.networks.as_deref().map(|v| json!(parse_names(v))));
         add("tls", "tls", val(&self.tls));
         add("tls_cert", "tls_cert", val(&self.tls_cert));
         add("tls_key", "tls_key", val(&self.tls_key));

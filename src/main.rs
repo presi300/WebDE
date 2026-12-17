@@ -134,22 +134,25 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
         .or_else(|| config.listen.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()))
         .unwrap_or(8080);
     let tls = running["tls"].as_bool().unwrap_or(config.tls);
-    let loopback_only = running["loopback"].as_bool().unwrap_or_else(|| {
-        let host = config.listen.rsplit_once(':').map_or("", |(h, _)| h);
-        host.starts_with("127.") || host == "localhost" || host == "[::1]"
-    });
+    // What it serves: as it said, or else by `listen`.
+    let host = config.listen.rsplit_once(':').map_or("", |(h, _)| h);
+    let served = server::listen::Served {
+        any: running["any"].as_bool().unwrap_or(host == "0.0.0.0" || host == "[::]"),
+        addrs: running["addresses"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()?.parse().ok()).collect()).unwrap_or_default(),
+    };
+    let loopback_only = running["loopback"].as_bool().unwrap_or(!served.reachable() && (host.starts_with("127.") || host == "localhost" || host == "[::1]"));
     let minutes = access::LINK_TTL.as_secs() / 60;
     if kind == Kind::Local {
         println!("http://127.0.0.1:{port}/login?t={token}");
         eprintln!("Open it in a browser on the server. It works once, for {minutes} minutes.");
     } else {
-        let urls = server::link_urls(tls, port, None, &token);
+        let urls = server::link_urls(tls, port, None, &token, &served);
         for u in &urls {
             println!("{u}");
         }
         eprintln!("Open one of these on the device (the first that it can reach). It works once, for {minutes} minutes.");
         if loopback_only {
-            eprintln!("Note: WebDE only listens on the server itself, so other devices can't reach it (see --listen).");
+            eprintln!("Note: WebDE only listens on the server itself, so other devices can't reach it (see --networks).");
         }
     }
     Ok(())

@@ -225,6 +225,7 @@ file goes.
 |---|---|
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
 | `http.rs` | connections, request heads and bodies, responses and their headers |
+| `listen.rs` | where it listens: `listen`, and the network interfaces chosen in `networks`, followed as they come and go |
 | `tls.rs` | HTTPS: the certificate, and the TLS relay |
 | `shell.rs` | the shell's files: built in (the `embedded-shell` feature) or from `shell_dir` |
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |

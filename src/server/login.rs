@@ -76,7 +76,9 @@ pub(super) fn handoff_allowed(server: &Server, to: &str) -> bool {
         return true;
     }
     let tls = server.tls.is_some();
-    let mut own: Vec<String> = link_urls(tls, server.port, None, "").iter().filter_map(|u| u.split("/login").next().map(String::from)).collect();
+    // (Any of the machine's names: the browser was at one of them.)
+    let every = crate::server::listen::Served { any: true, addrs: Vec::new() };
+    let mut own: Vec<String> = link_urls(tls, server.port, None, "", &every).iter().filter_map(|u| u.split("/login").next().map(String::from)).collect();
     for scheme in ["http", "https"] {
         for host in ["127.0.0.1", "localhost", "[::1]"] {
             own.push(format!("{scheme}://{host}:{}", server.port));
@@ -268,7 +270,11 @@ pub(super) fn login_failed(stream: &mut Conn, msg: &str) -> Result<(), Box<dyn s
 /// Addresses a login link for another device can use: the one this page
 /// was opened at, or (opened on this machine) the machine's names and
 /// addresses.
-pub fn link_urls(tls: bool, port: u16, host: Option<&str>, token: &str) -> Vec<String> {
+/// `served`: only addresses WebDE listens on are offered (all the
+/// machine's names when it listens on every address, or on none of them:
+/// the page then says other devices can't reach it, and the link is still
+/// there for when they can).
+pub fn link_urls(tls: bool, port: u16, host: Option<&str>, token: &str, served: &crate::server::listen::Served) -> Vec<String> {
     let scheme = if tls { "https" } else { "http" };
     if let Some(h) = host.filter(|h| !is_loopback_host(Some(h))) {
         return vec![format!("{scheme}://{h}/login?t={token}")];
@@ -286,6 +292,7 @@ pub fn link_urls(tls: bool, port: u16, host: Option<&str>, token: &str) -> Vec<S
     let mut names: Vec<String> = crate::server::tls::local_names()
         .into_iter()
         .filter(|n| n != "localhost" && !n.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()))
+        .filter(|n| served.any || !served.reachable() || n.parse::<std::net::IpAddr>().is_ok_and(|ip| served.addrs.contains(&ip)))
         .collect();
     names.sort_by_key(rank);
     names

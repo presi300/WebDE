@@ -57,36 +57,7 @@ pub fn local_names() -> Vec<String> {
             names.push(format!("{h}.local"));
         }
     }
-    // SAFETY: getifaddrs fills a list we walk and then free.
-    unsafe {
-        let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-        if libc::getifaddrs(&mut list) == 0 {
-            let mut p = list;
-            while !p.is_null() {
-                let a = (*p).ifa_addr;
-                if !a.is_null() {
-                    let ip: Option<std::net::IpAddr> = match (*a).sa_family as i32 {
-                        libc::AF_INET => {
-                            let sin = &*(a as *const libc::sockaddr_in);
-                            Some(std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr)).into())
-                        }
-                        libc::AF_INET6 => {
-                            let sin = &*(a as *const libc::sockaddr_in6);
-                            let ip = std::net::Ipv6Addr::from(sin.sin6_addr.s6_addr);
-                            // Link-local addresses need a zone; browsers can't use them.
-                            (ip.segments()[0] & 0xffc0 != 0xfe80).then_some(ip.into())
-                        }
-                        _ => None,
-                    };
-                    if let Some(ip) = ip {
-                        names.push(ip.to_string());
-                    }
-                }
-                p = (*p).ifa_next;
-            }
-            libc::freeifaddrs(list);
-        }
-    }
+    names.extend(crate::server::listen::addresses().into_iter().map(|(_, ip)| ip.to_string()));
     names.sort();
     names.dedup();
     names

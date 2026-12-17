@@ -317,6 +317,7 @@ with `user`.
 | `kiosk.browser` | `pkgs.chromium` | `login`: the browser showing it (Chromium-based) |
 | `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
 | `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
+| `networks` | `null` | network interfaces also served, at `listen`'s port (`[ "tailscale0" ]`, `[ "*" ]` for every network); `null` leaves it to Settings, set here it's locked there |
 | `openFirewall` | `false` | open the port |
 | `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `settings` has `tls_cert`/`tls_key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
 | `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
@@ -390,6 +391,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | Launch option | Environment | Setting | Default |
 |---|---|---|---|
 | `--listen ADDR:PORT` | `WEBDE_LISTEN` (or `WEBDE_ADDR`) | `listen` | `127.0.0.1:8080` |
+| `--networks NAMES` | `WEBDE_NETWORKS` (comma-separated, `none` for none) | `networks` | none (network interfaces served too, at `listen`'s port, by name: `tailscale0`, `wg0`, or `*` for every network. Followed as they come and go: a VPN that starts later, or restarts, is served within 3 s, and a change applies without a restart. Each address gets a socket of its own, so a network not chosen can't reach WebDE. Set by the system, it can't be changed in Settings) |
 | `--config FILE` | `WEBDE_CONFIG` | | `$XDG_CONFIG_HOME/webde/config.toml` |
 | `--defaults FILE` | `WEBDE_DEFAULTS` | | none (the system defaults file) |
 | `--set NAME=VALUE` | `WEBDE__NAME__PARTS` | any | |
