@@ -56,7 +56,7 @@ export abstract class Connection extends Emitter {
     this.worker.onerror = (e) => reportError('network worker', `${e.message} (${e.filename}:${e.lineno})`);
   }
 
-  /** TEMPORARY (Ctrl+Alt+U): enlarge games sharply, plainly, or half and
+  /** TEMPORARY (the shell has a shortcut for it): enlarge games sharply, plainly, or half and
    * half, while it's decided whether the difference is worth it. */
   private compare: keyof typeof COMPARE = 'sharp';
   compareEnlarging() {

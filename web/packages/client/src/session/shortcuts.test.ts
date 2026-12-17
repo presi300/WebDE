@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts } from './shortcuts';
 
 const press = (code: string, held: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { code, ...held });
@@ -89,5 +89,21 @@ describe('which action the keys run', () => {
     expect(shortcuts.bindings).toEqual([{ keys: 'F1', action: 'menu' }]);
     localStorage.setItem('webde.shortcuts', 'not JSON');
     expect(shortcuts.bindings).toEqual(defaults);
+  });
+});
+
+// Firefox on a Mac says AltGraph is held while Option is.
+describe('keys pressed with what the browser calls AltGr', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  test.each([['MacIntel', 1], ['Linux x86_64', 0]])('on %s run a shortcut with Alt %i times', async (platform, times) => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', { platform, userAgent: '', maxTouchPoints: 0 });
+    localStorage.clear();
+    const { shortcuts, installShortcuts } = await import('./shortcuts');
+    const run = vi.fn();
+    shortcuts.define([{ id: 'switch', label: 'Switch windows', run }], [{ keys: 'Alt+Backquote', action: 'switch' }]);
+    installShortcuts();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', altKey: true, modifierAltGraph: true }));
+    expect(run).toHaveBeenCalledTimes(times);
   });
 });

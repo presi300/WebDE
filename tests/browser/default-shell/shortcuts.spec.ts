@@ -20,9 +20,17 @@ test('lists the default ones', async ({ desktop }) => {
     'Super W: Show all windows',
     'Ctrl Super ←: Go to the desktop on the left',
     'Ctrl Super →: Go to the desktop on the right',
+    'Ctrl Shift L: Compare how games are enlarged',
   ]);
   expect(new Set(list.map((row) => row.kind))).toEqual(new Set(['Shell']));
   expect(list[3].note, 'browsers keep Alt+Tab').toContain('usually keep');
+});
+
+// (TEMPORARY, as the shortcut is.)
+test('the one that compares how games are enlarged says what it did', async ({ desktop }) => {
+  await desktop.openTerminal();
+  await desktop.page.keyboard.press('Control+Shift+KeyL');
+  await expect(desktop.page.getByText('Nothing is being enlarged by the sharp way')).toBeVisible();
 });
 
 test('warns when apps can’t ask for shortcuts, and says why', async ({ desktop }) => {

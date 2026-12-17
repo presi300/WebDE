@@ -302,6 +302,11 @@ function holdApps(code: string, list: { s: Session; app: string; id: string }[])
   for (const x of list) x.s.appShortcutPressed(x.app, x.id, true);
 }
 
+/** A key typed with AltGr (an @), not a shortcut. Not asked on a Mac: it
+ * has no AltGr, and Firefox calls Option that, so no shortcut with Option
+ * worked there. */
+const typedWithAltGr = (e: KeyboardEvent) => !isMac && !!e.getModifierState?.('AltGraph');
+
 const swallow = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
 /** Inside a field that records keys (marked `data-key-capture`): its keys
@@ -315,7 +320,7 @@ export function installShortcuts() {
   let lone: string | null = null;
   window.addEventListener('keydown', (e) => {
     if (toGrab(e)) { lone = null; return; }
-    if (capturing(e) || e.isComposing || e.getModifierState?.('AltGraph')) { lone = null; return; }
+    if (capturing(e) || e.isComposing || typedWithAltGr(e)) { lone = null; return; }
     const combo = comboOf(e);
     if (MOD_CODES[e.code]) { if (!e.repeat) lone = combo; return; }
     lone = null;
