@@ -47,6 +47,8 @@ export class WebDE {
       WEBDE_GPU: 'false',
       // Never the machine's real Tailscale.
       WEBDE_TAILSCALE: 'false',
+      // Nor its network's connections.
+      WEBDE_NETWORK_MANAGER: 'false',
       XDG_DATA_DIRS: `${folder}/data:${process.env.XDG_DATA_DIRS ?? '/usr/local/share:/usr/share'}`,
       ...extra,
     };

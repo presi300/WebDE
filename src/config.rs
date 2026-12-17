@@ -33,6 +33,9 @@ pub struct Config {
     /// machine's tailnet name with a real certificate, and who each
     /// browser on the tailnet is. Off: WebDE never runs `tailscale`.
     pub tailscale: bool,
+    /// Manage VPN connections through NetworkManager (server/vpn.rs) in
+    /// Settings → Remote access. Off: WebDE never runs `nmcli`.
+    pub network_manager: bool,
     /// Apps launched when a session starts.
     pub apps: Vec<String>,
     pub session: Session,
@@ -459,6 +462,7 @@ impl Default for Config {
             tls_cert: None,
             tls_key: None,
             tailscale: true,
+            network_manager: true,
             apps: Vec::new(),
             session: Session::default(),
             keyboard: Keyboard::default(),
@@ -544,6 +548,9 @@ pub struct Cli {
     /// Use Tailscale where it's installed: a real certificate for its name, who's connecting [default: true]
     #[arg(long, env = "WEBDE_TAILSCALE", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub tailscale: Option<bool>,
+    /// Manage VPN connections through NetworkManager in Settings [default: true]
+    #[arg(long, env = "WEBDE_NETWORK_MANAGER", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub network_manager: Option<bool>,
     /// Config file: your choices, as Settings saves them [default: $XDG_CONFIG_HOME/webde/config.toml]
     #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
@@ -724,6 +731,7 @@ impl Cli {
         add("tls_cert", "tls_cert", val(&self.tls_cert));
         add("tls_key", "tls_key", val(&self.tls_key));
         add("tailscale", "tailscale", val(&self.tailscale));
+        add("network_manager", "network_manager", val(&self.network_manager));
         add("apps", "apps", (!self.apps.is_empty()).then(|| json!(self.apps)));
         add("gpu", "session.gpu", val(&self.gpu));
         add("render_node", "session.render_node", val(&self.render_node));

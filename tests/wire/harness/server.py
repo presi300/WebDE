@@ -92,6 +92,7 @@ class WebDE:
             # Never the machine's real Tailscale (test_tailscale.py has a
             # fake one).
             "WEBDE_TAILSCALE": "false",
+            "WEBDE_NETWORK_MANAGER": "false",
             **env,
         }
         os.makedirs(f"{folder}/config")

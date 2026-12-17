@@ -43,3 +43,53 @@ test('turning off the network this browser came by asks first', async ({ desktop
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
+
+test.describe('VPNs', () => {
+  const VPNS = [
+    { name: 'Home', uuid: '11111111-2222-3333-4444-555555555555', kind: 'wireguard', interface: 'wg-home', state: 'activated' },
+    { name: 'Work', uuid: '66666666-7777-8888-9999-000000000000', kind: 'vpn', interface: '', state: '' },
+  ];
+
+  test.beforeEach(async ({ desktop: { page } }) => {
+    // The test servers leave NetworkManager alone; here it's as if on.
+    await page.route('**/api/config', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.effective.network_manager = true;
+      await route.fulfill({ response, json });
+    });
+    await page.route('**/api/vpns', (route) => route.fulfill({ json: { vpns: VPNS } }));
+    await page.route('**/api/networks', (route) => route.fulfill({
+      json: { networks: [{ name: 'wg-home', addrs: ['10.7.0.2'], kind: 'wireguard' }], here: 'wg-home', listen: false },
+    }));
+  });
+
+  test('disconnecting the one this browser came by asks first', async ({ desktop }) => {
+    const { page } = desktop;
+    let asked = '';
+    await page.route('**/api/vpns/*/down', (route) => { asked = route.request().url(); return route.fulfill({ json: {} }); });
+    await desktop.openSettings('remote', 'vpns');
+    const home = page.locator('.rs-vpn', { hasText: 'Home' });
+    await expect(home).toContainText('WireGuard, wg-home');
+    await expect(page.locator('.rs-vpn', { hasText: 'Work' }).getByRole('button', { name: 'Connect' })).toBeVisible();
+    await home.getByRole('button', { name: 'Disconnect' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('This browser reaches WebDE through it');
+    await dialog.getByRole('button', { name: 'Disconnect' }).click();
+    await expect.poll(() => asked).toContain(`${VPNS[0].uuid}/down`);
+  });
+
+  test('a WireGuard file that takes all traffic is imported after a warning', async ({ desktop }) => {
+    const { page } = desktop;
+    let sent: { name?: string; conf?: string } = {};
+    await page.route('**/api/vpns/import', (route) => { sent = route.request().postDataJSON(); return route.fulfill({ json: { uuid: 'x' } }); });
+    await desktop.openSettings('remote', 'vpns');
+    const conf = '[Interface]\nPrivateKey = a\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0\n';
+    await page.getByLabel('WireGuard file').setInputFiles({ name: 'my home.conf', mimeType: 'text/plain', buffer: Buffer.from(conf) });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('sends all of the server’s traffic');
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => sent.name).toBe('my-home');
+    expect(sent.conf).toBe(conf);
+  });
+});

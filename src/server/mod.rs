@@ -23,6 +23,7 @@
 //! - proxy.rs: a tab's WebSocket to its session;
 //! - tls.rs: HTTPS, and which certificate a name gets;
 //! - tailscale.rs: Tailscale's name, certificate, and who's connecting;
+//! - vpn.rs: VPN connections through NetworkManager;
 //! - api/: the JSON API, by area.
 
 use std::collections::HashMap;
@@ -63,6 +64,7 @@ pub mod listen;
 mod shell;
 pub mod tailscale;
 pub mod tls;
+pub mod vpn;
 mod login;
 pub mod monitor;
 pub(crate) mod parse;

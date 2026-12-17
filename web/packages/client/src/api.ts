@@ -153,6 +153,8 @@ export interface ServerConfig {
   tls: boolean;
   /** Use Tailscale where it's installed. */
   tailscale: boolean;
+  /** Manage VPN connections through NetworkManager. */
+  network_manager: boolean;
   tls_cert: string | null;
   tls_key: string | null;
   apps: string[];
@@ -306,6 +308,18 @@ export interface TailscaleStatus {
   served: string[];
 }
 
+/** A VPN connection of NetworkManager's on the server. */
+export interface VpnInfo {
+  name: string;
+  uuid: string;
+  /** wireguard, or vpn (a VPN plugin's: OpenVPN and the like). */
+  kind: 'wireguard' | 'vpn';
+  /** Its network interface (WireGuard's even when not connected). */
+  interface: string;
+  /** activated, activating, deactivating, or '' when not connected. */
+  state: string;
+}
+
 /** One of the server's networks. */
 export interface NetworkInfo {
   name: string;
@@ -404,6 +418,12 @@ export const api = {
   tailscaleLogin: () => call<{ url: string }>('POST', 'tailscale/login'),
   /** The server's networks, and the one this browser came by. */
   networks: () => call<{ networks: NetworkInfo[]; here: string | null; listen: boolean }>('GET', 'networks'),
+  /** NetworkManager's VPN connections; `vpns` null (and why) without it. */
+  vpns: () => call<{ vpns: VpnInfo[] | null; error?: string }>('GET', 'vpns'),
+  connectVpn: (uuid: string, up: boolean) => call('POST', `vpns/${uuid}/${up ? 'up' : 'down'}`),
+  removeVpn: (uuid: string) => call('DELETE', `vpns/${uuid}`),
+  /** A WireGuard `.conf`, as a connection named `name` (not connected). */
+  importVpn: (name: string, conf: string) => call<{ uuid: string }>('POST', 'vpns/import', { name, conf }),
   addDevice: (name: string) => call<DeviceLink>('POST', 'devices', { name }),
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),

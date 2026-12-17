@@ -1,10 +1,11 @@
-//! Remote access: Tailscale's state and its setup steps, and the networks
-//! WebDE can be served on.
+//! Remote access: Tailscale's state and its setup steps, VPN connections
+//! (NetworkManager's), and the networks WebDE can be served on.
 
 use super::*;
 
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
-    let Api { server, req, parts, .. } = *a;
+    let Api { server, req, parts, body, ctx, .. } = *a;
+    let failed = |stream: &mut Conn, e: String| json_response(stream, "500 Internal Server Error", &json!({"error": e}));
     match (req.method.as_str(), parts) {
         ("GET", ["tailscale"]) => {
             // With the names it's reached at with Tailscale's certificate.
@@ -14,13 +15,46 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         }
         ("POST", ["tailscale", "allow"]) => match server.tailscale.allow() {
             Ok(()) => json_response(stream, "200 OK", &json!({})),
-            Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            Err(e) => failed(stream, e),
         },
         ("POST", ["tailscale", "login"]) => match server.tailscale.log_in() {
             Ok(url) => json_response(stream, "200 OK", &json!({"url": url})),
-            Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            Err(e) => failed(stream, e),
         },
         ("GET", ["networks"]) => json_response(stream, "200 OK", &networks(server, req)),
+        _ if parts.first() == Some(&"vpns") && !ctx.config.network_manager => {
+            json_response(stream, "409 Conflict", &json!({"error": "WebDE doesn't manage VPNs (network_manager is off)"}))
+        }
+        ("GET", ["vpns"]) => match crate::server::vpn::list() {
+            Ok(vpns) => json_response(stream, "200 OK", &json!({"vpns": vpns})),
+            // Without NetworkManager: no list, and why.
+            Err(e) => json_response(stream, "200 OK", &json!({"vpns": null, "error": e})),
+        },
+        ("POST", ["vpns", "import"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let (name, conf) = (args["name"].as_str().unwrap_or(""), args["conf"].as_str().unwrap_or(""));
+            match crate::server::vpn::import(&server.dir.join("vpn-import"), name, conf) {
+                Ok(uuid) => {
+                    tracing::info!("imported the WireGuard connection {name:?}");
+                    json_response(stream, "200 OK", &json!({"uuid": uuid}))
+                }
+                Err(e) => json_response(stream, "400 Bad Request", &json!({"error": e})),
+            }
+        }
+        ("POST", ["vpns", uuid, how @ ("up" | "down")]) => match crate::server::vpn::set_up(uuid, *how == "up") {
+            Ok(()) => {
+                tracing::info!("VPN connection {uuid} {}", if *how == "up" { "connected" } else { "disconnected" });
+                json_response(stream, "200 OK", &json!({}))
+            }
+            Err(e) => failed(stream, e),
+        },
+        ("DELETE", ["vpns", uuid]) => match crate::server::vpn::remove(uuid) {
+            Ok(()) => {
+                tracing::info!("VPN connection {uuid} removed");
+                json_response(stream, "200 OK", &json!({}))
+            }
+            Err(e) => failed(stream, e),
+        },
         _ => Err(Box::new(NoRoute)),
     }
 }

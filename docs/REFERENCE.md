@@ -397,6 +397,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--set NAME=VALUE` | `WEBDE__NAME__PARTS` | any | |
 | `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see below) |
 | `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
+| `--network-manager[=BOOL]` | `WEBDE_NETWORK_MANAGER` | `network_manager` | `true` (Settings → Remote access lists and changes the server's VPN connections through NetworkManager. `false`: WebDE never runs `nmcli`) |
 | `--tailscale[=BOOL]` | `WEBDE_TAILSCALE` | `tailscale` | `true` (use Tailscale where it's installed: see "Tailscale" below. `false`: WebDE never runs `tailscale`) |
 | `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
 | `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
@@ -488,6 +489,21 @@ server in (Tailscale's login page opens in a new tab), turn on MagicDNS and HTTP
 certificates in the admin console, and serve WebDE on `tailscale0`. Then it shows the
 address to open. Its Networks group chooses `networks`, and asks before turning off the
 network the browser came by.
+
+### Other VPNs
+
+Settings → Remote access → VPNs lists NetworkManager's WireGuard and VPN-plugin
+(OpenVPN and the like) connections, through `nmcli`: connect, disconnect, remove, and
+serve WebDE on one (its interface in `networks`; a WireGuard connection's interface is
+known before it connects). "Import a WireGuard file…" takes a `.conf`
+(`nmcli connection import`): the connection and its interface are named after the file,
+and it's left disconnected and not connecting by itself. A file whose `AllowedIPs` has
+`0.0.0.0/0` or `::/0` (all of the server's traffic) is imported only after a warning.
+Disconnecting or removing the connection the browser came by asks first. While the file
+is imported it's in the runtime directory, readable by WebDE's user only, and removed
+after. Whether a change is allowed is NetworkManager's polkit policy (usually yes in a
+local session; otherwise the prompt comes to the page). Without NetworkManager, a VPN
+connected another way is chosen by its interface under Networks.
 
 A connection that sends no request within 30 s is closed (browsers open spare ones). A
 device that disappears without closing its connections (sleep, a lost network, a dropped
@@ -1295,6 +1311,11 @@ loopback host names are accepted (against DNS rebinding).
 - `POST /api/tailscale/allow`: make WebDE's user tailscaled's operator, through pkexec (waits
   for the password prompt to be answered). `POST /api/tailscale/login`: start `tailscale
   login`; `{url}` is Tailscale's login page (`""` when already logged in).
+- `GET /api/vpns`: NetworkManager's VPN connections, `{vpns: [{name, uuid, kind
+  (wireguard|vpn), interface, state (activated|activating|deactivating|"")}]}`, or
+  `{vpns: null, error}` without NetworkManager; `409` with `network_manager` off.
+  `POST /api/vpns/<uuid>/up` and `/down`; `DELETE /api/vpns/<uuid>`;
+  `POST /api/vpns/import {name, conf}`: a WireGuard file, `{uuid}`.
 - `GET /api/networks`: the machine's networks but loopback, `{networks: [{name, addrs, kind
   (tailscale|wireguard|network|virtual)}], here, listen}`: `here` is the one this request
   came by (by its Host), `listen` that `listen` covers every address.
