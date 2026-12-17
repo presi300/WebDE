@@ -18,7 +18,7 @@ use crate::picture::net::Net;
 use crate::picture::shape::{Needs, Shape};
 use crate::picture::stream::WinStream;
 use crate::picture::pixels::{Image, Paint, R, Rect, blit, diff_rects, extract, pixel_for_pixel};
-use crate::picture::surfaces::{Content, Parts, View, check_damage, pending_damage, read_tree, surface_buf, surface_tree, view_of};
+use crate::picture::surfaces::{Content, Parts, View, check_damage, peek_tree, pending_damage, read_tree, surface_buf, surface_tree, view_of};
 
 /// A surface of a window's tree as drawn: which, where, and how (if it has
 /// content).
@@ -512,7 +512,8 @@ fn check_drawn(root: &WlSurface, scale: f64, canvas: &mut Canvas, gpu: &mut crat
     let size = buf.size();
     let mut got = Image { w: size.w as u32, h: size.h as u32, px: vec![0; (size.w * size.h * 4) as usize] };
     let read = gpu.read_into(buf, &mut got, R::new(0, 0, size.w, size.h)).is_some();
-    read_tree(root, Some(gpu));
+    // (Its buffers stay: frames are drawn from them as if this weren't.)
+    peek_tree(root, Some(gpu));
     compose_window(root, scale, canvas, true);
     let Some(want) = canvas.img.as_ref().filter(|i| read && (i.w, i.h) == (w, h)) else {
         tracing::warn!("drawing check: nothing to compare for {w}x{h}");

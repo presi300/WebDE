@@ -128,8 +128,11 @@ def settles_around_the_square(page, app):
     """Once only the square moves, the rest of the window comes exactly, once,
     and the page is told to leave it alone; the video goes on. Returns the
     colours (RGBA) that came, each with whether it's in the lower half."""
+    since = app.mark()
     app.do("start")
     page.until(lambda: H264 in page.codecs.get(app.id, []), 10, "it to be sent as video")
+    # (Counted in frames: a busy machine takes longer.)
+    app.wait_log("only the square moves", 10, "the rest of it to hold still", since)
     page.forget_frames()
 
     def parts():
@@ -142,12 +145,13 @@ def settles_around_the_square(page, app):
     page.pump(1)
     page.forget_frames()
     page.pump(2)
-    assert set(page.codecs[app.id]) == {H264}, "nothing is sharpened twice, and it doesn't flip"
+    assert set(page.codecs[app.id]) == {H264}, f"nothing is sharpened twice, and it doesn't flip: {[p[:2] for p in page.pieces[app.id] if p[0] != H264]}"
     assert len(page.codecs[app.id]) > 40, "the square moves on"
     page.forget_frames()
     app.do("stop")
     page.until(lambda: PNG in page.codecs.get(app.id, []), 5, "the square, exactly")
-    assert [p[1] for p in page.pieces[app.id] if p[0] == PNG] == [SQUARE], "only what isn't yet"
+    sharpened = [p[1] for p in page.pieces[app.id] if p[0] == PNG]
+    assert sharpened == [SQUARE], f"only what isn't yet: {sharpened}"
     page.forget_frames()
     page.pump(1)
     assert app.id not in page.codecs, "then nothing, though the app draws on"

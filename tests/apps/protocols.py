@@ -251,6 +251,7 @@ def yuv(c):
 
 
 def moving(c, gpu):
+    WHOLE = 45  # frames
     W, H = 640, 400
     w = Window(c, f"protocols {WHAT}", W, H)
     subs = c.bind("wl_subcompositor")
@@ -278,8 +279,11 @@ def moving(c, gpu):
             n += not stopped
             w.attach(squares[n % len(squares)], square)
             w.commit(square)
-            w.attach(pictures[min(n, 45) % 2])
+            # The whole of it changes at first, so it's sent as video.
+            w.attach(pictures[min(n, WHOLE) % 2])
             w.commit()
+            if n == WHOLE:
+                log("only the square moves")
             c.run(1 / 30)
             try:
                 if b"stop" in os.read(ctl, 4096):

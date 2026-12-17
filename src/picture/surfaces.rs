@@ -209,14 +209,20 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
 }
 
 /// Read the GPU buffer kept for a surface into its image. True if there
-/// was one.
-fn read_held(states: &SurfaceData, gpu: Option<&mut crate::picture::gpu::Gpu>) -> bool {
+/// was one. Kept (`keep`), it's still there to be drawn from on the GPU.
+fn read_held(states: &SurfaceData, gpu: Option<&mut crate::picture::gpu::Gpu>, keep: bool) -> bool {
     let mut slot = surface_buf(states).lock().unwrap();
-    let Some(held) = slot.as_mut().and_then(|c| c.held.take()) else { return false };
+    let Some(mut held) = slot.as_mut().and_then(|c| c.held.take()) else { return false };
     let mut content = slot.take().unwrap();
     let mut gpu = gpu;
-    let changed = update(&mut content, held.stale, |img, r| gpu.as_deref_mut()?.read_into(&held.dmabuf, img, r));
-    finish(states, slot, content, held.stale, changed);
+    let stale = held.stale;
+    let changed = update(&mut content, stale, |img, r| gpu.as_deref_mut()?.read_into(&held.dmabuf, img, r));
+    if keep && changed.is_some() {
+        // (The image has all of it now.)
+        held.stale = Some(None);
+        content.held = Some(held);
+    }
+    finish(states, slot, content, stale, changed);
     true
 }
 
@@ -267,10 +273,20 @@ pub fn free_spent_paced(root: &WlSurface, last: &mut Option<Instant>, every: Dur
 
 /// Read what a window's surfaces still have on the GPU: to be done before
 /// composing it. True if anything was read.
-pub fn read_tree(root: &WlSurface, mut gpu: Option<&mut crate::picture::gpu::Gpu>) -> bool {
+pub fn read_tree(root: &WlSurface, gpu: Option<&mut crate::picture::gpu::Gpu>) -> bool {
+    read_surfaces(root, gpu, false)
+}
+
+/// The same, keeping the buffers to draw from on the GPU: for a window
+/// that's drawn there, for a look at it on the CPU.
+pub fn peek_tree(root: &WlSurface, gpu: Option<&mut crate::picture::gpu::Gpu>) -> bool {
+    read_surfaces(root, gpu, true)
+}
+
+fn read_surfaces(root: &WlSurface, mut gpu: Option<&mut crate::picture::gpu::Gpu>, keep: bool) -> bool {
     let mut any = false;
     for (s, _) in surface_tree(root) {
-        any |= with_states(&s, |st| read_held(st, gpu.as_deref_mut()));
+        any |= with_states(&s, |st| read_held(st, gpu.as_deref_mut(), keep));
     }
     any
 }
