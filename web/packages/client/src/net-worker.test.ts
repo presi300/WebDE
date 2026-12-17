@@ -1,11 +1,23 @@
-// How the network worker shows video (its `pace`), with a screen, a decoder
-// and a clock of the test's own.
+// How the network worker shows video (its `pace`) and enlarges games
+// (`enlarge`), with a screen, a decoder and a clock of the test's own.
 
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import SOURCE from './net-worker.js?raw';
 
 const REFRESH = 1000 / 60, SECONDS = 10;
+
+/** The worker, with those in place of the browser's, and what's asked for of
+ * its insides. */
+function worker(scope: Record<string, unknown>, ...names: string[]) {
+  const all = {
+    self: { postMessage() {} }, WebSocket: { OPEN: 1 },
+    setInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    VideoDecoder: undefined, createEnlarger: () => null,
+    ...scope,
+  };
+  return new Function(...Object.keys(all), `${SOURCE.replace(/^import .*$/m, '')}; return { ${names} };`)(...Object.values(all));
+}
 
 /** Play `SECONDS` of 60 pictures a second, each coming as late as `late`
  * says (ms): what the screen showed at each refresh, after the first two
@@ -14,15 +26,10 @@ function play(late: (i: number) => number) {
   let now = 0, onScreen = -1, refresh = () => {};
   const came = new Map<number, number>();
   const ctx = { drawImage: (f: { timestamp: number }) => { onScreen = f.timestamp; } };
-  const scope = {
-    self: { postMessage() {} }, WebSocket: { OPEN: 1 },
+  const { newWin, wins, pace } = worker({
     performance: { now: () => now },
     requestAnimationFrame: (f: () => void) => { refresh = f; },
-    setInterval() {}, setTimeout: () => 0, clearTimeout() {},
-    VideoDecoder: undefined,
-  };
-  // The worker with those in place of the browser's.
-  const { newWin, wins, pace } = new Function(...Object.keys(scope), `${SOURCE}; return { newWin, wins, pace };`)(...Object.values(scope));
+  }, 'newWin', 'wins', 'pace');
   const w = newWin({ width: 100, height: 100, getContext: () => ctx, addEventListener() {} });
   wins.set(w.id = 1, w);
 
@@ -63,5 +70,71 @@ describe('video pictures', () => {
   it('don’t stay late when it evens out', () => {
     const { waited } = play((i) => (i < 180 && i % 2 === 0 ? REFRESH : 0));
     expect(waited).toBeLessThan(1.3 * REFRESH);
+  });
+});
+
+/** A window of 640 × 400 whose picture comes as video, a GPU that takes
+ * `takes` ms to enlarge it (and 20 to say so), and what the page's canvas shows. */
+function game(takes: number) {
+  let now = 0, enlarged = 0;
+  class Canvas {
+    from: unknown = null; // what was drawn on it last
+    constructor(public width: number, public height: number) {}
+    getContext() { return { drawImage: (from: unknown) => { this.from = from; } }; }
+    addEventListener() {}
+  }
+  const self: any = { postMessage() {} };
+  const big = { name: 'enlarged' };
+  const { newWin, wins, drawVideo, drawn } = worker({
+    self, OffscreenCanvas: Canvas,
+    performance: { now: () => now },
+    requestAnimationFrame() {},
+    createEnlarger: () => ({ draw() { now += takes; enlarged++; return big; }, finish() { now += 20; } }),
+  }, 'newWin', 'wins', 'drawVideo', 'drawn');
+  const canvas = new Canvas(640, 400), w = newWin(canvas);
+  wins.set(w.id = 1, w);
+  const picture = { name: 'a picture', displayWidth: 640, displayHeight: 400, timestamp: 0, close() {} };
+  return {
+    canvas, drawn: () => drawn(w),
+    tell: (m: object) => self.onmessage({ data: { id: 1, ...m } }),
+    play(pictures: number) {
+      for (let i = 0; i < pictures; i++) { now += REFRESH; drawVideo(w, { frame: picture, arrived: now }); }
+    },
+    shows: () => ({ size: [canvas.width, canvas.height], enlarged: canvas.from === big }),
+    trials: () => enlarged,
+  };
+}
+const AS_IT_CAME = { size: [640, 400], enlarged: false }, ENLARGED = { size: [1280, 800], enlarged: true };
+
+describe('a full-screen game with fewer pixels than the screen', () => {
+  it('is enlarged once it has moved for a while, and until it leaves full screen', () => {
+    const g = game(1);
+    g.play(1000);
+    expect(g.shows()).toEqual(AS_IT_CAME);
+    g.tell({ t: 'fills', w: 1280, h: 800 });
+    g.play(60);
+    expect(g.shows()).toEqual(AS_IT_CAME);
+    g.play(200);
+    expect(g.shows()).toEqual(ENLARGED);
+    g.drawn(); // a still picture
+    expect(g.shows()).toEqual(ENLARGED);
+    g.tell({ t: 'fills', w: 0, h: 0 });
+    expect(g.shows()).toEqual(AS_IT_CAME);
+  });
+  it('follows the screen', () => {
+    const g = game(1);
+    g.tell({ t: 'fills', w: 1280, h: 800 });
+    g.play(200);
+    g.tell({ t: 'fills', w: 1920, h: 1200 });
+    expect(g.shows()).toEqual({ size: [1920, 1200], enlarged: true });
+    g.tell({ t: 'fills', w: 650, h: 406 });
+    expect(g.shows()).toEqual(AS_IT_CAME);
+  });
+  it('is left to the browser if the GPU is too slow, tried a few times', () => {
+    const g = game(9);
+    g.tell({ t: 'fills', w: 1280, h: 800 });
+    g.play(60 * 60);
+    expect(g.shows()).toEqual(AS_IT_CAME);
+    expect(g.trials()).toBe(3 * (1 + 3 * (1 + 6)));
   });
 });

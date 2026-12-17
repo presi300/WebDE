@@ -228,7 +228,10 @@ in the ways they look for:
   They keep the size they started with: while an X11 window is full screen, or any Wine or
   Proton app is open, X doesn't follow a new scale, and pictures are scaled to fit instead.
   (Proton's games never hear of a new screen size, and would go on in a corner of it.) To
-  play at a new resolution, start the game again.
+  play at a new resolution, start the game again. Lower the resolution in WebDE rather than
+  in the game: Proton enlarges a game set below the screen's resolution itself, before WebDE
+  gets it, so it takes as much to send as a full one. (`WINE_DISABLE_FULLSCREEN_HACK=1`
+  doesn't help: Proton then enlarges it another, slower way.)
 - Mouse pointers that an app loads at the size for 1×, as most do, are shown at that size.
 
 On a screen at 1×, apps are told nothing. `session.sharp_x11 = false` (Settings → Apps →
@@ -1080,6 +1083,12 @@ the link:
   resolution, one that started before the resolution was raised, a film) is sent at its own
   size, and the page enlarges it: enlarged before, it would cost more to encode and send and
   show no more (`frame::own_scale`).
+- **Games and films are enlarged sharply**: a full-screen window that has been video for about
+  three seconds and has fewer pixels than the screen (the resolution above, or its own) is
+  enlarged with AMD's FSR 1 (`web/packages/client/src/enlarge.js`, in WebGL), until it leaves
+  full screen. Other windows are enlarged by the browser, softly: text would look sharpened.
+  The browser does it for games too without WebGL 2, or where FSR takes over 4 ms a picture
+  (tried as it starts).
 - **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
 - If the browser decodes video too slowly (over 25 ms a frame, seen in Firefox on some
   systems), a notice says so; Chromium-based browsers decode with the GPU.

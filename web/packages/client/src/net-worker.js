@@ -9,8 +9,13 @@
 //
 // Page → worker: {t:'connect', url} {t:'close'} {t:'send', data}
 //   {t:'canvas', id, canvas} {t:'drop', id} {t:'drain', n}
+//   {t:'fills', id, w, h}: a full-screen window covers that many of the screen's
+//   pixels (0 × 0: it's no longer full screen)
+//   {t:'compare', how}: temporary, see `compare`
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
 //   {t:'size', id, w, h} {t:'stats', frames, bytes, video, shown} {t:'drained', n}
+
+import { createEnlarger } from './enlarge.js';
 
 const HEADER = 37;
 const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
@@ -121,6 +126,7 @@ function releaseGeometry(w) {
  * came with it, in one message (applied together, so the picture is never
  * shown at a size it doesn't have). */
 function drawn(w, geometry) {
+  enlarge(w);
   if (!geometry && !w.resized) return;
   post({ t: 'meta', id: w.id, size: w.resized, geometry });
   w.resized = null;
@@ -128,8 +134,13 @@ function drawn(w, geometry) {
 
 function newWin(canvas) {
   return {
+    // Its picture, as it came. The page's canvas, or while that shows it
+    // enlarged (`enlarge`), one of ours.
     canvas,
     ctx: canvas.getContext('2d'),
+    big: null, // the page's canvas, meanwhile
+    fills: null, // full screen: how many of the screen's pixels it covers, { w, h }
+    moving: 0, // video pictures since the last still one, while full screen
     chain: Promise.resolve(),
     dec: null,
     needKey: true,
@@ -262,6 +273,112 @@ function nextPicture(w) {
   if (w.queue.length) drawVideo(w, w.queue.shift());
 }
 
+// ---- Enlarging
+//
+// A full-screen game may have fewer pixels than the screen (a lower
+// resolution, in the game or in WebDE's settings). The browser enlarges
+// canvases softly; games and films are enlarged here instead (enlarge.js).
+// Not text and other things that hold still: they'd look sharpened.
+/** Full screen, this many video pictures in a row make a game or a film (a
+ * page that scrolls stops sooner): three seconds at 60 a second. */
+const MOVING = 180;
+/** Enlarged by less than this, nobody sees a difference. */
+const ENLARGED = 1.05;
+/** A picture may take this long to enlarge, in ms. A refresh of a 60 Hz
+ * screen is 16.7, and decoding and the page need some of it. */
+const LONGEST_ENLARGING = 4;
+/** Pictures enlarged at once to find out, after a single one: what they take
+ * longer than it is their drawing, without the wait for the GPU's answer. */
+const TRIAL = 5;
+/** This is done up to so many times (the GPU may be busy with something else,
+ * or still slow from idling), and the quickest counts. */
+const TRIALS = 3;
+/** A single one that takes this long (ms) needs no more trials. */
+const HOPELESS = 100;
+/** Too slow, it's tried again after this long (ms)... */
+const TRY_AGAIN = 10_000;
+/** ...up to this often: then it isn't just busy. */
+const MOST_TRIES = 3;
+
+/** undefined until it's needed, null if this browser can't. */
+let enlarger;
+/** Whether it's quick enough, by size enlarged to: { quick, tries, at }. */
+const tried = new Map();
+
+// TEMPORARY, while it's decided whether the difference is worth it:
+// 'sharp', 'plain' or 'split' (plain on the left half).
+let compare = 'sharp';
+
+function quickEnough(w) {
+  const { w: W, h: H } = w.fills, size = `${W}x${H}`;
+  const last = tried.get(size), now = performance.now();
+  if (last && (last.quick || last.tries === MOST_TRIES || now - last.at < TRY_AGAIN)) return last.quick;
+  const timed = (pictures) => {
+    const t0 = performance.now();
+    for (let i = 0; i < pictures; i++) enlarger.draw(w.canvas, W, H);
+    enlarger.finish();
+    return performance.now() - t0;
+  };
+  timed(1); // the first has the shaders to prepare
+  let best = Infinity;
+  for (let i = 0; i < TRIALS && best > LONGEST_ENLARGING; i++) {
+    const one = timed(1);
+    if (one > HOPELESS) break;
+    best = Math.min(best, (timed(1 + TRIAL) - one) / TRIAL);
+  }
+  const quick = best <= LONGEST_ENLARGING;
+  tried.set(size, { quick, tries: (last?.tries ?? 0) + 1, at: now });
+  console.debug(`enlarging to ${size}: ${best.toFixed(1)} ms, ${quick ? 'on' : 'off'}`);
+  return quick;
+}
+
+function wantsEnlarging(w) {
+  if (!w.fills || w.moving < MOVING || w.shape?.areas.length) return false;
+  if (Math.max(w.fills.w / w.canvas.width, w.fills.h / w.canvas.height) < ENLARGED) return false;
+  if (enlarger === undefined) {
+    try { enlarger = createEnlarger(); } catch (e) { enlarger = null; console.warn(e); }
+  }
+  return !!enlarger && quickEnough(w);
+}
+
+/** The window's picture has changed: show it enlarged, if it should be. */
+function enlarge(w) {
+  if (!wantsEnlarging(w)) { plain(w); return; }
+  const { w: W, h: H } = w.fills;
+  const picture = enlarger.draw(w.canvas, W, H);
+  if (!picture) { enlarger = null; plain(w); return; }
+  if (!w.big) {
+    const own = new OffscreenCanvas(w.canvas.width, w.canvas.height), ctx = own.getContext('2d');
+    ctx.drawImage(w.canvas, 0, 0);
+    repaintWhenRestored(w, own);
+    w.big = { canvas: w.canvas, ctx: w.ctx };
+    w.canvas = own;
+    w.ctx = ctx;
+  }
+  const { canvas, ctx } = w.big;
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ctx.globalCompositeOperation = 'copy'; // not over the last one, which may show through
+  ctx.drawImage(picture, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  if (compare !== 'sharp') {
+    const part = compare === 'split' ? 0.5 : 1;
+    ctx.drawImage(w.canvas, 0, 0, w.canvas.width * part, w.canvas.height, 0, 0, W * part, H);
+    if (part < 1) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(W / 2) - 1, 0, 2, H); }
+  }
+}
+
+/** The page's canvas shows the picture as it came again. */
+function plain(w) {
+  if (!w.big) return;
+  const own = w.canvas;
+  w.canvas = w.big.canvas;
+  w.ctx = w.big.ctx;
+  w.big = null;
+  w.canvas.width = own.width;
+  w.canvas.height = own.height;
+  w.ctx.drawImage(own, 0, 0);
+}
+
 function drawVideo(w, { frame, meta, arrived }) {
   // Resized when the picture of the new size is ready, not before (a
   // resized canvas is blank).
@@ -274,6 +391,7 @@ function drawVideo(w, { frame, meta, arrived }) {
   else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
   frame.close();
   cut(w, frame.timestamp);
+  if (w.fills) w.moving++;
   noteDraw(w, arrived);
   drawn(w, meta?.geometry);
   const r = w.pending.shift();
@@ -403,6 +521,8 @@ async function drawStill(id, w, f, parts, decoded) {
     w.ctx.drawImage(bmps[i], p.x, p.y);
     bmps[i].close();
   }
+  // (Once it's known for a game, a moment's rest changes nothing.)
+  if (w.moving < MOVING) w.moving = 0;
   drawn(w, f.geometry);
 }
 
@@ -492,6 +612,21 @@ self.onmessage = (e) => {
       wins.set(m.id, w);
       repaintWhenRestored(w, m.canvas);
       if (missed.delete(m.id)) send(JSON.stringify({ t: 'keyframe', id: m.id }));
+      break;
+    }
+    case 'fills': {
+      const w = wins.get(m.id);
+      if (!w) break;
+      w.fills = m.w ? { w: m.w, h: m.h } : null;
+      if (!w.fills) w.moving = 0;
+      enlarge(w);
+      break;
+    }
+    case 'compare': {
+      compare = m.how;
+      for (const w of wins.values()) enlarge(w);
+      const w = [...wins.values()].find((w) => w.big);
+      post({ t: 'compared', sizes: w ? `${w.canvas.width} × ${w.canvas.height} to ${w.fills.w} × ${w.fills.h}` : null });
       break;
     }
     case 'drop': resetWin(m.id); wins.delete(m.id); missed.delete(m.id); break;

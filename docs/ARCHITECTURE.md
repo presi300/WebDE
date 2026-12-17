@@ -126,7 +126,8 @@ device shows the desktop as it was.
    (`createImageBitmap`, or WebCodecs for H.264) and draws it into the window's
    OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
    once it's drawn. Video that comes in bunches is drawn one picture per refresh of the
-   screen (`pace`).
+   screen (`pace`); a full-screen game with fewer pixels than the screen is enlarged to it
+   (`enlarge`).
 6. The session uses the acknowledgements for flow control (frames in flight per window) and
    to estimate bandwidth (`src/picture/net.rs`). It sends the estimate to the page every second (`net`). Lossy
    areas are re-sent losslessly once they stop changing.
@@ -328,6 +329,7 @@ In `packages/client/src/`:
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
 | `base.css` | the styles the library's elements need (canvas, input area, keysink) |
 | `net-worker.js` | the network worker: socket, decoding, drawing |
+| `enlarge.js` | enlarges games to the screen's size (FSR 1), for the network worker |
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |

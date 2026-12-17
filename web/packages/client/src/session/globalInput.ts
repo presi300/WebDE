@@ -27,6 +27,13 @@ export function installGlobalInput() {
 
   // Shortcuts first: their keys never reach the app.
   installShortcuts();
+  // TEMPORARY, see compareEnlarging.
+  window.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || !e.altKey || e.code !== 'KeyU' || e.repeat) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    s()?.compareEnlarging();
+  });
   window.addEventListener('keydown', (e) => s()?.onKeyDown(e));
   window.addEventListener('keyup', (e) => s()?.onKeyUp(e));
   window.addEventListener('focus', () => s()?.onWindowFocus());

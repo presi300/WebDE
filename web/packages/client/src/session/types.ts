@@ -14,6 +14,9 @@ export interface Surface {
   clip: HTMLDivElement;
   canvas: HTMLCanvasElement;
   hit: HTMLDivElement;
+  /** How many of the screen's pixels the worker was told it covers (full
+   * screen; otherwise 0 × 0). */
+  fills?: { w: number; h: number };
 }
 
 export type WinKind = 'toplevel' | 'popup' | 'override' | 'layer' | 'web';

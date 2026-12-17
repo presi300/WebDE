@@ -454,6 +454,13 @@ export abstract class Windows extends Connection {
       const o = w.preview && w.sizeOverride;
       const sx = o && geo.w ? o.w / geo.w : 1, sy = o && geo.h ? o.h / geo.h : 1;
       Object.assign(s.canvas.style, { left: `${-geo.x * sx}px`, top: `${-geo.y * sy}px`, width: `${surf.w * sx}px`, height: `${surf.h * sy}px` });
+      // The worker enlarges a game to the screen's own pixels.
+      const px = (v: number) => (w.fullscreen ? Math.round(v * devicePixelRatio) : 0);
+      const fills = { w: px(surf.w), h: px(surf.h) };
+      if (fills.w !== (s.fills?.w ?? 0) || fills.h !== (s.fills?.h ?? 0)) {
+        s.fills = fills;
+        this.worker.postMessage({ t: 'fills', id: w.id, ...fills });
+      }
       Object.assign(s.hit.style, { left: `${input.x - geo.x}px`, top: `${input.y - geo.y}px`, width: `${input.w}px`, height: `${input.h}px` });
     }
     if (w.kind === 'toplevel') {
