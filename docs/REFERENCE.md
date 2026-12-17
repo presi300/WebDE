@@ -1076,6 +1076,10 @@ the link:
   to 1× (50 % on a 2× screen) apps draw at that scale. Below 1× they still draw at 1× and
   their frames are scaled down (averaged) before they're sent: apps get scales below 1
   wrong (VSCode drew itself small, and its clicks were off).
+- **A full-screen window with fewer pixels than the screen** (a game set to a lower
+  resolution, one that started before the resolution was raised, a film) is sent at its own
+  size, and the page enlarges it: enlarged before, it would cost more to encode and send and
+  show no more (`frame::own_scale`).
 - **Lossless** never uses video: every frame is pixel-exact, so games get far fewer frames.
 - If the browser decodes video too slowly (over 25 ms a frame, seen in Firefox on some
   systems), a notice says so; Chromium-based browsers decode with the GPU.

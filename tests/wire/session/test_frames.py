@@ -33,6 +33,22 @@ def test_drawing(page):
         wait_corner(page, app.id, colour, what)
 
 
+def test_a_game_is_sent_at_the_size_it_draws(page):
+    """Full screen with fewer pixels than the screen: the page enlarges it."""
+    app = Protocols(page, "drawing")
+    app.do("small {} {}".format(*SCREEN))
+    page.until(lambda: page.sizes.get(app.id) == SCREEN, 10, "enlarged, in a window")
+    since = page.mark()
+    page.resize(app.id, SCREEN, fullscreen=True)
+    app.do("small {} {}".format(*SCREEN))
+    page.until(lambda: page.sizes.get(app.id) == (320, 200), 10, "its own size, full screen")
+    wait_corner(page, app.id, (255, 0, 0, 255), "its picture")
+    moved = [m for m in page.seen[since:] if m["t"] == "geometry" and m["id"] == app.id]
+    assert all((m["sw"], m["sh"]) == SCREEN for m in moved), f"it covers the screen as before: {moved}"
+    app.do("label")
+    page.until(lambda: page.sizes.get(app.id) == SCREEN, 10, "the screen's size, for something sharp in it")
+
+
 @pytest.fixture
 def timing(page):
     return Protocols(page, "timing")

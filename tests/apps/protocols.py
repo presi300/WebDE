@@ -12,7 +12,9 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
   drawing  a 200x200 window from one blue pixel; on "fade": at half opacity;
            on "over": opaque again, with a green square at half opacity over
            its corner; on "left": without the square, the red half of a
-           red and green picture; on "right": its green half
+           red and green picture; on "right": its green half; on "small W H":
+           a picture of 320x200 shown at W x H; on "label": the same with a
+           square over its corner that has a pixel for each of the screen's
   yuv      a GPU buffer of one YUV colour; logs "supported C/R ...", the colour
            encodings on offer (color-representation); on "C/R": shown as that
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
@@ -181,6 +183,14 @@ def drawing(c):
             w.attach(w.halves((255, 0, 0, 255), (0, 255, 0, 255), 2 * W, H))
         elif cmd == "right":
             c.send(view, 1, float(W), 0.0, float(W), float(H))
+        elif cmd.startswith("small"):
+            c.send(view, 1, -1.0, -1.0, -1.0, -1.0)
+            c.send(view, 2, *map(int, cmd.split()[1:]))
+            w.attach(w.halves((255, 0, 0, 255), (0, 255, 0, 255), 320, H))
+        elif cmd == "label":
+            c.send(square_view, 2, 50, 50)
+            w.attach(w.halves((0, 0, 255, 255), (0, 0, 255, 255), 50, 50), square)
+            w.commit(square)
         w.commit()
 
 

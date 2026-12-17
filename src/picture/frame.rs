@@ -73,6 +73,24 @@ fn layout(root: &WlSurface) -> Vec<Placement> {
     surface_tree(root).into_iter().map(|(s, loc)| (s.id(), loc, with_states(&s, view_of))).collect()
 }
 
+/// From this share of the screen's pixels on, a window has all of them: what
+/// it's short of is rounding (each side rounds a fractional size its way),
+/// and shown a pixel smaller it would only be blurred.
+const ALL_PIXELS: f64 = 0.95;
+/// A picture never has less than this share of the screen's pixels each way:
+/// a plain colour may be a single one, stretched.
+const FEWEST_PIXELS: f64 = 0.25;
+
+/// The scale a full-screen window's picture is worth: the screen's, or less
+/// if nothing in it has that many pixels (a game at a lower resolution, a
+/// film). Then it's drawn and sent at its own size, and the page enlarges it:
+/// enlarged here, it would cost more to encode and send, and show no more.
+pub fn own_scale(root: &WlSurface, scale: f64) -> f64 {
+    let density = |v: View| (v.src.2 / v.logical.w.max(1) as f64).max(v.src.3 / v.logical.h.max(1) as f64);
+    let own = layout(root).iter().filter_map(|l| l.2).map(density).fold(0.0, f64::max);
+    if own < scale * ALL_PIXELS { own.max(scale * FEWEST_PIXELS) } else { scale }
+}
+
 /// Whether the canvas already shows the window as it is.
 pub fn up_to_date(root: &WlSurface, scale: f64, canvas: &Canvas) -> bool {
     if let Some((drawn, at)) = &canvas.gpu {

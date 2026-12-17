@@ -57,7 +57,7 @@ fn pump_once(state: &mut State) {
     // Hidden or no viewer: windows run (their frame callbacks are
     // released) but aren't composed or sent.
     let out = state.web.as_ref().filter(|_| state.visible).map(|(_, tx)| tx.clone());
-    let scale = state.scale;
+    let screen_scale = state.scale;
     let now = std::time::Instant::now();
     let max_fps = state.net.prefs.max_fps;
     let max_in_flight = state.net.in_flight();
@@ -114,6 +114,7 @@ fn pump_once(state: &mut State) {
         if !(w.dirty || idle_lossy) {
             continue;
         }
+        let scale = if w.is_fullscreen() { frame::own_scale(&w.wl, screen_scale) } else { screen_scale };
         // A commit that changes nothing on screen: it isn't a frame and
         // takes no slot (Mesa's Vulkan sends one after each frame, to wait
         // for it with fifo; waiting a refresh for each halved the rate).
@@ -208,7 +209,7 @@ fn pump_once(state: &mut State) {
                 None => size_limits(w.surface()),
             };
             // Everything here is in logical (CSS) px; the frame itself is
-            // in device px, `scale` times larger.
+            // in device px, `scale` times larger (or less: `own_scale`).
             let geo_msg = json!({
                 "t": "geometry", "id": id,
                 "x": geo.loc.x, "y": geo.loc.y, "w": geo.size.w, "h": geo.size.h,
