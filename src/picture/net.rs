@@ -85,6 +85,9 @@ pub struct Caps {
     /// Applies a window's shape to its video (shape.rs).
     #[serde(default)]
     pub shape: bool,
+    /// Draws only the parts of a video frame it's told to (lossy.rs).
+    #[serde(default)]
+    pub parts: bool,
 }
 
 /// What the link proved to carry, for as long as it counts.

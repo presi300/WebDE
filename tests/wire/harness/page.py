@@ -54,6 +54,7 @@ class Page:
         self.icons = {}  # by window: its icon's type and data
         self.codecs = {}  # by window: the codec of each piece of a frame
         self.sizes = {}  # by window: its last frame's width and height
+        self.pieces = {}  # by window: the codec, place and data of each
         self.corners = {}  # by window: its top left pixel in its last still
         self.last_click = 0.0  # when shell_click was last used
 
@@ -126,6 +127,7 @@ class Page:
     def forget_frames(self):
         """As if no frame had come yet."""
         self.codecs.clear()
+        self.pieces.clear()
 
     # -- input
 
@@ -204,7 +206,8 @@ class Page:
             window, codec = struct.unpack("<I", msg[1:5])[0], msg[17]
             self.codecs.setdefault(window, []).append(codec)
             self.sizes[window] = struct.unpack("<II", msg[9:17])
-            x, y = struct.unpack("<II", msg[21:29])
+            x, y, w, h = struct.unpack("<IIII", msg[21:37])
+            self.pieces.setdefault(window, []).append((codec, (x, y, w, h), msg[37:]))
             if codec == PNG and (x, y) == (0, 0):
                 self.corners[window] = first_pixel(msg[37:])
 

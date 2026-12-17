@@ -20,12 +20,13 @@ use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::allocator::{Allocator, Buffer, Modifier};
 use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLContext, EGLDisplay};
-use smithay::backend::renderer::gles::{GlesFrame, GlesMapping, GlesRenderer, GlesTexProgram, GlesTexture};
+use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesMapping, GlesRenderer, GlesTarget, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi};
 use smithay::backend::allocator::dmabuf::AsDmabuf;
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, ImportDma, ImportMem, Offscreen, Renderer, Texture, TextureFilter, TextureMapping};
 use smithay::utils::{Buffer as BufferCoord, Physical, Rectangle, Size, Transform};
 
+use crate::picture::lossy::TILE;
 use crate::picture::pixels::{Image, R};
 
 /// What windows are drawn into for the video encoder.
@@ -52,8 +53,9 @@ pub fn target_refused(buf: &Dmabuf) {
     }
 }
 
-/// One with the encoder, one waiting for it, one being drawn, and one over.
-const MAX_TARGETS: usize = 4;
+/// One with the encoder, one waiting for it, one being drawn, the last one to
+/// compare that with, and one over.
+const MAX_TARGETS: usize = 5;
 
 /// A window's buffers to be drawn into for its video, in turn. One is free
 /// again once the encoder has let go of its clone.
@@ -86,6 +88,39 @@ void main() {
 }
 ";
 
+/// Draws a pixel for each square of `SQUARE` of two pictures of `size`: white
+/// if they differ there. (For whole tiles at once it took the GPU ten times as
+/// long: it's quick at many pixels, not at much work for each.)
+const DIFFERENCE: &str = "#version 100
+//_DEFINES_
+precision highp float;
+uniform sampler2D tex;
+uniform sampler2D before;
+uniform vec2 size;
+uniform float flipped;
+uniform float alpha;
+varying vec2 v_coords;
+const int SQUARE = 8;
+void main() {
+    // (Counted from the picture's top.)
+    vec2 corner = floor(gl_FragCoord.xy) * float(SQUARE);
+    float off = 0.0;
+    for (int y = 0; y < SQUARE; y++) {
+        for (int x = 0; x < SQUARE; x++) {
+            vec2 at = corner + vec2(float(x), float(y)) + 0.5;
+            if (at.x < size.x && at.y < size.y) {
+                if (flipped > 0.5) at.y = size.y - at.y;
+                vec3 d = abs(texture2D(tex, at / size).rgb - texture2D(before, at / size).rgb);
+                off = max(off, max(d.r, max(d.g, d.b)));
+            }
+        }
+    }
+    gl_FragColor = vec4(vec3(off > 0.002 ? 1.0 : 0.0), 1.0);
+}
+";
+/// As in `DIFFERENCE`.
+const SQUARE: i32 = 8;
+
 /// A picture to be drawn into a target.
 pub struct Layer {
     pub tex: GlesTexture,
@@ -113,6 +148,8 @@ pub struct Gpu {
     layouts: Vec<Modifier>,
     /// `STRAIGHT`, unless the GPU doesn't take it.
     straight: Option<GlesTexProgram>,
+    /// `DIFFERENCE`, likewise.
+    difference: Option<GlesTexProgram>,
     // Keep the EGL display (and thus the GBM device) alive.
     _display: EGLDisplay,
 }
@@ -165,7 +202,9 @@ impl Gpu {
         let _ = renderer.downscale_filter(TextureFilter::Linear);
         let layouts = renderer.egl_context().dmabuf_render_formats().iter().filter(|f| f.code == TARGET_FORMAT).map(|f| f.modifier).collect();
         let straight = renderer.compile_custom_texture_shader(STRAIGHT, &[]).map_err(|e| tracing::warn!("windows with see-through parts are drawn on the CPU: {e}")).ok();
-        Ok(Gpu { straight, renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
+        let uniforms = [UniformName::new("before", UniformType::_1i), UniformName::new("size", UniformType::_2f), UniformName::new("flipped", UniformType::_1f)];
+        let difference = renderer.compile_custom_texture_shader(DIFFERENCE, &uniforms).map_err(|e| tracing::warn!("frames can't be compared on the GPU: {e}")).ok();
+        Ok(Gpu { straight, difference, renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
     }
 
     /// A buffer of `size` that nobody uses. None: the encoder is behind, or
@@ -196,16 +235,20 @@ impl Gpu {
     }
 
     /// Draw `layers`, bottom to top, into `target`. Doesn't wait for the
-    /// GPU: the result says when it's done.
-    pub fn draw(&mut self, target: &Dmabuf, layers: &[Layer]) -> Option<SyncPoint> {
+    /// GPU: the result says when it's done. Also gives back how `parts` of it
+    /// came out.
+    pub fn draw(&mut self, target: &Dmabuf, layers: &[Layer], parts: &[R]) -> Option<(SyncPoint, Vec<Readback>)> {
         let size = target.size();
+        let parts = if self.rows_flipped.is_some() { parts } else { &[] };
+        let flipped = self.rows_flipped.unwrap_or_default();
         let mut target = target.clone();
         let mut fb = self.renderer.bind(&mut target).map_err(|e| tracing::warn!("bind: {e}")).ok()?;
         let phys = Size::<i32, Physical>::from((size.w, size.h));
         let mut draw = || {
             let mut frame = self.renderer.render(&mut fb, phys, Transform::Normal)?;
             draw_layers(&mut frame, layers, None)?;
-            frame.finish()
+            let done = frame.finish()?;
+            Ok::<_, GlesError>((done, read_parts(&mut self.renderer, &fb, size.h, flipped, parts)?))
         };
         draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()
     }
@@ -227,13 +270,7 @@ impl Gpu {
             frame.clear(Color32F::TRANSPARENT, &[Rectangle::from_size(phys)])?;
             draw_layers(&mut frame, layers, None)?;
             let _ = frame.finish()?;
-            let read = |r: &R| {
-                // (Rows: see `read_into`.)
-                let y = if flipped { h - r.y - r.h } else { r.y };
-                let mapping = self.renderer.copy_framebuffer(&fb, Rectangle::new((r.x, y).into(), (r.w, r.h).into()), Fourcc::Abgr8888)?;
-                Ok(Readback { r: *r, mapping })
-            };
-            parts.iter().map(read).collect::<Result<Vec<_>, smithay::backend::renderer::gles::GlesError>>()
+            read_parts(&mut self.renderer, &fb, h, flipped, parts)
         };
         let parts = blend().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()?;
 
@@ -251,6 +288,51 @@ impl Gpu {
         };
         let done = draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()?;
         Some((done, parts))
+    }
+
+    /// Which tiles (lossy.rs) of two targets differ, row by row from the top.
+    /// Waits for the GPU, until it has drawn them too.
+    pub fn different_tiles(&mut self, before: &Dmabuf, after: &Dmabuf) -> Option<Vec<bool>> {
+        let program = self.difference.clone()?;
+        let flipped = self.rows_flipped?;
+        let size = after.size();
+        // (Others may have to be drawn from in a way the shader doesn't know.)
+        let plain = |b: &Dmabuf| b.size() == size && self.renderer.egl_context().dmabuf_render_formats().contains(&b.format());
+        if !plain(before) || !plain(after) {
+            return None;
+        }
+        let (columns, rows) = ((size.w + SQUARE - 1) / SQUARE, (size.h + SQUARE - 1) / SQUARE);
+        let (before, after) = (self.texture(before)?, self.texture(after)?);
+        let squares = Size::<i32, Physical>::from((columns, rows));
+        let mut compare = || {
+            let mut grid: GlesTexture = self.renderer.create_buffer(Fourcc::Abgr8888, (columns, rows).into())?;
+            let mut fb = self.renderer.bind(&mut grid)?;
+            let mut frame = self.renderer.render(&mut fb, squares, Transform::Normal)?;
+            // SAFETY: binds a texture that lives, to a unit nothing else uses.
+            let bind = |frame: &mut GlesFrame<'_, '_>, id| frame.with_context(|gl| unsafe {
+                gl.ActiveTexture(ffi::TEXTURE1);
+                gl.BindTexture(ffi::TEXTURE_2D, id);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::NEAREST as i32);
+                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::NEAREST as i32);
+                gl.ActiveTexture(ffi::TEXTURE0);
+            });
+            bind(&mut frame, before.tex_id())?;
+            let all = [Rectangle::from_size(squares)];
+            let uniforms = [Uniform::new("before", 1), Uniform::new("size", (size.w as f32, size.h as f32)), Uniform::new("flipped", flipped as i32 as f32)];
+            let src = Rectangle::from_size((size.w as f64, size.h as f64).into());
+            frame.render_texture_from_to(&after, src, all[0], &all, &all, Transform::Normal, 1.0, Some(&program), &uniforms)?;
+            bind(&mut frame, 0)?;
+            let _ = frame.finish()?;
+            let mapping = self.renderer.copy_framebuffer(&fb, Rectangle::from_size((columns, rows).into()), Fourcc::Abgr8888)?;
+            drop(fb);
+            let squares = self.renderer.map_texture(&mapping)?.as_chunks::<4>().0;
+            let per_tile = (TILE / SQUARE) as usize;
+            let tiles = squares.chunks(columns as usize * per_tile).flat_map(|rows| {
+                (0..columns as usize).step_by(per_tile).map(move |x| rows.chunks(columns as usize).any(|row| row[x..].iter().take(per_tile).any(|p| p[0] > 0)))
+            });
+            Ok::<_, GlesError>(tiles.collect())
+        };
+        compare().map_err(|e| tracing::warn!("comparing frames: {e}")).ok()
     }
 
     /// The rows of `part`, from its top: R, G, B, A, as blended.
@@ -356,7 +438,18 @@ impl Gpu {
     }
 }
 
-fn draw_layers(frame: &mut GlesFrame<'_, '_>, layers: &[Layer], program: Option<&GlesTexProgram>) -> Result<(), smithay::backend::renderer::gles::GlesError> {
+/// Have `parts` of what was drawn, `h` rows high, read back.
+fn read_parts(renderer: &mut GlesRenderer, fb: &GlesTarget<'_>, h: i32, flipped: bool, parts: &[R]) -> Result<Vec<Readback>, GlesError> {
+    let read = |r: &R| {
+        // (Rows: see `read_into`.)
+        let y = if flipped { h - r.y - r.h } else { r.y };
+        let mapping = renderer.copy_framebuffer(fb, Rectangle::new((r.x, y).into(), (r.w, r.h).into()), Fourcc::Abgr8888)?;
+        Ok(Readback { r: *r, mapping })
+    };
+    parts.iter().map(read).collect()
+}
+
+fn draw_layers(frame: &mut GlesFrame<'_, '_>, layers: &[Layer], program: Option<&GlesTexProgram>) -> Result<(), GlesError> {
     for l in layers {
         let src = Rectangle::<f64, BufferCoord>::new((l.src.0, l.src.1).into(), (l.src.2, l.src.3).into());
         let dst = Rectangle::<i32, Physical>::new((l.dst.x, l.dst.y).into(), (l.dst.w, l.dst.h).into());

@@ -17,6 +17,12 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            square over its corner that has a pixel for each of the screen's
   yuv      a GPU buffer of one YUV colour; logs "supported C/R ...", the colour
            encodings on offer (color-representation); on "C/R": shown as that
+  moving, moving-gpu
+           a window of 640x400 (of one-pixel stripes, red and green or blue
+           and yellow; or plain, from GPU buffers) with a square of
+           140x80 on it, at 330, 170; on "start": all of it changes 30 times
+           a second, for 1.5 s, then only the square does, though the app says
+           all of it did; on "stop": it draws on for 3 s, changing nothing
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
            other apps' windows do (xdg-foreign); on "icon" / "noicon": the
@@ -196,9 +202,10 @@ def drawing(c):
 
 class Nv12:
     """A GPU buffer of one colour, as video decoders make them: a plane of
-    brightness, then one of colour at half the size."""
+    brightness (`y`; `below` in the lower half, if it's another there), then
+    one of colour at half the size."""
 
-    def __init__(self, c, w, h, y, u, v):
+    def __init__(self, c, w, h, y, u, v, below=None):
         gbm = ctypes.CDLL("libgbm.so.1")
         for f in ("gbm_create_device", "gbm_bo_create", "gbm_bo_map"):
             getattr(gbm, f).restype = ctypes.c_void_p
@@ -212,7 +219,7 @@ class Nv12:
         stride, handle = ctypes.c_uint32(), ctypes.c_void_p()
         at = gbm.gbm_bo_map(bo, 0, 0, w, rows, write, ctypes.byref(stride), ctypes.byref(handle))
         for row in range(rows):
-            data = bytes([y]) * w if row < h else bytes([u, v]) * (w // 2)
+            data = bytes([y if row < h // 2 or below is None else below]) * w if row < h else bytes([u, v]) * (w // 2)
             ctypes.memmove(at + row * stride.value, data, w)
         gbm.gbm_bo_unmap(bo, handle)
         stride = gbm.gbm_bo_get_stride(bo)
@@ -241,6 +248,44 @@ def yuv(c):
         # (The same buffer again, described anew, once they've all been used.)
         w.attach(subs[(n + 1) % len(subs)].id)
         w.commit()
+
+
+def moving(c, gpu):
+    W, H = 640, 400
+    w = Window(c, f"protocols {WHAT}", W, H)
+    subs = c.bind("wl_subcompositor")
+    if gpu:
+        pictures = [Nv12(c, W, H, y, 80, 180, below).id for y, below in ((60, 100), (180, 140))]
+    else:
+        pictures = [w.columns([a, b] * (W // 2), H) for a, b in (((255, 0, 0, 255), (0, 255, 0, 255)), ((0, 0, 255, 255), (255, 255, 0, 255)))]
+    square = make(c, w.compositor, 0)
+    sub = make(c, subs, 1, square, w.surface)
+    c.send(sub, 1, 330, 170)
+    c.send(sub, 5)  # its changes show without the window's
+    squares = [w.buffer(colour(i), 140, 80) for i in range(20)]
+    w.attach(squares[0], square)
+    w.commit(square)
+    w.attach(pictures[0])
+    w.commit()
+    c.run(0.5)
+    log("ready")
+    for cmd in commands(c):
+        if cmd != "start":
+            continue
+        n = 0
+        stopped = None
+        while not stopped or time.monotonic() < stopped + 3:
+            n += not stopped
+            w.attach(squares[n % len(squares)], square)
+            w.commit(square)
+            w.attach(pictures[min(n, 45) % 2])
+            w.commit()
+            c.run(1 / 30)
+            try:
+                if b"stop" in os.read(ctl, 4096):
+                    stopped = time.monotonic()
+            except BlockingIOError:
+                pass
 
 
 def windows(c):
@@ -498,6 +543,8 @@ try:
         drawing(client)
     elif WHAT == "yuv":
         yuv(client)
+    elif WHAT in ("moving", "moving-gpu"):
+        moving(client, WHAT == "moving-gpu")
     elif WHAT == "windows":
         windows(client)
     elif WHAT == "tab":

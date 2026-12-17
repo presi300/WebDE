@@ -3,7 +3,7 @@
 import pytest
 
 from harness.apps import Protocols, fields
-from harness.page import H264, SCREEN
+from harness.page import H264, PNG, SCREEN, first_pixel
 
 
 def wait_corner(page, window, colour, what, tolerance=1):
@@ -118,3 +118,44 @@ def test_frames_the_browser_never_shows_are_noticed(page):
         page.send({"t": "shown", "drawn": 60, "refreshes": 60, "skipped": 20, "bunched": bunched})
         slow = page.expect(lambda m: m["t"] == "net" and (m["slow"] or {}).get("cause") == cause, 5, f"{cause} as the cause", since)["slow"]
         assert (slow["sure"], slow["ago"]) == (sure, 0), slow
+
+
+# What is drawn of the "moving" app's square: the tiles it is on (src/picture/lossy.rs).
+SQUARE = (320, 160, 160, 96)
+
+
+def settles_around_the_square(page, app):
+    """Once only the square moves, the rest of the window comes exactly, once,
+    and the page is told to leave it alone; the video goes on. Returns the
+    colours (RGBA) that came, each with whether it's in the lower half."""
+    app.do("start")
+    page.until(lambda: H264 in page.codecs.get(app.id, []), 10, "it to be sent as video")
+    page.forget_frames()
+
+    def parts():
+        told = [m["parts"] for m in page.seen if m["t"] == "video_parts" and m["id"] == app.id]
+        return told and told[-1]
+
+    page.until(lambda: parts() == [list(SQUARE)], 10, "only the square to be drawn from the video")
+    exact = [p for p in page.pieces[app.id] if p[0] == PNG]
+    assert sum(w * h for _, (_, _, w, h), _ in exact) == 640 * 400 - SQUARE[2] * SQUARE[3], "each part once"
+    page.pump(1)
+    page.forget_frames()
+    page.pump(2)
+    assert set(page.codecs[app.id]) == {H264}, "nothing is sharpened twice, and it doesn't flip"
+    assert len(page.codecs[app.id]) > 40, "the square moves on"
+    page.forget_frames()
+    app.do("stop")
+    page.until(lambda: PNG in page.codecs.get(app.id, []), 5, "the square, exactly")
+    assert [p[1] for p in page.pieces[app.id] if p[0] == PNG] == [SQUARE], "only what isn't yet"
+    page.forget_frames()
+    page.pump(1)
+    assert app.id not in page.codecs, "then nothing, though the app draws on"
+    return {(y >= 200, first_pixel(data)) for _, (_, y, _, _), data in exact}
+
+
+def test_what_holds_still_is_sharp_next_to_a_video(page):
+    page.send({"t": "caps", "h264": True, "webp": False, "shape": True, "parts": True})
+    app = Protocols(page, "moving")
+    colours = {colour for _, colour in settles_around_the_square(page, app)}
+    assert colours == {(0, 0, 255, 255)}, "as the app last drew it"

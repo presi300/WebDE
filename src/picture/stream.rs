@@ -15,8 +15,9 @@
 //! - JPEG for big opaque changes when bandwidth is short (or the quality
 //!   setting asks for it), re-sent losslessly once the area stops changing;
 //! - H.264 video for windows that keep changing a lot (games, video,
-//!   animations), also refined losslessly when they calm down. What isn't
-//!   solid in them goes separately (shape.rs).
+//!   animations), also refined losslessly when they calm down, and before
+//!   that the parts of them that hold still (lossy.rs). What isn't solid in
+//!   them goes separately (shape.rs).
 //!
 //! The threads themselves are in encoder.rs, the bandwidth estimate in net.rs.
 
@@ -29,6 +30,7 @@ use smithay::reexports::calloop::channel::Sender as LoopSender;
 use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoEncoder};
 use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, is_opaque};
 use crate::picture::frame_log::{FrameLog, WaitsFor};
+use crate::picture::lossy::{Limit, Lossy};
 use crate::picture::net::Net;
 use crate::picture::pixels::{Image, R};
 use crate::picture::shape::Shape;
@@ -67,6 +69,12 @@ const SLOW_KBPS: f64 = 30_000.0;
 const PIECE: Duration = Duration::from_millis(150);
 /// A lossless pixel takes about this many bits: text much less, photos more.
 const LOSSLESS_BITS: f64 = 8.0;
+/// Where the rest of a window moves on, it's sharpened in pieces of at most
+/// this many pixels on any link: encoding and decoding them holds up the
+/// next frame, and this many take a few milliseconds each.
+const MOST_AT_ONCE: i64 = 256_000;
+/// Each part of a piece is a picture of its own: at most this many.
+const MOST_PARTS: usize = 32;
 
 /// A small part of a window that keeps moving (a little video in a page, an
 /// animation) is sent lossy, whatever the link: as lossless pictures one of
@@ -99,7 +107,8 @@ pub const MIN_VIDEO: u32 = 128;
 /// A video frame with fewer bytes shows no change worth seeing (one with
 /// none at all takes 300 to 450).
 const TINY: usize = 600;
-/// After as many of those, the window is looked at pixel by pixel.
+/// After as many of those, its frames are compared, or if the GPU can't, the
+/// window is looked at pixel by pixel.
 const QUIET_FRAMES: u32 = 30;
 
 /// Jobs a window may have with its encoder thread.
@@ -140,12 +149,21 @@ pub struct WinStream {
     pub need_key: bool,
     /// Its see-through parts, for video.
     pub shape: Shape,
-    /// Area sent lossily (JPEG or video), to be re-sent losslessly once it
-    /// stops changing.
-    pub lossy: Option<R>,
+    /// What was sent lossily (JPEG or video), to be re-sent losslessly once
+    /// it stops changing.
+    pub lossy: Lossy,
+    /// The parts of video frames the page was told to draw (None: all).
+    told_parts: Option<Vec<R>>,
+    /// A piece sharpened while the rest of the window moves on: its seq, and
+    /// when it was sent. One at a time.
+    sharpening: Option<(u32, Instant)>,
+    /// No other one before this.
+    sharpen_after: Option<Instant>,
     pub last_change: Option<Instant>,
     /// Video frames in a row that had next to nothing in them (`TINY`).
     quiet: u32,
+    /// The GPU can't compare its frames.
+    pub incomparable: bool,
     pub log: FrameLog,
 }
 
@@ -169,9 +187,13 @@ impl Default for WinStream {
             video_left: None,
             need_key: true,
             shape: Shape::default(),
-            lossy: None,
+            lossy: Lossy::default(),
+            told_parts: None,
+            sharpening: None,
+            sharpen_after: None,
             last_change: None,
             quiet: 0,
+            incomparable: false,
             log: FrameLog::default(),
         }
     }
@@ -191,8 +213,10 @@ impl WinStream {
         *self = WinStream { tx, encoding: self.encoding, ..Default::default() };
     }
 
+    /// Frames on their way. (Not a piece that's only sharpened: what moves
+    /// needn't wait for it.)
     pub fn unacked(&self) -> u32 {
-        self.sent_seq.wrapping_sub(self.acked_seq)
+        self.sent_seq.wrapping_sub(self.acked_seq) - self.sharpening.is_some() as u32
     }
 
     /// Shortest time between frames. A little under the nominal interval,
@@ -297,6 +321,14 @@ impl WinStream {
         self.next_slot(max_fps).filter(|t| *t > now)
     }
 
+    /// Send a piece of what the window has settled on, behind the frame just
+    /// submitted.
+    pub fn submit_sharpened(&mut self, job: Job, done: &LoopSender<Done>) {
+        let piece = (job.seq, Instant::now());
+        self.submit(job, done);
+        self.sharpening = Some(piece);
+    }
+
     pub fn submit(&mut self, job: Job, done: &LoopSender<Done>) {
         let tx = self.tx.get_or_insert_with(|| {
             let (tx, rx) = mpsc::sync_channel::<Job>(1);
@@ -347,6 +379,13 @@ impl WinStream {
             return;
         }
         self.acked_seq = seq;
+        if let Some((piece, at)) = self.sharpening
+            && seq.wrapping_sub(piece) as i32 >= 0 {
+            // The connection is for what moves as long again.
+            let now = Instant::now();
+            self.sharpen_after = Some(now + (now - at));
+            self.sharpening = None;
+        }
         let mut net = net;
         while let Some(&(s, t, bytes)) = self.sent.front() {
             if s.wrapping_sub(seq) as i32 > 0 {
@@ -427,24 +466,46 @@ impl WinStream {
         }
     }
 
-    /// The part of `lossy` to sharpen now: all of it, or on a slow link a
-    /// piece from its top.
-    pub fn piece(lossy: R, net: &Net) -> R {
-        if net.budget_kbps() >= SLOW_KBPS {
-            return lossy;
+    /// How much to sharpen at once: everything, or on a slow link a piece.
+    fn piece(net: &Net) -> Limit {
+        let pixels = if net.budget_kbps() >= SLOW_KBPS { i64::MAX } else { (net.budget_kbps() * 1000.0 * PIECE.as_secs_f64() / LOSSLESS_BITS) as i64 };
+        Limit { pixels, parts: MOST_PARTS }
+    }
+
+    /// What to sharpen of a window that has settled.
+    pub fn settled(&self, net: &Net, now: Instant) -> Vec<R> {
+        self.lossy.to_sharpen(None, Self::piece(net), now)
+    }
+
+    /// What to sharpen of a window that moves on elsewhere.
+    pub fn settled_parts(&self, net: &Net, now: Instant) -> Vec<R> {
+        if !net.caps.parts || self.sharpening.is_some() || self.sharpen_after.is_some_and(|t| now < t) {
+            return Vec::new();
         }
-        let pixels = net.budget_kbps() * 1000.0 * PIECE.as_secs_f64() / LOSSLESS_BITS;
-        let rows = (pixels / lossy.w.max(1) as f64) as i32;
-        R::new(lossy.x, lossy.y, lossy.w, lossy.h.min(rows.max(16)))
+        let piece = Self::piece(net);
+        self.lossy.to_sharpen(Some(Self::refine_delay(&net.prefs, net)), Limit { pixels: piece.pixels.min(MOST_AT_ONCE), ..piece }, now)
+    }
+
+    /// A video frame goes out, with `lossy` up to date: which parts of it the
+    /// page is to draw (None: all), if that's news.
+    pub fn news_of_parts(&mut self, net: &Net, now: Instant) -> Option<Option<Vec<R>>> {
+        if self.need_key || !net.caps.parts {
+            self.lossy.mark_all(now);
+        }
+        let parts = Some(self.lossy.video_parts(now)).filter(|p| *p != [self.lossy.whole()]);
+        (parts != self.told_parts).then(|| {
+            self.told_parts = parts.clone();
+            parts
+        })
     }
 
     /// Should the window's frames stay on the GPU (frame::draw_window)? Once
     /// it's sent as video, if the GPU also encodes it. Not while its frames
-    /// hold nothing new: some apps redraw all the time, and only comparing
-    /// pixels tells that they've settled (and can be sharpened).
+    /// hold nothing new, if it can't tell: some apps redraw all the time, and
+    /// only comparing pixels tells that they've settled (and can be sharpened).
     pub fn on_gpu(&self, net: &Net) -> bool {
         self.video
-            && self.quiet < QUIET_FRAMES
+            && !(self.is_quiet() && self.incomparable)
             && !self.shape.stale
             && self.video_ok(net)
             && hardware_video(net.prefs.video)
@@ -455,7 +516,12 @@ impl WinStream {
         net.prefs.video != VideoEncoder::Off && net.caps.h264 && !self.video_failed
     }
 
-    /// Comparing pixels found a change: back to the GPU, if we had left it.
+    /// Do its frames seem to hold nothing new?
+    pub fn is_quiet(&self) -> bool {
+        self.quiet >= QUIET_FRAMES
+    }
+
+    /// Comparing pixels found a change.
     pub fn changed(&mut self) {
         self.quiet = 0;
     }
@@ -568,10 +634,6 @@ impl WinStream {
         self.quiet = 0;
         self.video_left = Some(now);
     }
-
-    pub fn note_lossy(&mut self, r: R) {
-        self.lossy = Some(self.lossy.map_or(r, |l| l.union(r)));
-    }
 }
 
 #[cfg(test)]
@@ -643,15 +705,36 @@ mod tests {
 
     #[test]
     fn a_slow_link_gets_small_pieces() {
+        let (mut stream, now) = (WinStream::default(), Instant::now());
+        stream.lossy.resize(2560, 1440);
+        stream.lossy.mark_all(now);
         let mut net = Net::new(StreamConfig::default());
-        let whole = R::new(0, 100, 2560, 1440);
-        assert_eq!(WinStream::piece(whole, &net).h, 1440);
+        let whole = R::new(0, 0, 2560, 1440);
+        assert_eq!(stream.settled(&net, now), [whole]);
         net.bw_kbps = 8_000.0;
-        let piece = WinStream::piece(whole, &net);
-        assert_eq!((piece.x, piece.y, piece.w), (0, 100, 2560));
-        assert!((40..80).contains(&piece.h), "{} rows", piece.h);
-        net.bw_kbps = 1_000.0;
-        assert_eq!(WinStream::piece(R::new(0, 0, 2560, 9), &net).h, 9);
+        assert!(matches!(stream.settled(&net, now)[..], [R { x: 0, y: 0, w: 2560, h: 16..80 }]));
+    }
+
+    #[test]
+    fn the_page_hears_which_parts_to_draw_when_they_change() {
+        let (mut stream, mut now) = (WinStream::default(), Instant::now());
+        let mut net = Net::new(StreamConfig::default());
+        net.caps.parts = true;
+        let video = R::new(64, 64, 320, 160);
+        stream.lossy.resize(1000, 500);
+        assert_eq!(stream.news_of_parts(&net, now), None, "all of it, as the page takes it to be");
+        stream.need_key = false;
+        now += Duration::from_secs(1);
+        stream.lossy.mark(video, now);
+        while let [r, ..] = stream.settled_parts(&net, now)[..] {
+            stream.lossy.sent_exactly(r, now);
+        }
+        assert_eq!(stream.news_of_parts(&net, now), Some(Some(vec![video])));
+        assert_eq!(stream.news_of_parts(&net, now), None);
+        stream.need_key = true;
+        assert_eq!(stream.news_of_parts(&net, now), Some(None), "a page that lost its picture");
+        net.caps.parts = false;
+        assert!(stream.settled_parts(&net, now + Duration::from_secs(9)).is_empty(), "a page that can't");
     }
 
     #[test]

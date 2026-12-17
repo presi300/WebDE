@@ -51,7 +51,7 @@ const caps = (async () => {
     (await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))).close();
     webp = true;
   } catch { /* not supported */ }
-  return { h264, webp, shape: true };
+  return { h264, webp, shape: true, parts: true };
 })();
 
 // Frames that failed: told to the page, which logs them (a few only).
@@ -98,6 +98,12 @@ function connect(url) {
         const id = JSON.parse(ev.data).id;
         const w = wins.get(id);
         if (w) { holdGeometry(w, ev.data); return; }
+      }
+      // Which parts of the video frames from the next one on to draw.
+      if (ev.data.includes('"t":"video_parts"')) {
+        const m = JSON.parse(ev.data), w = wins.get(m.id);
+        if (w) w.moves = m.parts;
+        return;
       }
       post({ t: 'text', data: ev.data });
       return;
@@ -147,12 +153,13 @@ function newWin(canvas) {
     lastKeyReq: 0,
     undrawn: 0, // video frames that came and aren't drawn yet
     pending: [], // resolvers of frames given to the decoder, in order
-    sizes: new Map(), // seq -> buffer size, for video frames still decoding
+    sizes: new Map(), // seq -> buffer size, geometry and `moves`, for video frames still decoding
     geometry: null, // held until its frame is drawn
     geoTimer: 0,
     shape: null, // what's see-through in its video: { seq, bw, bh, areas: [{ x, y, picture }] }
     shapes: [], // the same, for video frames still decoding
     parts: [], // still regions of the frame being received
+    moves: null, // the parts of a video frame to draw, [x, y, w, h] each; null: all
     decStart: new Map(), // timestamp (seq) -> when it went to the decoder
     queue: [], // decoded video pictures, each for a refresh of the screen to come
     draws: 0, // video pictures drawn since the screen's last refresh
@@ -170,6 +177,7 @@ function resetWin(id) {
   w.needKey = true;
   w.sizes.clear();
   w.parts = [];
+  w.moves = null;
   w.shapes = [];
   w.shape = null;
   for (const picture of w.queue.splice(0)) picture.frame.close();
@@ -381,10 +389,18 @@ function drawVideo(w, { frame, meta, arrived }) {
   // as big; full-size video can be a pixel larger (even sizes), which
   // the canvas crops.
   const k = Math.max(1, Math.round(w.canvas.width / frame.displayWidth));
+  // Elsewhere the picture is exact (it has held still), and the video isn't.
+  if (meta?.moves) {
+    w.ctx.save();
+    w.ctx.beginPath();
+    for (const part of meta.moves) w.ctx.rect(...part);
+    w.ctx.clip();
+  }
   if (k === 1) w.ctx.drawImage(frame, 0, 0);
   else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
   frame.close();
   cut(w, frame.timestamp);
+  if (meta?.moves) w.ctx.restore();
   if (w.fills) w.moving++;
   noteDraw(w, arrived);
   drawn(w, meta?.geometry);
@@ -459,7 +475,7 @@ function onFrame(buf) {
   // The geometry sent just before this frame belongs to it.
   let geometry = null;
   if (w.geometry) { geometry = w.geometry; w.geometry = null; clearTimeout(w.geoTimer); }
-  const f = { bw, bh, codec, key, x, y, fw, fh, data, seq, geometry };
+  const f = { bw, bh, codec, key, x, y, fw, fh, data, seq, geometry, moves: w.moves };
   // A frame's still regions are shown together, once all have come and
   // been decoded: drawn one by one, a scrolling window showed its top at
   // the new position and its bottom at the old one (tearing).
@@ -536,7 +552,7 @@ async function apply(id, w, f) {
   w.decStart.set(f.seq, performance.now());
   if (w.sizes.size > 64) w.sizes.clear();
   const grow = w.canvas.width !== f.bw || w.canvas.height !== f.bh;
-  if (grow || f.geometry) w.sizes.set(f.seq, { ...(grow ? { bw: f.bw, bh: f.bh } : {}), geometry: f.geometry });
+  if (grow || f.geometry || f.moves) w.sizes.set(f.seq, { ...(grow ? { bw: f.bw, bh: f.bh } : {}), geometry: f.geometry, moves: f.moves });
   w.dec.decode(new EncodedVideoChunk({ type: f.key ? 'key' : 'delta', timestamp: f.seq, data: f.data }));
   // Not waited for here (the decoder must be kept fed), only by a still
   // frame that comes next: it must be drawn after.

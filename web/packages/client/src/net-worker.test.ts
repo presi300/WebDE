@@ -149,3 +149,46 @@ describe('a full-screen game with fewer pixels than the screen', () => {
     expect(g.trials()).toBe(3 * (1 + 3 * (1 + 6)));
   });
 });
+
+describe('a window that moves only in parts', () => {
+  /** What's done to the canvas for each video picture. */
+  function play(...parts: (number[][] | null | undefined)[]) {
+    const done: string[] = [];
+    const ctx = new Proxy({}, {
+      get: (_, name: string) => (...args: unknown[]) => { done.push(name === 'drawImage' ? 'picture' : `${name} ${args}`.trim()); },
+      set: () => true,
+    });
+    const sockets: any[] = [], decoders: any[] = [];
+    class Socket { static OPEN = 1; readyState = 1; send() {} constructor() { sockets.push(this); } }
+    class Decoder {
+      state = 'configured';
+      constructor(public to: any) { decoders.push(this); }
+      configure() {}
+      decode({ timestamp }: { timestamp: number }) { this.to.output({ timestamp, displayWidth: 640, displayHeight: 400, close() {} }); }
+    }
+    const { newWin, wins, connect } = worker({
+      performance: { now: () => 0 }, requestAnimationFrame() {},
+      WebSocket: Socket, VideoDecoder: Decoder,
+      EncodedVideoChunk: class { timestamp: number; constructor(o: { timestamp: number }) { this.timestamp = o.timestamp; } },
+    }, 'newWin', 'wins', 'connect');
+    const w = newWin({ width: 640, height: 400, getContext: () => ctx, addEventListener() {} });
+    wins.set(w.id = 1, w);
+    connect('');
+    const [socket] = sockets;
+    parts.forEach((p, i) => {
+      if (p !== undefined) socket.onmessage({ data: JSON.stringify({ t: 'video_parts', id: 1, parts: p }) });
+      const frame = new DataView(new ArrayBuffer(40));
+      frame.setUint8(0, 7);
+      [1, i + 1, 640, 400].forEach((v, at) => frame.setUint32(1 + at * 4, v, true));
+      frame.setUint8(17, 4);
+      frame.setUint8(18, 1);
+      socket.onmessage({ data: frame.buffer });
+    });
+    return w.chain.then(() => done);
+  }
+  const CLIPPED = ['save', 'beginPath', 'rect 32,64,96,32', 'rect 0,0,32,32', 'clip', 'picture', 'restore'];
+
+  it('is drawn there only, from the next picture until told otherwise', async () => {
+    expect(await play(undefined, [[32, 64, 96, 32], [0, 0, 32, 32]], undefined, null)).toEqual(['picture', ...CLIPPED, ...CLIPPED, 'picture']);
+  });
+});

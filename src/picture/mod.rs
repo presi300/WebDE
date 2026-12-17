@@ -8,6 +8,7 @@ pub mod encoder;
 pub mod frame;
 pub mod frame_log;
 pub mod gpu;
+pub mod lossy;
 pub mod net;
 pub mod pixels;
 pub mod shape;

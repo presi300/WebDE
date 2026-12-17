@@ -14,9 +14,11 @@ use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes, SurfaceData, with_states};
 
 use crate::picture::gpu::{Gpu, Layer, Readback};
+use crate::picture::net::Net;
 use crate::picture::shape::{Needs, Shape};
+use crate::picture::stream::WinStream;
 use crate::picture::pixels::{Image, Paint, R, Rect, blit, diff_rects, extract, pixel_for_pixel};
-use crate::picture::surfaces::{Content, Region, View, check_damage, pending_damage, read_tree, surface_buf, surface_tree, view_of};
+use crate::picture::surfaces::{Content, Parts, View, check_damage, pending_damage, read_tree, surface_buf, surface_tree, view_of};
 
 /// A surface of a window's tree as drawn: which, where, and how (if it has
 /// content).
@@ -39,6 +41,45 @@ pub struct Canvas {
     /// Parts of the last frame drawn on the GPU that may be see-through, and
     /// that frame's size: for the window's shape (`update_shape`).
     edges: ((u32, u32), Vec<Readback>),
+    /// Parts of it that had held still, to be sent exactly.
+    pub settled: Option<Settled>,
+    /// Some were, though the GPU scales the window's content, smoother than
+    /// we do: sent by us, what's next to them wouldn't match.
+    smoothed: bool,
+    /// The last frame drawn on the GPU.
+    last: Option<Arc<Dmabuf>>,
+    /// Whether it may be compared with the next (`note_changes`). Not a
+    /// game's: the GPU is busy with it, and most of it moves.
+    pub compare: bool,
+    /// Not before this...
+    compare_after: Option<Instant>,
+    /// ...or if nothing in it is known to hold still, this.
+    look_again: Option<Instant>,
+}
+
+/// Parts of a window drawn on the GPU, being read back.
+pub struct Settled {
+    /// When it was drawn.
+    pub at: Instant,
+    parts: Vec<Readback>,
+    /// It's solid, whatever its pixels say.
+    opaque: bool,
+}
+
+impl Settled {
+    /// The parts and their pixels. (By the next frame the GPU is done:
+    /// nothing waits for it.)
+    pub fn images(&self, gpu: &mut Gpu) -> Vec<(R, Image)> {
+        let read = |p: &Readback| {
+            let mut px: Vec<u8> = Vec::with_capacity((p.r.w * p.r.h * 4) as usize);
+            gpu.rows(p)?.for_each(|row| px.extend_from_slice(row));
+            if self.opaque {
+                px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
+            }
+            Some((p.r, Image { w: p.r.w as u32, h: p.r.h as u32, px }))
+        };
+        self.parts.iter().filter_map(read).collect()
+    }
 }
 
 impl Canvas {
@@ -57,8 +98,11 @@ impl Canvas {
     }
 
     /// No video for now: the buffers for it needn't take up the GPU's memory.
-    pub fn free_targets(&mut self) {
+    /// True if what was sharpened meanwhile has to be sent again.
+    pub fn leave_gpu(&mut self) -> bool {
         self.targets = Default::default();
+        self.last = None;
+        std::mem::take(&mut self.smoothed)
     }
 }
 
@@ -94,7 +138,7 @@ pub fn own_scale(root: &WlSurface, scale: f64) -> f64 {
 /// Whether the canvas already shows the window as it is.
 pub fn up_to_date(root: &WlSurface, scale: f64, canvas: &Canvas) -> bool {
     if let Some((drawn, at)) = &canvas.gpu {
-        return *at == scale && *drawn == layout(root) && surface_tree(root).iter().all(|(s, _)| with_states(s, |st| fresh(st) == Some(None)));
+        return *at == scale && *drawn == layout(root) && surface_tree(root).iter().all(|(s, _)| with_states(s, |st| fresh(st).is_some_and(|p| p.is_empty())));
     }
     canvas.img.is_some()
         && canvas.scale == scale
@@ -136,6 +180,8 @@ pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: 
     let behind = canvas.gpu.take().is_some();
     canvas.layout = layout;
     canvas.scale = scale;
+    canvas.settled = None;
+    canvas.last = None;
 
     if !same {
         let mut img = Image { w: dw, h: dh, px: vec![0; (dw * dh * 4) as usize] };
@@ -179,12 +225,52 @@ pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: 
 
 /// What changed on a surface since it was last drawn on the GPU, in its
 /// buffer's pixels.
-fn fresh(states: &SurfaceData) -> Region {
+fn fresh(states: &SurfaceData) -> Parts {
     match surface_buf(states).lock().unwrap().as_ref() {
-        Some(Content { held: Some(h), .. }) => h.fresh,
+        Some(Content { held: Some(h), .. }) => h.fresh.clone(),
         Some(Content { tex: None, .. }) => None,
-        _ => Some(None),
+        _ => Some(Vec::new()),
     }
+}
+
+/// What changed on a surface since its window was last composed by us, if it
+/// hasn't been drawn on the GPU since.
+fn fresh_since_composed(states: &SurfaceData, view: &View) -> Parts {
+    let mut parts = match surface_buf(states).lock().unwrap().as_ref() {
+        Some(Content { held: Some(h), .. }) => h.fresh.clone()?,
+        _ => Vec::new(),
+    };
+    parts.extend(pending_damage(states).lock().unwrap().and_then(|r| view.to_buffer(r)));
+    Some(parts)
+}
+
+/// Where a window's surfaces were drawn on since they were last drawn on the
+/// GPU, or `composed`, in the pixels of its picture, `whole`.
+fn drawn_on(tree: &[(WlSurface, Point<i32, Logical>)], layout: &[Placement], scale: f64, whole: R, composed: bool) -> Vec<R> {
+    let mut out = Vec::new();
+    for ((s, loc), place) in tree.iter().zip(layout) {
+        let Some(v) = place.2 else { continue };
+        let parts = match with_states(s, |st| if composed { fresh_since_composed(st, &v) } else { fresh(st) }) {
+            Some(parts) => parts.into_iter().filter_map(|r| v.to_surface(r)).collect(),
+            None => vec![R::new(0, 0, v.logical.w, v.logical.h)],
+        };
+        // (Scaled, its edges reach a pixel further.)
+        out.extend(parts.into_iter().filter_map(|r| {
+            let (x, y) = (loc.x + r.x, loc.y + r.y);
+            let (x0, y0) = ((x as f64 * scale).floor() as i32 - 1, (y as f64 * scale).floor() as i32 - 1);
+            let (x1, y1) = (((x + r.w) as f64 * scale).ceil() as i32 + 1, ((y + r.h) as f64 * scale).ceil() as i32 + 1);
+            R::new(x0, y0, x1 - x0, y1 - y0).intersect(whole)
+        }));
+    }
+    out
+}
+
+/// What changed in a window since what the page shows was drawn on the GPU.
+/// None: all of it may have, or that was drawn by us. (Before `read_tree`.)
+pub fn changed_since_drawn(root: &WlSurface, scale: f64, canvas: &Canvas) -> Option<Vec<R>> {
+    let layout = layout(root);
+    let last = canvas.last.as_ref().filter(|_| canvas.gpu.as_ref().is_some_and(|(l, s)| *l == layout && *s == scale))?.size();
+    Some(drawn_on(&surface_tree(root), &layout, scale, R::new(0, 0, last.w, last.h), false))
 }
 
 /// A window drawn on the GPU.
@@ -212,6 +298,45 @@ impl Shot {
         // SAFETY: one valid pollfd.
         unsafe { libc::poll(&mut fd, 1, timeout.as_millis() as i32) > 0 }
     }
+}
+
+/// Many apps say that all between two things that change does too: between a
+/// blinking caret and a video, say. If this many tiles (lossy.rs) that held
+/// still are said to change, the frame is compared with the last one, so text
+/// there stays sharp. (Fewer aren't worth the wait for the GPU.)
+const WORTH_COMPARING: usize = 32;
+/// So are tiles said to change all along, once in this time: if they don't,
+/// they hold still from then on.
+const LOOK_AGAIN: Duration = Duration::from_millis(250);
+/// After waiting for the GPU (about half a millisecond), not again for this
+/// many times as long: nothing else in the session goes on meanwhile.
+const REST: u32 = 4;
+
+/// Tell `stream.lossy` what changed in the window's picture in `buf`. False:
+/// nothing did.
+fn note_changes(canvas: &mut Canvas, stream: &mut WinStream, gpu: &mut Gpu, buf: &Dmabuf, drawn_on: &[R], unsure: &[R], now: Instant) -> bool {
+    let (still, all) = stream.lossy.tiles_on(drawn_on);
+    let due = |after: Option<Instant>| after.is_none_or(|t| now >= t);
+    let worth = stream.is_quiet() || canvas.compare && due(canvas.compare_after) && (still >= WORTH_COMPARING || all >= WORTH_COMPARING && due(canvas.look_again));
+    if let Some(last) = canvas.last.as_ref().filter(|_| worth) {
+        let t0 = Instant::now();
+        let different = gpu.different_tiles(last, buf);
+        let took = t0.elapsed();
+        tracing::trace!("{all} tiles ({still} still) compared with the last frame in {took:?}");
+        canvas.compare_after = Some(now + took * REST);
+        canvas.look_again = Some(now + LOOK_AGAIN);
+        if let Some(different) = different {
+            stream.lossy.mark_different(drawn_on, &different, unsure, now);
+            if !different.contains(&true) {
+                return false;
+            }
+            stream.changed();
+            return true;
+        }
+        stream.incomparable = true;
+    }
+    drawn_on.iter().for_each(|r| stream.lossy.mark(*r, now));
+    true
 }
 
 /// More pixels than this that may be see-through aren't read back while a
@@ -253,8 +378,9 @@ fn unsure(states: &SurfaceData, scale: f64, whole: R) -> Vec<R> {
 /// Draw a window on the GPU, to be encoded from there. Only for a window
 /// that's solid apart from its edges, with something in a GPU buffer;
 /// `None` if it can't be done: then `compose_window`. Returns the root's logical size and, unless nothing
-/// changed, the picture.
-pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, shape: &mut Shape, gpu: &mut Gpu, now: Instant) -> Option<(Size<i32, Logical>, Option<Shot>)> {
+/// changed, the picture. `stream` is told what did, and what it wants
+/// sharpened is read back (`Canvas::settled`).
+pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, stream: &mut WinStream, net: &Net, gpu: &mut Gpu, now: Instant) -> Option<(Size<i32, Logical>, Option<Shot>)> {
     let tree = surface_tree(root);
     let layout = layout(root);
     let root_view = layout.iter().find(|l| l.0 == root.id())?.2?;
@@ -271,26 +397,14 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, shape: &mu
         return None;
     }
     let same = canvas.gpu.as_ref().is_some_and(|(l, s)| *l == layout && *s == scale);
-    let mut changed: Option<R> = None;
-    for ((s, loc), place) in tree.iter().zip(&layout) {
-        let Some(v) = place.2 else { continue };
-        let r = match with_states(s, fresh) {
-            Some(None) => continue,
-            Some(Some(r)) => v.to_surface(r),
-            None => Some(R::new(0, 0, v.logical.w, v.logical.h)),
-        };
-        if let Some(r) = r {
-            let r = R::new(r.x + loc.x, r.y + loc.y, r.w, r.h);
-            changed = Some(changed.map_or(r, |c| c.union(r)));
-        }
+    // Or composed by us since: then that's what the page shows.
+    let composed = canvas.gpu.is_none() && canvas.img.is_some() && canvas.layout == layout && canvas.scale == scale;
+    let drawn_on = drawn_on(&tree, &layout, scale, R::new(0, 0, w as i32, h as i32), composed);
+    if same && drawn_on.is_empty() {
+        return Some((logical, None));
     }
-    let whole = R::new(0, 0, logical.w, logical.h);
-    let changed = changed.and_then(|r| r.intersect(whole));
-    let share = match changed {
-        _ if !same => 1.0,
-        Some(r) => (r.w as f32 * r.h as f32) / (logical.w as f32 * logical.h as f32),
-        None => return Some((logical, None)),
-    };
+    // (Parts may overlap.)
+    let share = if same || composed { (drawn_on.iter().map(|r| r.w as f32 * r.h as f32).sum::<f32>() / (w as f32 * h as f32)).min(1.0) } else { 1.0 };
 
     let even = ((w + 1) & !1, (h + 1) & !1);
     if w.min(h) < crate::picture::stream::MIN_VIDEO {
@@ -334,31 +448,38 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, shape: &mu
         }
         layers.push(layer);
     }
-    let drawn = if see_through {
+    stream.lossy.resize(w, h);
+    // (What turns out to have changed in this frame isn't sent after all.)
+    let settled = if (same || composed) && canvas.settled.is_none() { stream.settled_parts(net, now) } else { Vec::new() };
+    let (drawn, settled) = if see_through {
         // Look only at the edges that were drawn on.
-        let on = changed.map(|r| {
-            let (x0, y0) = ((r.x as f64 * scale).floor() as i32, (r.y as f64 * scale).floor() as i32);
-            let (x1, y1) = (((r.x + r.w) as f64 * scale).ceil() as i32, ((r.y + r.h) as f64 * scale).ceil() as i32);
-            R::new(x0, y0, x1 - x0, y1 - y0)
-        });
+        let shape = &mut stream.shape;
         let needs = shape.needs((w, h), now);
-        let parts: Vec<R> = match needs {
-            Needs::Changed if same => unsure.iter().filter_map(|r| r.intersect(on?)).collect(),
+        let edges: Vec<R> = match (needs, drawn_on.iter().copied().reduce(R::union)) {
+            (Needs::Changed, on) if same => unsure.iter().filter_map(|r| r.intersect(on?)).collect(),
             _ => vec![R::new(0, 0, w as i32, h as i32)],
         };
-        let (drawn, edges) = gpu.draw_see_through(&mut canvas.targets, &buf, (w, h), &layers, &parts)?;
-        canvas.edges = ((w, h), edges);
+        let parts = [&edges[..], &settled].concat();
+        let (drawn, mut read) = gpu.draw_see_through(&mut canvas.targets, &buf, (w, h), &layers, &parts)?;
+        let settled = read.split_off(edges.len());
+        canvas.edges = ((w, h), read);
         if needs == Needs::AllNow {
             canvas.update_shape(gpu, shape, now);
         }
-        drawn
+        (drawn, settled)
     } else {
-        gpu.draw(&buf, &layers)?
+        gpu.draw(&buf, &layers, &settled)?
+    };
+    let news = if same || composed {
+        note_changes(canvas, stream, gpu, &buf, &drawn_on, &unsure, now)
+    } else {
+        stream.lossy.mark_all(now);
+        true
     };
     for (s, _) in &tree {
         with_states(s, |st| {
             if let Some(h) = surface_buf(st).lock().unwrap().as_mut().and_then(|c| c.held.as_mut()) {
-                h.fresh = Some(None);
+                h.fresh = Some(Vec::new());
                 h.drawn = Some(drawn.clone());
             }
         });
@@ -369,9 +490,19 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, shape: &mu
     }
     // (Scaling, the GPU smooths and the CPU doesn't.)
     if check_damage() && !scaled {
+        let read = canvas.settled.take(); // (composing forgets it)
         check_drawn(root, scale, canvas, gpu, &buf, (w, h));
+        canvas.settled = read;
+    }
+    if !settled.is_empty() {
+        canvas.settled = Some(Settled { at: now, parts: settled, opaque: !see_through });
+        canvas.smoothed |= scaled;
     }
     canvas.gpu = Some((layout, scale));
+    canvas.last = Some(buf.clone());
+    if !news {
+        return Some((logical, None));
+    }
     Some((logical, Some(Shot { buf, w, h, share, see_through, done })))
 }
 

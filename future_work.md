@@ -135,7 +135,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - *Slow links: done 2026-12-16, see done_work.md. Still open:*
         - *Half see-through text (a terminal with a see-through background): its shape changes with every line, so it's still sent as lossless stills. It would need the transparency as a video of its own.*
         - *Not tried on a real slow link, only on simulated ones. With Zen on a good link: better (the user, 2026-12-16).*
-        - *A window that's video stays video as long as anything in it moves, even a small part: the text around it then isn't sharpened. Better: back to stills, with only the moving part lossy (`keeps_moving` in src/picture/stream.rs).*
+        - *Text next to something moving is sharp since 2026-12-17 (done_work.md, 18). Left soft: up to 32 pixels around what moves, a window's see-through edge, and without GPU encoding what's between two things that move at once.*
 23. We need to provide ample and simple-to-read documentation for both humans and agents that explains contributing and proper usage/setup of WebDE.
 26. Installable web app (PWA): a web app manifest and icons so Chromium/Edge (and Safari on macOS and iOS) can install WebDE as an app: its own window, no address bar or tabs, more shortcuts reach it than in a tab (Keyboard Lock in full screen). Window Controls Overlay so the shell's bar can sit in the title bar area. The kiosk then runs Chromium with `--app=` instead of a hidden-UI browser. A service worker only for caching the shell's files (never the stream or the API). Icons and manifest follow the new look (12).
 27. Proper Tailscale/VPN support (added 2026-12-09; the design is under 5's "VPN mode"). Doesn't need WebDE-auth:

@@ -1002,8 +1002,9 @@ the link:
 - **Busy windows** (games, video, animations, scrolling: three large changes within
   0.4 s) switch to H.264 video, and a window that was video in the last 30 s goes straight
   back on its next big change. Video is hardware-encoded with VAAPI where available, otherwise with x264, and
-  decoded by the browser's WebCodecs. A window returns to lossless updates when it calms
-  down.
+  decoded by the browser's WebCodecs. What holds still in such a window is sharpened to
+  lossless while the rest moves on: the text next to a playing video is sharp. A window
+  returns to lossless updates when it calms down.
 - **On the GPU**: with VAAPI, the frames of a busy window never reach the CPU. The GPU draws
   the window, scales it, converts its colours and encodes it. That needs a window that
   has its contents in GPU buffers and is solid but for its edges, as its app describes it
@@ -1280,7 +1281,7 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
 `seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
 browser decodes; `shape`: the page applies a window's shape to its video, see the frame region's flags; without it
-windows that aren't all solid are never video), `stream` (this browser's streaming settings), `visible` (the page shows
+windows that aren't all solid are never video; `parts`: it follows `video_parts`), `stream` (this browser's streaming settings), `visible` (the page shows
 this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
 `ime_preedit`, `ime_commit`, `text` (from a phone keyboard: committed to a text-input app,
@@ -1306,7 +1307,7 @@ Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API), `ne
 requested `x`/`y`), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
 and tooltips, desktop coordinates), `set_position` (an X11 app moved its window), `title`,
 `geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
-`destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,
+`video_parts` (from the window's next video frame on, the page draws only these `parts` of it, `[x, y, w, h]` each in device pixels; `null`: all of it; only to pages whose `caps` say `parts`), `destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,
 `resize_request`, `maximize_request`, `minimize_request`, `focused`, `replaced` (another tab
 took the session), `pointer_lock`, `wake_lock`, `parent` (a window became another's dialog, or none's), `drag_window` (a window goes with
 the app's drag: `drag`, the point in it the pointer holds; also on `new_toplevel`), `modal`, `bell`, `ime` (caret rectangle),

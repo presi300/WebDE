@@ -60,7 +60,7 @@ pub(super) struct Held {
     /// What the image doesn't have yet, also from buffers before this one.
     pub(super) stale: Region,
     /// What changed since it was last drawn on the GPU.
-    pub(super) fresh: Region,
+    pub(super) fresh: Parts,
     /// The GPU is done drawing it then.
     pub(super) drawn: Option<SyncPoint>,
     /// The app committed the same buffer again: it's not free yet.
@@ -85,6 +85,27 @@ pub(super) fn join(a: Region, b: Region) -> Region {
         (Some(a), Some(b)) => Some(a.union(b)),
         (a, b) => a.or(b),
     })
+}
+
+/// The same, part by part: a video and a blinking caret that change together
+/// aren't all that's between them.
+pub(super) type Parts = Option<Vec<R>>;
+
+/// More parts than this are taken as one around them all.
+const MOST_FRESH: usize = 16;
+
+pub(super) fn join_parts(a: Parts, b: Parts) -> Parts {
+    let mut parts = a?;
+    for r in b? {
+        if !parts.iter().any(|p| p.intersect(r) == Some(r)) {
+            parts.retain(|p| r.intersect(*p) != Some(*p));
+            parts.push(r);
+        }
+    }
+    if parts.len() > MOST_FRESH {
+        parts = parts.into_iter().reduce(R::union).into_iter().collect();
+    }
+    Some(parts)
 }
 
 /// Explicit sync: the app may have the buffer back.
@@ -139,7 +160,7 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
         return true;
     };
     // With a buffer transform, what changed is unknown.
-    let region: Region = (!transformed).then(|| {
+    let parts: Parts = (!transformed).then(|| {
         let view = view(states, (w, h));
         damage
             .iter()
@@ -147,8 +168,9 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
                 Damage::Buffer(r) => R::new(r.loc.x, r.loc.y, r.size.w, r.size.h).intersect(R::new(0, 0, w as i32, h as i32)),
                 Damage::Surface(r) => view.to_buffer(R::new(r.loc.x, r.loc.y, r.size.w, r.size.h)),
             })
-            .reduce(R::union)
+            .collect()
     });
+    let region: Region = parts.as_ref().map(|p| p.iter().copied().reduce(R::union));
 
     let mut content = match slot.take() {
         Some(c) if (c.w, c.h) == (w, h) => c,
@@ -158,11 +180,11 @@ pub fn apply_commit(states: &SurfaceData) -> bool {
     };
     let (region, fresh) = match content.held.take() {
         Some(old) => {
-            let both = (join(old.stale, region), join(old.fresh, region));
+            let both = (join(old.stale, region), join_parts(old.fresh.clone(), parts));
             content.spent.push(old);
             both
         }
-        None => (region, region),
+        None => (region, join_parts(Some(Vec::new()), parts)),
     };
     content.spent.retain_mut(|b| {
         b.recommitted = b.buffer == buffer;
@@ -463,7 +485,7 @@ pub(super) struct View {
 impl View {
     /// A rectangle of the surface in its buffer's pixels, rounded outwards.
     /// None: it's outside of what the surface shows.
-    fn to_buffer(self, r: R) -> Option<R> {
+    pub(super) fn to_buffer(self, r: R) -> Option<R> {
         map_rect(r, (0.0, 0.0, self.logical.w as f64, self.logical.h as f64), self.src)
     }
 

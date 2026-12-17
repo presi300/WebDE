@@ -6,7 +6,7 @@ import pytest
 
 from harness.apps import Protocols
 from harness.page import H264, message
-from test_frames import wait_corner
+from test_frames import settles_around_the_square, wait_corner
 
 # As many frames as the page's screen shows in a second, with some slack.
 REFRESHES = 66
@@ -16,7 +16,7 @@ REFRESHES = 66
 def desktop(gpu, new_webde):
     """A session that uses the GPU, and compares each frame it draws with
     what the CPU would have drawn (WEBDE_CHECK_DAMAGE)."""
-    webde = new_webde(gpu=True, WEBDE_CHECK_DAMAGE="true")
+    webde = new_webde(gpu=True, WEBDE_CHECK_DAMAGE="true", WEBDE_LOG="trace")
     webde.set_up()
     session = webde.new_session()
     yield session
@@ -81,6 +81,19 @@ def test_video_stays_on_the_gpu(desktop):
     by_gpu = re.findall(r"\((\d+) by the GPU\)", log)
     assert by_gpu and int(by_gpu[-1]) >= 30, f"frames drawn by the GPU: {by_gpu}"
     assert log.count("drawing check: 501x301 right") >= 60, "drawn as the CPU would"
+
+
+def test_what_holds_still_is_sharp_next_to_a_video_on_the_gpu(desktop):
+    """Read back from there bit by bit, while the video goes on."""
+    page = desktop.connect()
+    page.send({"t": "caps", "h264": True, "webp": False, "shape": True, "parts": True})
+    app = Protocols(page, "moving-gpu")
+    colours = settles_around_the_square(page, app)
+    log = desktop.log()
+    if re.search("GPU buffer:|encoder unavailable|can't take windows", log):
+        pytest.skip("no video encoder on the GPU here")
+    assert "by the GPU" in log
+    assert colours == {(False, (255, 167, 94, 255)), (True, (227, 121, 47, 255))}
 
 
 def test_colours_of_a_video_players_buffers(desktop):

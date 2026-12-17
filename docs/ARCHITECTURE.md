@@ -130,7 +130,11 @@ device shows the desktop as it was.
    (`enlarge`).
 6. The session uses the acknowledgements for flow control (frames in flight per window) and
    to estimate bandwidth (`src/picture/net.rs`). It sends the estimate to the page every second (`net`). Lossy
-   areas are re-sent losslessly once they stop changing.
+   areas are re-sent losslessly once they stop changing, piece by piece while the rest of
+   the window moves on (`src/picture/lossy.rs`). In a window that's video, the page then draws
+   the video only where things still move (`video_parts`). Apps often say that much more
+   changed than did; the GPU compares such a frame with the last one
+   (`frame::note_changes`, `Gpu::different_tiles`).
 
 Cursors, sound, clipboard images, window icons and drag icons travel on the same socket as
 other binary kinds; REFERENCE.md lists them.
@@ -287,6 +291,7 @@ file goes.
 | `gpu.rs` | GPU buffers: importing, drawing windows with them, reading them back |
 | `stream.rs` | how each window is sent: codec choice, quality, flow control |
 | `net.rs` | what the connection can carry: bandwidth, latency, congestion |
+| `lossy.rs` | which parts of a window the page has only roughly, to be sent exactly once they hold still |
 | `shape.rs` | the see-through parts of windows sent as video, which go as a picture of their own |
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |

@@ -194,9 +194,14 @@ class Window:
     def halves(self, left, right, w=None, h=None):
         """A buffer with a colour on each side."""
         w, h = w or self.w, h or self.h
+        return self.columns([left] * (w // 2) + [right] * (w - w // 2), h)
+
+    def columns(self, colours, h):
+        """A buffer of columns, a pixel wide, with these colours."""
+        w = len(colours)
         fd = os.memfd_create("webde-test")
         os.ftruncate(fd, w * h * 4)
-        rows = b"".join(bytes((b, g, r, a)) * n for (r, g, b, a), n in ((left, w // 2), (right, w - w // 2)))
+        rows = b"".join(bytes((b, g, r, a)) for r, g, b, a in colours)
         with mmap.mmap(fd, w * h * 4) as m:
             m[:] = rows * h
         pool, buf = self.c.new(), self.c.new()
