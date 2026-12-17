@@ -212,7 +212,8 @@ class Manager extends Emitter {
     await this.refresh();
   }
 
-  /** Started by an older WebDE (before an upgrade): restart it to update. */
+  /** Started by another build of WebDE (before an upgrade): restart it to
+   * update. */
   outdated(id: string) {
     const b = this.info(id)?.build;
     return !!this.build && b !== undefined && b !== this.build;

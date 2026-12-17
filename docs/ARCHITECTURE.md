@@ -326,6 +326,7 @@ In `packages/client/src/`:
 |---|---|
 | `index.ts` | the library's entry point: everything a shell may use |
 | `api.ts` | the JSON API |
+| `build.ts` | which build of WebDE something runs, from its build ID |
 | `session/Session.ts` and its layers | one attached session, built in layers (below) |
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |

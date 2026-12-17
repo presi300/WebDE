@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { api, manager, toasts, type Logs } from '@webde/client';
+import { api, describeBuild, manager, toasts, type Logs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, Kbd, Panel, TextField } from '../../kit';
 import { shell } from '../../shell/config';
@@ -119,6 +119,7 @@ function AboutWebDE() {
       <h2>WebDE {info?.version}</h2>
       <p>A Wayland desktop whose window manager runs in the browser.</p>
       <dl>
+        {info?.build && <><dt>Build</dt><dd>{describeBuild(info.build)}</dd></>}
         {s && <><dt>Session</dt><dd>{s.name}: <code>WAYLAND_DISPLAY={s.socketName}</code></dd></>}
         {info && <><dt>Config file</dt><dd><code>{info.path}</code></dd></>}
         {info && <><dt>Session files</dt><dd><code>{info.runtime_dir}</code></dd></>}

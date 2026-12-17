@@ -493,7 +493,7 @@ fn bool_arg(s: &str) -> Result<bool, String> {
 }
 
 #[derive(Parser, Debug, Default)]
-#[command(name = "webde", version, about = "A Wayland desktop whose window manager runs in the browser")]
+#[command(name = "webde", version = env!("WEBDE_BUILD_TEXT"), about = "A Wayland desktop whose window manager runs in the browser")]
 pub struct Cli {
     /// Address to serve the web client on [default: 127.0.0.1:8080]
     #[arg(long, short, env = "WEBDE_LISTEN", value_name = "ADDR:PORT")]

@@ -211,6 +211,8 @@ export interface ConfigInfo {
   /** Deployment settings the system sets: not changeable in Settings. */
   locked: string[];
   version: string;
+  /** The server's build ID (see `describeBuild`). */
+  build?: string;
   runtime_dir: string;
   /** Started from the login screen: the shell can log out. */
   logout?: boolean;

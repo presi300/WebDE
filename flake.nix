@@ -7,12 +7,16 @@
   };
 
   outputs = { self, nixpkgs, flake-utils }:
+    let
+      # Which commit is built (`webde --version`, the page).
+      rev = self.shortRev or self.dirtyShortRev or null;
+    in
     {
       # services.webde (see nix/module.nix).
       nixosModules.default = import ./nix/module.nix { inherit self; };
       nixosModules.webde = self.nixosModules.default;
       # pkgs.webde
-      overlays.default = final: prev: { webde = final.callPackage ./nix/package.nix { }; };
+      overlays.default = final: prev: { webde = final.callPackage ./nix/package.nix { inherit rev; }; };
     }
     // flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (system:
       let
@@ -28,10 +32,10 @@
         # libjpeg-turbo encodes lossy stills.
         runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva ];
       in {
-        packages.webde = pkgs.callPackage ./nix/package.nix { };
+        packages.webde = pkgs.callPackage ./nix/package.nix { inherit rev; };
         # Without the shell built in, and the default shell on its own (for
         # `services.webde.shell`, or `--shell-dir`).
-        packages.webde-server = pkgs.callPackage ./nix/package.nix { embedShell = false; };
+        packages.webde-server = pkgs.callPackage ./nix/package.nix { embedShell = false; inherit rev; };
         packages.webde-shell = self.packages.${system}.webde.web;
         packages.default = self.packages.${system}.webde;
         apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };

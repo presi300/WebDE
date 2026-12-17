@@ -23,6 +23,9 @@
   # Build the default shell into the binary. Without it (`webde-server`),
   # WebDE serves a shell from `shell_dir` (the module's `shell` option).
   embedShell ? true,
+  # The commit built (the flake's `shortRev`, `-dirty` for uncommitted
+  # changes): shown by `webde --version` and the page (build.rs).
+  rev ? null,
 }:
 
 let
@@ -97,6 +100,8 @@ rustPlatform.buildRustPackage {
     # Link the system libjpeg-turbo instead of building a copy.
     TURBOJPEG_SOURCE = "pkg-config";
     TURBOJPEG_DYNAMIC = "1";
+  } // lib.optionalAttrs (rev != null) {
+    WEBDE_REV = rev;
   };
 
   # There are no tests, and `cargo test` would also build the benchmarks in

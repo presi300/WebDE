@@ -87,6 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match cli.session_id.clone() {
         Some(id) => {
             logging::init(&config.log_level, logging::Role::Session(&id));
+            tracing::info!("webde {}", sessions::BUILD_TEXT);
             let r = session::run(cli, id, config);
             if let Err(e) = &r {
                 tracing::error!("session stopped: {e}");
@@ -95,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => {
             logging::init(&config.log_level, logging::Role::Server);
+            tracing::info!("webde {}", sessions::BUILD_TEXT);
             for (warning, n) in &notes {
                 if *warning { tracing::warn!("{n}") } else { tracing::info!("{n}") }
             }

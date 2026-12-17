@@ -40,11 +40,49 @@ fn run(cmd: &mut Command) {
     assert!(status.success(), "{cmd:?} failed");
 }
 
+/// The commit built, with `+changes` if files git tracks were changed since:
+/// from git, or from `WEBDE_REV` (Nix builds have no .git: the flake passes
+/// its revision, `-dirty` for uncommitted changes). `unknown` without either.
+fn revision() -> String {
+    println!("cargo:rerun-if-env-changed=WEBDE_REV");
+    if let Ok(rev) = std::env::var("WEBDE_REV") {
+        return match rev.strip_suffix("-dirty") {
+            Some(r) => format!("{r}+changes"),
+            None => rev,
+        };
+    }
+    // A commit or checkout writes here; changed files rerun this anyway (below).
+    println!("cargo:rerun-if-changed=.git/logs/HEAD");
+    let git = |args: &[&str]| Command::new("git").args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let Some(rev) = git(&["rev-parse", "--short=7", "HEAD"]) else { return "unknown".into() };
+    let changed = git(&["status", "--porcelain", "--untracked-files=no"]).is_some_and(|s| !s.is_empty());
+    if changed { format!("{rev}+changes") } else { rev }
+}
+
+/// `secs` since 1970 as `YYYY-MM-DD HH:MM` UTC (Howard Hinnant's algorithm).
+fn utc(secs: u64) -> String {
+    let (days, rest) = (secs / 86400, secs % 86400);
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rest / 3600, rest % 3600 / 60)
+}
+
 fn main() {
-    // Identifies this build (sessions outlive upgrades; the client points
-    // out sessions still running an older build).
+    // Identifies this build: which commit, and when it was built (sessions
+    // outlive upgrades; the client points out sessions still running an
+    // older build, and the page and `--version` say which this is).
     let t = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
-    println!("cargo:rustc-env=WEBDE_BUILD={}-{t:x}", std::env::var("CARGO_PKG_VERSION").unwrap());
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let rev = revision();
+    println!("cargo:rustc-env=WEBDE_BUILD={version}-{rev}-{t:x}");
+    println!("cargo:rustc-env=WEBDE_BUILD_TEXT={version} ({rev}, built {} UTC)", utc(t));
     println!("cargo:rerun-if-env-changed=WEBDE_WEB_DIST");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("assets.rs");
     if std::env::var_os("CARGO_FEATURE_EMBEDDED_SHELL").is_none() {

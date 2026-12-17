@@ -1,5 +1,8 @@
 """Connecting to sessions, and having several."""
 
+import re
+import subprocess
+
 import pytest
 
 from harness.apps import Probe
@@ -12,6 +15,18 @@ def test_protocol_versions_agree(page, webde):
     """The server's, the session's and the client library's."""
     server = webde.get("/api/ping").body["protocol"]
     assert server == page.hello["protocol"] == client_library_protocol()
+
+
+def test_everything_says_which_build_it_is(page, webde):
+    """The server, its sessions, its API and `--version`: the same build,
+    with the commit it came from."""
+    build = webde.get("/api/sessions", cookie=webde.owner).body["build"]
+    version, commit, built = build.split("-")
+    assert re.fullmatch(r"([0-9a-f]{7,}|unknown)(\+changes)?", commit), build
+    assert {s["build"] for s in webde.sessions()} == {build}
+    assert webde.get("/api/config", cookie=webde.owner).body["build"] == build
+    said = subprocess.run([webde.binary, "--version"], capture_output=True, text=True, check=True).stdout
+    assert said.startswith(f"webde {version} ({commit}, built "), said
 
 
 def test_windows_are_there_after_reconnecting(session):

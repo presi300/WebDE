@@ -48,6 +48,7 @@ pub(super) fn config_info(server: &Server) -> Result<Value, String> {
         // Deployment settings the system sets: not changeable here.
         "locked": layers.locked(),
         "version": env!("CARGO_PKG_VERSION"),
+        "build": crate::sessions::BUILD,
         "runtime_dir": server.dir,
         // Started as a login's desktop (webde-session): the shell offers to
         // log out.

@@ -6,7 +6,7 @@ import {
   Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
   Trash2 as Trash2Icon,
 } from 'lucide-react';
-import { manager } from '@webde/client';
+import { describeBuild, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
@@ -62,7 +62,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
                 {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from its menu.">not responding</small>}
-                {manager.outdated(info.id) && <small className="outdated" title="Started before WebDE was updated. End it and start a new session to get the update.">older WebDE version</small>}
+                {manager.outdated(info.id) && <small className="outdated" title={`Runs ${describeBuild(info.build!)}. WebDE is now ${describeBuild(manager.build)}. End it and start a new session to get the update.`}>older WebDE version</small>}
               </span>
             </button>
             <IconButton size="sm" icon={MoreHorizontal} label="More" onClick={(e) => openMenu(e, menu)} />

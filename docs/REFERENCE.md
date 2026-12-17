@@ -1111,6 +1111,20 @@ drawing at 2560×1512 is then the limit), ~0.3 MiB/s with *Prefer smoothness*.
 Busy UI (gtk3-widget-factory with spinners): 1.5 MiB/s → 60 KiB/s. Over a 4 Mbit/s link
 with 60 ms latency the same animation runs at ~60 fps within the link.
 
+## Which build
+
+Each build of WebDE knows the commit it was built from and when it was built:
+`webde --version` prints `webde 0.1.0 (e5afe79, built 2026-12-17 13:05 UTC)`, with
+`+changes` after the commit if files git tracks had uncommitted changes. So do the first
+line of each log, the terminal WebDE was started from, crash and bug reports, and
+Settings → About (in local time). A session started by another build is marked "older
+WebDE version" in the sessions list; its tooltip says which build each runs. The commit
+comes from git, or for a Nix build from the flake (`unknown` without either).
+
+In the API it's the build ID, `VERSION-COMMIT-TIME` (the time in hex seconds since 1970):
+`build` in `GET /api/sessions` (the server's, and each session's) and `GET /api/config`.
+Two builds are the same only if their IDs are.
+
 ## Logs
 
 Logs are kept in `$XDG_STATE_HOME/webde/logs` (normally `~/.local/state/webde/logs`;
@@ -1238,7 +1252,7 @@ loopback host names are accepted (against DNS rebinding).
   `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
   `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
 - `GET /api/config`: `{path, defaults_file, user, effective, defaults, sources, locked,
-  version, runtime_dir, logout, kiosk}` (`user`: config.toml; `defaults`: the system's,
+  version, build, runtime_dir, logout, kiosk}` (`user`: config.toml; `defaults`: the system's,
   what Reset goes back to; `sources`: per setting name, `builtin`, `defaults`, `env`, `user`
   or `flag`; `locked`: deployment settings the system sets; `logout`: started from the
   login screen, so it can log out). `PATCH /api/config` (a JSON merge patch: only what

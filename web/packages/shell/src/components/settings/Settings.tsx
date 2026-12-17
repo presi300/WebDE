@@ -39,7 +39,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
   { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account' },
   { id: 'system', label: 'System', icon: ServerIcon, words: 'server' },
-  { id: 'about', label: 'About', icon: Info, words: 'help version' },
+  { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
 ];
 
 export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system];

@@ -55,8 +55,12 @@ pub struct Run {
     pub build: String,
 }
 
-/// This program's build.
+/// This program's build: `VERSION-COMMIT-TIME`, the commit with `+changes`
+/// if it was built with uncommitted changes, the time in hex seconds
+/// (build.rs). Two builds are the same only if this is.
 pub const BUILD: &str = env!("WEBDE_BUILD");
+/// The same for people: `0.1.0 (e5afe79+changes, built 2026-12-17 13:05 UTC)`.
+pub const BUILD_TEXT: &str = env!("WEBDE_BUILD_TEXT");
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Info {

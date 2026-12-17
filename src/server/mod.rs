@@ -156,8 +156,10 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let config_dir = cli.config_path().parent().map(PathBuf::from).unwrap_or_default();
     let access = crate::login::access::Access::open(&config_dir, &dir, port);
     let trust = crate::login::trust::Trust::open(&config_dir, &dir);
-    // Run from a terminal: a link to log in with, as the page needs one.
+    // Run from a terminal: which build this is, and a link to log in with,
+    // as the page needs one.
     if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
+        eprintln!("webde {}", sessions::BUILD_TEXT);
         match crate::login::access::new_link(&dir, "", crate::login::access::Kind::Local) {
             Ok(t) => eprintln!("\nwebde: log in on the server: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
             Err(e) => tracing::warn!("can't make a login link: {e}"),

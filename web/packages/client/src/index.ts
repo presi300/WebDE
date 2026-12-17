@@ -22,6 +22,9 @@ export {
   type PasswordSource, type Prefer, type GamesQuality, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoEncoder,
 } from './api';
 
+// Which build of WebDE runs.
+export { describeBuild, parseBuild, type Build } from './build';
+
 // Sessions and their windows.
 export { manager } from './session/manager';
 export {

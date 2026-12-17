@@ -233,7 +233,7 @@ pub fn write_crash(who: &str, text: &str) -> Option<PathBuf> {
     let report = format!(
         "WebDE crash report\nWho: {who}\nWhen: {} UTC\nBuild: {}\n{text}\nLast lines of {}:\n{}\n",
         utc(t),
-        crate::sessions::BUILD,
+        crate::sessions::BUILD_TEXT,
         log.display(),
         tail(&log, CRASH_TAIL)
     );
@@ -575,7 +575,7 @@ pub fn report(config: &crate::config::Config, runtime_dir: &Path, client: Option
     let mut out = String::new();
     out += "WebDE bug report\n";
     out += "Check it before sharing: it includes paths, app names and window titles from the logs.\n\n";
-    out += &format!("Created: {} UTC\nBuild: {}\n", utc(now()), crate::sessions::BUILD);
+    out += &format!("Created: {} UTC\nBuild: {}\n", utc(now()), crate::sessions::BUILD_TEXT);
     if let Some(c) = client {
         out += &format!("Browser: {c}\n");
     }
