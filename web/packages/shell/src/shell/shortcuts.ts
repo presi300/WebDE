@@ -87,8 +87,6 @@ const ACTIONS: ShellAction[] = [
   { id: 'tile-right', label: 'Snap the window to the right half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'right' ? null : 'right'); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
   { id: 'fullscreen', label: 'Full screen for the window', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
-  // TEMPORARY, with its keys below, see the library's compareEnlarging.
-  { id: 'compare-enlarging', label: 'Compare how games are enlarged', run: () => manager.active?.compareEnlarging() },
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
   { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
   { id: 'send', label: 'Send keys to an app', run: ({ binding }) => sendToApp(binding.app, binding.send) },
@@ -124,7 +122,6 @@ const DEFAULTS: Binding[] = [
   { keys: 'Super+KeyW', action: 'overview' },
   { keys: 'Ctrl+Super+ArrowLeft', action: 'desk-prev' },
   { keys: 'Ctrl+Super+ArrowRight', action: 'desk-next' },
-  { keys: 'Ctrl+Shift+KeyL', action: 'compare-enlarging' },
 ];
 
 export function installShortcuts() {

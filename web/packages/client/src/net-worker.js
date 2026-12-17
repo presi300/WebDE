@@ -11,7 +11,7 @@
 //   {t:'canvas', id, canvas} {t:'drop', id} {t:'drain', n}
 //   {t:'fills', id, w, h}: a full-screen window covers that many of the screen's
 //   pixels (0 × 0: it's no longer full screen)
-//   {t:'compare', how}: temporary, see `compare`
+//   {t:'sharp', on}: whether games are enlarged sharply (Settings)
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
 //   {t:'size', id, w, h} {t:'stats', frames, bytes, video, shown} {t:'drained', n}
 
@@ -305,9 +305,8 @@ let enlarger;
 /** Whether it's quick enough, by size enlarged to: { quick, tries, at }. */
 const tried = new Map();
 
-// TEMPORARY, while it's decided whether the difference is worth it:
-// 'sharp', 'plain' or 'split' (plain on the left half).
-let compare = 'sharp';
+/** Settings → Streaming → Sharp upscaling. */
+let sharp = true;
 
 function quickEnough(w) {
   const { w: W, h: H } = w.fills, size = `${W}x${H}`;
@@ -333,7 +332,7 @@ function quickEnough(w) {
 }
 
 function wantsEnlarging(w) {
-  if (!w.fills || w.moving < MOVING || w.shape?.areas.length) return false;
+  if (!sharp || !w.fills || w.moving < MOVING || w.shape?.areas.length) return false;
   if (Math.max(w.fills.w / w.canvas.width, w.fills.h / w.canvas.height) < ENLARGED) return false;
   if (enlarger === undefined) {
     try { enlarger = createEnlarger(); } catch (e) { enlarger = null; console.warn(e); }
@@ -360,11 +359,6 @@ function enlarge(w) {
   ctx.globalCompositeOperation = 'copy'; // not over the last one, which may show through
   ctx.drawImage(picture, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
-  if (compare !== 'sharp') {
-    const part = compare === 'split' ? 0.5 : 1;
-    ctx.drawImage(w.canvas, 0, 0, w.canvas.width * part, w.canvas.height, 0, 0, W * part, H);
-    if (part < 1) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(W / 2) - 1, 0, 2, H); }
-  }
 }
 
 /** The page's canvas shows the picture as it came again. */
@@ -622,13 +616,10 @@ self.onmessage = (e) => {
       enlarge(w);
       break;
     }
-    case 'compare': {
-      compare = m.how;
+    case 'sharp':
+      sharp = m.on;
       for (const w of wins.values()) enlarge(w);
-      const w = [...wins.values()].find((w) => w.big);
-      post({ t: 'compared', sizes: w ? `${w.canvas.width} × ${w.canvas.height} to ${w.fills.w} × ${w.fills.h}` : null });
       break;
-    }
     case 'drop': resetWin(m.id); wins.delete(m.id); missed.delete(m.id); break;
     case 'drain': {
       // Resolves when the socket's send buffer is small again (uploads).

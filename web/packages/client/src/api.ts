@@ -125,6 +125,9 @@ export interface StreamSettings {
   /** The share of the screen's pixels apps render at, 0.25 to 1 (applied
    * by the page, see prefs.ts). */
   resolution?: Resolution;
+  /** Enlarge full-screen games and videos with FSR 1 (by the page, see
+   * enlarge.js). */
+  sharp_upscaling: boolean;
   /** How sound is sent: Opus at high, standard or low quality, or
    * uncompressed (also what browsers without Opus get). */
   sound: Sound;

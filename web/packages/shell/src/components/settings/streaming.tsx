@@ -9,14 +9,14 @@ import {
   type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
+import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, Toggle, type LucideIcon } from '../../kit';
 import { SlowLine } from '../Slowdown';
-import { serverNumber, serverSelect, useLabel, type Options } from './controls';
+import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
 import { GAMES_QUALITY, QUALITY } from './streamChoices';
 
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sound: 'high' };
+const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sharp_upscaling: true, sound: 'high' };
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
@@ -126,6 +126,11 @@ function Resolution() {
   );
 }
 
+function SharpUpscaling() {
+  const eff = useStream();
+  return <Toggle value={eff.sharp_upscaling ?? true} label={useLabel()} onChange={(v) => own.update({ sharp_upscaling: v })} />;
+}
+
 function Fps() {
   const eff = useStream();
   const [i, setI] = useState(nearest(FPS, eff.max_fps));
@@ -174,6 +179,7 @@ export const STREAMING_GROUPS = {
 };
 
 const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
+const SHARP_HINT = 'Gives full-screen games and videos crisper edges when they have fewer pixels than this screen (AMD FSR 1, on this device’s GPU). It doesn’t change the resolution a game runs at. Most Windows games arrive at full size, so it only helps them while Resolution is below 100 %.';
 const RESIZE_HINT = 'Automatic is live on the server and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
 
 export const streaming: SettingDef[] = [
@@ -193,8 +199,12 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
-    description: 'The share of this screen’s pixels windows are sent at. Lower is lighter to send and softer; good for games. Windows games use a new resolution the next time they start.',
+    description: 'The share of this screen’s pixels windows are sent at. Lower is lighter to send, and softer. To make a game run faster, lower the resolution in the game itself.',
     words: 'hidpi retina scale pixels dpi render resolution performance games', Control: Resolution,
+  },
+  {
+    id: 'stream.own.sharp_upscaling', section: 'streaming', group: HERE, scope: 'browser', label: 'Sharp upscaling',
+    description: SHARP_HINT, words: 'fsr fidelityfx upscale enlarge sharpen games video resolution blurry', Control: SharpUpscaling,
   },
   {
     id: 'stream.own.max_fps', section: 'streaming', group: HERE, scope: 'browser', label: 'Maximum frame rate', description: 'Per window.',
@@ -237,6 +247,10 @@ export const streaming: SettingDef[] = [
   {
     id: 'stream.resolution', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Resolution', words: 'default hidpi',
     scope: 'server', keys: ['stream.resolution'], Control: DefaultResolution,
+  },
+  {
+    id: 'stream.sharp_upscaling', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Sharp upscaling', words: 'default fsr games',
+    ...serverToggle('stream.sharp_upscaling'),
   },
   {
     id: 'stream.max_fps', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Maximum frame rate', words: 'default fps',

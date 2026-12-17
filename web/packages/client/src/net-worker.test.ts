@@ -130,6 +130,17 @@ describe('a full-screen game with fewer pixels than the screen', () => {
     g.tell({ t: 'fills', w: 650, h: 406 });
     expect(g.shows()).toEqual(AS_IT_CAME);
   });
+  it('is left to the browser when Settings say so', () => {
+    const g = game(1);
+    g.tell({ t: 'fills', w: 1280, h: 800 });
+    g.play(200);
+    g.tell({ t: 'sharp', on: false });
+    expect(g.shows()).toEqual(AS_IT_CAME);
+    g.play(200);
+    expect(g.shows()).toEqual(AS_IT_CAME);
+    g.tell({ t: 'sharp', on: true });
+    expect(g.shows()).toEqual(ENLARGED);
+  });
   it('is left to the browser if the GPU is too slow, tried a few times', () => {
     const g = game(9);
     g.tell({ t: 'fills', w: 1280, h: 800 });

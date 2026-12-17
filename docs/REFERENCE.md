@@ -228,10 +228,12 @@ in the ways they look for:
   They keep the size they started with: while an X11 window is full screen, or any Wine or
   Proton app is open, X doesn't follow a new scale, and pictures are scaled to fit instead.
   (Proton's games never hear of a new screen size, and would go on in a corner of it.) To
-  play at a new resolution, start the game again. Lower the resolution in WebDE rather than
-  in the game: Proton enlarges a game set below the screen's resolution itself, before WebDE
-  gets it, so it takes as much to send as a full one. (`WINE_DISABLE_FULLSCREEN_HACK=1`
-  doesn't help: Proton then enlarges it another, slower way.)
+  play at a new resolution, start the game again. WebDE's resolution only reaches them down
+  to 1×: on a 1× screen they always see all of it, and run no faster for a lower one (lower
+  the game's own). Proton enlarges a game set below the screen's resolution itself, before
+  WebDE gets it, so that takes as much to send as a full one.
+  (`WINE_DISABLE_FULLSCREEN_HACK=1` doesn't help: Proton then enlarges it another, slower
+  way.)
 - Mouse pointers that an app loads at the size for 1×, as most do, are shown at that size.
 
 On a screen at 1×, apps are told nothing. `session.sharp_x11 = false` (Settings → Apps →
@@ -411,6 +413,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
 | `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; see Audio) |
 | | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
+| | | `stream.sharp_upscaling` | `true` (full-screen games and videos with fewer pixels than the screen are enlarged with FSR 1; see Streaming) |
 | | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
 | | | `browser.sound` | `true` (play the session's sound) |
 | | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
@@ -1083,7 +1086,7 @@ the link:
   resolution, one that started before the resolution was raised, a film) is sent at its own
   size, and the page enlarges it: enlarged before, it would cost more to encode and send and
   show no more (`frame::own_scale`).
-- **Games and films are enlarged sharply**: a full-screen window that has been video for about
+- **Sharp upscaling** (Settings → Streaming, per browser; on by default): a full-screen window that has been video for about
   three seconds and has fewer pixels than the screen (the resolution above, or its own) is
   enlarged with AMD's FSR 1 (`web/packages/client/src/enlarge.js`, in WebGL), until it leaves
   full screen. Other windows are enlarged by the browser, softly: text would look sharpened.

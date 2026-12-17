@@ -51,7 +51,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 *Reordered 2026-12-10: streaming comes before the rest of the shell work.*
 
-4. **Streaming:** the bugs pinned for this pass (10–15), 18, 2, then 17 (needs 2's settings). *Protocols (15) and zero-copy (8) are done.*
+4. **Streaming:** the bugs pinned for this pass (10–15), 18, then 17 (2 is done). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
    - 29 (a window in its own tab): its server part (more than one output, a second kind of connection) can go any time (phase 3 is done), as it touches the session and stream core; its UI parts (the button, the prompt, the output-only tab) from the kit.
 5. **The shell, still open:** 26 (PWA), 3's UI, 16's settings.
@@ -59,15 +59,13 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 ### Dependencies behind this order
 
-- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 2 (upscaling settings), 3 (stats, preview, who's connected), 16 (their settings), 17 (game overlay), the extra apps.
+- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 3 (stats, preview, who's connected), 16 (their settings), 17 (game overlay), the extra apps.
 - 2's render scale for X11/Wine games builds on Xwayland following the browser's scale (was item 7, done: see done_work.md).
 - Games and full screen across clients (was bug 6, no longer in the list) before 2's render scale: both change how full-screen sizes are chosen.
 
 ### Items
 
 1. Mirrored sessions (the ability to view the same session from 2 places).
-2. Upscaling for games: *built 2026-12-17 (see done_work.md).* Still to do:
-    - Decide from real games whether the sharp way stays: Ctrl+Shift+L (the shortcut "Compare how games are enlarged") goes through sharp, half and half, and plain. Then take that shortcut out again (marked TEMPORARY in net-worker.js, connection.ts and the shell's shortcuts.ts), and if nobody sees a difference, enlarge.js too.
 3. Session improvements: add quick session stats, a preview, and who is connected to a session from where. Add the capability to "pin apps" across sessions. An app can be pinned in the foreground (its window appears in all sessions) or in the background (it appears to be running in all sessions). (I'm unsure of the feasibility of any of these.)
 5. A login for WebDE itself: anyone who can reach the port can run commands as the user. 2 types of login offered:
     - *Done apart from WebDE-auth and the web greeter, which are pinned (see done_work.md for what's there). The requirements and design here are for them.*

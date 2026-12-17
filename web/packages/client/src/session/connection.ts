@@ -16,9 +16,6 @@ import type { NetStats, Status, Win } from './types';
 const RETRY_FIRST = 500;
 const RETRY_MAX = 5000;
 
-/** TEMPORARY, see compareEnlarging. */
-const COMPARE = { sharp: 'Sharp', split: 'Plain on the left, sharp on the right', plain: 'Plain' };
-
 export abstract class Connection extends Emitter {
   readonly id: string;
   name: string;
@@ -54,14 +51,6 @@ export abstract class Connection extends Emitter {
     this.worker = new Worker(new URL('../net-worker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e) => this.onWorker(e.data);
     this.worker.onerror = (e) => reportError('network worker', `${e.message} (${e.filename}:${e.lineno})`);
-  }
-
-  /** TEMPORARY (the shell has a shortcut for it): enlarge games sharply, plainly, or half and
-   * half, while it's decided whether the difference is worth it. */
-  private compare: keyof typeof COMPARE = 'sharp';
-  compareEnlarging() {
-    this.compare = this.compare === 'sharp' ? 'split' : this.compare === 'split' ? 'plain' : 'sharp';
-    this.worker.postMessage({ t: 'compare', how: this.compare });
   }
 
   // From later layers.
@@ -167,9 +156,6 @@ export abstract class Connection extends Emitter {
         else this.layout(w);
         break;
       }
-      case 'compared': // TEMPORARY, see compareEnlarging
-        toasts.show(m.sizes ? `${COMPARE[this.compare]}: ${m.sizes}` : 'Nothing is being enlarged by the sharp way');
-        break;
       case 'slow_decode':
         slowDecodeNotice(m.ms);
         break;
@@ -196,6 +182,7 @@ export abstract class Connection extends Emitter {
   sendStreamPrefs() {
     const p = effectiveStreamPrefs();
     if (p) this.send({ t: 'stream', ...p });
+    this.worker.postMessage({ t: 'sharp', on: p?.sharp_upscaling ?? true });
   }
 }
 

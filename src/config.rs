@@ -226,6 +226,9 @@ pub struct Stream {
     /// "standard" 0.5.
     #[serde(deserialize_with = "resolution")]
     pub resolution: f64,
+    /// Full-screen games and videos with fewer pixels than the browser's
+    /// screen are enlarged sharply, with FSR 1 (the page does it).
+    pub sharp_upscaling: bool,
     /// How the session's sound is sent: Opus at a bitrate, or uncompressed
     /// (also what browsers that can't decode Opus get).
     pub sound: Sound,
@@ -476,7 +479,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, games_quality: GamesQuality::Same, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sound: Sound::High }
+        Stream { quality: Quality::Auto, games_quality: GamesQuality::Same, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sharp_upscaling: true, sound: Sound::High }
     }
 }
 

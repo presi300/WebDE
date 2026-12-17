@@ -108,6 +108,14 @@ test('games and full screen can have a quality of their own', async ({ desktop: 
   await expect.poll(used).toMatchObject({ quality: 'auto', games_quality: 'high' });
 });
 
+test('sharp upscaling is on until it’s switched off here', async ({ desktop: { page, settings } }) => {
+  const toggle = settings.setting('stream.own.sharp_upscaling').getByRole('switch');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect.poll(() => page.evaluate(() => (webde.manager.active!.net?.prefs as any)?.sharp_upscaling)).toBe(false);
+});
+
 test('Lossless, chosen when there was one, is Best now', async ({ desktop }) => {
   const { page, settings } = desktop;
   await page.evaluate(() => localStorage.setItem('webde.stream', JSON.stringify({ quality: 'lossless' })));
