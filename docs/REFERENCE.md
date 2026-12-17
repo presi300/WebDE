@@ -464,6 +464,12 @@ plays through a fallback player (no microphone).
 
 ### Tailscale
 
+**From away from home, use a VPN**, Tailscale or WireGuard, and serve WebDE on it
+(`networks`), never straight on the internet: a logged-in browser controls the desktop, so
+strangers shouldn't even reach the login page. The VPN doesn't replace logging in: a device
+on it still needs a link or a pairing code. Tailscale is the easiest, and it gives WebDE a
+real certificate (below); Settings → Remote access sets it up.
+
 Where Tailscale is installed (and `tailscale` isn't `false`), WebDE reads its state through
 the `tailscale` command every 15 s: the machine's MagicDNS name, its tailnet addresses,
 whether the tailnet has HTTPS certificates on (admin console → DNS → HTTPS Certificates),

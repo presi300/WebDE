@@ -48,7 +48,7 @@ nix develop -c ./tests/wire.sh --lf                 # those that failed last tim
 tests/wire/
   conftest.py   what a test can ask for: page, session, webde, own_webde, …
   harness/      the helpers: the server, the page, the test apps
-  server/       logging in, security, settings, serving a shell
+  server/       logging in, security, settings, serving a shell, remote access
   session/      what a session does for apps, a file per topic
   recovery/     what happens when something crashes or hangs
 ```
@@ -81,6 +81,13 @@ def test_a_dialog_has_its_parent(page):
 - **If no test app does what you need**, add a command to one. Each app's file starts with
   a list of its commands and what it logs.
 - **Sound goes through your sound server.** See the top of `session/test_sound.py` first.
+- **Never the machine's Tailscale or network.** The test servers have `tailscale` and
+  `network_manager` off. Tests of them put a fake `tailscale` or `nmcli` (and `pkexec`)
+  first on PATH (`server/test_tailscale.py`, `server/test_vpn.py`), and keep its state in
+  a file of their own. A test that needs real networks runs in a network namespace of its
+  own (`unshare -rn`), with dummy interfaces: see `server/test_netns.py`, which runs
+  `server/netns_run.py` inside one, and skips where the system has no unprivileged
+  namespaces.
 
 ## Browser tests
 

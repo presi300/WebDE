@@ -43,6 +43,8 @@ elif args[:1] == ["set"] and args[1].startswith("--operator="):
         sys.exit("Access denied: prefs write access denied")
     state["operator"] = args[1].split("=", 1)[1]
     save()
+elif args[:2] == ["whois", "--json"]:
+    print(json.dumps({{"Node": {{"Name": "phone.tail1.ts.net.", "ComputedName": "phone"}}, "UserProfile": {{"LoginName": "tester@github"}}}}))
 elif args[:1] == ["login"]:
     state["auth_url"] = "https://login.tailscale.com/a/fake"
     save()
