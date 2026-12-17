@@ -1,19 +1,35 @@
 // Audio: the host streams app audio in 10 ms chunks of 48 kHz stereo
 // (silence isn't sent), as Opus where this browser decodes it (WebCodecs)
 // and its settings ask for compressed sound, otherwise as s16le PCM. An
-// AudioWorklet plays it from a small jitter buffer. The microphone, when
+// AudioWorklet plays it from a jitter buffer that grows when the connection
+// stalls (a lost packet holds up all behind it until it's sent again) and
+// shrinks again when it doesn't. The microphone, when
 // shared, goes the other way as 48 kHz mono PCM. One AudioContext serves
 // all sessions of the tab; each session has its own player.
 
 import { serverSettings } from './prefs';
 
-const WORKLET = `
+/** The players, in the audio thread. Exported for tests. */
+export const WORKLET = `
 const RATE = 48000;
+// Seconds of sound kept ahead: at least, at most (a stall longer than that
+// is better heard than waited for), and above that what's dropped.
+const LEAST = 0.04, MOST = 0.2, SPARE = 0.2;
+// Running out is a stall when what was held up then comes at once: more
+// than this (s) by the next time sound is played. Sound that had ended and
+// starts again comes one 10 ms chunk at a time.
+const BACKLOG = 0.015;
+// The buffer shrinks by this much after so long without a stall.
+const SHRINK = 0.01, CALM = 10;
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
     this.buf = new Float32Array(RATE * 2); // 1 s of interleaved stereo
     this.r = 0; this.n = 0; this.playing = false;
+    this.lead = LEAST; // what's kept ahead now
+    this.ranOut = -1; // when it last ran out while playing
+    this.calmSince = 0;
+    this.stalls = 0;
     // Int16Array (PCM) or Float32Array (decoded Opus), interleaved stereo.
     this.port.onmessage = (e) => this.push(e.data, e.data instanceof Float32Array ? 1 : 1 / 32768);
   }
@@ -28,13 +44,27 @@ class Player extends AudioWorkletProcessor {
     let w = (this.r + this.n) % cap;
     for (let i = 0; i < s.length; i++) { this.buf[w] = s[i] * k; w = (w + 1) % cap; }
     this.n += s.length;
-    // Fell behind (a network hiccup): skip ahead rather than lag forever.
-    if (this.n > 0.25 * RATE * 2) this.drop(this.n - 0.06 * RATE * 2);
+    // Fell far behind (after a long stall): skip ahead rather than lag forever.
+    if (this.n > (this.lead + SPARE) * RATE * 2) this.drop(this.n - (this.lead + 0.02) * RATE * 2);
   }
   process(_, outputs) {
     const [l, r] = outputs[0];
-    // Start once 40 ms are queued, so small jitter doesn't cause gaps.
-    if (!this.playing && this.n >= 0.04 * RATE * 2) this.playing = true;
+    if (currentTime - this.calmSince > CALM && this.lead > LEAST) {
+      this.lead = Math.max(LEAST, this.lead - SHRINK);
+      this.calmSince = currentTime;
+    }
+    if (this.ranOut >= 0 && this.n > 0) {
+      if (this.n > BACKLOG * RATE * 2) {
+        // Held up: keep as much more ahead from now on.
+        this.lead = Math.min(MOST, this.lead + (currentTime - this.ranOut) + 0.01);
+        this.stalls++;
+        this.port.postMessage({ stalls: this.stalls, lead: this.lead });
+      }
+      this.ranOut = -1;
+      this.calmSince = currentTime;
+    }
+    // Start once enough is queued, so jitter doesn't cause gaps.
+    if (!this.playing && this.n >= this.lead * RATE * 2) this.playing = true;
     for (let i = 0; i < l.length; i++) {
       if (this.playing && this.n >= 2) {
         l[i] = this.buf[this.r];
@@ -42,6 +72,7 @@ class Player extends AudioWorkletProcessor {
         this.drop(2);
       } else {
         l[i] = r[i] = 0;
+        if (this.playing) this.ranOut = currentTime;
         this.playing = false;
       }
     }
@@ -192,6 +223,9 @@ export class Player {
   opusBroken = false;
   /** Called once Opus is given up. */
   onOpusFailed: (() => void) | null = null;
+  /** How often the connection held sound up so it ran out, and how much
+   * is kept ahead since (s). */
+  stalls = { count: 0, lead: 0.04 };
 
   /** Whether to ask for Opus. */
   async opus(): Promise<boolean> {
@@ -208,6 +242,7 @@ export class Player {
     if (!this.node) {
       this.pending ??= Promise.resolve().then(() => {
         this.node = new AudioWorkletNode(c, 'webde-player', { outputChannelCount: [2] });
+        this.node.port.onmessage = (e) => { this.stalls = { count: e.data.stalls, lead: e.data.lead }; };
         this.node.connect(c.destination);
       });
       await this.pending;

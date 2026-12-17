@@ -127,7 +127,9 @@ protocols for desktop shells (the browser is the shell).
   all in the devshell): each instance creates a virtual sink "WebDE (<socket>)" and a
   virtual microphone. Apps launched from WebDE play into the sink (`PULSE_SINK`,
   `PIPEWIRE_NODE`); its output is streamed to the page in 10 ms chunks of 48 kHz stereo
-  (silence is not sent) and played with a small jitter buffer. It's sent as Opus (encoded
+  (silence is not sent) and played with a jitter buffer: 40 ms ahead, more (up to 200 ms)
+  each time the connection holds sound up until it runs out, as a lost packet on a lossy
+  link does, and 10 ms less after each 10 s without that. It's sent as Opus (encoded
   with FFmpeg's libopus, decoded by the browser with WebCodecs) at the bitrate of the
   browser's **Sound quality** setting (Settings → Streaming: high 160 kbit/s, the default;
   standard 96; low 48), or uncompressed (about 1.5 Mbit/s while something plays) when that
@@ -457,7 +459,9 @@ plays through a fallback player (no microphone).
 
 A connection that sends no request within 30 s is closed (browsers open spare ones). A
 device that disappears without closing its connections (sleep, a lost network, a dropped
-VPN) is noticed within about two minutes, by TCP keepalive. The server raises its own
+VPN) is noticed within about two minutes, by TCP keepalive. The system holds at most
+128 KiB not yet sent per connection (`TCP_NOTSENT_LOWAT`), so less waits behind a lost
+packet. The server raises its own
 open-file limit to the system's maximum, as every connection uses a few; sessions, and the
 apps in them, keep the usual limit.
 

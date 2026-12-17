@@ -89,9 +89,18 @@ impl Write for Conn {
 /// How long a request may take to arrive, and each write of its answer.
 pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The most not yet sent that the system holds for a connection (bytes).
+/// Past it, what's to send waits with the session, which already sends no
+/// more pictures than the browser keeps up with; in the system's queue it
+/// would only wait longer behind a lost packet, holding up sound and input
+/// replies. On a lossy link (1%, 40 ms round trip) fewer frames came late
+/// with it. Enough for 40 Mbit/s with 25 ms between writes.
+const UNSENT: i32 = 128 << 10;
+
 /// Notice a browser that vanished without closing (sleep, lost network,
 /// a VPN that dropped): keepalive probes on a quiet connection, and a
 /// limit on unacknowledged data on a busy one. About two minutes either way.
+/// And keep the system's send queue short (`UNSENT`).
 pub(super) fn keepalive(stream: &TcpStream) {
     use std::os::fd::AsRawFd;
     let fd = stream.as_raw_fd();
@@ -107,6 +116,7 @@ pub(super) fn keepalive(stream: &TcpStream) {
     set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 15);
     set(libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 4);
     set(libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, 120_000);
+    set(libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT, UNSENT);
 }
 
 /// Peek at the request head without consuming it, so a WebSocket upgrade
