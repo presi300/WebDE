@@ -21,7 +21,7 @@ KEYS = {"t": 20, "o": 24, "u": 22, "c": 46, "h": 35, "k": 37, " ": 57, "\n": 28,
 # Binary messages, by their first byte, and the codecs of frames
 # (see "Wire protocol" in docs/REFERENCE.md).
 SOUND, ICON, FRAME, OPUS_SOUND, MICROPHONE = 4, 5, 7, 8, 2
-PNG, H264 = 1, 4
+PNG, H264, HEVC = 1, 4, 5
 
 
 def message(type, **fields):

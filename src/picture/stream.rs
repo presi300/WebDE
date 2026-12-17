@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 
-use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoEncoder};
+use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoCodec, VideoEncoder};
 use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, is_opaque};
 use crate::picture::frame_log::{FrameLog, WaitsFor};
 use crate::picture::lossy::{Limit, Lossy};
@@ -600,6 +600,20 @@ impl WinStream {
         } else {
             lossless(if matches!(prefs.quality, Quality::Balanced | Quality::Low) { 0.0 } else { budget })
         }
+    }
+
+    /// Whether this window's video is to be HEVC: where the browser decodes
+    /// it and the GPU encodes (encoder.rs falls back to H.264 if it can't).
+    /// Automatically only for games and videos (`game`), where it saves the
+    /// most; ordinary windows move by scrolling, which some GPUs' HEVC
+    /// encoders follow worse than H.264 (see config.rs, `VideoCodec`).
+    pub fn hevc(net: &Net, game: bool) -> bool {
+        let wanted = match net.prefs.codec {
+            VideoCodec::H264 => false,
+            VideoCodec::Hevc => true,
+            VideoCodec::Auto => game,
+        };
+        wanted && net.caps.hevc && hardware_video(net.prefs.video)
     }
 
     /// Bitrate for this window's video: what its quality asks for, within

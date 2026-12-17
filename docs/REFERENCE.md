@@ -410,6 +410,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--quality auto\|best\|high\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` (see Streaming; the old `lossless` reads as `best`) |
 | `--games-quality same\|auto\|best\|high\|balanced\|low` | `WEBDE_GAMES_QUALITY` | `stream.games_quality` | `same` (the quality of games, videos and full-screen windows) |
 | `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
+| `--codec auto\|h264\|hevc` | `WEBDE_CODEC` | `stream.codec` | `auto` (HEVC for games, videos and full-screen windows, H.264 for the rest; `hevc`: HEVC for every window. HEVC only where the GPU encodes it and the browser decodes it, else H.264; see Streaming) |
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see Streaming) |
@@ -1006,7 +1007,15 @@ the link:
 - **Busy windows** (games, video, animations, scrolling: three large changes within
   0.4 s) switch to H.264 video, and a window that was video in the last 30 s goes straight
   back on its next big change. Video is hardware-encoded with VAAPI where available, otherwise with x264, and
-  decoded by the browser's WebCodecs. What holds still in such a window is sharpened to
+  decoded by the browser's WebCodecs. It's HEVC (`stream.codec`) where the GPU encodes it and the
+  browser decodes it (Safari; Chrome and Edge with a GPU that decodes it): about a third less
+  data than H.264 for a film or a game, and far less at low bit rates (measured on an
+  RX 6800 XT: a detailed scene in motion at 0.8 Mbit/s where H.264 can't go below 4.7). By
+  default only games, videos and full-screen windows get it: that GPU's HEVC encoder loses
+  track of fast scrolling (6× the data at 10 px a frame) where H.264 doesn't. Only the GPU
+  encodes HEVC; with x264 it's H.264. A browser that says it decodes HEVC and then doesn't
+  (Chromium on Linux, with VAAPI forced on) gives it up after three failed decoders, and gets
+  H.264. Settings → Streaming says which one plays, and why it isn't HEVC. What holds still in such a window is sharpened to
   lossless while the rest moves on: the text next to a playing video is sharp. A window
   returns to lossless updates when it calms down.
 - **On the GPU**: with VAAPI, the frames of a busy window never reach the CPU. The GPU draws
@@ -1302,9 +1311,9 @@ window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 (the whole state of a pen over a window: coords, `buttons` as in Pointer Events,
 `pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
 (evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
-`seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `webp`: what the
+`seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `hevc`, `webp`: what the
 browser decodes; `shape`: the page applies a window's shape to its video, see the frame region's flags; without it
-windows that aren't all solid are never video; `parts`: it follows `video_parts`), `stream` (this browser's streaming settings), `visible` (the page shows
+windows that aren't all solid are never video; `parts`: it follows `video_parts`; sent again, without `hevc`, once HEVC failed to decode), `stream` (this browser's streaming settings), `visible` (the page shows
 this session), `spawn`, `set_clipboard`, `audio` (playback on/off; `opus`: the page decodes Opus), `mic_off`, `rel`
 (pointer-lock movement), `pointer_lock_lost`, `touch` (down/motion/up/cancel, slot),
 `ime_preedit`, `ime_commit`, `text` (from a phone keyboard: committed to a text-input app,
@@ -1356,7 +1365,8 @@ before it was shown.
 Session → browser (binary):
 - frame region: `u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0 |
   u32 x | u32 y | u32 w | u32 h | data` (device pixels). Codecs: 1 PNG, 2 WebP, 3 JPEG
-  (premultiplied RGBA images), 4 H.264 (Annex B, whole window). Flags: 1 = keyframe,
+  (premultiplied RGBA images), 4 H.264, 5 HEVC (Annex B with the parameter sets before each keyframe, whole window; a
+  window's video changes codec only at a keyframe). Flags: 1 = keyframe,
   2 = more regions of this frame follow (the browser acknowledges a frame at its last
   region), 4 = not a region of the picture but of the window's shape: a PNG or WebP that's as
   opaque as the window is see-through there. Those of one frame come before its video, which

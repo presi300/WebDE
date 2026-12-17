@@ -13,21 +13,22 @@
 //   pixels (0 × 0: it's no longer full screen)
 //   {t:'sharp', on}: whether games are enlarged sharply (Settings)
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
-//   {t:'size', id, w, h} {t:'stats', frames, bytes, video, shown} {t:'drained', n}
+//   {t:'size', id, w, h} {t:'stats', frames, bytes, video, hevc, shown} {t:'hevc_failed'} {t:'drained', n}
 
+import { AVC, HEV, decodes } from './codecs';
 import { createEnlarger } from './enlarge.js';
 
 const HEADER = 37;
 const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
-const H264 = 4;
+const H264 = 4, HEVC = 5;
+const isVideo = (codec) => codec === H264 || codec === HEVC;
 // Video frames a window may have here that aren't drawn yet.
 const MOST_WAITING = 3;
 // A frame beyond those is acknowledged once drawn, or after this long (ms):
 // some decoders want more frames before they give the first one out.
 const LONGEST_WAIT = 250;
 const KEY = 1, MORE = 2, SHAPE = 4; // a frame region's flags
-// High profile, level 5.2: anything up to 4K at 60 fps.
-const AVC = { codec: 'avc1.640034', optimizeForLatency: true, hardwareAcceleration: 'no-preference' };
+const CONFIG = { [H264]: AVC, [HEVC]: HEV };
 
 let ws = null;
 const wins = new Map();
@@ -35,14 +36,11 @@ const wins = new Map();
 // makes the canvas when it hears of the window; the first frame may be
 // milliseconds behind that, and an app that draws once sends no other.)
 const missed = new Set();
-const stats = { frames: 0, bytes: 0, video: 0 };
+const stats = { frames: 0, bytes: 0, video: 0, hevc: 0 };
 
 // What this browser decodes, sent to the host when connected.
 const caps = (async () => {
-  let h264 = false;
-  try {
-    h264 = typeof VideoDecoder !== 'undefined' && (await VideoDecoder.isConfigSupported(AVC)).supported === true;
-  } catch { /* not supported */ }
+  const [h264, hevc] = await Promise.all([decodes(AVC), decodes(HEV)]);
   let webp = false;
   try {
     // 1×1 lossless WebP.
@@ -51,8 +49,25 @@ const caps = (async () => {
     (await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))).close();
     webp = true;
   } catch { /* not supported */ }
-  return { h264, webp, shape: true, parts: true };
+  return { h264, hevc, webp, shape: true, parts: true };
 })();
+
+// Some browsers say they decode HEVC, then can't (Chromium on Linux, with
+// VAAPI forced on: most decoders fail). After this many HEVC decoders
+// failed, the host is told this one doesn't, and sends H.264.
+const HEVC_FAILURES = 3;
+let hevcFailures = 0;
+
+async function sendCaps() {
+  send(JSON.stringify({ t: 'caps', ...(await caps), ...(hevcFailures >= HEVC_FAILURES ? { hevc: false } : {}) }));
+}
+
+function hevcFailed() {
+  if (++hevcFailures !== HEVC_FAILURES) return;
+  console.warn('HEVC video keeps failing to decode: asking for H.264');
+  sendCaps();
+  post({ t: 'hevc_failed' });
+}
 
 // Frames that failed: told to the page, which logs them (a few only).
 let failures = 0;
@@ -75,7 +90,7 @@ function connect(url) {
   ws.binaryType = 'arraybuffer';
   missed.clear();
   ws.onopen = async () => {
-    send(JSON.stringify({ t: 'caps', ...(await caps) }));
+    await sendCaps();
     post({ t: 'open' });
   };
   ws.onclose = () => {
@@ -214,7 +229,7 @@ function repaintWhenRestored(w, canvas) {
   });
 }
 
-function videoDecoder(id, w) {
+function videoDecoder(id, w, codec) {
   const dec = new VideoDecoder({
     output: (frame) => {
       const t0 = w.decStart.get(frame.timestamp);
@@ -228,6 +243,7 @@ function videoDecoder(id, w) {
     },
     error: (e) => {
       console.warn(`window ${id}: video decoder error`, e);
+      if (w.decCodec === HEVC) hevcFailed();
       if (w.dec === dec) w.dec = null;
       w.needKey = true;
       drawQueued(w);
@@ -235,7 +251,8 @@ function videoDecoder(id, w) {
       requestKey(id, w);
     },
   });
-  dec.configure(AVC);
+  dec.configure(CONFIG[codec]);
+  w.decCodec = codec;
   return dec;
 }
 
@@ -448,7 +465,8 @@ function onFrame(buf) {
   const data = new Uint8Array(buf, HEADER);
   if (!more) stats.frames++;
   stats.bytes += buf.byteLength;
-  if (codec === H264) stats.video++;
+  if (isVideo(codec)) stats.video++;
+  if (codec === HEVC) stats.hevc++;
   const w = wins.get(id);
   if (!w) {
     missed.add(id);
@@ -469,8 +487,8 @@ function onFrame(buf) {
   // decoding or drawing falls behind, then acks wait for it (and the host
   // slows down). (Not going by the decoder's own queue: it's empty while
   // frames wait before it, or its pictures after it, seconds late.)
-  const early = codec === H264 && w.dec && w.dec.state === 'configured' && w.undrawn - w.queue.length < MOST_WAITING && !w.needKey;
-  if (codec === H264) w.undrawn++;
+  const early = isVideo(codec) && w.dec && w.dec.state === 'configured' && w.undrawn - w.queue.length < MOST_WAITING && !w.needKey;
+  if (isVideo(codec)) w.undrawn++;
   if (early) ack(id, seq);
   // The geometry sent just before this frame belongs to it.
   let geometry = null;
@@ -479,7 +497,7 @@ function onFrame(buf) {
   // A frame's still regions are shown together, once all have come and
   // been decoded: drawn one by one, a scrolling window showed its top at
   // the new position and its bottom at the old one (tearing).
-  if (codec !== H264) {
+  if (!isVideo(codec)) {
     if (w.parts.length && w.parts[0].seq !== seq) w.parts = []; // a lost tail
     w.parts.push(f);
     if (more) return;
@@ -538,7 +556,12 @@ async function drawStill(id, w, f, parts, decoded) {
 
 /** A video frame: to the window's decoder (drawn when it comes out). */
 async function apply(id, w, f) {
-  if (!w.dec || w.dec.state === 'closed') { w.dec = videoDecoder(id, w); w.needKey = true; }
+  if (!w.dec || w.dec.state === 'closed') { w.dec = videoDecoder(id, w, f.codec); w.needKey = true; }
+  // Another codec starts with a keyframe: the decoder is set up for it then
+  // (what it decodes already comes out as before). Without one it waits.
+  else if (w.decCodec !== f.codec) {
+    if (f.key) { w.dec.configure(CONFIG[f.codec]); w.decCodec = f.codec; } else w.needKey = true;
+  }
   if (w.needKey && !f.key) {
     requestKey(id, w);
     // Skipped, but its geometry still applies.
@@ -606,7 +629,7 @@ function refreshed() {
 
 setInterval(() => {
   post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null });
-  stats.frames = stats.bytes = stats.video = 0;
+  stats.frames = stats.bytes = stats.video = stats.hevc = 0;
   shown.drawn = shown.refreshes = shown.skipped = shown.bunched = 0;
 }, 1000);
 

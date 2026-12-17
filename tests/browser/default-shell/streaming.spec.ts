@@ -1,8 +1,13 @@
 // Settings → Streaming: how windows and sound are sent to this browser.
 
+import type { Page } from '@playwright/test';
 import { expect, test } from '../support/test.ts';
 
 test.beforeEach(({ desktop }) => desktop.openSettings('streaming'));
+
+/** Whether the browser decodes HEVC as the page sets its decoder up (codecs.ts). */
+const decodesHevc = (page: Page) => page.evaluate(() => VideoDecoder.isConfigSupported({ codec: 'hev1.1.6.L153.B0', optimizeForLatency: true })
+  .then((r) => r.supported === true, () => false));
 
 const kept = () => JSON.parse(localStorage.getItem('webde.stream') ?? '{}');
 
@@ -13,6 +18,20 @@ test('shows live numbers, and keeps the quality picked', async ({ desktop: { pag
   await low.click();
   await expect(low).toBeChecked();
   await expect.poll(() => page.evaluate(kept)).toMatchObject({ quality: 'low' });
+});
+
+test('the video codec is kept and told to the session; a browser that can’t decode HEVC says so', async ({ desktop: { page, settings } }) => {
+  const codec = settings.setting('stream.own.codec');
+  const note = codec.getByText('This browser can’t decode HEVC');
+  await codec.getByRole('tab', { name: 'HEVC' }).click();
+  await expect.poll(() => page.evaluate(kept)).toMatchObject({ codec: 'hevc' });
+  await expect.poll(() => page.evaluate(() => (webde.manager.active as any).net?.prefs?.codec)).toBe('hevc');
+  // (The test browser decodes HEVC only with the GPU's help: see hevc.spec.ts.)
+  if (await decodesHevc(page)) await expect(note).toBeHidden();
+  else await expect(note).toBeVisible();
+  await codec.getByRole('tab', { name: 'H.264' }).click();
+  await expect(note).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (webde.manager.active as any).net?.prefs?.codec)).toBe('h264');
 });
 
 test('what slows the session down shows where it’s looked for', async ({ desktop }) => {

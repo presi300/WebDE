@@ -4,6 +4,7 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import SOURCE from './net-worker.js?raw';
+import { AVC, HEV, decodes } from './codecs';
 
 const REFRESH = 1000 / 60, SECONDS = 10;
 
@@ -13,10 +14,10 @@ function worker(scope: Record<string, unknown>, ...names: string[]) {
   const all = {
     self: { postMessage() {} }, WebSocket: { OPEN: 1 },
     setInterval() {}, setTimeout: () => 0, clearTimeout() {},
-    VideoDecoder: undefined, createEnlarger: () => null,
+    VideoDecoder: undefined, createEnlarger: () => null, AVC, HEV, decodes,
     ...scope,
   };
-  return new Function(...Object.keys(all), `${SOURCE.replace(/^import .*$/m, '')}; return { ${names} };`)(...Object.values(all));
+  return new Function(...Object.keys(all), `${SOURCE.replace(/^import .*$/gm, '')}; return { ${names} };`)(...Object.values(all));
 }
 
 /** Play `SECONDS` of 60 pictures a second, each coming as late as `late`
@@ -190,5 +191,52 @@ describe('a window that moves only in parts', () => {
 
   it('is drawn there only, from the next picture until told otherwise', async () => {
     expect(await play(undefined, [[32, 64, 96, 32], [0, 0, 32, 32]], undefined, null)).toEqual(['picture', ...CLIPPED, ...CLIPPED, 'picture']);
+  });
+});
+
+describe('HEVC', () => {
+  it('that keeps failing to decode is given up: the session is asked for H.264', async () => {
+    const sent: any[] = [], posted: any[] = [];
+    class Socket { static OPEN = 1; readyState = 1; send(m: string) { sent.push(JSON.parse(m)); } }
+    // A browser that says it decodes HEVC, and doesn't.
+    class Decoder {
+      state = 'configured';
+      codec = '';
+      constructor(public to: any) {}
+      configure({ codec }: { codec: string }) { this.codec = codec; }
+      decode({ timestamp }: { timestamp: number }) {
+        if (this.codec.startsWith('hev')) { this.state = 'closed'; this.to.error(new Error('Unsupported configuration')); }
+        else this.to.output({ timestamp, displayWidth: 64, displayHeight: 64, close() {} });
+      }
+    }
+    let now = 0;
+    const { newWin, wins, connect, onFrame } = worker({
+      self: { postMessage: (m: any) => posted.push(m) }, console: { warn() {}, error() {} },
+      performance: { now: () => now }, requestAnimationFrame() {},
+      WebSocket: Socket, VideoDecoder: Decoder, decodes: async () => true,
+      EncodedVideoChunk: class { timestamp: number; constructor(o: { timestamp: number }) { this.timestamp = o.timestamp; } },
+    }, 'newWin', 'wins', 'connect', 'onFrame');
+    const w = newWin({ width: 64, height: 64, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }), addEventListener() {} });
+    wins.set(w.id = 1, w);
+    connect('');
+    const keyframe = (seq: number) => {
+      const frame = new DataView(new ArrayBuffer(40));
+      frame.setUint8(0, 7);
+      [1, seq, 64, 64].forEach((v, at) => frame.setUint32(1 + at * 4, v, true));
+      frame.setUint8(17, 5);
+      frame.setUint8(18, 1);
+      return frame.buffer;
+    };
+    const caps = () => sent.filter((m) => m.t === 'caps');
+    for (let seq = 1; seq <= 3; seq++) {
+      expect(caps(), 'not before it failed thrice').toEqual([]);
+      now += 1000;
+      onFrame(keyframe(seq));
+      await w.chain;
+    }
+    await new Promise((r) => setTimeout(r));
+    expect(caps().at(-1)).toMatchObject({ hevc: false, h264: true });
+    expect(posted.filter((m) => m.t === 'hevc_failed')).toHaveLength(1);
+    expect(sent.filter((m) => m.t === 'keyframe').length, 'and a keyframe each time').toBe(3);
   });
 });

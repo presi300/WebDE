@@ -110,12 +110,15 @@ export type Quality = 'auto' | 'best' | 'high' | 'balanced' | 'low';
 /** `same`: that of everything else. */
 export type GamesQuality = 'same' | Quality;
 export type VideoEncoder = 'auto' | 'vaapi' | 'x264' | 'off';
+/** `auto`: HEVC for games, videos and full-screen windows, where it can be. */
+export type VideoCodec = 'auto' | 'h264' | 'hevc';
 
 export interface StreamSettings {
   quality: Quality;
   /** Of games, videos and full-screen windows. */
   games_quality: GamesQuality;
   video: VideoEncoder;
+  codec: VideoCodec;
   max_fps: number;
   max_kbps: number;
   /** When windows move: smoothness or sharpness first. */

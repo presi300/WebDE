@@ -1,6 +1,6 @@
 //! The encoder threads: each window has one, which encodes its frames (PNG,
 //! WebP, JPEG or video) and writes them straight to the WebSocket. What to
-//! encode, and how, is decided in stream.rs; H.264 itself is in video.rs.
+//! encode, and how, is decided in stream.rs; video itself is in video.rs.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -25,6 +25,7 @@ pub enum Codec {
     Webp = 2,
     Jpeg = 3,
     H264 = 4,
+    Hevc = 5,
 }
 
 /// Work for a window's encoder thread.
@@ -55,7 +56,8 @@ pub enum Work {
     /// The whole window as a video frame (`half`: encoded at half the
     /// width and height; the browser scales it up).
     /// `shape`: the window's see-through areas, if there's news (shape.rs).
-    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, render_node: String, time_ms: i64, half: bool },
+    /// `hevc`: in HEVC if it can be, else H.264.
+    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, hevc: bool, render_node: String, time_ms: i64, half: bool },
 }
 
 /// A frame to be encoded as video.
@@ -115,6 +117,8 @@ pub struct Done {
 /// Encoders that failed to open: not tried again.
 static VAAPI_BROKEN: AtomicBool = AtomicBool::new(false);
 static X264_BROKEN: AtomicBool = AtomicBool::new(false);
+/// The GPU's HEVC encoder failed to open (or there's none): H.264 it is.
+static HEVC_BROKEN: AtomicBool = AtomicBool::new(false);
 
 /// Whether video is encoded by the GPU.
 pub fn hardware_video(choice: VideoEncoder) -> bool {
@@ -197,7 +201,7 @@ fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, Strin
             webp::Encoder::from_rgba(&px, w, h).encode_advanced(&cfg).map(|m| m.to_vec()).map_err(|e| format!("webp: {e:?}"))
         }
         Codec::Png => png(img),
-        Codec::H264 => unreachable!(),
+        Codec::H264 | Codec::Hevc => unreachable!(),
     }
 }
 
@@ -222,7 +226,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                 })
                 .collect(),
-            Work::Video { img, shape, mut key, kbps, fps, encoder, render_node, time_ms, half } => {
+            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half } => {
                 let (w, h) = img.size();
                 let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
@@ -236,7 +240,10 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 // apart, and a stream that started while the link estimate
                 // was still low must catch up.)
                 let rate_change = !(0.6..1.4).contains(&ratio) && opened.is_none_or(|t: Instant| t.elapsed() > REOPEN_AFTER);
-                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1)) || rate_change;
+                // A new codec too (only the GPU encodes HEVC: x264 stays).
+                let hevc = hevc && !HEVC_BROKEN.load(Ordering::Relaxed);
+                let other_codec = |e: &video::Encoder| e.hevc != hevc && (e.kind == video::Kind::Vaapi || !hevc);
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || rate_change;
                 if reopen {
                     opened = Some(Instant::now());
                     enc = None;
@@ -244,9 +251,18 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                         if broken(kind).load(Ordering::Relaxed) {
                             continue;
                         }
-                        match video::Encoder::new(kind, (w, h), ow, oh, fps, kbps, &render_node) {
+                        let hevc = hevc && kind == video::Kind::Vaapi;
+                        let made = video::Encoder::new(kind, hevc, (w, h), (ow, oh), fps, kbps, &render_node).or_else(|e| {
+                            if !hevc {
+                                return Err(e);
+                            }
+                            tracing::warn!("video: no HEVC encoder ({e}), so H.264");
+                            HEVC_BROKEN.store(true, Ordering::Relaxed);
+                            video::Encoder::new(kind, false, (w, h), (ow, oh), fps, kbps, &render_node)
+                        });
+                        match made {
                             Ok(e) => {
-                                tracing::debug!("window {}: {kind:?} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, ow, oh, w, h);
+                                tracing::debug!("window {}: {kind:?} {} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, if e.hevc { "HEVC" } else { "H.264" }, ow, oh, w, h);
                                 enc = Some(e);
                                 break;
                             }
@@ -258,6 +274,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                     key = true;
                 }
+                let codec = if enc.as_ref().is_some_and(|e| e.hevc) { Codec::Hevc } else { Codec::H264 };
                 match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
                     Some(Ok((au, is_key))) => {
                         let part = |codec, at, data: &[u8]| {
@@ -279,7 +296,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                                 })
                                 .collect(),
                         };
-                        msgs.push(frame_msg(job.id, job.seq, job.buf_w, job.buf_h, Codec::H264, is_key, (0, 0, w, h), &au));
+                        msgs.push(frame_msg(job.id, job.seq, job.buf_w, job.buf_h, codec, is_key, (0, 0, w, h), &au));
                         msgs
                     }
                     Some(Err(e)) => {

@@ -25,7 +25,9 @@ export abstract class Connection extends Emitter {
   socketName = '';
   wins = new Map<number, Win>();
   focusedId: number | null = null;
-  stats = { fps: 0, kbps: 0, video: false, decodeMs: null as number | null };
+  stats = { fps: 0, kbps: 0, video: false, hevc: false, decodeMs: null as number | null };
+  /** This browser said it decodes HEVC, then couldn't: video comes as H.264. */
+  hevcFailed = false;
   net: NetStats | null = null;
   audioAvailable = false;
   /** A mobile session: phone-style shell, every app window fills the
@@ -156,11 +158,16 @@ export abstract class Connection extends Emitter {
         else this.layout(w);
         break;
       }
+      case 'hevc_failed':
+        // (The worker told the session too: it sends H.264 now.)
+        this.hevcFailed = true;
+        this.changed();
+        break;
       case 'slow_decode':
         slowDecodeNotice(m.ms);
         break;
       case 'stats':
-        this.stats = { fps: m.frames, kbps: m.bytes / 1024, video: m.video > 0, decodeMs: m.decode_ms };
+        this.stats = { fps: m.frames, kbps: m.bytes / 1024, video: m.video > 0, hevc: m.hevc > 0, decodeMs: m.decode_ms };
         // (Sessions from before don't know it, nor send `slow`.)
         if (m.shown && this.net?.slow !== undefined) this.send({ t: 'shown', ...m.shown });
         this.changed();

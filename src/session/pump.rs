@@ -292,6 +292,7 @@ fn pump_once(state: &mut State) {
                     kbps: WinStream::video_kbps(net, iw, ih, max_fps, game),
                     fps: max_fps,
                     encoder: net.prefs.video,
+                    hevc: WinStream::hevc(net, game),
                     render_node: render_node.clone(),
                     time_ms: start.elapsed().as_millis() as i64,
                     half: !fullscreen && WinStream::half_video(&net.prefs, iw, ih, scale),

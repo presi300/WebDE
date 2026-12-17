@@ -5,7 +5,7 @@ import re
 import pytest
 
 from harness.apps import Protocols
-from harness.page import H264, message
+from harness.page import H264, HEVC, SCREEN, message
 from test_frames import settles_around_the_square, wait_corner
 
 # As many frames as the page's screen shows in a second, with some slack.
@@ -81,6 +81,37 @@ def test_video_stays_on_the_gpu(desktop):
     by_gpu = re.findall(r"\((\d+) by the GPU\)", log)
     assert by_gpu and int(by_gpu[-1]) >= 30, f"frames drawn by the GPU: {by_gpu}"
     assert log.count("drawing check: 501x301 right") >= 60, "drawn as the CPU would"
+
+
+def test_hevc_where_the_browser_and_the_gpu_can(desktop):
+    """By default games (full screen) get HEVC and other windows H.264; asked
+    for, every window gets it. A browser that can't decode it gets H.264."""
+    page = desktop.connect()
+    page.send({"t": "caps", "h264": True, "hevc": True, "webp": True})
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(3)
+    if re.search("GPU buffer:|encoder unavailable|can't take windows", desktop.log()):
+        pytest.skip("no video encoder on the GPU here")
+    assert page.codecs[cube][-5:] == [H264] * 5, "an ordinary window: H.264"
+
+    page.resize(cube, SCREEN, fullscreen=True)
+    page.pump(3)
+    if "no HEVC encoder" in desktop.log():
+        pytest.skip("the GPU here doesn't encode HEVC")
+    assert page.codecs[cube][-5:] == [HEVC] * 5, "full screen: HEVC"
+    first = next(data for codec, _, data in page.pieces[cube] if codec == HEVC)
+    assert b"\x00\x00\x01\x40" in first[:64], "it starts with a keyframe, its parameter sets (VPS) first"
+
+    page.resize(cube, (501, 301))
+    page.pump(3)
+    assert page.codecs[cube][-5:] == [H264] * 5, "not full screen any more: H.264 again"
+    page.send({"t": "stream", "codec": "hevc"})
+    page.pump(3)
+    assert page.codecs[cube][-5:] == [HEVC] * 5, "asked for HEVC: every window"
+
+    page.send({"t": "caps", "h264": True, "hevc": False, "webp": True})
+    page.pump(3)
+    assert page.codecs[cube][-5:] == [H264] * 5, "a browser that can't decode it"
 
 
 def test_what_holds_still_is_sharp_next_to_a_video_on_the_gpu(desktop):

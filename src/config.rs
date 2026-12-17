@@ -209,6 +209,9 @@ pub struct Stream {
     pub games_quality: GamesQuality,
     /// Video encoder for busy windows.
     pub video: VideoEncoder,
+    /// Video codec: H.264, or HEVC where the GPU encodes it and the
+    /// browser decodes it.
+    pub codec: VideoCodec,
     /// Frame rate cap per window.
     pub max_fps: u32,
     /// Bandwidth cap in kbit/s (0 = none), besides the measured
@@ -421,6 +424,23 @@ pub enum VideoEncoder {
     Off,
 }
 
+/// Which codec video is sent in. HEVC needs about a third less data for a
+/// film or a game, and far less at low bit rates, but some GPUs' HEVC
+/// encoders lose track of fast scrolling (measured: 6× the data at 10 px a
+/// frame), and only some browsers decode it. It's only encoded on the GPU:
+/// in software it's too slow to keep up.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum VideoCodec {
+    /// HEVC for games, videos and full-screen windows where it can be, else
+    /// H.264.
+    #[default]
+    Auto,
+    H264,
+    /// HEVC for every window, where it can be.
+    Hevc,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -479,7 +499,7 @@ impl Default for Session {
 
 impl Default for Stream {
     fn default() -> Self {
-        Stream { quality: Quality::Auto, games_quality: GamesQuality::Same, video: VideoEncoder::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sharp_upscaling: true, sound: Sound::High }
+        Stream { quality: Quality::Auto, games_quality: GamesQuality::Same, video: VideoEncoder::Auto, codec: VideoCodec::Auto, max_fps: 60, max_kbps: 0, prefer: Prefer::Balanced, resize: Resize::Auto, resolution: 1.0, sharp_upscaling: true, sound: Sound::High }
     }
 }
 
@@ -555,6 +575,9 @@ pub struct Cli {
     /// Video encoder for busy windows [default: auto]
     #[arg(long, env = "WEBDE_VIDEO", value_enum)]
     pub video: Option<VideoEncoder>,
+    /// Video codec: HEVC where the GPU and the browser can, else H.264 [default: auto]
+    #[arg(long, env = "WEBDE_CODEC", value_enum)]
+    pub codec: Option<VideoCodec>,
     /// Frame rate cap per window [default: 60]
     #[arg(long, env = "WEBDE_MAX_FPS", value_name = "FPS")]
     pub max_fps: Option<u32>,
@@ -697,6 +720,7 @@ impl Cli {
         add("quality", "stream.quality", val(&self.quality));
         add("games_quality", "stream.games_quality", val(&self.games_quality));
         add("video", "stream.video", val(&self.video));
+        add("codec", "stream.codec", val(&self.codec));
         add("max_fps", "stream.max_fps", val(&self.max_fps));
         add("max_kbps", "stream.max_kbps", val(&self.max_kbps));
         add("resize", "stream.resize", val(&self.resize));

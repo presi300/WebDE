@@ -5,8 +5,8 @@
 import { useEffect, useState } from 'react';
 import { AudioWaveform, Music, Volume1, Wifi } from 'lucide-react';
 import {
-  canDecodeOpus, clampResolution, getPath, ownResolution, streamPrefs,
-  type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
+  canDecodeHevc, canDecodeOpus, clampResolution, getPath, ownResolution, streamPrefs,
+  type Prefer, type Resize, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, Toggle, type LucideIcon } from '../../kit';
@@ -16,7 +16,7 @@ import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
 import { GAMES_QUALITY, QUALITY } from './streamChoices';
 
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sharp_upscaling: true, sound: 'high' };
+const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', codec: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sharp_upscaling: true, sound: 'high' };
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
@@ -26,6 +26,9 @@ export const SOUND: readonly { value: Sound; label: string; description: string;
 ];
 const VIDEO: readonly { value: VideoEncoder; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'Hardware' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
+];
+const CODEC: readonly { value: VideoCodec; label: string }[] = [
+  { value: 'auto', label: 'Automatic' }, { value: 'h264', label: 'H.264' }, { value: 'hevc', label: 'HEVC' },
 ];
 const PREFER: readonly { value: Prefer; label: string }[] = [
   { value: 'smoothness', label: 'Smoothness' }, { value: 'balanced', label: 'Balanced' }, { value: 'sharpness', label: 'Sharpness' },
@@ -65,7 +68,7 @@ function Live() {
   const kbps = s.stats.kbps;
   // Each tile: label, value, a word beside it, and what that word means in full.
   const tiles: [string, string, string?, string?][] = [
-    ['Frame rate', `${s.stats.fps} fps`, s.stats.video ? 'video' : undefined],
+    ['Frame rate', `${s.stats.fps} fps`, s.stats.video ? (s.stats.hevc ? 'HEVC' : 'H.264') : undefined, s.stats.video ? 'Sent as video' : undefined],
     ['Received', kbps < 1024 ? `${kbps.toFixed(0)} KiB/s` : `${(kbps / 1024).toFixed(1)} MiB/s`],
     // What WebDE plans with, not a speed test: it finds out more only when
     // there's more to send.
@@ -100,6 +103,23 @@ function SoundCards() {
     <>
       <OptionCards value={eff.sound} options={SOUND} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ sound: v })} />
       {opus === false && <p className="k-weak set-note">This browser can’t decode Opus, so sound comes uncompressed.</p>}
+    </>
+  );
+}
+
+/** Which codec video is sent in. Browsers that can't decode HEVC, or
+ * whose decoder kept failing, get H.264 whatever is chosen, and say so. */
+function CodecTabs() {
+  const eff = useStream();
+  const s = useSession();
+  useEmitter(s);
+  const [hevc, setHevc] = useState<boolean | null>(null);
+  useEffect(() => { canDecodeHevc().then(setHevc); }, []);
+  const why = hevc === false ? 'This browser can’t decode HEVC' : s.hevcFailed ? 'This browser couldn’t decode HEVC after all' : null;
+  return (
+    <>
+      <Tabs value={eff.codec} options={CODEC} label={useLabel()} onChange={(v) => own.update({ codec: v })} />
+      {why && eff.codec !== 'h264' && <p className="k-weak set-note">{why}, so video comes as H.264.</p>}
     </>
   );
 }
@@ -219,8 +239,13 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.video', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video encoder',
-    description: 'Games and videos are sent as H.264 video. Hardware uses the GPU (VAAPI).', words: 'h264 encoder hardware vaapi gpu x264 games',
+    description: 'Games and videos are sent as video. Hardware uses the GPU (VAAPI); only it makes HEVC.', words: 'h264 encoder hardware vaapi gpu x264 games',
     choices: VIDEO.map((x) => x.label), Control: segmented('video', VIDEO),
+  },
+  {
+    id: 'stream.own.codec', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video codec',
+    description: 'HEVC needs less data than H.264, most of all on slow connections. Automatic uses it for games, videos and full screen, where the server’s GPU and this browser can.',
+    words: 'hevc h265 h.265 h264 h.264 codec compression games slow', choices: CODEC.map((x) => x.label), Control: CodecTabs,
   },
   {
     id: 'stream.own.prefer', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Motion', description: PREFER_HINT,
@@ -266,6 +291,10 @@ export const streaming: SettingDef[] = [
   {
     id: 'stream.video', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 vaapi x264',
     ...serverSelect('stream.video', pairs(VIDEO), 'auto'),
+  },
+  {
+    id: 'stream.codec', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Video codec', words: 'default hevc h265 h264',
+    ...serverSelect('stream.codec', pairs(CODEC), 'auto'),
   },
   {
     id: 'stream.prefer', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Motion', words: 'default',

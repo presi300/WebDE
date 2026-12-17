@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-// H.264 encoder speed (VAAPI and x264) on synthetic frames:
+// Video encoder speed (H.264 and HEVC on VAAPI, H.264 on x264) on synthetic frames:
 //   cargo run --release --example video_bench [-- WIDTH HEIGHT]
 #[path = "../src/config.rs"] mod config;
 #[path = "../src/picture/video.rs"] mod video;
@@ -14,12 +14,12 @@ fn main() {
     video::init_logging();
     let args: Vec<u32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let (w, h) = if args.len() == 2 { (args[0], args[1]) } else { (1921, 1080) }; // odd width on purpose
-    for kind in [video::Kind::Vaapi, video::Kind::X264] {
+    for (kind, hevc) in [(video::Kind::Vaapi, false), (video::Kind::Vaapi, true), (video::Kind::X264, false)] {
         let t = Instant::now();
-        let mut enc = match video::Encoder::new(kind, (w, h), w, h, 60, 8000, "/dev/dri/renderD128") {
-            Ok(e) => e, Err(e) => { println!("{kind:?}: {e}"); continue }
+        let mut enc = match video::Encoder::new(kind, hevc, (w, h), (w, h), 60, 8000, "/dev/dri/renderD128") {
+            Ok(e) => e, Err(e) => { println!("{kind:?} hevc {hevc}: {e}"); continue }
         };
-        println!("{kind:?}: open {:?}", t.elapsed());
+        println!("{kind:?} hevc {hevc}: open {:?}", t.elapsed());
         let mut img = vec![0u8; (w * h * 4) as usize];
         let (mut total, mut bytes, mut worst) = (0.0, 0, 0.0f64);
         for f in 0..120u32 {

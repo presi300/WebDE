@@ -104,6 +104,8 @@ pub struct Caps {
     #[serde(default)]
     pub h264: bool,
     #[serde(default)]
+    pub hevc: bool,
+    #[serde(default)]
     pub webp: bool,
     /// Applies a window's shape to its video (shape.rs).
     #[serde(default)]

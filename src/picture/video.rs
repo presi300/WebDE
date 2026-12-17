@@ -1,9 +1,10 @@
-//! H.264 encoding of busy windows (games, video), through FFmpeg:
-//! VAAPI on the GPU when available, otherwise x264.
+//! H.264 or HEVC encoding of busy windows (games, video), through FFmpeg:
+//! VAAPI on the GPU when available, otherwise x264 (H.264 only).
 //!
 //! Low-latency settings: no B-frames, one frame in flight in the encoder,
 //! keyframes only when asked for (a new viewer, a decoder that lost track,
-//! a size change). Output is Annex B with SPS/PPS before each keyframe,
+//! a size change). Output is Annex B with the parameter sets (VPS for
+//! HEVC, SPS, PPS) before each keyframe,
 //! which WebCodecs decodes without extra configuration.
 
 // FFmpeg's constants come from generated bindings, whose integer types
@@ -37,6 +38,8 @@ pub struct Encoder {
     pub src_w: u32,
     pub src_h: u32,
     pub kind: Kind,
+    /// HEVC rather than H.264.
+    pub hevc: bool,
     pub kbps: u32,
     pts: i64,
 }
@@ -81,10 +84,10 @@ pub fn init_logging() {
 
 impl Encoder {
     /// `render_node` is used for VAAPI. Sizes are rounded up to even.
-    /// `src`: the frames' size; `width`×`height`: the video's (smaller
-    /// when scaling down).
-    pub fn new(kind: Kind, src: (u32, u32), width: u32, height: u32, fps: u32, kbps: u32, render_node: &str) -> Result<Encoder, String> {
-        let (width, height) = ((width + 1) & !1, (height + 1) & !1);
+    /// `src`: the frames' size; `size`: the video's (smaller when scaling
+    /// down). `hevc`: HEVC rather than H.264 (VAAPI only).
+    pub fn new(kind: Kind, hevc: bool, src: (u32, u32), size: (u32, u32), fps: u32, kbps: u32, render_node: &str) -> Result<Encoder, String> {
+        let (width, height) = ((size.0 + 1) & !1, (size.1 + 1) & !1);
         let (src_w, src_h) = ((src.0 + 1) & !1, (src.1 + 1) & !1);
         let mut e = Encoder {
             ctx: ptr::null_mut(),
@@ -99,15 +102,18 @@ impl Encoder {
             src_w,
             src_h,
             kind,
+            hevc,
             kbps,
             pts: 0,
         };
         // SAFETY: standard FFmpeg setup; every allocation is checked and
         // freed in Drop (also on the error paths, since `e` owns them).
         unsafe {
-            let name = match kind {
-                Kind::Vaapi => c"h264_vaapi",
-                Kind::X264 => c"libx264",
+            let name = match (kind, hevc) {
+                (Kind::Vaapi, false) => c"h264_vaapi",
+                (Kind::Vaapi, true) => c"hevc_vaapi",
+                (Kind::X264, false) => c"libx264",
+                (Kind::X264, true) => return Err("HEVC is only encoded on the GPU".into()),
             };
             let codec = ff::avcodec_find_encoder_by_name(name.as_ptr());
             if codec.is_null() {
@@ -155,7 +161,8 @@ impl Encoder {
                     c.hw_frames_ctx = ff::av_buffer_ref(e.hw_frames);
                     set(&mut opts, c"rc_mode", "VBR");
                     set(&mut opts, c"async_depth", "1");
-                    set(&mut opts, c"profile", "high");
+                    // HEVC's Main: 8 bits, what every HEVC decoder takes.
+                    set(&mut opts, c"profile", if hevc { "main" } else { "high" });
                     ff::AVPixelFormat::AV_PIX_FMT_NV12
                 }
                 Kind::X264 => {
@@ -215,7 +222,7 @@ impl Encoder {
 
     /// Encode one RGBA frame (`stride` bytes per row, at least the
     /// encoder's size; extra rows/columns are ignored, missing ones
-    /// repeated). Returns the H.264 access unit and whether it's a
+    /// repeated). Returns the access unit and whether it's a
     /// keyframe.
     pub fn encode(&mut self, rgba: &[u8], w: u32, h: u32, stride: usize, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
         // Window sizes can be odd; the encoder's is even. Pad by repeating
