@@ -13,11 +13,9 @@ Work for whenever I have more Claude tokens. Finished points are moved to [done_
 Keep these in mind while working on improvements. They need to be fixed ASAP, but in a way that doesn't result in duplicated work (e.g. no need to fix a UI bug right before rewriting that UI, as the rewrite may fix the bug or reintroduce it later). Fixing bugs has higher priority than the improvements.
 
 4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
-11. I've noticed the session framerate reach as high as 150FPS when displaying certain apps (notibly telegram-desktop), despite a supposed 60FPS cap... Is there a technical reason for this or is it a bug? 
 More will be added as I use WebDE more.
 
 *Notes:*
-- *11: probably not a broken cap. The cap applies to each window (src/session/pump.rs, `can_send`), while the fps counter adds up the frames of every window and popup in the session (web/public/net-worker.js), so several surfaces updating at once add up past 60. To decide then: count the busiest window instead, or cap the whole session (which may also help 14).*
 
 ## Improvements
 
@@ -51,7 +49,10 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 ### Items
 
 1. Mirrored sessions (the ability to view the same session from 2 places).
+    - *Discussed 2026-12-17:* feasible. Build it together with 29: both need a session that streams to more than one tab at once, each with its own stream state (bandwidth, frame pacing, encoder), so that core is done once.
+    - *Two people in one session with separate cursors (multi-seat) was looked at and isn't worth it: Wayland apps know one keyboard focus and one pointer per seat, and most apps and toolkits handle a second seat badly or not at all. Instead:* the page draws where the other viewer's pointer is (a marker, not a real second cursor), and control is handed over: one viewer drives (keyboard, pointer, controllers), the other watches until they take or are given control.
 3. Session improvements: add quick session stats, a preview, and who is connected to a session from where. Add the capability to "pin apps" across sessions. An app can be pinned in the foreground (its window appears in all sessions) or in the background (it appears to be running in all sessions). (I'm unsure of the feasibility of any of these.)
+    - *Who's connected, partly there (2026-12-18): Devices & sign-in shows each device's open sessions, and for tailnet devices whose device it is and whether it's relayed. Still to do: per session, which devices have it open and from where (with 1, a session can have more than one).*
 5. A login for WebDE itself: anyone who can reach the port can run commands as the user. 2 types of login offered:
     - *Done apart from WebDE-auth and the web greeter, which are pinned (see done_work.md for what's there). The requirements and design here are for them.*
     - PAM (regular Linux user auth).
