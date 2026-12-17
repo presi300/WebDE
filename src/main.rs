@@ -151,7 +151,7 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
         for u in &urls {
             println!("{u}");
         }
-        eprintln!("Open one of these on the device (the first that it can reach). It works once, for {minutes} minutes.");
+        eprintln!("Open one of these on the device (the first that it can reach), or type the code {} on its login page. It works once, for {minutes} minutes.", access::show_code(&token));
         if loopback_only {
             eprintln!("Note: WebDE only listens on the server itself, so other devices can't reach it (see --networks).");
         }

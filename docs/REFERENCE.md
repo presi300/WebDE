@@ -428,7 +428,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--log-level error\|warn\|info\|debug\|trace` | `WEBDE_LOG` (`RUST_LOG` overrides it with a full filter) | `log_level` | `info` |
 | | `WEBDE_LOG_DIR` | | `$XDG_STATE_HOME/webde/logs` |
 | `--report` | | | prints a bug report (see Logs) and exits |
-| `--login-link [--device NAME]` | | | prints a one-time login link (see Logging in) and exits |
+| `--login-link [--device NAME]` | | | prints a one-time login link (see Logging in) and exits; with `--device`, a pairing code too |
 | `--pair` | | | prints a code to pair a login service with (see Logging in) and exits |
 | `--password-file FILE` | `WEBDE_PASSWORD_FILE` | `password_file` | none (the WebDE password, see Logging in; `WEBDE_PASSWORD` also works) |
 | `--password-hash HASH` | `WEBDE_PASSWORD_HASH` | `password_hash` | none (an Argon2id hash: `webde --hash-password`) |
@@ -497,8 +497,13 @@ does (the sessions, the API) needs one.
 - **On the server:** `webde --login-link` prints a link; open it in a browser here. When
   WebDE is started from a terminal, it prints one too.
 - **Other devices:** on a device that's logged in, Settings → Devices & sign-in → Add a device gives a
-  link and a QR code; open it on the new device. Or on the server: `webde --login-link
-  --device "Phone"`. The link lists the server's addresses, Tailscale's first.
+  link, its QR code, and a **pairing code** (`K7QM-4XPA-9TZC`); open the link on the new
+  device, or type the code on its login page ("Have a pairing code?"). Or on the server:
+  `webde --login-link --device "Phone"` prints both. The link lists the server's addresses:
+  Tailscale's `.ts.net` name first when it has a real certificate, then Tailscale's address.
+  The pairing code is the link's secret: 12 characters, without 0/O or 1/I/L, case, spaces
+  and dashes ignored; one use between the two. It's about 2^59 codes, and failed logins are
+  held to 30 a minute.
 - **The kiosk** (the login screen's WebDE session) logs itself in.
 - A link works once, for 10 minutes. Links are files in the runtime directory, only
   readable by you, so other users of the machine can't make one.
@@ -1263,7 +1268,8 @@ loopback host names are accepted (against DNS rebinding).
   `403 {error, left}` (`{unpaired: true}` the last time) or, on the kiosk, `{retry_at}`.
 - `GET /api/devices`: `{devices: [{id, name, kind (local|kiosk|device), browser, created,
   last_seen, current, open}], reachable}`; `POST /api/devices {name}`: a one-time link for
-  another device, `{urls, qr (SVG), expires, reachable}`; `POST /api/devices/<id> {name}`:
+  another device, `{urls, qr (SVG), code, expires, reachable}` (`code`: the same login as a
+  pairing code to type); `POST /api/devices/<id> {name}`:
   rename; `POST /api/devices/<id> {lock_after, password}`: its lock time (seconds);
   `DELETE /api/devices/<id>`: log it out (and close its open sessions). Each device also has
   `state`, `lock_after` (0: doesn't lock), `lock_custom` and `active`. Devices

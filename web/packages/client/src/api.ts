@@ -316,6 +316,9 @@ export interface DeviceLink {
   urls: string[];
   /** SVG of the first URL. */
   qr: string | null;
+  /** The same login as a code to type on the device's login page
+   *  (`K7QM-4XPA-9TZC`): one use between the two. */
+  code: string;
   expires: number;
   /** False when WebDE listens on loopback only. */
   reachable: boolean;

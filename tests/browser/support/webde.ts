@@ -3,7 +3,7 @@
 // own, and only processes with its address in their environment are stopped.
 
 import { request } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -95,6 +95,15 @@ export class WebDE {
   /** A link that logs a browser in. */
   loginLink(): string {
     return execFileSync(BINARY, ['--login-link'], { env: this.env, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().replace('http:', 'https:');
+  }
+
+  /** A pairing code for another device, as `webde --login-link --device`
+   * says it. */
+  pairingCode(): string {
+    const made = spawnSync(BINARY, ['--login-link', '--device', 'Typed'], { env: this.env, encoding: 'utf8' });
+    const code = /[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}/.exec(made.stderr)?.[0];
+    if (!code) throw new Error(`no code from webde --login-link: ${made.stderr}`);
+    return code;
   }
 
   /** Set the first password, or change it from another browser (which locks

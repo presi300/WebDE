@@ -427,20 +427,41 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
             <>
               {link.qr && <img className="qr" alt="QR code of the link" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(link.qr)}`} />}
               <div className="grow">
-                <p>Open this on the device, or scan the code{link.urls.length > 1 ? ' (if it doesn’t load, try the other addresses)' : ''}:</p>
+                <p>Open this on the device, or scan the QR code{link.urls.length > 1 ? ' (if it doesn’t load, try the other addresses)' : ''}:</p>
                 {link.urls.map((u) => (
                   <div key={u} className="link-row">
                     <code className="grow link-url">{u}</code>
                     <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Copied.'), () => toasts.show("Couldn't copy it.", 5000, 'critical'))}>Copy</Button>
                   </div>
                 ))}
-                <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
+                <p>Or type this code on the device’s login page:</p>
+                <code className="pair-code">{link.code}</code>
+                <p className="k-weak">Works once, as a link or a code. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
               </div>
             </>
           ) : <p className="k-weak">The link expired. Make a new one.</p>}
         </Panel>
       )}
     </>
+  );
+}
+
+/** Logging in with a pairing code typed from another device's screen. */
+function CodeLogin({ primary }: { primary: boolean }) {
+  const [code, setCode] = useState('');
+  // Dashes and spaces don't count; the server checks the rest.
+  const typed = code.replace(/[\s-]/g, '').length;
+  return (
+    <form className="login-code" onSubmit={(e) => {
+      e.preventDefault();
+      if (typed === 12) location.href = `/login?t=${encodeURIComponent(code.trim())}`;
+    }}>
+      <label htmlFor="login-code">Have a pairing code?</label>
+      <div className="login-code-row">
+        <TextField id="login-code" className="set-grow" value={code} placeholder="XXXX-XXXX-XXXX" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} onChange={setCode} />
+        <Button type="submit" variant={primary ? 'primary' : 'secondary'} disabled={typed !== 12}>Log in</Button>
+      </div>
+    </form>
   );
 }
 
@@ -470,10 +491,12 @@ export function LoginScreen({ local, services = [], origins = [] }: { local: boo
         </>
       ) : (
         <>
-          <p>This device isn't logged in. On a device that is, open <b>Settings → Devices &amp; sign-in</b> and make a link, then open it here or scan its code.</p>
+          <p>This device isn't logged in. On a device that is, open <b>Settings → Devices &amp; sign-in</b> and make a link, then open it here, scan its QR code or type its code below.</p>
           <p>Or, in a terminal on the machine WebDE runs on: <code>webde --login-link --device "Name"</code></p>
         </>
       )}
+      {/* The login services' buttons are the filled ones when there are any. */}
+      <CodeLogin primary={services.length === 0} />
       {origins.length > 0 && (
         <>
           <p>Logged in at another address of the server? Log in here from there:</p>

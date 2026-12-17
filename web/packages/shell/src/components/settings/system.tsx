@@ -169,8 +169,8 @@ export const system: SettingDef[] = [
   },
   {
     id: 'devices.add', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Add a device',
-    description: 'Makes a link and a QR code that log one device in. It works once, within 10 minutes.',
-    words: 'pair login link qr code phone new', Control: AddDevicePanel,
+    description: 'Makes a link, its QR code and a code to type, which log one device in. It works once, within 10 minutes.',
+    words: 'pair login link qr code pairing code type phone new', Control: AddDevicePanel,
   },
   {
     id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'On the server',

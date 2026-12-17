@@ -5,7 +5,10 @@
 //! A browser logs in with a one-time link: `/login?t=<token>`. Links are
 //! made by `webde --login-link` on the machine, by the kiosk's start script
 //! (`webde --kiosk-token`), or on a logged-in device (Settings → Devices & sign-in →
-//! Add a device). A link works once, for 10 minutes. The link itself is a
+//! Add a device). A link works once, for 10 minutes. A link for another
+//! device has a pairing code as its secret, short enough to type on the
+//! login page (`K7QM-4XPA-9TZC`) when opening the link there is harder
+//! than reading the code. The link itself is a
 //! file in the runtime directory (only its hash in the name), so the
 //! command needs no connection to the server, and other users of the
 //! machine, who can't read that directory, can't make one.
@@ -216,6 +219,44 @@ fn well_formed(token: &str) -> bool {
     token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// A pairing code's characters: no 0/O, 1/I/L, which are read for one
+/// another.
+const CODE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/// Its length: 31^12, about 2^59 codes. Guessing is held to
+/// `MAX_FAILURES` a minute, about 300 tries in a code's 10 minutes.
+const CODE_LEN: usize = 12;
+
+fn new_code() -> String {
+    use ring::rand::SecureRandom;
+    let rng = ring::rand::SystemRandom::new();
+    let mut code = String::new();
+    while code.len() < CODE_LEN {
+        let mut b = [0u8; 1];
+        rng.fill(&mut b).expect("no system randomness");
+        // Only bytes that map evenly onto the alphabet.
+        let n = CODE_ALPHABET.len();
+        if (b[0] as usize) < 256 / n * n {
+            code.push(CODE_ALPHABET[b[0] as usize % n] as char);
+        }
+    }
+    code
+}
+
+/// A pairing code as it's shown: `K7QM-4XPA-9TZC`.
+pub fn show_code(code: &str) -> String {
+    code.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("-")
+}
+
+/// A link's secret as given (a pairing code typed in any case, with
+/// dashes or spaces), as it's kept; `None` if it can't be one.
+fn normalize(token: &str) -> Option<String> {
+    if well_formed(token) {
+        return Some(token.to_string());
+    }
+    let code: String = token.chars().filter(|c| !matches!(c, '-' | ' ')).map(|c| c.to_ascii_uppercase()).collect();
+    (code.len() == CODE_LEN && code.bytes().all(|b| CODE_ALPHABET.contains(&b))).then_some(code)
+}
+
 /// Write `data` to `path` readable by us only, atomically.
 pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -251,7 +292,8 @@ pub fn new_link_with(runtime_dir: &Path, name: &str, kind: Kind, lock_after: u64
             }
         }
     }
-    let token = random_hex(32);
+    // Another device's: a code that can be typed. The machine's own: long.
+    let token = if kind == Kind::Device { new_code() } else { random_hex(32) };
     let link = Link { name: clean_name(name), kind, expires: now() + LINK_TTL.as_secs(), lock_after };
     write_private(&dir.join(format!("{}.json", sha256(&token))), &serde_json::to_vec(&link)?)?;
     Ok(token)
@@ -336,21 +378,19 @@ impl Access {
             self.failed();
             Err(msg)
         };
-        if !well_formed(token) {
-            return fail("This login link is not valid.");
-        }
-        let file = self.links.join(format!("{}.json", sha256(token)));
+        let Some(token) = normalize(token) else { return fail("This login link or code is not valid.") };
+        let file = self.links.join(format!("{}.json", sha256(&token)));
         // Read and remove at once: a link works once, even if two
         // requests race.
         let claimed = file.with_extension("claimed");
         if std::fs::rename(&file, &claimed).is_err() {
-            return fail("This login link is not valid, or was used already.");
+            return fail("This login link or code is not valid, or was used already.");
         }
         let link = std::fs::read(&claimed).ok().and_then(|b| serde_json::from_slice::<Link>(&b).ok());
         let _ = std::fs::remove_file(&claimed);
         let Some(link) = link else { return fail("This login link is not valid.") };
         if link.expires < now() {
-            return fail("This login link has expired. Make a new one.");
+            return fail("This login link or code has expired. Make a new one.");
         }
         if link.kind.local_only() && !local {
             tracing::warn!("a local login link was used from another device or through a proxy; refused");
@@ -604,6 +644,19 @@ mod tests {
     use super::*;
 
     const LOCK: Lock = Lock { epoch: 1, has_password: true, device_secs: 86400, kiosk_secs: 600 };
+
+    #[test]
+    fn a_device_link_is_a_code_that_can_be_typed() {
+        let d = temp("code");
+        let a = Access::open(&d, &d, 4);
+        let t = new_link(&d, "Phone", Kind::Device).unwrap();
+        assert!(t.len() == CODE_LEN && t.bytes().all(|b| CODE_ALPHABET.contains(&b)));
+        let typed = show_code(&t).to_lowercase().replace('-', " - ");
+        assert!(a.redeem(&typed, false, true, "", 1).is_ok(), "any case, dashes and spaces");
+        assert!(a.redeem(&t, false, true, "", 1).is_err(), "once");
+        assert!(a.redeem("K7QM-4XPA-9TZ0", false, true, "", 1).is_err(), "not a code: 0 isn't in it");
+        assert!(well_formed(&new_link(&d, "", Kind::Local).unwrap()), "the machine's own links stay long");
+    }
 
     #[test]
     fn locking() {

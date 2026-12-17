@@ -108,7 +108,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let urls = link_urls(server.tls.is_some(), server.port, req.header("host"), &token, &server.served());
             let qr = urls.first().and_then(|u| crate::login::access::qr_svg(u));
             tracing::info!("login link made for a device named {name:?}");
-            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "expires": crate::login::access::now() + crate::login::access::LINK_TTL.as_secs(), "reachable": server.served().reachable()}))
+            let code = crate::login::access::show_code(&token);
+            json_response(stream, "200 OK", &json!({"urls": urls, "qr": qr, "code": code, "expires": crate::login::access::now() + crate::login::access::LINK_TTL.as_secs(), "reachable": server.served().reachable()}))
         }
         ("POST" | "PATCH", ["devices", id]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);

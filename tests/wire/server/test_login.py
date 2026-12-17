@@ -27,6 +27,21 @@ def unlock(webde, cookie, password, **options):
     return webde.post("/api/unlock", {"password": password}, cookie=cookie, **options)
 
 
+def test_a_device_logs_in_with_the_code_typed(webde):
+    """The link's code, typed on the login page as people do: lower case,
+    with spaces; once."""
+    reply = webde.post("/api/devices", {"name": "Typed"}, cookie=webde.owner)
+    assert reply.status == 200, reply
+    code = reply.body["code"]
+    assert len(code) == 14 and code[4] == code[9] == "-", code
+    assert code.replace("-", "") in reply.body["urls"][0], "the link and the code are one login"
+    typed = urllib.parse.quote(code.lower().replace("-", " "))
+    cookie = webde.log_in(f"/login?t={typed}", headers=REMOTE)
+    assert webde.login_state(cookie, headers=REMOTE) == "ok"
+    again = webde.get(f"/login?t={typed}", headers=REMOTE)
+    assert again.status == 403 and "used already" in again.body, "once"
+
+
 def test_first_start(fresh_webde):
     webde = fresh_webde
     reply = webde.get("/api/me")

@@ -28,6 +28,18 @@ test.describe('without access', () => {
     await expect(page.locator('.login-card').getByRole('heading')).toHaveText('Log in to WebDE');
     await expect(page.locator('.login-command')).toHaveText('webde --login-link');
   });
+
+  test('a pairing code typed on the login page logs in', async ({ desktop, webde }) => {
+    const { page } = desktop;
+    await page.context().clearCookies();
+    await page.reload();
+    const field = page.getByLabel('Have a pairing code?');
+    const login = page.locator('.login-code').getByRole('button', { name: 'Log in' });
+    await expect(login).toBeDisabled();
+    await field.fill(webde.pairingCode().toLowerCase());
+    await login.click();
+    await desktop.waitConnected();
+  });
 });
 
 test('an app that needs a password asks for it (polkit)', async ({ desktop }) => {

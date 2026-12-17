@@ -217,7 +217,8 @@ pub(super) fn from_login_service(server: &Server, stream: &mut Conn, req: &Req) 
 /// `/login?t=<token>[&to=kiosk]`: use a login link (see access.rs).
 pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, local: bool, secure: bool) -> Result<(), Box<dyn std::error::Error>> {
     let param = |name: &str| raw_param(&req.query, name);
-    let token = param("t").unwrap_or("");
+    // Decoded: a typed code may have spaces.
+    let token = crate::server::parse::param(&req.query, "t").unwrap_or_default();
     let to = if param("to") == Some("kiosk") { "/?kiosk" } else { "/" };
     let settings = session_config(server).unwrap_or_default();
     // A ticket from a login service (see trust.rs).
@@ -246,7 +247,7 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, local: bool, 
         return respond(stream, "303 See Other", "text/plain", b"logged in", &[("Location", to)]);
     }
     let epoch = server.password.status(&settings).epoch;
-    match server.access.redeem(token, local, settings.device_links, req.header("user-agent").unwrap_or(""), epoch) {
+    match server.access.redeem(&token, local, settings.device_links, req.header("user-agent").unwrap_or(""), epoch) {
         Ok((cookie, device)) => {
             server.access.set_origin(&device.id, &request_origin(req, secure));
             let set = server.access.set_cookie(&cookie, secure);
@@ -261,8 +262,9 @@ pub(super) fn login_failed(stream: &mut Conn, msg: &str) -> Result<(), Box<dyn s
     let page = format!(
         "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
          <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Can't log in</h2><p>{msg}</p>\
-         <p>On the machine WebDE runs on, run <code>webde --login-link</code>, or on a device that's logged in, \
-         use Settings → Devices & sign-in → Add a device.</p>"
+         <p>On a device that's logged in, use Settings → Devices & sign-in → Add a device, then open its link \
+         or type its code here. Or, on the machine WebDE runs on, run <code>webde --login-link</code>.</p>\
+         <p><a href=\"/\">Back to the login page</a></p>"
     );
     respond(stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[])
 }

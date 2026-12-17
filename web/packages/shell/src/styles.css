@@ -578,6 +578,11 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .login-command { margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); user-select: all; }
 .login-services { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
 .login-services .k-btn { justify-content: center; text-decoration: none; }
+.login-code { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.login-code label { font-weight: 500; }
+.login-code-row { display: flex; gap: var(--space-2); }
+.login-code-row input { letter-spacing: .08em; text-transform: uppercase; }
+.login-code-row input::placeholder { text-transform: none; letter-spacing: normal; }
 .login-or { text-align: center; font-size: var(--text-sm); }
 .password-confirm { margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
 .password-row { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
