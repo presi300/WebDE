@@ -2,11 +2,13 @@
 //! request passes (same origin, our header) and uploads are here; the
 //! routes are by area: account.rs (this device, the password, devices,
 //! login services), session.rs, system.rs (settings, logs, the shell,
-//! apps, icons, restarting and logging out).
+//! apps, icons, restarting and logging out), remote.rs (Tailscale, the
+//! networks served).
 
 use super::*;
 
 mod account;
+mod remote;
 mod session;
 mod system;
 
@@ -90,7 +92,7 @@ pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str
     let parts: Vec<&str> = api.split('/').filter(|p| !p.is_empty()).collect();
     let a = Api { server, req, parts: &parts, body: &body, device, ctx };
     // Each area answers its own routes, or says it has none by that name.
-    for route in [account::route, session::route, system::route] {
+    for route in [account::route, session::route, system::route, remote::route] {
         match route(stream, &a) {
             Err(e) if e.is::<NoRoute>() => continue,
             done => return done,

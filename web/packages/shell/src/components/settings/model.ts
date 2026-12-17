@@ -6,7 +6,7 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type SectionId = 'appearance' | 'desktop' | 'sound' | 'input' | 'shortcuts' | 'streaming' | 'apps' | 'sessions' | 'devices' | 'system' | 'about';
+export type SectionId = 'appearance' | 'desktop' | 'sound' | 'input' | 'shortcuts' | 'streaming' | 'apps' | 'sessions' | 'devices' | 'remote' | 'system' | 'about';
 
 /** Where a setting's value is kept.
  * - shell: the shell's settings (shell.json), the same in every browser

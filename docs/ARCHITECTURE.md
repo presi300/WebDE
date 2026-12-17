@@ -232,7 +232,7 @@ file goes.
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
-| `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`; `mod.rs` runs the common checks |
+| `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`, `remote.rs` (Tailscale's setup, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
@@ -372,7 +372,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
   (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
-  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`), the kiosk's
+  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `remote.tsx`: Tailscale's setup as steps and
+  the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for
   system settings (`state.tsx`)

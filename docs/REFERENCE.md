@@ -480,6 +480,15 @@ every address), login links list the `.ts.net` name first.
 For browsers on the tailnet, `tailscale whois` says whose device each one is; Settings →
 Devices & sign-in shows it.
 
+Settings → Remote access sets it up step by step, ticking each off as it's done (here or
+elsewhere): install Tailscale (NixOS: `services.tailscale.enable = true;`), start it, let
+WebDE manage it ("Allow" runs `pkexec tailscale set --operator=USER`, whose password prompt
+comes to the page; or `services.tailscale.extraSetFlags = [ "--operator=USER" ];`), log the
+server in (Tailscale's login page opens in a new tab), turn on MagicDNS and HTTPS
+certificates in the admin console, and serve WebDE on `tailscale0`. Then it shows the
+address to open. Its Networks group chooses `networks`, and asks before turning off the
+network the browser came by.
+
 A connection that sends no request within 30 s is closed (browsers open spare ones). A
 device that disappears without closing its connections (sleep, a lost network, a dropped
 VPN) is noticed within about two minutes, by TCP keepalive. The system holds at most
@@ -1282,7 +1291,13 @@ loopback host names are accepted (against DNS rebinding).
   `off` (the `tailscale` setting), `missing` (not installed), `down` (tailscaled isn't
   running), or tailscaled's own: `running`, `needslogin`, `needsmachineauth`, `stopped`,
   `starting`. `cert` is `none`, `getting`, `ok` or `failed` (`cert_error` says why);
-  `served`: the names that reach WebDE with Tailscale's certificate.
+  `served`: the names that reach WebDE with Tailscale's certificate; `user`: WebDE's user.
+- `POST /api/tailscale/allow`: make WebDE's user tailscaled's operator, through pkexec (waits
+  for the password prompt to be answered). `POST /api/tailscale/login`: start `tailscale
+  login`; `{url}` is Tailscale's login page (`""` when already logged in).
+- `GET /api/networks`: the machine's networks but loopback, `{networks: [{name, addrs, kind
+  (tailscale|wireguard|network|virtual)}], here, listen}`: `here` is the one this request
+  came by (by its Host), `listen` that `listen` covers every address.
 - `POST /api/login-services`: a pairing code, `{code, instance, expires}`;
   `DELETE /api/login-services/<id>`: unpair it (and log out the browsers it logged in).
 - From a login service, no cookie: `POST /api/pair` (a pairing request, made with the code:

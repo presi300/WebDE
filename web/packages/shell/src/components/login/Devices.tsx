@@ -421,7 +421,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       {link && (
         <Panel className="device-link">
           {!link.reachable && (
-            <p className="k-error">WebDE only listens on the server itself, so other devices can't reach it. Change the listen address in System (then restart WebDE).</p>
+            <p className="k-error">WebDE only listens on the server itself, so other devices can't reach it. Choose networks to serve it on in Remote access.</p>
           )}
           {left > 0 ? (
             <>

@@ -4,7 +4,7 @@
 // use (its own chunk).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { ActionBar, Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
@@ -16,6 +16,7 @@ import { input } from './input';
 import { shortcutSettings } from './shortcuts';
 import { streaming, STREAMING_GROUPS } from './streaming';
 import { bySection, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SectionId, type SettingDef } from './model';
+import { remote } from './remote';
 import { sound } from './sound';
 import { SettingsState, useLoaded, type Server } from './state';
 import { system } from './system';
@@ -38,11 +39,15 @@ export const SECTIONS: SectionDef[] = [
   { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
   { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
   { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account' },
+  {
+    id: 'remote', label: 'Remote access', icon: Globe, words: 'vpn tailscale wireguard network away internet',
+    groups: { Tailscale: 'A private network between your devices: reach WebDE from anywhere, with a real certificate.' },
+  },
   { id: 'system', label: 'System', icon: ServerIcon, words: 'server' },
   { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
 ];
 
-export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system];
+export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...remote];
 
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
   browser: ['this browser', 'Kept by this browser only'],

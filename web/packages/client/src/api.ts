@@ -148,7 +148,11 @@ export type Prefer = 'sharpness' | 'balanced' | 'smoothness';
 /** The server's config.toml (src/config.rs). */
 export interface ServerConfig {
   listen: string;
+  /** Networks also served, by name; `*`: every one. */
+  networks: string[];
   tls: boolean;
+  /** Use Tailscale where it's installed. */
+  tailscale: boolean;
   tls_cert: string | null;
   tls_key: string | null;
   apps: string[];
@@ -278,6 +282,37 @@ export interface DeviceInfo {
   tailnet: { user: string; device: string } | null;
 }
 
+/** Tailscale on the server (Settings → Remote access). */
+export interface TailscaleStatus {
+  /** off (the `tailscale` setting), missing (not installed), down
+   *  (tailscaled not running), or tailscaled's own state. */
+  state: 'off' | 'missing' | 'down' | 'running' | 'needslogin' | 'needsmachineauth' | 'stopped' | 'starting' | 'nostate';
+  version: string;
+  /** The server's MagicDNS name. */
+  name: string;
+  addrs: string[];
+  tailnet: string;
+  magic_dns: boolean;
+  /** HTTPS certificates are on in the tailnet. */
+  https: boolean;
+  login_url: string;
+  /** WebDE's user may change tailscaled's settings. */
+  operator: boolean;
+  user: string;
+  cert: 'none' | 'getting' | 'ok' | 'failed';
+  cert_error: string;
+  error: string;
+  /** Names that reach WebDE with Tailscale's certificate. */
+  served: string[];
+}
+
+/** One of the server's networks. */
+export interface NetworkInfo {
+  name: string;
+  addrs: string[];
+  kind: 'tailscale' | 'wireguard' | 'virtual' | 'network';
+}
+
 export type LockState = 'ok' | 'locked' | 'setup';
 /** Where the WebDE password comes from: none yet, set in WebDE, or the config. */
 export type PasswordSource = 'none' | 'stored' | 'config';
@@ -362,6 +397,13 @@ export const api = {
     call<{ devices: DeviceInfo[]; reachable: boolean; services: LoginService[]; device_links: boolean; password: PasswordSource; lock_defaults: { device: number; kiosk: number } }>('GET', 'devices'),
   pairCode: () => call<{ code: string; instance: string; expires: number }>('POST', 'login-services'),
   unpair: (id: string) => call('DELETE', `login-services/${id}`),
+  tailscale: () => call<TailscaleStatus>('GET', 'tailscale'),
+  /** Make WebDE's user tailscaled's operator (asks for an admin's password). */
+  allowTailscale: () => call('POST', 'tailscale/allow'),
+  /** Start logging the server in: Tailscale's login page ('' when already in). */
+  tailscaleLogin: () => call<{ url: string }>('POST', 'tailscale/login'),
+  /** The server's networks, and the one this browser came by. */
+  networks: () => call<{ networks: NetworkInfo[]; here: string | null; listen: boolean }>('GET', 'networks'),
   addDevice: (name: string) => call<DeviceLink>('POST', 'devices', { name }),
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),

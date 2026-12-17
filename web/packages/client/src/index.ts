@@ -16,7 +16,7 @@
 // The server's JSON API.
 export {
   api, iconUrl, LoginNeeded, PasswordError,
-  type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type KioskInfo, type KioskPointer,
+  type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type TailscaleStatus, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
   type PasswordSource, type Prefer, type GamesQuality, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,

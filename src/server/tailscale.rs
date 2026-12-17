@@ -17,7 +17,7 @@ use std::io::Read;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -45,6 +45,13 @@ const CERT_EVERY: Duration = Duration::from_secs(24 * 3600);
 /// After a failure (no permission, Let's Encrypt's limits): try again
 /// after this, not every check.
 const CERT_RETRY: Duration = Duration::from_secs(3600);
+/// Allowing WebDE to manage Tailscale waits this long for the password
+/// to be given (in the page's prompt).
+const ALLOW_TIMEOUT: Duration = Duration::from_secs(300);
+/// `tailscale login` waits for the login in the browser this long.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
+/// For Tailscale's login page's address, after starting a login.
+const LOGIN_URL_WAIT: Duration = Duration::from_secs(15);
 /// Who an address belongs to is asked again after this (a device can
 /// change hands, rarely).
 const WHOIS_FOR: Duration = Duration::from_secs(600);
@@ -70,6 +77,8 @@ pub struct Status {
     pub login_url: String,
     /// tailscaled lets WebDE's user change it: root, or its operator.
     pub operator: bool,
+    /// WebDE's user (for the instructions).
+    pub user: String,
     /// The certificate: `none`, `getting`, `ok` or `failed`.
     pub cert: String,
     pub cert_error: String,
@@ -110,15 +119,19 @@ pub struct Tailscale {
     whois: Arc<Mutex<HashMap<IpAddr, Asked>>>,
     /// Each device's last address on the tailnet.
     seen: Mutex<HashMap<String, IpAddr>>,
+    /// Set to check again at once (after a change from the page).
+    woken: (Mutex<bool>, Condvar),
 }
 
 impl Tailscale {
     pub fn new(certs: Option<Arc<Certs>>, dir: PathBuf) -> Tailscale {
-        Tailscale { status: Mutex::default(), certs, dir, cert: Mutex::default(), whois: Arc::default(), seen: Mutex::default() }
+        Tailscale { status: Mutex::default(), certs, dir, cert: Mutex::default(), whois: Arc::default(), seen: Mutex::default(), woken: Default::default() }
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().unwrap().clone()
+        let mut s = self.status.lock().unwrap().clone();
+        s.user = super::polkit::current_user();
+        s
     }
 
     /// The names that reach the server with a real certificate: the
@@ -159,6 +172,59 @@ impl Tailscale {
         self.whois.lock().unwrap().get(&peer)?.owner.clone()
     }
 
+    /// Check again now, not at the next `CHECK_EVERY`.
+    pub fn wake(&self) {
+        *self.woken.0.lock().unwrap() = true;
+        self.woken.1.notify_all();
+    }
+
+    fn sleep(&self) {
+        let woken = self.woken.0.lock().unwrap();
+        let (mut woken, _) = self.woken.1.wait_timeout_while(woken, CHECK_EVERY, |w| !*w).unwrap();
+        *woken = false;
+    }
+
+    /// Make WebDE's user tailscaled's operator, so it can log in and get
+    /// certificates: `tailscale set --operator` as root, through pkexec
+    /// (its password prompt comes to the page, WebDE being the polkit
+    /// agent of its login session).
+    pub fn allow(&self) -> Result<(), String> {
+        let tailscale = find(COMMAND).ok_or("Tailscale isn't installed")?;
+        let user = super::polkit::current_user();
+        let r = run_program("pkexec", &[&tailscale.to_string_lossy(), "set", &format!("--operator={user}")], ALLOW_TIMEOUT);
+        self.wake();
+        r.map(|_| ())
+    }
+
+    /// Start logging the server in to Tailscale: the address of
+    /// Tailscale's login page, to open in the browser.
+    pub fn log_in(&self) -> Result<String, String> {
+        let url = read_status().login_url;
+        if !url.is_empty() {
+            return Ok(url);
+        }
+        // Runs until the login is done (or given up): in the background.
+        std::thread::spawn(|| {
+            if let Err(e) = run(&["login"], LOGIN_TIMEOUT) {
+                tracing::info!("tailscale login: {e}");
+            }
+        });
+        let started = Instant::now();
+        while started.elapsed() < LOGIN_URL_WAIT {
+            std::thread::sleep(Duration::from_millis(300));
+            let s = read_status();
+            if !s.login_url.is_empty() {
+                self.wake();
+                return Ok(s.login_url);
+            }
+            if s.state == "running" {
+                self.wake();
+                return Ok(String::new());
+            }
+        }
+        Err("Tailscale didn't give a login page. Try again, or run “tailscale login” on the server.".into())
+    }
+
     /// Read the state again, and get or renew the certificate when due.
     fn update(&self, on: bool) {
         if !on {
@@ -174,7 +240,8 @@ impl Tailscale {
             }
             *self.cert.lock().unwrap() = Cert::default();
         }
-        let wanted = status.state == "running" && status.https && !status.name.is_empty() && self.certs.is_some();
+        // (Without the operator's permission `tailscale cert` is refused.)
+        let wanted = status.state == "running" && status.https && status.operator && !status.name.is_empty() && self.certs.is_some();
         if wanted && self.cert.lock().unwrap().name.is_empty() {
             // Kept from before: in at once, renewed below.
             self.cert.lock().unwrap().name = status.name.clone();
@@ -260,8 +327,13 @@ pub(super) fn follow(server: Arc<Server>) {
         if server.tailscale.names(&server.listening.served()) != before {
             super::listen::write_state(&server);
         }
-        std::thread::sleep(CHECK_EVERY);
+        server.tailscale.sleep();
     }
+}
+
+/// A program's path, from PATH.
+fn find(program: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(program)).find(|p| p.is_file()))
 }
 
 /// Where the certificate for `name` is kept.
@@ -338,9 +410,13 @@ fn parse_whois(out: &[u8]) -> Option<Owner> {
 /// Run `tailscale ARGS`: its output, or what went wrong (its own words
 /// when it says).
 fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
-    let mut child = match Command::new(COMMAND).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+    run_program(COMMAND, args, timeout)
+}
+
+fn run_program(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
+    let mut child = match Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("not installed".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(if program == COMMAND { "not installed".into() } else { format!("{program} isn't installed") }),
         Err(e) => return Err(e.to_string()),
     };
     // Read while it runs: a full pipe would stop it.
@@ -360,7 +436,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
             Ok(None) if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("tailscale {} took over {}s", args[0], timeout.as_secs()));
+                return Err(format!("{program} {} took over {}s", args[0], timeout.as_secs()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(e.to_string()),
@@ -372,7 +448,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
         Ok(out)
     } else {
         let said = String::from_utf8_lossy(&err).trim().to_string();
-        Err(if said.is_empty() { format!("tailscale {} failed ({status})", args[0]) } else { said })
+        Err(if said.is_empty() { format!("{program} {} failed ({status})", args[0]) } else { said })
     }
 }
 
