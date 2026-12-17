@@ -2,7 +2,8 @@
 // src/session/slow.rs): as a notice while it lasts, and as the last one for
 // Settings.
 
-import type { Session, Slow, SlowCause } from '@webde/client';
+import { useEffect, useState } from 'react';
+import { api, type Session, type Slow, type SlowCause } from '@webde/client';
 import { Notice } from '../kit';
 
 /** It still counts as happening this long after (s): shown for a moment,
@@ -48,11 +49,38 @@ export function slowNow(s: Session | null): Slow | null {
 export const slowTitle = (w: Slow, s: Session | null = null) => sentence(w, words(s, w).now);
 export const slowShort = (w: Slow, s: Session | null = null) => `${words(s, w).short}${w.sure ? '' : ' (probably)'}`;
 
+/** A Tailscale relay as people can read it: a region's code (`fra`), or
+ * one of the tailnet's own devices. */
+export const relayName = (relay: string) => (relay === 'peer relay' ? 'another device of the tailnet' : `a Tailscale server (${relay})`);
+
+/** How often this browser's path over Tailscale is asked again (ms): it
+ * can change while connected (a direct path found, or lost). */
+const RELAY_CHECK_MS = 30_000;
+let relay: { at: number; via: string | null } = { at: 0, via: null };
+
+/** The Tailscale relay this browser goes through, if any: asked while
+ * the connection is what's slow. */
+function useRelay(asked: boolean): string | null {
+  const [via, setVia] = useState(relay.via);
+  useEffect(() => {
+    if (!asked || Date.now() - relay.at < RELAY_CHECK_MS) return;
+    relay.at = Date.now();
+    api.me().then((me) => { relay = { at: Date.now(), via: me.device.tailnet?.relay ?? null }; setVia(relay.via); }, () => {});
+  }, [asked]);
+  return asked ? via : null;
+}
+
 /** The slowdown going on, with what helps. Nothing while all is well. */
 export function SlowNotice({ s }: { s: Session | null }) {
   const w = slowNow(s);
+  const via = useRelay(w?.cause === 'network');
   if (!w) return null;
-  return <Notice tone="warning" title={slowTitle(w, s)}>{w.cause === 'app' && !w.sure ? APP_UNSURE : words(s, w).help}</Notice>;
+  return (
+    <Notice tone="warning" title={slowTitle(w, s)}>
+      {w.cause === 'app' && !w.sure ? APP_UNSURE : words(s, w).help}
+      {via && ` This connection goes through ${relayName(via)}: Tailscale found no direct path, and that’s slower.`}
+    </Notice>
+  );
 }
 
 /** The same, or else the last one, or that there was none. */

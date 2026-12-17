@@ -36,6 +36,10 @@ pub struct Config {
     /// Manage VPN connections through NetworkManager (server/vpn.rs) in
     /// Settings → Remote access. Off: WebDE never runs `nmcli`.
     pub network_manager: bool,
+    /// Only these tailnet users (their logins, `name@github`) may reach
+    /// WebDE over Tailscale, the login page included; they still log in.
+    /// Empty: anyone on the tailnet. Needs `tailscale` (server/tailscale.rs).
+    pub tailnet_users: Vec<String>,
     /// Apps launched when a session starts.
     pub apps: Vec<String>,
     pub session: Session,
@@ -463,6 +467,7 @@ impl Default for Config {
             tls_key: None,
             tailscale: true,
             network_manager: true,
+            tailnet_users: Vec::new(),
             apps: Vec::new(),
             session: Session::default(),
             keyboard: Keyboard::default(),
@@ -551,6 +556,9 @@ pub struct Cli {
     /// Manage VPN connections through NetworkManager in Settings [default: true]
     #[arg(long, env = "WEBDE_NETWORK_MANAGER", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub network_manager: Option<bool>,
+    /// Only these tailnet users may reach WebDE over Tailscale, comma-separated (name@github), none for anyone [default: anyone]
+    #[arg(long, env = "WEBDE_TAILNET_USERS", value_name = "LOGINS")]
+    pub tailnet_users: Option<String>,
     /// Config file: your choices, as Settings saves them [default: $XDG_CONFIG_HOME/webde/config.toml]
     #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
@@ -732,6 +740,7 @@ impl Cli {
         add("tls_key", "tls_key", val(&self.tls_key));
         add("tailscale", "tailscale", val(&self.tailscale));
         add("network_manager", "network_manager", val(&self.network_manager));
+        add("tailnet_users", "tailnet_users", self.tailnet_users.as_deref().map(|v| json!(parse_names(v))));
         add("apps", "apps", (!self.apps.is_empty()).then(|| json!(self.apps)));
         add("gpu", "session.gpu", val(&self.gpu));
         add("render_node", "session.render_node", val(&self.render_node));

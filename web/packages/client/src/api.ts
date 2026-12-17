@@ -155,6 +155,8 @@ export interface ServerConfig {
   tailscale: boolean;
   /** Manage VPN connections through NetworkManager. */
   network_manager: boolean;
+  /** Only these tailnet users may reach WebDE over Tailscale (empty: anyone). */
+  tailnet_users: string[];
   tls_cert: string | null;
   tls_key: string | null;
   apps: string[];
@@ -280,8 +282,10 @@ export interface DeviceInfo {
   method?: string;
   service?: string;
   expires: number;
-  /** Connected over Tailscale: whose device it is (from `tailscale whois`). */
-  tailnet: { user: string; device: string } | null;
+  /** Connected over Tailscale: whose device it is (from `tailscale whois`),
+   *  and the relay of Tailscale's it goes through (a region, like `fra`),
+   *  null when connected directly. */
+  tailnet: { user: string; device: string; relay: string | null } | null;
 }
 
 /** Tailscale on the server (Settings → Remote access). */

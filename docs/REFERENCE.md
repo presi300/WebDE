@@ -318,6 +318,8 @@ with `user`.
 | `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
 | `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
 | `networks` | `null` | network interfaces also served, at `listen`'s port (`[ "tailscale0" ]`, `[ "*" ]` for every network); `null` leaves it to Settings, set here it's locked there |
+| `tailscale.enable` | `false` | set Tailscale up for WebDE: `services.tailscale`, `tailscale.operator` as tailscaled's operator, and `networks` = `[ "tailscale0" ]` as a system default. HTTPS certificates are still turned on in the tailnet's admin console, and the server logged in once (Settings → Remote access) |
+| `tailscale.operator` | `user` | who WebDE runs as, to manage Tailscale (needed in mode `login`) |
 | `openFirewall` | `false` | open the port |
 | `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `settings` has `tls_cert`/`tls_key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
 | `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
@@ -398,6 +400,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see below) |
 | `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
 | `--network-manager[=BOOL]` | `WEBDE_NETWORK_MANAGER` | `network_manager` | `true` (Settings → Remote access lists and changes the server's VPN connections through NetworkManager. `false`: WebDE never runs `nmcli`) |
+| `--tailnet-users LOGINS` | `WEBDE_TAILNET_USERS` (comma-separated, `none` for anyone) | `tailnet_users` | anyone (browsers coming over Tailscale get in only as one of these tailnet users, `name@github`: see "Tailscale" below) |
 | `--tailscale[=BOOL]` | `WEBDE_TAILSCALE` | `tailscale` | `true` (use Tailscale where it's installed: see "Tailscale" below. `false`: WebDE never runs `tailscale`) |
 | `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
 | `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
@@ -485,7 +488,22 @@ your own). When the tailnet reaches WebDE (`networks` has `tailscale0`, or `list
 every address), login links list the `.ts.net` name first.
 
 For browsers on the tailnet, `tailscale whois` says whose device each one is; Settings →
-Devices & sign-in shows it.
+Devices & sign-in shows it, and whether Tailscale connects it directly or through one of
+its relay servers (DERP, a region like `fra`, from `tailscale status`; or a peer relay).
+A relayed path is slower: when the connection is what slows a session down, the
+slowdown notice says so.
+
+**Only some tailnet users** (`tailnet_users`, Settings → Remote access): browsers coming
+over Tailscale get in only when `tailscale whois` names one of these users (case doesn't
+matter); others get a "Not allowed here" page, the login page included. It's checked on
+top of logging in, never instead of it: a device isn't its person. It fails closed: an
+address Tailscale doesn't know, or `tailscale` off, is refused. A change that would shut
+out the browser making it (over the tailnet) is refused. Browsers not on the tailnet
+aren't affected. Answers are kept for 10 minutes; the first request from an address waits
+for `tailscale whois` (3 s at most).
+
+WireGuard's smaller packets (Tailscale's MTU is 1280) need nothing of WebDE's: the stream
+is TCP, which sizes its segments to the path by itself.
 
 Settings → Remote access sets it up step by step, ticking each off as it's done (here or
 elsewhere): install Tailscale (NixOS: `services.tailscale.enable = true;`), start it, let

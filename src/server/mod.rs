@@ -346,6 +346,21 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "307 Temporary Redirect", "text/plain", b"use https", &[("Location", &location)]);
     }
+    // Over the tailnet, with only some of its users allowed: others don't
+    // even get the login page.
+    if let Some(p) = peer.filter(|p| tailscale::on_tailnet(*p)) {
+        let users = lock_now(server).0.tailnet_users;
+        if let Err(e) = server.tailscale.admits(p, &users) {
+            consume(&mut stream, req.head_len)?;
+            let msg = e.replace('&', "&amp;").replace('<', "&lt;");
+            let page = format!(
+                "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
+                 <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Not allowed here</h2><p>{msg}.</p>\
+                 <p>Only some of the tailnet's users may use this WebDE (Settings → Remote access on the server).</p>"
+            );
+            return respond(&mut stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[]);
+        }
+    }
     let local = is_local(peer, &req);
     if req.path == "/login" {
         consume(&mut stream, req.head_len)?;
@@ -396,7 +411,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     if state != crate::login::access::State::Ok && !matches!(api.as_str(), "me" | "unlock" | "password") {
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
     }
-    let ctx = Ctx { local, state, config, status, lock };
+    let ctx = Ctx { local, peer, state, config, status, lock };
     serve_api(server, &mut stream, &req, &api, &device, &ctx)
 }
 
@@ -412,6 +427,8 @@ impl Server {
 /// What a request's device may do (see access.rs and password.rs).
 struct Ctx {
     local: bool,
+    /// The browser's address (its own, not a proxy's).
+    peer: Option<std::net::IpAddr>,
     state: crate::login::access::State,
     config: Config,
     status: crate::login::password::Status,

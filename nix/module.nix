@@ -133,6 +133,30 @@ in
       '';
     };
 
+    tailscale = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Set Tailscale up for WebDE: turns on `services.tailscale`, makes
+          `tailscale.operator` tailscaled's operator (so WebDE can log the
+          server in and get a real certificate for its MagicDNS name), and
+          serves WebDE on `tailscale0` by default (Settings can change that;
+          `networks` overrides it). HTTPS certificates still have to be
+          turned on in the tailnet's admin console (DNS → HTTPS
+          Certificates), and the server logged in once (Settings → Remote
+          access).
+        '';
+      };
+      operator = mkOption {
+        type = types.nullOr types.str;
+        default = cfg.user;
+        defaultText = lib.literalExpression "config.services.webde.user";
+        example = "alice";
+        description = "Who WebDE runs as, to manage Tailscale. Needed in mode `login`, where `user` isn't set.";
+      };
+    };
+
     networks = mkOption {
       type = types.nullOr (types.listOf types.str);
       default = null;
@@ -262,6 +286,17 @@ in
       # The polkit agent is WebDE's (see `mode`).
       security.polkit.enable = mkDefault true;
     }
+
+    (mkIf cfg.tailscale.enable {
+      assertions = [{
+        assertion = cfg.tailscale.operator != null;
+        message = "services.webde.tailscale.operator must be set: who WebDE runs as (mode \"login\" has no `user`).";
+      }];
+      services.tailscale.enable = true;
+      services.tailscale.extraSetFlags = lib.optional (cfg.tailscale.operator != null) "--operator=${cfg.tailscale.operator}";
+      # A system default, so Settings can still change it.
+      services.webde.settings.networks = mkDefault [ "tailscale0" ];
+    })
 
     (mkIf cfg.controllers.enable {
       hardware.uinput.enable = true;

@@ -35,6 +35,7 @@ if args[:2] == ["status", "--json"]:
         "Self": {{"DNSName": "{name}.", "TailscaleIPs": ["100.70.0.1", "fd7a:115c:a1e0::1"]}},
         "CertDomains": ["{name}"],
         "CurrentTailnet": {{"Name": "tester.github", "MagicDNSEnabled": True}},
+        "Peer": {{"phone": {{"CurAddr": "", "Relay": "fra", "TailscaleIPs": ["100.70.0.2"]}}}},
     }}))
 elif args[:2] == ["debug", "prefs"]:
     print(json.dumps({{"OperatorUser": state.get("operator", "")}}))

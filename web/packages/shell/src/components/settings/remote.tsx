@@ -11,7 +11,7 @@ import { api, getPath, toasts, type NetworkInfo, type TailscaleStatus, type VpnI
 import { Badge, Button, cls, Icon, Toggle } from '../../kit';
 import { confirmDialog } from '../ui';
 import { openSettings } from '../WebApps';
-import { serverToggle, useLabel } from './controls';
+import { serverLines, serverToggle, useLabel } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer } from './state';
 
@@ -396,6 +396,11 @@ export const remote: SettingDef[] = [
   {
     id: 'remote.tailscale', section: 'remote', group: 'Tailscale', scope: 'none', layout: 'bare', label: 'Set up Tailscale',
     words: 'vpn tailnet magicdns certificate https remote away login operator', Control: TailscaleSetup,
+  },
+  {
+    id: 'tailnet_users', section: 'remote', group: 'Tailscale', layout: 'stacked', label: 'Only these tailnet users',
+    description: 'Browsers coming over Tailscale get in only as one of these, as Tailscale knows them (one per line, like name@github). They still log in. Empty: anyone on the tailnet.',
+    words: 'allow allowlist whitelist restrict who people accounts whois login', ...serverLines('tailnet_users', 'name@github', 2),
   },
   {
     id: 'tailscale', section: 'remote', group: 'Tailscale', advanced: true, label: 'Use Tailscale',

@@ -2,6 +2,7 @@
 // isn't logged in sees instead of the desktop.
 
 import { useEffect, useState } from 'react';
+import { relayName } from '../Slowdown';
 import { Copy, KeyRound, Link, LockKeyhole, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
@@ -113,7 +114,7 @@ export function DeviceList() {
             <div className="k-weak">
               {d.kind === 'ticket' ? `as ${d.user || '?'} through ${serviceName(d.service)}${d.method ? ` (${d.method})` : ''}` : KIND[d.kind]}
               {d.browser && d.browser !== d.name ? ` · ${d.browser}` : ''} · last used {ago(d.last_seen)}
-              {d.tailnet && ` · on Tailscale as ${d.tailnet.device} (${d.tailnet.user})`}
+              {d.tailnet && ` · on Tailscale as ${d.tailnet.device} (${d.tailnet.user})${d.tailnet.relay ? `, relayed through ${relayName(d.tailnet.relay)}` : ''}`}
               {d.expires > 0 && ` · logged out ${until(d.expires)}`}
               {d.open > 0 && ` · ${d.open} session${d.open > 1 ? 's' : ''} open`}
             </div>

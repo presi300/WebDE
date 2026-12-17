@@ -9,6 +9,13 @@
 //! folder, and served to browsers that open the `.ts.net` name (tls.rs's
 //! `Certs`). The self-signed certificate stays for every other name.
 //!
+//! With `tailnet_users` set, browsers coming over the tailnet are only let
+//! in (to the login page too) when `tailscale whois` says they're one of
+//! those users: on top of logging in, never instead of it (a device isn't
+//! the person). It fails closed: unknown, or Tailscale off, is refused.
+//! And for each browser, whether Tailscale connects it directly or
+//! through one of its relays (slower), from `tailscale status`.
+//!
 //! `tailscale cert` needs tailscaled's permission: WebDE's user has to be
 //! its operator (`tailscale set --operator=USER`) or root.
 
@@ -52,6 +59,11 @@ const ALLOW_TIMEOUT: Duration = Duration::from_secs(300);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
 /// For Tailscale's login page's address, after starting a login.
 const LOGIN_URL_WAIT: Duration = Duration::from_secs(15);
+/// Checking a browser against `tailnet_users` waits this long for
+/// `tailscale whois` (the request waits too).
+const WHOIS_WAIT: Duration = Duration::from_secs(3);
+/// A refused address is logged once in this long, not at each request.
+const REFUSED_LOG_EVERY: Duration = Duration::from_secs(600);
 /// Who an address belongs to is asked again after this (a device can
 /// change hands, rarely).
 const WHOIS_FOR: Duration = Duration::from_secs(600);
@@ -84,6 +96,10 @@ pub struct Status {
     pub cert_error: String,
     /// What went wrong reading the state.
     pub error: String,
+    /// How each peer is connected, by its addresses: through which of
+    /// Tailscale's relays (a region, like `fra`), or `""` directly.
+    #[serde(skip)]
+    pub paths: HashMap<IpAddr, String>,
 }
 
 /// A tailnet address's owner.
@@ -93,12 +109,17 @@ pub struct Owner {
     pub user: String,
     /// The device's name on the tailnet.
     pub device: String,
+    /// Connected through a relay of Tailscale's (its region, like `fra`;
+    /// `peer relay` for one of the tailnet's own devices), not directly.
+    pub relay: Option<String>,
 }
 
 struct Asked {
     at: Instant,
     /// `None` while being asked, or when it isn't known.
     owner: Option<Owner>,
+    /// Asked (and answered, or not).
+    done: bool,
 }
 
 /// The certificate's progress.
@@ -121,11 +142,13 @@ pub struct Tailscale {
     seen: Mutex<HashMap<String, IpAddr>>,
     /// Set to check again at once (after a change from the page).
     woken: (Mutex<bool>, Condvar),
+    /// Addresses refused (`admits`), when last logged.
+    refused: Mutex<HashMap<IpAddr, Instant>>,
 }
 
 impl Tailscale {
     pub fn new(certs: Option<Arc<Certs>>, dir: PathBuf) -> Tailscale {
-        Tailscale { status: Mutex::default(), certs, dir, cert: Mutex::default(), whois: Arc::default(), seen: Mutex::default(), woken: Default::default() }
+        Tailscale { status: Mutex::default(), certs, dir, cert: Mutex::default(), whois: Arc::default(), seen: Mutex::default(), woken: Default::default(), refused: Mutex::default() }
     }
 
     pub fn status(&self) -> Status {
@@ -155,21 +178,59 @@ impl Tailscale {
         if whois.get(&peer).is_some_and(|a| a.at.elapsed() < WHOIS_FOR) {
             return;
         }
-        whois.insert(peer, Asked { at: Instant::now(), owner: None });
+        whois.insert(peer, Asked { at: Instant::now(), owner: None, done: false });
         let whois = self.whois.clone();
         std::thread::spawn(move || {
             let owner = run(&["whois", "--json", &peer.to_string()], RUN_TIMEOUT).ok().and_then(|out| parse_whois(&out));
             if owner.is_none() {
                 tracing::debug!("tailscale whois {peer}: not known");
             }
-            whois.lock().unwrap().insert(peer, Asked { at: Instant::now(), owner });
+            whois.lock().unwrap().insert(peer, Asked { at: Instant::now(), owner, done: true });
         });
+    }
+
+    /// Whose a tailnet address is, asking now (briefly) if it isn't known.
+    fn whois_now(&self, peer: IpAddr) -> Option<Owner> {
+        if let Some(a) = self.whois.lock().unwrap().get(&peer).filter(|a| a.done && a.at.elapsed() < WHOIS_FOR) {
+            return a.owner.clone();
+        }
+        let owner = run(&["whois", "--json", &peer.to_string()], WHOIS_WAIT).ok().and_then(|out| parse_whois(&out));
+        self.whois.lock().unwrap().insert(peer, Asked { at: Instant::now(), owner: owner.clone(), done: true });
+        owner
+    }
+
+    /// Whether a browser at `peer` may come in, when only `users` may
+    /// (empty: anyone). Off the tailnet: yes, it's not for this to say.
+    pub fn admits(&self, peer: IpAddr, users: &[String]) -> Result<(), String> {
+        let peer = peer.to_canonical();
+        if users.is_empty() || !on_tailnet(peer) {
+            return Ok(());
+        }
+        let r = if self.status.lock().unwrap().state == "off" {
+            Err("WebDE doesn't use Tailscale (the tailscale setting), so it can't tell who this is".to_string())
+        } else {
+            match self.whois_now(peer) {
+                Some(o) if users.iter().any(|u| u.trim().eq_ignore_ascii_case(&o.user)) => Ok(()),
+                Some(o) => Err(format!("{} isn't one of the tailnet users allowed here", o.user)),
+                None => Err("Tailscale doesn't say whose device this is".to_string()),
+            }
+        };
+        if let Err(e) = &r {
+            let mut logged = self.refused.lock().unwrap();
+            if logged.get(&peer).is_none_or(|t| t.elapsed() > REFUSED_LOG_EVERY) {
+                logged.insert(peer, Instant::now());
+                tracing::warn!("refused {peer} on the tailnet: {e}");
+            }
+        }
+        r
     }
 
     /// Whose device a logged-in device is, on the tailnet.
     pub fn owner(&self, device: &str) -> Option<Owner> {
         let peer = *self.seen.lock().unwrap().get(device)?;
-        self.whois.lock().unwrap().get(&peer)?.owner.clone()
+        let mut owner = self.whois.lock().unwrap().get(&peer)?.owner.clone()?;
+        owner.relay = self.status.lock().unwrap().paths.get(&peer).filter(|r| !r.is_empty()).cloned();
+        Some(owner)
     }
 
     /// Check again now, not at the next `CHECK_EVERY`.
@@ -377,8 +438,31 @@ fn parse_status(out: &[u8]) -> Status {
         login_url: text(&v["AuthURL"]),
         name,
         cert: "none".into(),
+        paths: paths(&v),
         ..Status::default()
     }
+}
+
+/// Each peer's path: through which relay, or `""` directly (it has a
+/// current address of its own).
+fn paths(status: &Value) -> HashMap<IpAddr, String> {
+    let mut out = HashMap::new();
+    for peer in status["Peer"].as_object().into_iter().flat_map(|m| m.values()) {
+        let s = |k: &str| peer[k].as_str().unwrap_or_default();
+        let path = if !s("CurAddr").is_empty() {
+            String::new()
+        } else if !s("PeerRelay").is_empty() {
+            "peer relay".into()
+        } else if !s("Relay").is_empty() {
+            s("Relay").to_string()
+        } else {
+            continue;
+        };
+        for ip in peer["TailscaleIPs"].as_array().into_iter().flatten().filter_map(|ip| ip.as_str()?.parse::<IpAddr>().ok()) {
+            out.insert(ip, path.clone());
+        }
+    }
+    out
 }
 
 /// From `tailscale debug prefs`: whether WebDE's user may change
@@ -404,7 +488,7 @@ fn parse_whois(out: &[u8]) -> Option<Owner> {
         .or_else(|| node["Name"].as_str()?.split('.').next())
         .unwrap_or_default()
         .to_string();
-    Some(Owner { user, device })
+    Some(Owner { user, device, relay: None })
 }
 
 /// Run `tailscale ARGS`: its output, or what went wrong (its own words
@@ -477,5 +561,11 @@ mod tests {
         assert_eq!((off.state.as_str(), off.https, off.login_url.as_str()), ("needslogin", false, "https://login.tailscale.com/a/x"));
         let o = parse_whois(br#"{"Node":{"Name":"phone.tail1.ts.net.","ComputedName":"phone"},"UserProfile":{"LoginName":"me@github"}}"#).unwrap();
         assert_eq!((o.user.as_str(), o.device.as_str()), ("me@github", "phone"));
+        let p = parse_status(
+            br#"{"BackendState":"Running","Peer":{"a":{"CurAddr":"","Relay":"fra","TailscaleIPs":["100.70.0.2"]},"b":{"CurAddr":"192.168.0.5:41641","Relay":"waw","TailscaleIPs":["100.70.0.3"]},
+                "c":{"CurAddr":"","Relay":"waw","PeerRelay":"100.70.0.9:7777","TailscaleIPs":["100.70.0.4"]}}}"#,
+        );
+        let path = |ip: &str| p.paths.get(&ip.parse().unwrap()).cloned();
+        assert_eq!((path("100.70.0.2"), path("100.70.0.3"), path("100.70.0.4")), (Some("fra".into()), Some(String::new()), Some("peer relay".into())));
     }
 }

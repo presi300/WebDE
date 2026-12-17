@@ -93,3 +93,21 @@ test.describe('VPNs', () => {
     expect(sent.conf).toBe(conf);
   });
 });
+
+test('a slow connection relayed by Tailscale says so', async ({ desktop }) => {
+  const { page } = desktop;
+  // This browser as the server would see it over a relayed tailnet path.
+  await page.route('**/api/me', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.device.tailnet = { user: 'tester@github', device: 'phone', relay: 'fra' };
+    await route.fulfill({ response, json });
+  });
+  await page.evaluate(() => {
+    const session = webde.manager.active as any;
+    session.said ??= session.onMessage.bind(session);
+    session.onMessage = (m: any) => session.said(m.t === 'net' ? { ...m, slow: { cause: 'network', sure: true, window: null, ago: 0 } } : m);
+  });
+  await desktop.openQuickSettings();
+  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('This connection goes through a Tailscale server (fra): Tailscale found no direct path');
+});

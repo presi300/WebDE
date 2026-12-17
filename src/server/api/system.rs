@@ -59,6 +59,28 @@ pub(super) fn config_info(server: &Server) -> Result<Value, String> {
 }
 
 /// Change your choices (a merge patch) and save them.
+/// Why a change would shut out the browser making it (over the tailnet,
+/// by `tailnet_users` or turning `tailscale` off), if it would.
+fn shuts_out(server: &Server, ctx: &Ctx, patch: &Value) -> Option<String> {
+    let peer = ctx.peer.filter(|p| crate::server::tailscale::on_tailnet(*p))?;
+    // A setting the change leaves out stays; null resets it to the default.
+    let users: Vec<String> = match patch.get("tailnet_users") {
+        Some(v) => serde_json::from_value(v.clone()).unwrap_or_default(),
+        None => ctx.config.tailnet_users.clone(),
+    };
+    if users.is_empty() {
+        return None;
+    }
+    let on = match patch.get("tailscale") {
+        Some(Value::Bool(b)) => *b,
+        // Reset: on, as by default.
+        Some(Value::Null) => true,
+        _ => ctx.config.tailscale,
+    };
+    let why = if !on { Err("WebDE wouldn't use Tailscale, so it couldn't tell who this browser is".to_string()) } else { server.tailscale.admits(peer, &users) };
+    why.err().map(|e| format!("That would shut out this browser: {e}."))
+}
+
 fn save_settings(server: &Server, patch: &Value) -> Result<(), (&'static str, String)> {
     let layers = Layers::load(&server.cli).map_err(|e| ("500 Internal Server Error", e))?;
     let user = layers.patched_user(patch).map_err(|e| {
@@ -93,7 +115,7 @@ pub(super) fn apps_cached() -> Vec<icons::App> {
 }
 
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
-    let Api { server, req, parts, body, .. } = *a;
+    let Api { server, req, parts, body, ctx, .. } = *a;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
         ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::server::cursors::themes()),
@@ -209,6 +231,9 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Ok(_) => return bad(stream, "expected a JSON object".into()),
                 Err(e) => return bad(stream, format!("invalid settings: {e}")),
             };
+            if let Some(e) = shuts_out(server, ctx, &patch) {
+                return json_response(stream, "400 Bad Request", &json!({"error": e}));
+            }
             if let Err((status, e)) = save_settings(server, &patch) {
                 return json_response(stream, status, &json!({"error": e}));
             }

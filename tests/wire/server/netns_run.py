@@ -29,14 +29,17 @@ def sh(*cmd):
     subprocess.run(cmd, check=True)
 
 
-def get(webde, path, source, host=SERVER, cookie=None):
+def get(webde, path, source, host=SERVER, cookie=None, method="GET", body=None):
     """A request from `source` (an address of this namespace) to `host`."""
     tls = ssl.create_default_context()
     tls.check_hostname = False
     tls.verify_mode = ssl.CERT_NONE
     c = http.client.HTTPSConnection(host, webde.port, context=tls, timeout=10, source_address=(source, 0))
     try:
-        c.request("GET", path, headers={"Host": f"{host}:{webde.port}", **({"Cookie": cookie} if cookie else {})})
+        headers = {"Host": f"{host}:{webde.port}", **({"Cookie": cookie} if cookie else {})}
+        if method != "GET":
+            headers |= {"X-WebDE": "1", "Origin": f"https://{host}:{webde.port}", "Content-Type": "application/json"}
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
         r = c.getresponse()
         return r.status, r.headers, r.read()
     finally:
@@ -102,7 +105,24 @@ def main(binary):
             devices = webde.get("/api/devices", cookie=webde.owner).body["devices"]
             return next((d["tailnet"] for d in devices if d["name"] == "Phone"), None)
         soon(lambda: owner() is not None, "whose device it is")
-        assert owner() == {"user": "tester@github", "device": "phone"}, owner()
+        assert owner() == {"user": "tester@github", "device": "phone", "relay": "fra"}, owner()
+
+        # Only some tailnet users: others don't even get the login page.
+        def only(users):
+            reply = webde.request("PATCH", "/api/config", {"tailnet_users": users}, cookie=webde.owner)
+            assert reply.status == 200, reply
+        only(["someone@else"])
+        status, _, body = get(webde, "/login", PHONE)
+        assert status == 403 and b"tester@github isn't one of the tailnet users" in body, (status, body[:300])
+        assert get(webde, "/api/me", PHONE, cookie=cookie)[0] == 403
+        only(["Tester@GitHub"])
+        assert get(webde, "/api/me", PHONE, cookie=cookie)[0] == 200, "case doesn't matter"
+        # From the phone itself, a list without it is refused.
+        status, _, body = get(webde, "/api/config", PHONE, cookie=cookie, method="PATCH", body={"tailnet_users": ["someone@else"]})
+        assert status == 400 and b"shut out this browser" in body, (status, body)
+        status, _, body = get(webde, "/api/config", PHONE, cookie=cookie, method="PATCH", body={"tailscale": False})
+        assert status == 400 and b"shut out this browser" in body, (status, body)
+        assert get(webde, "/api/me", PHONE, cookie=cookie)[0] == 200
     except BaseException:
         print(webde.output()[-3000:], file=sys.stderr)
         raise
