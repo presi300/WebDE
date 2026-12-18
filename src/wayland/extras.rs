@@ -129,7 +129,7 @@ impl KeyboardShortcutsInhibitHandler for State {
 impl XdgDialogHandler for State {
     fn modal_changed(&mut self, toplevel: ToplevelSurface, is_modal: bool) {
         if let Some(id) = self.win_for_surface(toplevel.wl_surface()) {
-            self.send_json(json!({"t": "modal", "id": id, "on": is_modal}));
+            self.send_to(id, json!({"t": "modal", "id": id, "on": is_modal}));
         }
     }
 }

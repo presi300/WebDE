@@ -98,7 +98,7 @@ impl SelectionHandler for State {
         let Some(mimes) = mimes else {
             // Cleared (e.g. the owning app quit): the browser should stop
             // assuming apps already have its text.
-            self.send_json(json!({"t": "clipboard_cleared"}));
+            self.viewer(self.who_uses()).send(json!({"t": "clipboard_cleared"}));
             return;
         };
         // This runs before smithay has recorded the new selection on the
@@ -106,7 +106,7 @@ impl SelectionHandler for State {
         // current dispatch is done.
         self.loop_handle.insert_idle(move |state| {
             let Some((mime, is_text)) = browser_mime(&mimes) else { return };
-            if state.web.is_none() {
+            if state.viewer(state.who_uses()).web.is_none() {
                 return;
             }
             let Ok((reader, writer)) = std::io::pipe() else { return };
@@ -142,7 +142,8 @@ impl State {
     /// Read clipboard data from `reader` (filled by an app) and send it to
     /// the browser. Reads on a thread so a slow app can't block us.
     fn forward_to_browser(&mut self, reader: std::io::PipeReader, mime: String, is_text: bool) {
-        let Some((_, tx)) = &self.web else { return };
+        // (A browser only lets the tab in front have its clipboard.)
+        let Some((_, tx)) = &self.viewer(self.who_uses()).web else { return };
         let tx = tx.clone();
         std::thread::spawn(move || {
             let mut data = Vec::new();
@@ -211,7 +212,7 @@ impl State {
             SelectionTarget::Clipboard => set_data_device_selection(&self.dh, &self.seat, mimes.clone(), ClipSource::X11),
             SelectionTarget::Primary => set_primary_selection(&self.dh, &self.seat, mimes.clone(), ClipSource::X11),
         }
-        if ty != SelectionTarget::Clipboard || self.web.is_none() {
+        if ty != SelectionTarget::Clipboard || self.viewer(self.who_uses()).web.is_none() {
             return;
         }
         let Some((mime, is_text)) = browser_mime(&mimes) else { return };

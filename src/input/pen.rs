@@ -29,7 +29,7 @@ use crate::session::state::State;
 /// A pen's state, as the page sends it (`x`/`y` like a pointer's motion).
 #[derive(Deserialize)]
 pub struct Sample {
-    id: u32,
+    pub id: u32,
     x: f64,
     y: f64,
     #[serde(default)]
@@ -135,7 +135,7 @@ impl State {
         };
         if !matches!(self.pen.way, Way::Tablet { .. }) {
             // Not the mouse's any more, whether it was the pen or a mouse.
-            browser::handle_msg(self, In::Leave);
+            browser::handle_msg(self, self.who_points(), In::Leave);
         }
         browser::raise_x11_under_pointer(self, s.id);
 
@@ -188,12 +188,12 @@ impl State {
             self.pen_away();
         }
         self.pen.way = Way::Mouse;
-        browser::handle_msg(self, In::Motion { id: s.id, x: s.x, y: s.y, dx: s.dx, dy: s.dy });
+        browser::handle_msg(self, self.who_sees(s.id), In::Motion { id: s.id, x: s.x, y: s.y, dx: s.dx, dy: s.dy });
         let was = std::mem::replace(&mut self.pen.buttons, s.buttons);
         for (bits, button) in MOUSE {
             let pressed = s.buttons & bits != 0;
             if pressed != (was & bits != 0) {
-                browser::handle_msg(self, In::Button { button, pressed });
+                browser::handle_msg(self, self.who_points(), In::Button { button, pressed });
             }
         }
     }
@@ -222,7 +222,7 @@ impl State {
         let time = self.time().max(self.pen.last_time);
         match std::mem::take(&mut self.pen.way) {
             Way::Tablet { tool, .. } => tool.proximity_out(time),
-            Way::Mouse => browser::handle_msg(self, In::Leave),
+            Way::Mouse => browser::handle_msg(self, self.who_points(), In::Leave),
             Way::Away => {}
         }
     }

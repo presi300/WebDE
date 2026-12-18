@@ -121,7 +121,11 @@ impl State {
             let id = lock.as_ref().and_then(|s| self.win_for_surface(s));
             tracing::debug!("pointer lock: {}", id.map_or("let go".into(), |id| format!("window {id}")));
             self.pointer.locked = lock;
-            self.send_json(json!({"t": "pointer_lock", "id": id, "on": id.is_some()}));
+            let off = json!({"t": "pointer_lock", "id": null, "on": false});
+            match id {
+                Some(id) => self.send_only(self.who_sees(id), json!({"t": "pointer_lock", "id": id, "on": true}), off),
+                None => self.send_only(None, off.clone(), off),
+            }
         }
     }
 

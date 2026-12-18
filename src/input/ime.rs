@@ -92,8 +92,11 @@ impl State {
         if want != self.ime.sent {
             self.ime.sent = want;
             match want {
-                Some((id, (x, y, w, h))) => self.send_json(json!({"t": "ime", "on": true, "id": id, "x": x, "y": y, "w": w, "h": h})),
-                None => self.send_json(json!({"t": "ime", "on": false})),
+                Some((id, (x, y, w, h))) => {
+                    let on = json!({"t": "ime", "on": true, "id": id, "x": x, "y": y, "w": w, "h": h});
+                    self.send_only(self.who_sees(id), on, json!({"t": "ime", "on": false}));
+                }
+                None => self.send_only(None, json!({"t": "ime", "on": false}), json!({"t": "ime", "on": false})),
             }
         }
     }

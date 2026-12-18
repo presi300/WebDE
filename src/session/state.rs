@@ -7,7 +7,7 @@
 //! Smaller protocols (decorations, dmabuf, activation, scaling…) live in
 //! `protocols.rs`.
 
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::json;
@@ -47,7 +47,6 @@ use smithay::{
     delegate_compositor, delegate_cursor_shape, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
     delegate_xdg_shell,
 };
-use tungstenite::Message;
 
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::xwayland_shell::XWaylandShellState;
@@ -56,7 +55,7 @@ use smithay::xwayland::{X11Surface, X11Wm, XWaylandClientData};
 use crate::wayland::focus::KbFocus;
 use crate::picture::{frame, pixels, surfaces};
 use crate::picture::gpu::Gpu;
-use crate::web;
+use crate::session::viewers::{OwnTab, Viewer};
 
 pub enum WinKind {
     Toplevel(ToplevelSurface),
@@ -112,6 +111,9 @@ pub struct Win {
     /// shown (has had a buffer since its last configure).
     pub sent_geo_layer: Option<serde_json::Value>,
     pub layer_shown: bool,
+    /// It's in this window's tab: its own id, or that of the window it hangs
+    /// off (see viewers.rs). None: on the desktop.
+    pub own_tab: Option<u32>,
 }
 
 impl Win {
@@ -153,8 +155,8 @@ pub struct State {
     pub pump_at: Option<std::time::Instant>,
     /// Virtual audio devices (None if there's no sound server).
     pub audio: Option<crate::sound::audio::Audio>,
-    /// The browser asked for audio (it can play it).
-    pub audio_wanted: bool,
+    /// The connection that asked for audio (it can play it).
+    pub audio_to: Option<u64>,
     /// The browser decodes Opus (it said so with `audio`).
     pub audio_opus: bool,
     /// Apps' notifications still open (oldest first), for viewers that
@@ -162,8 +164,6 @@ pub struct State {
     pub notifications: Vec<serde_json::Value>,
     /// The page's virtual desktops (see `In::Desks`), for the next page.
     pub desks: Option<serde_json::Value>,
-    /// The connected page shows this session.
-    pub visible: bool,
     /// The session's private D-Bus session bus.
     pub bus: Option<crate::services::dbus::Bus>,
     /// The mixer reports here when the sound devices are gone; they're set
@@ -246,10 +246,6 @@ pub struct State {
     /// The desktop: the screen without the shell's bars, where windows,
     /// popups and apps' own bars go. Not known to apps.
     pub desk_output: Output,
-    /// Device pixels per logical pixel the page draws at: its
-    /// devicePixelRatio times its resolution (Settings → Streaming), 0.25
-    /// to 4. Apps are told `output_scale()`.
-    pub scale: f64,
     pub cursor: CursorImageStatus,
     /// The icon of the drag in progress.
     pub dnd_icon: crate::wayland::dnd::DndIcon,
@@ -262,8 +258,6 @@ pub struct State {
     pub browser_drop: Option<crate::wayland::dnd::BrowserDrop>,
     /// Effective settings.
     pub config: crate::config::Config,
-    /// Bandwidth estimate and the browser's streaming preferences.
-    pub net: crate::picture::net::Net,
     pub slow: crate::session::slow::Slow,
     /// Encoder threads report finished jobs here.
     pub enc_done: smithay::reexports::calloop::channel::Sender<crate::picture::encoder::Done>,
@@ -292,8 +286,12 @@ pub struct State {
     pub xwayland_shell_state: XWaylandShellState,
     pub focused: Option<u32>,
 
-    /// The current browser connection (newest wins).
-    pub web: Option<(u64, mpsc::Sender<Message>)>,
+    /// The tab with the desktop, and the windows in tabs of their own (see
+    /// viewers.rs).
+    pub desk: Viewer,
+    pub own_tabs: Vec<OwnTab>,
+    /// The window whose own tab the user is at; none: at the desktop.
+    pub using: Option<u32>,
     /// This session's files in the runtime directory (removed on exit).
     pub session: crate::sessions::Own,
 }
@@ -313,22 +311,10 @@ impl State {
         });
     }
 
-    pub fn send_json(&mut self, v: serde_json::Value) {
-        if let Some((_, tx)) = &self.web {
-            let _ = tx.send(web::text(v.to_string()));
-        }
-    }
-
     /// Tell the page something failed (it shows the message).
     pub fn error_to_page(&self, msg: String) {
         if let Some(tx) = &self.to_page {
             let _ = tx.send(serde_json::json!({"t": "error", "msg": msg}));
-        }
-    }
-
-    pub fn send_binary(&mut self, b: Vec<u8>) {
-        if let Some((_, tx)) = &self.web {
-            let _ = tx.send(Message::Binary(b.into()));
         }
     }
 
@@ -372,12 +358,21 @@ impl State {
             hidden: false,
             sent_geo_layer: None,
             layer_shown: false,
+            own_tab: None,
         });
         id
     }
 
     /// The message that tells the browser a window exists.
     pub fn announce(&self, w: &Win) -> serde_json::Value {
+        let mut msg = self.announce_kind(w);
+        if w.own_tab == Some(w.id) {
+            msg["own_tab"] = true.into();
+        }
+        msg
+    }
+
+    fn announce_kind(&self, w: &Win) -> serde_json::Value {
         match &w.kind {
             WinKind::Toplevel(t) => {
                 let (title, app_id) = toplevel_title(t);
@@ -422,35 +417,35 @@ impl State {
         }
         w.ssd = ssd;
         if w.mapped {
-            self.send_json(json!({"t": "decorations", "id": id, "ssd": ssd}));
+            self.send_to(id, json!({"t": "decorations", "id": id, "ssd": ssd}));
         }
     }
 
     pub fn remove_window_by_id(&mut self, id: u32) {
-        if let Some(pos) = self.windows.iter().position(|w| w.id == id) {
-            let w = self.windows.remove(pos);
-            self.toplevel_drag_detach(&w.wl);
-            if w.mapped {
-                self.send_json(json!({"t": "destroy", "id": w.id}));
-            }
-            if self.focused == Some(w.id) {
-                self.focused = None;
-            }
+        let Some(pos) = self.windows.iter().position(|w| w.id == id) else { return };
+        if self.windows[pos].mapped {
+            self.window_gone(id);
         }
+        let w = self.windows.remove(pos);
+        self.toplevel_drag_detach(&w.wl);
+        if self.focused == Some(id) {
+            self.focused = None;
+        }
+        self.forget_focus(id);
+    }
+
+    /// A window that was shown isn't any more: tell whoever saw it.
+    fn window_gone(&mut self, id: u32) {
+        self.send_about(id, json!({"t": "destroy", "id": id}));
+        let pid = self.win(id).and_then(|w| self.pid_of(w));
+        self.own_tab_window_closed(id, pid);
     }
 
     pub fn remove_window(&mut self, surface: &WlSurface) {
         self.note_app_window(surface);
         self.app_window_closed(surface);
-        if let Some(pos) = self.windows.iter().position(|w| w.surface() == surface) {
-            let w = self.windows.remove(pos);
-            self.toplevel_drag_detach(&w.wl);
-            if w.mapped {
-                self.send_json(json!({"t": "destroy", "id": w.id}));
-            }
-            if self.focused == Some(w.id) {
-                self.focused = None;
-            }
+        if let Some(id) = self.windows.iter().find(|w| w.surface() == surface).map(|w| w.id) {
+            self.remove_window_by_id(id);
         }
     }
 
@@ -470,7 +465,7 @@ impl State {
 
     /// Send a window's frame callbacks, noting when.
     pub fn release_callbacks(&mut self, id: u32, now: std::time::Instant) {
-        let max_fps = self.net.prefs.max_fps;
+        let max_fps = self.viewer(self.who_sees(id)).net.prefs.max_fps;
         if let Some(w) = self.win_mut(id) {
             w.stream.called_back(now, max_fps);
         }
@@ -508,38 +503,29 @@ impl State {
         let full = self.win(self.root_of(parent)).is_some_and(|w| w.is_fullscreen());
         let output = if full { &self.output } else { &self.desk_output };
         let size = output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
-        let size = (size.to_f64().to_logical(self.output_scale())).to_i32_round();
+        let size = (size.to_f64().to_logical(self.desk.output_scale())).to_i32_round();
         // Target area expressed relative to the parent's geometry.
         let target = Rectangle::new((-origin.x, -origin.y).into(), size);
         positioner.get_unconstrained_geometry(target)
     }
 
-    /// The scale apps are told (the output's, and the preferred
-    /// fractional scale): the session's, but never below 1. Below 1 (Settings
-    /// → Streaming → Resolution) apps draw at 1× and their frames are scaled
-    /// down when composed (frame.rs, averaging): apps get scales below 1
-    /// wrong (VSCode's Electron drew at 0.75 without saying so through its
-    /// viewport, so its window came out small and its clicks were off).
-    pub fn output_scale(&self) -> f64 {
-        self.scale.max(1.0)
-    }
-
     /// Tell a surface about our output and its preferred scale.
     pub fn update_surface_scale(&self, surface: &WlSurface) {
         self.output.enter(surface);
-        let scale = self.output_scale();
+        let scale = self.viewer_of(surface).output_scale();
         with_states(surface, |states| {
             send_surface_state(surface, states, scale.ceil() as i32, Transform::Normal);
             with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
         });
     }
 
-    /// Send the current cursor to the browser.
+    /// Send the current cursor to the page the pointer is in.
     pub fn send_cursor(&mut self) {
+        let who = self.who_points();
         match self.cursor.clone() {
-            CursorImageStatus::Hidden => self.send_json(json!({"t": "cursor", "name": "none"})),
+            CursorImageStatus::Hidden => self.viewer(who).send(json!({"t": "cursor", "name": "none"})),
             // Named cursors (cursor-shape-v1) map 1:1 to CSS cursor names.
-            CursorImageStatus::Named(icon) => self.send_json(json!({"t": "cursor", "name": icon.name()})),
+            CursorImageStatus::Named(icon) => self.viewer(who).send(json!({"t": "cursor", "name": icon.name()})),
             // A client-drawn cursor: send the pixels.
             CursorImageStatus::Surface(s) => {
                 let hotspot = with_states(&s, |st| {
@@ -550,9 +536,9 @@ impl State {
                 let hotspot = hotspot.to_f64().upscale(times).to_i32_round();
                 match frame::compose(&s, times, self.gpu.as_mut()) {
                     Some((img, _)) if img.w <= 256 && img.h <= 256 => {
-                        self.send_binary(pixels::encode_cursor(&img, hotspot));
+                        self.viewer(who).send_binary(pixels::encode_cursor(&img, hotspot));
                     }
-                    _ => self.send_json(json!({"t": "cursor", "name": "default"})),
+                    _ => self.viewer(who).send(json!({"t": "cursor", "name": "default"})),
                 }
                 self.send_frame_callbacks_tree(&s);
             }
@@ -688,9 +674,10 @@ impl CompositorHandler for State {
     fn commit(&mut self, surface: &WlSurface) {
         // A frame of a window that's streaming: let its app start on the
         // next one now (see `WinStream::early_callback`).
-        if self.web.is_some() && self.visible
-            && let Some(id) = self.win_for_surface(surface) {
-            let (max_fps, in_flight, now) = (self.net.prefs.max_fps, self.net.in_flight(), std::time::Instant::now());
+        if let Some(id) = self.win_for_surface(surface)
+            && let view = self.viewer(self.who_sees(id))
+            && view.out().is_some() {
+            let (max_fps, in_flight, now) = (view.net.prefs.max_fps, view.net.in_flight(), std::time::Instant::now());
             if self.win(id).is_some_and(|w| w.mapped && !w.hidden && w.stream.early_callback(max_fps, in_flight, now)) {
                 self.release_callbacks(id, now);
             }
@@ -771,7 +758,7 @@ impl State {
     /// no frames to wait for: whatever its app queued can follow.
     fn shown_at_once(&mut self, surface: &WlSurface) {
         let now = std::time::Instant::now();
-        let shown = crate::picture::stream::Shown { at: now, seq: self.timing.refreshes(now, self.net.prefs.max_fps) };
+        let shown = crate::picture::stream::Shown { at: now, seq: self.timing.refreshes(now, self.desk.net.prefs.max_fps) };
         self.content_taken(surface, Some(shown));
         self.queue_pump();
     }
@@ -830,16 +817,16 @@ impl State {
             w.stream.reset();
             self.app_window_shown(id);
             crate::session::layout::match_window(self, id);
-            let msg = self.announce(self.win(id).unwrap());
+            self.own_tab_take(id);
+            self.send_new(id);
             tracing::debug!("window {id} announced");
-            self.send_json(msg);
             self.win_mut(id).unwrap().icon_key = None;
             self.refresh_icon(id);
         } else if !has_buffer && was_mapped {
             w.mapped = false;
             let wl = w.wl.clone();
             self.toplevel_drag_detach(&wl);
-            self.send_json(json!({"t": "destroy", "id": id}));
+            self.window_gone(id);
         }
     }
 }
@@ -903,7 +890,7 @@ impl XdgShellHandler for State {
         if let Some(Win { kind: WinKind::Popup { geo: g, .. }, .. }) = self.win_mut(id) {
             *g = geo;
         }
-        self.send_json(json!({"t": "popup_moved", "id": id, "x": geo.loc.x, "y": geo.loc.y}));
+        self.send_to(id, json!({"t": "popup_moved", "id": id, "x": geo.loc.x, "y": geo.loc.y}));
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -927,7 +914,7 @@ impl XdgShellHandler for State {
         // (Before it's shown, the page hears it with the window.)
         if let Some(id) = self.win_for_surface(surface.wl_surface()).filter(|id| self.win(*id).is_some_and(|w| w.mapped)) {
             let parent = surface.parent().and_then(|p| self.win_for_surface(&p));
-            self.send_json(json!({"t": "parent", "id": id, "parent": parent}));
+            self.send_about(id, json!({"t": "parent", "id": id, "parent": parent}));
         }
     }
 
@@ -943,13 +930,13 @@ impl XdgShellHandler for State {
     // start interactive moves/resizes; the browser owns those, so forward.
     fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, _serial: Serial) {
         if let Some(id) = self.win_for_surface(surface.wl_surface()) {
-            self.send_json(json!({"t": "move_request", "id": id}));
+            self.send_to(id, json!({"t": "move_request", "id": id}));
         }
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, _serial: Serial, edges: xdg_toplevel::ResizeEdge) {
         if let Some(id) = self.win_for_surface(surface.wl_surface()) {
-            self.send_json(json!({"t": "resize_request", "id": id, "edges": u32::from(edges)}));
+            self.send_to(id, json!({"t": "resize_request", "id": id, "edges": u32::from(edges)}));
         }
     }
 
@@ -979,14 +966,15 @@ impl State {
     /// desktop minus the web title bar.
     pub fn desktop_bounds(&self) -> Size<i32, Logical> {
         let size = self.desk_output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
-        let size = size.to_f64().to_logical(self.output_scale()).to_i32_round::<i32>();
+        let size = size.to_f64().to_logical(self.desk.output_scale()).to_i32_round::<i32>();
         (size.w, (size.h - crate::session::browser::TITLEBAR_H).max(1)).into()
     }
 
     fn send_title(&mut self, t: &ToplevelSurface) {
-        if let Some(id) = self.win_for_surface(t.wl_surface()) {
+        // (Before it's shown, the page hears it with the window.)
+        if let Some(id) = self.win_for_surface(t.wl_surface()).filter(|id| self.win(*id).is_some_and(|w| w.mapped)) {
             let (title, app_id) = toplevel_title(t);
-            self.send_json(json!({"t": "title", "id": id, "title": title, "app_id": app_id}));
+            self.send_about(id, json!({"t": "title", "id": id, "title": title, "app_id": app_id}));
             self.refresh_icon(id);
         }
     }
@@ -995,7 +983,7 @@ impl State {
         if let Some(id) = self.win_for_surface(t.wl_surface()) {
             let w = self.win_mut(id).unwrap();
             if w.mapped {
-                self.send_json(json!({"t": kind, "id": id, "on": on}));
+                self.send_to(id, json!({"t": kind, "id": id, "on": on}));
             } else if kind == "fullscreen_request" {
                 w.want_fullscreen = on;
             } else if kind == "maximize_request" {
@@ -1095,8 +1083,10 @@ impl State {
         msg.push(icon.mime.len() as u8);
         msg.extend_from_slice(icon.mime.as_bytes());
         msg.extend_from_slice(&icon.data);
-        if let Some((_, tx)) = &self.web {
-            let _ = tx.send(tungstenite::Message::Binary(msg.into()));
+        let who = self.who_sees(id);
+        if self.win(id).is_some_and(|w| w.own_tab == Some(id)) {
+            self.desk.send_binary(msg.clone());
         }
+        self.viewer(who).send_binary(msg);
     }
 }

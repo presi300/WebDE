@@ -11,6 +11,7 @@ use crate::picture::net::Net;
 use crate::picture::{frame, pixels, surfaces};
 use crate::picture::frame_log::WaitsFor;
 use crate::session::state::{State, Win, input_bbox, size_limits, window_geometry};
+use crate::session::viewers::viewer;
 
 /// A window nobody can see may draw this often: enough for its app to stay
 /// alive without spending the CPU.
@@ -84,26 +85,28 @@ fn pump_once(state: &mut State) {
     if state.pointer.locked.is_some() {
         state.update_pointer_constraint();
     }
-    // Hidden or no viewer: windows run (their frame callbacks are
-    // released) but aren't composed or sent.
-    let out = state.web.as_ref().filter(|_| state.visible).map(|(_, tx)| tx.clone());
-    let screen_scale = state.scale;
     let now = std::time::Instant::now();
-    let max_fps = state.net.prefs.max_fps;
-    let max_in_flight = state.net.in_flight();
-    let refine_after = WinStream::refine_delay(&state.net.prefs, &state.net);
     let render_node = state.gpu.as_ref().map(|g| g.path.to_string_lossy().into_owned()).unwrap_or_else(|| "/dev/dri/renderD128".into());
     let ids: Vec<u32> = state.windows.iter().map(|w| w.id).collect();
     // Earliest frame slot a waiting window needs.
     let mut wake: Option<std::time::Instant> = None;
     for id in ids {
+        let who = state.who_sees(id);
+        let view = state.viewer(who);
+        // Hidden or no viewer: windows run (their frame callbacks are
+        // released) but aren't composed or sent.
+        let out = view.out();
+        let screen_scale = view.scale;
+        let max_fps = view.net.prefs.max_fps;
+        let max_in_flight = view.net.in_flight();
+        let refine_after = WinStream::refine_delay(&view.net.prefs, &view.net);
         let Some(w) = state.win_mut(id) else { continue };
         let root = w.wl.clone();
         if let Some(t) = surfaces::free_spent_paced(&root, &mut w.stream.last_freed, crate::picture::stream::refresh(max_fps), now) {
             wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
         }
         let Some(w) = state.win(id) else { continue };
-        let Some(out) = out.clone().filter(|_| w.mapped) else {
+        let Some(out) = out.filter(|_| w.mapped) else {
             if w.dirty {
                 // At the frame rate cap, though nobody looks: apps that draw
                 // whenever they may would otherwise never rest.
@@ -178,11 +181,11 @@ fn pump_once(state: &mut State) {
             continue;
         }
         let mut pre: Vec<Message> = Vec::new();
-        let on_the_way: usize = state.windows.iter().map(|w| w.stream.on_the_way()).sum();
-        if let Some(n) = state.net.probe(now, on_the_way) {
+        let on_the_way = state.on_the_way(who);
+        if let Some(n) = state.viewer_mut(who).net.probe(now, on_the_way) {
             pre.push(crate::web::text(json!({"t": "ping", "n": n}).to_string()));
         }
-        let (net, enc_done, start) = (&state.net, state.enc_done.clone(), state.start);
+        let (net, enc_done, start) = (&viewer(&state.desk, &state.own_tabs, who).net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
         let fullscreen = w.is_fullscreen();
         let game = is_game(w);
@@ -424,7 +427,7 @@ pub fn frame_encoded(state: &mut State, d: crate::picture::encoder::Done) {
 
 /// Owed frame callbacks go out once the window may send again.
 pub(super) fn release_window(state: &mut State, id: u32) {
-    let max_in_flight = state.net.in_flight();
+    let max_in_flight = state.viewer(state.who_sees(id)).net.in_flight();
     let Some(w) = state.win_mut(id) else { return };
     if w.hidden {
         return; // paced in pump_frames

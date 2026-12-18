@@ -12,6 +12,7 @@ pub mod pump;
 pub mod restart;
 pub mod slow;
 pub mod state;
+pub mod viewers;
 pub mod watchdog;
 
 use std::time::{Duration, Instant};
@@ -199,20 +200,25 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
 
     // Link statistics for the page (settings / status display).
     handle.insert_source(Timer::from_duration(NET_STATS_EVERY), |_, _, state| {
-        if state.web.is_some() {
-            let now = Instant::now();
-            if state.windows.iter().all(|w| w.stream.unacked() == 0) {
-                state.net.idle();
+        let now = Instant::now();
+        let everyone: Vec<viewers::Who> = std::iter::once(None).chain((0..state.own_tabs.len()).map(Some)).collect();
+        let watched: Vec<bool> = everyone.iter().filter(|who| state.viewer(**who).out().is_some()).map(|who| state.viewer(*who).net.congested).collect();
+        if watched.is_empty() {
+            state.slow.unwatched();
+        } else {
+            state.slow.tick(now, watched.contains(&true), state.gpu.as_ref().map(|g| g.path.as_path()));
+        }
+        for who in everyone {
+            if state.viewer(who).web.is_none() {
+                continue;
             }
-            if state.visible {
-                state.slow.tick(now, state.net.congested, state.gpu.as_ref().map(|g| g.path.as_path()));
-            } else {
-                state.slow.unwatched();
+            if state.windows.iter().all(|w| state.who_sees(w.id) != who || w.stream.unacked() == 0) {
+                state.viewer_mut(who).net.idle();
             }
-            let mut stats = state.net.stats();
+            let mut stats = state.viewer(who).net.stats();
             stats["t"] = "net".into();
             stats["slow"] = state.slow.report(now);
-            state.send_json(stats);
+            state.viewer(who).send(stats);
         }
         TimeoutAction::ToDuration(NET_STATS_EVERY)
     })?;
@@ -277,7 +283,6 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         seat,
         output,
         desk_output,
-        scale: 1.0,
         cursor: smithay::input::pointer::CursorImageStatus::default_named(),
         dnd_icon: None,
         ime: Default::default(),
@@ -295,17 +300,18 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         x11_told: 1.0,
         x11_scaled: None,
         xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh),
-        web: None,
+        desk: viewers::Viewer::new(net::Net::new(config.stream.clone())),
+        own_tabs: Vec::new(),
+        using: None,
         audio: None,
         audio_lost: None,
         audio_restarts: Default::default(),
         launched: Default::default(),
         restore: None,
-        audio_wanted: false,
+        audio_to: None,
         audio_opus: false,
         notifications: Vec::new(),
         desks: None,
-        visible: true,
         bus: None,
         portal_events: None,
         bus_restarts: Default::default(),
@@ -323,7 +329,6 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         pointer: Default::default(),
         pen: Default::default(),
         x11_grab: None,
-        net: net::Net::new(config.stream.clone()),
         slow: Default::default(),
         enc_done,
         config,

@@ -254,12 +254,15 @@ class Session:
     def wait_running(self):
         until(lambda: self.info().get("state") == "running", 30, f"session {self.id} to run")
 
-    def connect(self, cookie=None):
+    def connect(self, cookie=None, window=None, hello=True):
         """Connect as a page does (which takes the session over from a page
-        connected before)."""
+        connected before). `window`: as that window's own tab, which leaves
+        the desktop's page alone. `hello`: wait for the session's."""
         cookie = cookie or self.webde.owner
-        page = Page(WebSocket(self.webde.port, f"/s/{self.id}", cookie, self.webde.tls), f"{self.webde.folder}/apps/{self.id}")
-        page.say_hello()
+        path = f"/s/{self.id}" + (f"?window={window}" if window else "")
+        page = Page(WebSocket(self.webde.port, path, cookie, self.webde.tls), f"{self.webde.folder}/apps/{self.id}")
+        if hello:
+            page.say_hello()
         return page
 
     def kill(self):

@@ -106,7 +106,7 @@ fn retry_audio(state: &mut State, tries: u32) {
     let _ = state.loop_handle.insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
         if crate::session::start_audio(state) {
             tracing::info!("the session's sound devices are back");
-            if state.audio_wanted
+            if state.audio_to.is_some()
                 && let Some(a) = &mut state.audio {
                 a.start_capture();
             }

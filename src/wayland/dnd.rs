@@ -76,7 +76,7 @@ impl State {
             },
             None => out.extend_from_slice(&[0; 16]),
         }
-        self.send_binary(out);
+        self.viewer(self.who_points()).send_binary(out);
     }
 }
 
@@ -84,7 +84,7 @@ impl ClientDndGrabHandler for State {
     fn started(&mut self, source: Option<WlDataSource>, icon: Option<WlSurface>, _seat: Seat<Self>) {
         tracing::debug!("drag started");
         self.dnd_icon = icon.map(|s| (s, Point::default()));
-        self.send_json(json!({"t": "dnd", "on": true}));
+        self.viewer(self.who_points()).send(json!({"t": "dnd", "on": true}));
         self.send_dnd_icon();
         self.toplevel_drag_started(source.as_ref());
     }
@@ -93,7 +93,7 @@ impl ClientDndGrabHandler for State {
         tracing::debug!("drag ended (accepted: {validated})");
         self.dnd_icon = None;
         self.toplevel_drag_ended();
-        self.send_json(json!({"t": "dnd", "on": false}));
+        self.viewer(self.who_points()).send(json!({"t": "dnd", "on": false}));
         self.send_dnd_icon();
     }
 }

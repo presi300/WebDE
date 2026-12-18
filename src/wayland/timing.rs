@@ -96,7 +96,7 @@ impl State {
     /// anybody seeing it): say so to its app, and let its next queued frame
     /// follow. `resume_queued` must run afterwards.
     pub fn content_taken(&mut self, root: &WlSurface, shown: Option<Shown>) {
-        let refresh = refresh(self.net.prefs.max_fps);
+        let refresh = refresh(self.viewer_of(root).net.prefs.max_fps);
         for (s, _) in surfaces::surface_tree(root) {
             let (feedback, barrier) = with_states(&s, |st| {
                 (

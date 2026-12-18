@@ -132,7 +132,7 @@ impl State {
     /// The scale X11 should be at: what Wayland apps are told too (Settings →
     /// Streaming → Resolution included).
     fn x11_scale_wanted(&self) -> f64 {
-        if self.config.session.sharp_x11 { self.output_scale() } else { 1.0 }
+        if self.config.session.sharp_x11 { self.desk.output_scale() } else { 1.0 }
     }
 
     /// Whether X has to keep the scale it's at, and with it its screen's size
@@ -493,7 +493,7 @@ impl XwmHandler for State {
         if (x.is_some() || y.is_some())
             && let Some(id) = self.win_for_x11(&window) {
             self.win_mut(id).unwrap().pos = g.loc;
-            self.send_json(json!({"t": "set_position", "id": id, "x": g.loc.x, "y": g.loc.y}));
+            self.send_to(id, json!({"t": "set_position", "id": id, "x": g.loc.x, "y": g.loc.y}));
         }
     }
 
@@ -501,7 +501,7 @@ impl XwmHandler for State {
         // Override-redirect windows move themselves.
         if window.is_override_redirect()
             && let Some(id) = self.win_for_x11(&window) {
-            self.send_json(json!({"t": "override_moved", "id": id, "x": g.loc.x, "y": g.loc.y}));
+            self.send_to(id, json!({"t": "override_moved", "id": id, "x": g.loc.x, "y": g.loc.y}));
         }
     }
 
@@ -509,7 +509,7 @@ impl XwmHandler for State {
         let Some(id) = self.win_for_x11(&window) else { return };
         match property {
             WmWindowProperty::Title | WmWindowProperty::Class => {
-                self.send_json(json!({"t": "title", "id": id, "title": window.title(), "app_id": window.class()}));
+                self.send_about(id, json!({"t": "title", "id": id, "title": window.title(), "app_id": window.class()}));
                 self.refresh_icon(id);
             }
             WmWindowProperty::MotifHints if !window.is_override_redirect() => {
@@ -544,13 +544,13 @@ impl XwmHandler for State {
 
     fn resize_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32, edge: ResizeEdge) {
         if let Some(id) = self.win_for_x11(&window) {
-            self.send_json(json!({"t": "resize_request", "id": id, "edges": edges_to_bits(edge)}));
+            self.send_to(id, json!({"t": "resize_request", "id": id, "edges": edges_to_bits(edge)}));
         }
     }
 
     fn move_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32) {
         if let Some(id) = self.win_for_x11(&window) {
-            self.send_json(json!({"t": "move_request", "id": id}));
+            self.send_to(id, json!({"t": "move_request", "id": id}));
         }
     }
 
@@ -601,7 +601,7 @@ impl State {
         if let Some(id) = self.win_for_x11(window) {
             let w = self.win_mut(id).unwrap();
             if w.mapped {
-                self.send_json(json!({"t": kind, "id": id, "on": on}));
+                self.send_to(id, json!({"t": kind, "id": id, "on": on}));
             } else if kind == "fullscreen_request" {
                 w.want_fullscreen = on;
             } else if kind == "maximize_request" {

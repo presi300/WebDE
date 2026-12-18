@@ -36,6 +36,8 @@ Commands:
   close-stripes      closes it
   big                a second window that's full screen before it's shown
   close-big          closes it
+  swap               hides the main window and opens the one `big` does, as
+                     games do to go full screen
   maximize, unmaximize, fullscreen, unfullscreen, minimize
   present            asks to come to the front, with no user input behind it
   notify             a notification with a "default" action; when it's
@@ -332,6 +334,7 @@ COMMANDS = {
     "close-stripes": lambda: stripes.destroy(),
     "big": open_big,
     "close-big": lambda: big.destroy(),
+    "swap": lambda: (win.hide(), GLib.timeout_add(300, open_big)),
     "active": active,
     "blink": blink,
     "launcher": open_launcher,

@@ -136,7 +136,7 @@ impl XdgActivationHandler for State {
         let from_input = data.serial.as_ref().zip(enter).is_some_and(|((serial, _), enter)| serial.is_no_older_than(&enter));
         let after_click = self.shell_click.is_some_and(|c| data.timestamp >= c && data.timestamp.duration_since(c) < SHELL_CLICK_GRACE);
         if from_input || after_click {
-            self.send_json(json!({"t": "activate", "id": id}));
+            self.send_about(id, json!({"t": "activate", "id": id}));
         } else {
             tracing::debug!("window {id}: activation refused (not asked for by the user)");
         }
@@ -147,7 +147,7 @@ impl XdgActivationHandler for State {
 
 impl FractionalScaleHandler for State {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let scale = self.output_scale();
+        let scale = self.viewer_of(&surface).output_scale();
         with_states(&surface, |states| with_fractional_scale(states, |fs| fs.set_preferred_scale(scale)));
     }
 }

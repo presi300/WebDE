@@ -53,7 +53,7 @@ impl State {
         let Some((surface, ..)) = self.active_drag().and_then(|d| d.window.clone()) else { return };
         if let Some(id) = self.win_for_surface(&surface).filter(|id| self.win(*id).is_some_and(|w| w.mapped)) {
             let at = self.dragged_at(&surface);
-            self.send_json(json!({"t": "drag_window", "id": id, "drag": at}));
+            self.send_to(id, json!({"t": "drag_window", "id": id, "drag": at}));
         }
     }
 

@@ -16,7 +16,6 @@ use smithay::output::{Mode, Scale};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 use smithay::wayland::compositor::{SurfaceAttributes, with_states};
-use tungstenite::Message;
 
 use crate::picture::surfaces;
 use crate::session::launch::spawn_app;
@@ -24,6 +23,7 @@ use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
 use crate::session::state::{State, WinKind};
+use crate::session::viewers::Who;
 use crate::web::WebEvent;
 
 /// Height of the web-drawn title bar (must match TITLEBAR_H in session/types.ts).
@@ -49,24 +49,27 @@ pub fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<
 
 pub fn handle(state: &mut State, ev: WebEvent) {
     match ev {
-        WebEvent::Connected(conn, tx) => {
-            tracing::info!("browser connected ({conn})");
-            // Newest connection wins. Tell the old one so it doesn't
-            // reconnect and kick us off in turn; dropping its sender then
-            // closes it.
-            if let Some((_, old)) = state.web.take() {
-                let _ = old.send(crate::web::text(json!({"t": "replaced"}).to_string()));
+        WebEvent::Connected(conn, tx, Some(window)) => {
+            tracing::info!("browser connected ({conn}), for window {window}");
+            if state.own_tab_connected(window, conn, tx)
+                && let Some(who) = state.who(conn) {
+                let mut hello = hello(state);
+                hello["window"] = window.into();
+                state.viewer(who).send(hello);
+                state.show_all(who);
+                // Opened by the user just now, so in front.
+                state.use_viewer(who);
+                state.queue_pump();
             }
-            state.web = Some((conn, tx));
-            state.visible = true;
-            // A new viewer: fresh estimate; it sends its caps and settings.
-            state.net = crate::picture::net::Net::new(state.config.stream.clone());
+        }
+        WebEvent::Connected(conn, tx, None) => {
+            tracing::info!("browser connected ({conn})");
+            if state.audio_to.is_some_and(|c| state.desk.is(c)) {
+                stop_sound(state);
+            }
+            state.desk_connected(conn, tx);
             state.slow.unwatched();
-            // Uncompressed until it says it decodes Opus.
-            state.audio_opus = false;
-            sound_format(state);
-            state.send_json(json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
-                "app_shortcuts_problem": crate::services::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())}));
+            state.send_json(hello(state));
             // Before the windows, which say which desktop they're on.
             if let Some(d) = &state.desks {
                 state.send_json(json!({"t": "desks", "s": d}));
@@ -87,49 +90,36 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 p.send(crate::services::portal::Cmd::Refresh);
             }
             // The page that had the session took its controllers along.
-            state.pads.clear();
-            // A new page decides afresh what can be seen.
-            let ids: Vec<u32> = state.windows.iter().filter(|w| w.hidden).map(|w| w.id).collect();
-            for id in ids {
-                set_hidden(state, id, false);
+            if state.using.is_none() {
+                state.pads.clear();
             }
-            // Resend the whole world.
-            let mut msgs = Vec::new();
-            for w in state.windows.iter_mut() {
-                w.stream.reset();
-                w.canvas = Default::default();
-                w.sent_geo = None;
-                w.dirty = true;
-            }
-            for w in state.windows.iter().filter(|w| w.mapped) {
-                msgs.push(state.announce(w));
-            }
-            for m in msgs {
-                state.send_json(m);
-            }
-            if let Some(id) = state.focused {
+            // Resend the whole world. (A new page decides afresh what can
+            // be seen.)
+            state.show_all(None);
+            if let Some(id) = state.desk.focused {
                 state.send_json(json!({"t": "focused", "id": id}));
             }
         }
         WebEvent::Closed(conn) => {
-            if state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
-                tracing::info!("browser disconnected");
-                state.web = None;
-                state.audio_wanted = false;
-                state.audio_opus = false;
+            let Some(who) = state.who(conn) else { return };
+            tracing::info!("browser disconnected ({conn})");
+            if state.audio_to == Some(conn) {
+                stop_sound(state);
+            }
+            if state.who_uses() == who {
                 // Its controllers went with it.
                 state.pads.clear();
                 state.browser_drag_cancel();
                 end_pinch(state, true);
                 state.pen_away();
-                if let Some(a) = state.audio.as_mut() {
-                    a.stop_capture();
-                    a.mic_stop();
-                }
+            }
+            match who {
+                Some(i) => state.own_tab_closed(i),
+                None => state.desk.web = None,
             }
         }
         WebEvent::Binary(conn, data) => {
-            if !state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
+            if state.who(conn).is_none() {
                 return;
             }
             match data.first() {
@@ -155,18 +145,48 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
         }
         WebEvent::Text(conn, text) => {
-            if !state.web.as_ref().is_some_and(|(c, _)| *c == conn) {
-                return; // stale connection
-            }
+            let Some(who) = state.who(conn) else { return }; // stale connection
             match serde_json::from_str::<In>(&text) {
-                Ok(msg) => handle_msg(state, msg),
+                Ok(msg) => handle_msg(state, who, msg),
                 Err(e) => tracing::warn!("bad message {text:?}: {e}"),
             }
         }
     }
 }
 
-pub fn handle_msg(state: &mut State, msg: In) {
+/// What a page hears first.
+fn hello(state: &State) -> Json {
+    json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
+        "app_shortcuts_problem": crate::services::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())})
+}
+
+/// Whether what a page says about a window counts: only who sees it decides
+/// about it. (The desktop's page may not have heard yet that one moved to a
+/// tab.) The desktop's `wm` does: it's where the window comes back to.
+fn heeded(state: &State, who: Who, msg: &In) -> bool {
+    let id = match msg {
+        In::Position { id, .. } | In::Motion { id, .. } | In::Configure { id, .. } | In::Hidden { id, .. } | In::Ack { id, .. } | In::Keyframe { id } => *id,
+        In::Touch { id, kind: TouchKind::Down, .. } => *id,
+        In::Pen(s) => s.id,
+        In::Focus { id: Some(id) } => *id,
+        In::Wm { .. } | In::Desks { .. } => return who.is_none(),
+        // The pointer left one tab for another: that one may have said so
+        // first.
+        In::Leave | In::ReleaseButtons | In::AxisStop { .. } | In::PointerLockLost => return state.pointer.win.is_none() || state.who_points() == who,
+        _ => return true,
+    };
+    state.win(id).is_none() || state.who_sees(id) == who
+}
+
+pub fn handle_msg(state: &mut State, who: Who, msg: In) {
+    if !heeded(state, who, &msg) {
+        return;
+    }
+    // Where the user is. (Moving the pointer over a tab isn't using it: that
+    // can happen on the way to somewhere else.)
+    if matches!(msg, In::Active | In::Button { pressed: true, .. } | In::Key { pressed: true, .. } | In::Touch { kind: TouchKind::Down, .. }) {
+        state.use_viewer(who);
+    }
     let serial = SERIAL_COUNTER.next_serial();
     let time = state.time();
     match msg {
@@ -182,9 +202,15 @@ pub fn handle_msg(state: &mut State, msg: In) {
             let scale = if scale >= 1.0 { (scale * 120.0).round() / 120.0 } else { scale };
             // Below 1, apps still see a 1× screen (State::output_scale);
             // their frames are scaled down when composed.
-            let scale_changed = (scale - state.scale).abs() > 1e-6;
-            state.scale = scale;
-            let out = state.output_scale();
+            let scale_changed = (scale - state.viewer(who).scale).abs() > 1e-6;
+            state.viewer_mut(who).scale = scale;
+            if who.is_some() {
+                if scale_changed {
+                    state.tell_scale(who);
+                }
+                return;
+            }
+            let out = state.desk.output_scale();
             state.scale_x11_client();
             let (fw, fh) = full.unwrap_or((w, h));
             for (output, w, h) in [(&state.output, fw.max(w), fh.max(h)), (&state.desk_output, w, h)] {
@@ -204,16 +230,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
             }
             if scale_changed {
                 state.follow_x11_scale();
-                // Tell every surface; clients re-render at the new scale.
-                let roots: Vec<_> = state.windows.iter().map(|w| w.surface().clone()).collect();
-                for root in roots {
-                    for (s, _) in surfaces::surface_tree(&root) {
-                        state.update_surface_scale(&s);
-                    }
-                }
-                for w in state.windows.iter_mut() {
-                    w.dirty = true;
-                }
+                state.tell_scale(None);
             }
         }
         In::Position { id, x, y } => {
@@ -270,12 +287,12 @@ pub fn handle_msg(state: &mut State, msg: In) {
         In::PointerLockLost => state.pointer_lock_lost(),
         In::ListApps => {
             let msg = crate::session::procs::list(state);
-            state.send_json(msg);
+            state.viewer(who).send(msg);
         }
         In::AppSignal { pid, kill } => {
             crate::session::procs::signal(state, pid, kill);
             let msg = crate::session::procs::list(state);
-            state.send_json(msg);
+            state.viewer(who).send(msg);
         }
         In::TrayActivate { id, kind, x, y } => {
             state.shell_click = Some(std::time::Instant::now());
@@ -319,7 +336,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
             let name = format!("WebDE {}", state.session.id);
             let tx = state.to_page.clone();
             if let Err(e) = state.pads.add(i, &name, tx) {
-                state.send_json(json!({"t": "pad_error", "i": i, "error": e}));
+                state.viewer(who).send(json!({"t": "pad_error", "i": i, "error": e}));
             }
         }
         In::PadRemove { i } => state.pads.remove(i),
@@ -375,9 +392,9 @@ pub fn handle_msg(state: &mut State, msg: In) {
             let mut v = crate::session::files::list_dir(&path, hidden);
             v["t"] = "fs_list".into();
             v["req"] = req.into();
-            state.send_json(v);
+            state.viewer(who).send(v);
         }
-        In::FsPlaces { req } => state.send_json(json!({"t": "fs_places", "req": req, "places": crate::session::files::places()})),
+        In::FsPlaces { req } => state.viewer(who).send(json!({"t": "fs_places", "req": req, "places": crate::session::files::places()})),
         In::FsFind { req, path, query, hidden } => {
             // Off the main loop: a big tree takes a moment.
             let tx = state.to_page.clone();
@@ -392,7 +409,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
         }
         In::FsMkdir { req, path } => {
             let error = std::fs::create_dir(&path).err().map(|e| e.to_string());
-            state.send_json(json!({"t": "fs_mkdir", "req": req, "path": path, "error": error}));
+            state.viewer(who).send(json!({"t": "fs_mkdir", "req": req, "path": path, "error": error}));
         }
         In::Media { player, action, position } => {
             if let Some(m) = &state.media {
@@ -493,7 +510,17 @@ pub fn handle_msg(state: &mut State, msg: In) {
             state.user_activity();
             send_keys(state, id, &codes);
         }
-        In::Focus { id } => set_focus(state, id),
+        In::Focus { id } => {
+            state.viewer_mut(who).focused = id;
+            // (While the user is in another tab, it waits for them to come
+            // back: an app opening a window mustn't take the keyboard from a
+            // game over there.)
+            if state.who_uses() == who {
+                set_focus(state, id);
+            }
+        }
+        In::Active => {}
+        In::OwnTabEnd { id } => state.own_tab_end(id),
         In::ImePreedit { text, cursor } => state.ime_preedit(text, cursor),
         In::ImeCommit { text } => state.ime_commit(text),
         In::Text { text } => {
@@ -527,7 +554,7 @@ pub fn handle_msg(state: &mut State, msg: In) {
         }
         In::Configure { id, w, h, maximized, fullscreen, tiled } => {
             if fullscreen {
-                tracing::debug!("window {id}: asked to be full screen at {w}x{h} (scale {})", state.scale);
+                tracing::debug!("window {id}: asked to be full screen at {w}x{h} (scale {})", state.viewer(who).scale);
             }
             if let Some(win) = state.win(id)
                 && let WinKind::X11(x) = &win.kind {
@@ -575,32 +602,37 @@ pub fn handle_msg(state: &mut State, msg: In) {
         },
         In::DismissPopups => {
             for w in state.windows.iter().rev() {
-                if let WinKind::Popup { surface, .. } = &w.kind {
+                if let WinKind::Popup { surface, .. } = &w.kind
+                    && state.who_sees(w.id) == who {
                     surface.send_popup_done();
                 }
             }
         }
         In::Shown(shown) => state.slow.shown(shown),
-        In::Pong { n } => state.net.on_pong(n, std::time::Instant::now()),
+        In::Pong { n } => state.viewer_mut(who).net.on_pong(n, std::time::Instant::now()),
         In::Ack { id, seq, held } => {
             let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));
-            let on_the_way = state.windows.iter().map(|w| w.stream.on_the_way()).sum();
+            let on_the_way = state.on_the_way(who);
+            let net = match who.and_then(|i| state.own_tabs.get_mut(i)) {
+                Some(t) => &mut t.view.net,
+                None => &mut state.desk.net,
+            };
             if let Some(w) = state.windows.iter_mut().find(|w| w.id == id) {
-                w.stream.ack(seq, held, Some((&mut state.net, on_the_way)));
+                w.stream.ack(seq, held, Some((net, on_the_way)));
             }
             release_window(state, id);
             state.queue_pump();
         }
         In::Visible { on } => {
-            if on != state.visible {
-                tracing::debug!("session {}", if on { "visible" } else { "hidden" });
-                state.visible = on;
+            if on != state.viewer(who).visible {
+                tracing::debug!("{} {}", if who.is_some() { "a window's own tab" } else { "session" }, if on { "visible" } else { "hidden" });
+                state.viewer_mut(who).visible = on;
                 // The page kept the windows as they were last sent (and the
                 // video decoders their state), so only what changed since
                 // needs sending.
                 if on {
-                    for w in state.windows.iter_mut() {
-                        w.dirty = true;
+                    for id in state.seen_by(who) {
+                        state.win_mut(id).unwrap().dirty = true;
                     }
                     state.queue_pump();
                 }
@@ -618,17 +650,22 @@ pub fn handle_msg(state: &mut State, msg: In) {
         }
         In::Caps(caps) => {
             tracing::info!("browser decodes: h264 {}, hevc {}, webp {}, shapes {}, parts {}", caps.h264, caps.hevc, caps.webp, caps.shape, caps.parts);
-            state.net.caps = caps;
+            state.viewer_mut(who).net.caps = caps;
         }
         In::Stream(prefs) => {
             tracing::info!("streaming settings: {prefs:?}");
-            state.net.prefs = prefs;
+            state.viewer_mut(who).net.prefs = prefs;
             sound_format(state);
         }
         In::Spawn { cmd } => spawn_app(state, &cmd),
         In::SetClipboard { text } => state.set_clipboard_from_browser(Some(text), None),
         In::Audio { on, opus } => {
-            state.audio_wanted = on;
+            let conn = state.viewer(who).web.as_ref().map(|(c, _)| *c);
+            // (A page that stops doesn't stop another's.)
+            if !on && state.audio_to != conn {
+                return;
+            }
+            state.audio_to = conn.filter(|_| on);
             state.audio_opus = opus;
             sound_format(state);
             if let Some(a) = state.audio.as_mut() {
@@ -741,7 +778,7 @@ pub fn set_focus(state: &mut State, id: Option<u32>) {
 
 /// The page says whether a window can be seen. Hidden toplevels are also
 /// told they're suspended (xdg-shell 6), so apps can stop animating.
-fn set_hidden(state: &mut State, id: u32, on: bool) {
+pub fn set_hidden(state: &mut State, id: u32, on: bool) {
     let Some(w) = state.win_mut(id) else { return };
     if w.hidden == on {
         return;
@@ -770,19 +807,29 @@ fn set_hidden(state: &mut State, id: u32, on: bool) {
 /// Captured app sound for the browser, a message ready to send: `u8 4 |
 /// s16le stereo PCM` or `u8 8 | u8 flags | Opus packet`.
 pub fn send_audio(state: &mut State, msg: Vec<u8>) {
-    if !state.audio_wanted {
-        return;
-    }
-    if let Some((_, tx)) = &state.web {
-        let _ = tx.send(Message::Binary(msg.into()));
+    if let Some(who) = state.audio_to.and_then(|c| state.who(c)) {
+        state.viewer(who).send_binary(msg);
     }
 }
 
 /// How sound goes to this browser: Opus at the bitrate its settings ask
 /// for, if it decodes Opus; PCM otherwise.
 pub fn sound_format(state: &mut State) {
-    let kbps = if state.audio_opus { state.net.prefs.sound.opus_kbps() } else { None };
+    let who = state.audio_to.and_then(|c| state.who(c)).unwrap_or_default();
+    let kbps = if state.audio_opus { state.viewer(who).net.prefs.sound.opus_kbps() } else { None };
     if let Some(a) = &state.audio {
         a.set_opus(kbps);
+    }
+}
+
+/// The page that played the sound is gone, with its microphone.
+fn stop_sound(state: &mut State) {
+    state.audio_to = None;
+    // Uncompressed until the next one says it decodes Opus.
+    state.audio_opus = false;
+    sound_format(state);
+    if let Some(a) = state.audio.as_mut() {
+        a.stop_capture();
+        a.mic_stop();
     }
 }

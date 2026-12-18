@@ -1488,12 +1488,21 @@ loopback host names are accepted (against DNS rebinding).
 
 ## Wire protocol (one WebSocket per session)
 
+A page with the desktop connects to `/s/<id>`. A window in a tab of its own has a second
+connection, `/s/<id>?window=<n>`, with its own `caps`, `stream`, `output`, `visible` and `net`. It
+gets that window and what hangs off it (menus, dialogs), their frames and their requests, and only
+it decides about them; the desktop still hears the window's title, icon and end. What isn't about a
+window (the tray, notifications, the mixer) goes to the desktop, answers to whoever asked, and
+the cursor, the pointer lock and the clipboard to the tab that's used. Closing the connection
+brings the window back to the desktop after 3 s, so a reload doesn't; when the window closes, its
+app's next one has 5 s to take the tab.
+
 Browser → session (JSON): `output` (size + scale, `full`: a full-screen window’s size), `position`, `motion` (window id +
 window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 `axis_stop`, `pinch` (`scale` since it began, `rotation` since the last one, `end`), `pen`
 (the whole state of a pen over a window: coords, `buttons` as in Pointer Events,
 `pressure`, `tilt`, `twist`, `ago`: ms before the message), `pen_away`, `key`
-(evdev), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
+(evdev), `active` (the user went to this tab: the keyboard goes to the window it last gave it; a click or key does the same), `own_tab_end` (id: bring the window back from its tab), `focus`, `configure` (size / maximized), `close`, `dismiss_popups`, `ack` (frame
 `seq` shown), `pong` (the answer to `ping`, with its `n`), `shown` (once a second while video plays: `drawn` pictures, the screen's `refreshes`, pictures `skipped` (replaced before any refresh) and how many of those had come `bunched` up; only to sessions whose `net` has `slow`), `keyframe` (the video decoder needs one), `caps` (`h264`, `hevc`, `webp`: what the
 browser decodes; `shape`: the page applies a window's shape to its video, see the frame region's flags; without it
 windows that aren't all solid are never video; `parts`: it follows `video_parts`; sent again, without `hevc`, once HEVC failed to decode), `stream` (this browser's streaming settings), `visible` (the page shows
@@ -1518,8 +1527,8 @@ touches: top 1, bottom 2, left 4, right 8).
 Browser → session (binary): clipboard image `u8 1 | PNG`; microphone `u8 2 | s16le mono
 48 kHz`; dropped file data `u8 3 | u32 file index | bytes`.
 
-Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API), `new_toplevel` (X11 windows carry `x11` and their
-requested `x`/`y`), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
+Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API; `window`: whose own tab this is), `new_toplevel` (X11 windows carry `x11` and their
+requested `x`/`y`; `own_tab`: the window has a tab of its own), `own_tab` (`id`, `on`: a window moved to a tab of its own or came back; to that tab: it's its window, or isn't any more and the tab is over), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
 and tooltips, desktop coordinates), `set_position` (an X11 app moved its window), `title`,
 `geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
 `video_parts` (from the window's next video frame on, the page draws only these `parts` of it, `[x, y, w, h]` each in device pixels; `null`: all of it; only to pages whose `caps` say `parts`), `destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,

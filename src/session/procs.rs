@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value as Json, json};
 use smithay::reexports::wayland_server::Resource;
 
-use crate::session::state::{State, WinKind};
+use crate::session::state::{State, Win, WinKind};
 
 struct Proc {
     ppid: i32,
@@ -126,20 +126,26 @@ fn groups(procs: &HashMap<i32, Proc>) -> HashMap<i32, Vec<i32>> {
     g
 }
 
+impl State {
+    /// The process a window belongs to (as the app says, for X11's).
+    pub fn pid_of(&self, w: &Win) -> Option<i32> {
+        match &w.kind {
+            WinKind::X11(x) => x.pid().map(|p| p as i32),
+            _ => self.dh.get_client(w.wl.id()).ok().and_then(|c| c.get_credentials(&self.dh).ok()).map(|c| c.pid),
+        }
+    }
+}
+
 /// Windows by the pid of the process that owns them.
 fn windows_by_pid(state: &State) -> HashMap<i32, Vec<(u32, String, String)>> {
     let mut m: HashMap<i32, Vec<(u32, String, String)>> = HashMap::new();
     for w in &state.windows {
-        let (pid, title, app) = match &w.kind {
-            WinKind::Toplevel(t) => {
-                let pid = state.dh.get_client(w.wl.id()).ok().and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| c.pid);
-                let (title, app) = crate::session::state::toplevel_title(t);
-                (pid, title, app)
-            }
-            WinKind::X11(x) if !x.is_override_redirect() => (x.pid().map(|p| p as i32), x.title(), x.class()),
+        let (title, app) = match &w.kind {
+            WinKind::Toplevel(t) => crate::session::state::toplevel_title(t),
+            WinKind::X11(x) if !x.is_override_redirect() => (x.title(), x.class()),
             _ => continue,
         };
-        if let Some(pid) = pid {
+        if let Some(pid) = state.pid_of(w) {
             m.entry(pid).or_default().push((w.id, title, app));
         }
     }

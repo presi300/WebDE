@@ -47,6 +47,10 @@ pub enum In {
     PadRemove { i: u32 },
     /// A controller's state: buttons 0..1, axes -1..1 (standard mapping).
     Pad { i: u32, b: Vec<f64>, a: Vec<f64> },
+    /// The user went to this tab: the keyboard is its window's.
+    Active,
+    /// Bring a window back from its own tab.
+    OwnTabEnd { id: u32 },
     /// Whether anyone can see a window (minimized or covered: not).
     Hidden { id: u32, on: bool },
     /// How the page shows a window, to give the next page (see `Win::wm`).

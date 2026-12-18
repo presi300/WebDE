@@ -1,0 +1,156 @@
+"""A window in a browser tab of its own: a second page beside the desktop's,
+which has that window and what hangs off it."""
+
+import pytest
+
+from harness.apps import Probe
+from harness.page import RIGHT, message
+
+# Longer than a window keeps its tab after the tab's connection closed, in
+# seconds (RELOAD_GRACE in src/session/viewers.rs).
+AFTER_RELOAD_GRACE = 6
+
+
+@pytest.fixture(params=["wayland", "x11"])
+def probe(page, request):
+    return Probe(page, "probe", x11=request.param == "x11")
+
+
+@pytest.fixture
+def tab(session, page, probe):
+    connected = session.connect(window=probe.id)
+    yield connected
+    connected.close()
+
+
+def redraw(page, probe, size):
+    """Have the app draw a new frame, at that size."""
+    page.resize(probe.id, size)
+
+
+def test_the_window_moves_to_its_tab(page, probe, tab):
+    """The tab gets the window's frames and decides its size; the desktop
+    only hears that it's elsewhere, and goes on with its other windows."""
+    assert tab.hello["window"] == probe.id
+    shown = tab.expect(message("new_toplevel", id=probe.id), 5, "the window in the tab")
+    assert shown["own_tab"]
+    page.expect(message("own_tab", id=probe.id, on=True), 5, "the desktop to hear of it")
+    assert not any(m["t"] == "replaced" for m in page.seen), "the desktop keeps its connection"
+
+    tab.wait_frame(probe.id)
+    page.pump(0.3)
+    page.forget_frames()
+    since = tab.mark()
+    redraw(tab, probe, (520, 360))
+    tab.expect(message("geometry", id=probe.id, w=520, h=360), 10, "the tab's size", since)
+    page.resize(probe.id, (300, 300))
+    page.pump(1)
+    assert probe.id not in page.pieces, "its frames go to the tab only"
+    tab.expect_none(message("geometry", id=probe.id, w=300), 0.5, "the desktop has no say in it", since)
+
+    other = Probe(page, "other")
+    tab.expect_none(message("new_toplevel", id=other.id), 0.5, "other windows open on the desktop")
+    probe.do("title renamed")
+    for at in (page, tab):
+        at.expect(message("title", id=probe.id, title="renamed"), 5, "both to know its title")
+
+
+def test_menus_and_dialogs_go_along(page, probe, tab):
+    tab.focus(probe.id)
+    tab.click(probe.id, probe.BODY, RIGHT)
+    menu = tab.expect(lambda m: m["t"] in ("new_popup", "new_override"), 10, "the menu in the tab")
+    tab.wait_frame(menu["id"])
+    probe.do("unmenu")
+    tab.expect(message("destroy", id=menu["id"]), 5, "it to close")
+    probe.do("dialog")
+    dialog = tab.expect(message("new_toplevel", parent=probe.id), 10, "the dialog in the tab")
+    page.expect_none(lambda m: m.get("id") in (menu["id"], dialog["id"]), 0.5, "the desktop has neither")
+
+    # Back on the desktop, the dialog comes along.
+    since = page.mark()
+    page.send({"t": "own_tab_end", "id": probe.id})
+    page.expect(message("own_tab", id=probe.id, on=False), 5, "the window to come back", since)
+    page.expect(message("new_toplevel", id=dialog["id"]), 5, "and its dialog", since)
+    page.forget_frames()
+    page.wait_frame(dialog["id"])
+
+
+def test_the_keyboard_is_where_the_user_is(page, probe, tab):
+    """Each tab has a window the keyboard goes to while it's used."""
+    other = Probe(page, "other")
+    page.focus(other.id)
+    tab.focus(probe.id)
+    tab.send({"t": "active"})
+    log = probe.mark()
+    tab.type("t")
+    probe.wait_log(lambda line: line.startswith("key press t"), 5, "the key in the tab's window", log)
+
+    # The desktop gives another window the keyboard meanwhile: not while the
+    # user is in the tab.
+    page.focus(None)
+    page.focus(other.id)
+    page.pump(0.3)
+    log, elsewhere = probe.mark(), other.mark()
+    tab.type("o")
+    probe.wait_log(lambda line: line.startswith("key press o"), 5, "the next key too", log)
+    assert not other.keys(elsewhere)
+
+    page.send({"t": "active"})
+    page.type("u")
+    other.wait_log(lambda line: line.startswith("key press u"), 5, "the key on the desktop", elsewhere)
+    assert not [k for k in probe.keys(log) if " u " in k]
+
+
+def test_a_reload_and_closing_the_tab(session, page, probe, tab):
+    tab.close()
+    page.pump(1)
+    again = session.connect(window=probe.id)
+    again.wait_frame(probe.id)
+    page.expect_none(message("own_tab", on=False), AFTER_RELOAD_GRACE, "a reload keeps the window in its tab")
+
+    # A second tab for the same window takes over from the first.
+    third = session.connect(window=probe.id)
+    again.expect(message("replaced"), 5, "the first tab to hear of it")
+    third.wait_frame(probe.id)
+
+    since = page.mark()
+    page.forget_frames()
+    third.close()
+    page.expect(message("own_tab", id=probe.id, on=False), AFTER_RELOAD_GRACE, "the window to come back", since)
+    page.wait_frame(probe.id)
+
+
+def test_the_desktop_can_come_and_go(session, page, probe, tab):
+    """The window's tab goes on without the desktop's, whose next page hears
+    where the window is."""
+    tab.wait_frame(probe.id)
+    page.close()
+    tab.forget_frames()
+    redraw(tab, probe, (540, 380))
+    tab.wait_frame(probe.id)
+    desktop = session.connect()
+    known = desktop.expect(message("new_toplevel", id=probe.id), 5, "the window in the task bar")
+    assert known["own_tab"]
+    tab.expect_none(message("replaced"), 0.5, "the tab keeps its connection")
+    desktop.close()
+
+
+def test_the_apps_next_window_takes_the_tab(page, probe, tab):
+    """A game that replaces its window to go full screen stays in its tab."""
+    since, log = tab.mark(), page.mark()
+    probe.do("swap")
+    tab.expect(message("destroy", id=probe.id), 10, "the first window to go", since)
+    big = tab.expect(message("new_toplevel", title="probe big"), 10, "the next one in the tab", since)
+    tab.expect(message("own_tab", id=big["id"], on=True), 5, "the tab to know it's its window now", since)
+    tab.wait_frame(big["id"])
+
+    # Without a next one, the tab is over.
+    probe.do("close-big")
+    tab.expect(message("own_tab", id=big["id"], on=False), 10, "the tab to end", since)
+    page.expect(message("own_tab", id=big["id"], on=False), 5, "the desktop to hear of it", log)
+
+
+def test_a_window_that_is_not_there(session, page):
+    tab = session.connect(window=9999, hello=False)
+    tab.expect(message("own_tab", id=9999, on=False), 5, "the tab to be told")
+    tab.close()

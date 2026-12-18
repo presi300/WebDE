@@ -76,8 +76,10 @@ Other ways to run it:
    - audio chunks
    - timers: the frame pump every 16 ms (`TICK`), link statistics, the running-apps report
 4. **Tabs attach and detach.** A tab opens `/s/<id>`, and the server (`server/proxy.rs`)
-   passes the WebSocket byte for byte to `<id>.sock`. A session has one viewer: a new
-   connection takes over and the old one gets `replaced`. With no viewer, apps keep running
+   passes the WebSocket byte for byte to `<id>.sock`. One tab has the desktop: a new
+   connection takes over and the old one gets `replaced`. Beside it, a window can have a tab of
+   its own (`/s/<id>?window=<n>`), with its own frames, bandwidth estimate, settings and scale
+   (`src/session/viewers.rs`). With no viewer, apps keep running
    (their frame callbacks are released), but nothing is composed or sent. The server also
    uses `/.webde-control` on the same socket for requests of its own, such as closing apps.
 5. **The server restarts.** Sessions keep running. The server reads the runtime directory
@@ -251,6 +253,7 @@ file goes.
 | `state.rs` | compositor state, core protocol handlers (surfaces, xdg-shell, seat, output) |
 | `browser.rs` | acting on what the page sends: input, window-manager messages, settings |
 | `messages.rs` | those messages, as they arrive (`In`) |
+| `viewers.rs` | who sees what: the desktop's tab, and windows in tabs of their own |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
 | `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
@@ -424,7 +427,7 @@ folders; none touches a running WebDE or anything user-wide.
     to everything reachable without a login; the settings' layers; serving a shell;
     screenshots (with a made-up sway and grim)
   - `session/`: what a session does for apps, a file per topic: windows, X11, input (pens and
-    gestures too), what's drawn and when, the GPU, layer-shell, the clipboard, D-Bus
+    gestures too), what's drawn and when, windows in their own tabs, the GPU, layer-shell, the clipboard, D-Bus
     (notifications, the tray, media players), sound and the microphone, sandboxes, several
     sessions and reconnecting
   - `recovery/`: Xwayland, the session's bus or its sound devices dying; a session that hangs
