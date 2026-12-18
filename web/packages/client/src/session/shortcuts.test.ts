@@ -92,6 +92,54 @@ describe('which action the keys run', () => {
   });
 });
 
+describe('a changed list, when the shell gains defaults', () => {
+  const run = vi.fn();
+  const actions = ['switch', 'menu', 'shot', 'shot-window'].map((id) => ({ id, label: id, run }));
+  const old = [{ keys: 'Alt+Tab', action: 'switch' }, { keys: 'Super', action: 'menu' }];
+  const shot = { keys: 'PrintScreen', action: 'shot' }, shotWindow = { keys: 'Alt+PrintScreen', action: 'shot-window' };
+  const mine = { keys: 'F1', action: 'menu' };
+
+  beforeEach(() => {
+    localStorage.clear();
+    shortcuts.define(actions, old);
+  });
+
+  test('gets them, once, and keeps its own', () => {
+    shortcuts.set([mine]);
+    shortcuts.define(actions, [...old, shot]);
+    expect(shortcuts.bindings, 'the ones removed stay removed').toEqual([mine, shot]);
+    shortcuts.set([mine]);
+    shortcuts.define(actions, [...old, shot]);
+    expect(shortcuts.bindings).toEqual([mine]);
+  });
+
+  test('not where its keys or its action are taken', () => {
+    const taken = [{ keys: 'PrintScreen', action: 'menu' }, { keys: 'F2', action: 'shot-window' }];
+    shortcuts.set(taken);
+    shortcuts.define(actions, [...old, shot, shotWindow]);
+    expect(shortcuts.bindings).toEqual(taken);
+  });
+
+  test('one with two new keys gets both', () => {
+    shortcuts.set([mine]);
+    const also = { keys: 'F9', action: 'shot' };
+    shortcuts.define(actions, [...old, shot, also]);
+    expect(shortcuts.bindings).toEqual([mine, shot, also]);
+  });
+
+  test('from before what was offered was kept: only those said to be unseen', () => {
+    localStorage.setItem('webde.shortcuts', JSON.stringify([mine]));
+    shortcuts.define(actions, [...old, shot], ['shot']);
+    expect(shortcuts.bindings).toEqual([mine, shot]);
+  });
+
+  test('an unchanged one stays unchanged', () => {
+    shortcuts.define(actions, [...old, shot], ['shot']);
+    expect(shortcuts.changedHere).toBe(false);
+    expect(shortcuts.bindings).toEqual([...old, shot]);
+  });
+});
+
 // Firefox on a Mac says AltGraph is held while Option is.
 describe('keys pressed with what the browser calls AltGr', () => {
   afterEach(() => vi.unstubAllGlobals());

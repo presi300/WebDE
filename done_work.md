@@ -286,3 +286,6 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *The editor: crop, draw, highlight, arrow, box, text, hide (solid), select and move, undo; copy (browser and apps), save on the server, download.*
     - *Checked with a kiosk of its own (headless sway on the GPU, Chromium, grim, at 1.5×): the whole screen with the browser's own popups, and an area over the bar.*
     - *Left out: the Screenshot portal (apps asking for one), recording, opening other pictures in the editor, resizing a mark.*
+35. Shortcuts: new defaults reach changed lists, and import/export (asked 2026-12-18). *Done 2026-12-18:*
+    - *A browser whose list was changed never got the shortcuts WebDE added later. It now keeps which defaults its list was offered (`webde.shortcuts.offered`) and gets the others, except where the keys or the action are already used; deleted ones stay deleted. Lists from before that record get the two screenshot ones.*
+    - *Settings → Keyboard shortcuts: Export and Import… (replace or add), for the shortcuts this browser keeps. Not apps' own (the server keeps those per app) nor the kiosk's.*

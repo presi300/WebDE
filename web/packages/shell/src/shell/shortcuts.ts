@@ -130,8 +130,13 @@ const DEFAULTS: Binding[] = [
   { keys: 'Ctrl+Super+ArrowRight', action: 'desk-next' },
 ];
 
+/** The default shortcuts that came just before browsers kept a record of
+ * which ones their own list had been offered: a list without that record
+ * can't have them. Nothing new goes here; the record covers it. */
+const BEFORE_THE_RECORD = ['screenshot', 'screenshot-window'];
+
 export function installShortcuts() {
-  shortcuts.define(ACTIONS, DEFAULTS);
+  shortcuts.define(ACTIONS, DEFAULTS, BEFORE_THE_RECORD);
 }
 
 /** Keys the browser or the system usually keeps: they reach the page only

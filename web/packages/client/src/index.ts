@@ -43,6 +43,7 @@ export { playerPosition } from './session/media';
 export { clampResolution, loadResolution, loadStreamPrefs, ownResolution, saveResolution, saveStreamPrefs, type Resolution } from './session/prefs';
 export { streamPrefs } from './session/streamPrefs';
 export { isMac, keyPrefs, type CmdKey } from './session/keys';
+export { addShortcuts, parseShortcuts, runsCommands, shortcutsFile, type ShortcutsFile } from './session/shortcutFile';
 export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext, type Step } from './session/shortcuts';
 export { canDecodeHevc } from './codecs';
 export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';

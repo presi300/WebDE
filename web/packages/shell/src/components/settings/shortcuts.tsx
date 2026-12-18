@@ -3,15 +3,15 @@
 // apps' own, kept on the host), then (in the kiosk) the ones this
 // machine's own keyboard handles.
 
-import { useState } from 'react';
-import { shortcuts, type App, type Binding } from '@webde/client';
+import { useRef, useState } from 'react';
+import { addShortcuts, parseShortcuts, runsCommands, shortcuts, shortcutsFile, toasts, type App, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AppWindow, ArrowRightToLine, Combine, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowRightToLine, Combine, FileDown, FileUp, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button, Chip, Icon, ListGroup, Menu, Popover, SearchField, Toolbar, usePopover } from '../../kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../dialogs/AppShortcuts';
 import { appLabel } from '../bar/apps';
-import { AppIcon } from '../ui';
+import { AppIcon, choose } from '../ui';
 import { kioskShortcuts } from './Kiosk';
 import { AppShortcutEditor, bindingNote, blank, detailOf, KeysOrNone, KIND_NAMES, ownOf, ShortcutEditor, titleOf } from './shortcutEditor';
 import { useLoaded } from './state';
@@ -161,11 +161,7 @@ function AllShortcuts() {
             : 'None yet: add one with “Add a shortcut”.'}
         </p>
       )}
-      {shortcuts.changedHere && (
-        <div className="set-actions">
-          <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the default shortcuts</Button>
-        </div>
-      )}
+      <FileActions />
       {editing && 'binding' in editing && (
         <ShortcutEditor initial={editing.binding} index={editing.index} s={s} apps={apps} onClose={() => setEditing(null)} />
       )}
@@ -176,11 +172,73 @@ function AllShortcuts() {
   );
 }
 
+/** The exported file's name. */
+const FILE_NAME = 'webde-shortcuts.json';
+/** Bigger than any list of shortcuts: another file, picked by mistake,
+ * isn't read. */
+const MAX_FILE_BYTES = 1024 * 1024;
+/** How long messages about an import stay: they're a sentence or two. */
+const IMPORT_TOAST_MS = 8000;
+
+const some = (n: number) => `${n} shortcut${n === 1 ? '' : 's'}`;
+
+function exportShortcuts() {
+  const url = URL.createObjectURL(new Blob([shortcutsFile()], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: FILE_NAME }).click();
+  // (Once the browser has started on it.)
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Reads a shortcuts file, and asks what to do with this browser's own. */
+async function importShortcuts(f: File) {
+  const read = f.size <= MAX_FILE_BYTES ? parseShortcuts(await f.text().catch(() => '')) : null;
+  if (!read) {
+    toasts.show(`Couldn’t import ${f.name}: it isn’t a shortcuts file this WebDE can read. Export one from this page in another browser.`, IMPORT_TOAST_MS, 'critical');
+    return;
+  }
+  const { list, offered, unknown } = read;
+  const left = unknown ? ` ${some(unknown)} in the file ${unknown === 1 ? 'does' : 'do'} something this WebDE can’t, and ${unknown === 1 ? 'is' : 'are'} left out.` : '';
+  if (!list.length) {
+    toasts.show(`There’s nothing to import in ${f.name}.${left}`, IMPORT_TOAST_MS);
+    return;
+  }
+  const commands = list.filter(runsCommands).length;
+  const choice = await choose(`Import ${some(list.length)}?`,
+    'Adding them keeps yours wherever the same keys are in both. Replacing deletes yours.'
+    + (commands ? ` ${commands} of them ${commands === 1 ? 'runs' : 'run'} commands on the server: only import a file you trust.` : '') + left, [
+      { value: 'replace', label: 'Replace', danger: true },
+      { value: 'add', label: 'Add', primary: true },
+    ]);
+  if (choice === 'replace') {
+    shortcuts.set(list, offered);
+    toasts.show(`Replaced this browser’s shortcuts with ${list.length} from the file.`, IMPORT_TOAST_MS);
+  } else if (choice === 'add') {
+    const { added, taken } = addShortcuts(list);
+    toasts.show((added ? `Added ${some(added)}.` : 'No shortcuts added.')
+      + (taken ? ` ${taken} left out: ${taken === 1 ? 'its keys are' : 'their keys are'} already in use here.` : added ? '' : ' This browser has them all.'), IMPORT_TOAST_MS);
+  }
+}
+
+/** Under the list: take it to another browser, bring one in, or go back to
+ * the defaults. */
+function FileActions() {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <div className="set-actions">
+      <Button size="sm" icon={FileUp} title="Use shortcuts exported from another browser" onClick={() => file.current?.click()}>Import…</Button>
+      <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Shortcuts file"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShortcuts(f); }} />
+      <Button size="sm" icon={FileDown} title="Save this browser’s shortcuts as a file. Apps’ own aren’t in it." onClick={exportShortcuts}>Export</Button>
+      {shortcuts.changedHere && <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the default shortcuts</Button>}
+    </div>
+  );
+}
+
 export const shortcutSettings: SettingDef[] = [
   {
     id: 'keys.shortcuts', section: 'shortcuts', scope: 'browser', layout: 'bare', label: 'Keyboard shortcuts',
     description: 'Every shortcut: the shell’s actions, keys sent to an app, commands, sequences, and apps’ own.',
-    words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command script send keys app sequence macro global shortcuts portal push to talk',
+    words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command script send keys app sequence macro global shortcuts portal push to talk import export file backup',
     Control: AllShortcuts,
   },
   ...kioskShortcuts,

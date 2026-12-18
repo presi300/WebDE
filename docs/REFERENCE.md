@@ -991,7 +991,17 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   they stay put on any layout. Any key not listed goes to the app, so removing a shortcut
   gives its keys back to apps. Keys browsers and systems usually keep (Alt+Tab, Super,
   Ctrl+W…) are marked: they reach WebDE only in full screen in Chromium (keyboard lock) or
-  on the machine's own screen. **Back to the defaults** undoes this browser's changes.
+  on the machine's own screen. **Back to the default shortcuts** undoes this browser's
+  changes.
+
+  A changed list still gets the defaults a newer WebDE adds, unless it already uses their
+  keys or has the action on other keys; defaults deleted here stay deleted. **Export** saves
+  this browser's list as `webde-shortcuts.json`, and **Import…** reads one, to replace this
+  browser's or add to it (keys already in use here keep what they do). Apps' own shortcuts
+  aren't in the file (the server keeps them for every browser), nor the kiosk's
+  (`config.toml`). The file is JSON: `webde` ("shortcuts"), `version` (1), `shortcuts` (the
+  bindings) and `offered` (the defaults the list has been offered, so that one from an older
+  WebDE gets the newer ones). It can hold commands to run, and the import says how many.
 - **All windows** (the overview; **Super+W**, **Show all windows** in the desktop's menu,
   or the **All windows** bar widget): every window of the session side by side over the
   dimmed desktop, each as large as fits and never larger than it is, minimized ones dimmed.

@@ -11,7 +11,10 @@
 //
 // The shell supplies its actions and default keys (`shortcuts.define`);
 // which keys this browser uses is kept here, per browser, as each browser
-// lets different keys through.
+// lets different keys through. A changed list is kept whole, so the
+// defaults it has been offered are kept too: ones the shell gains later are
+// added to it, and ones removed here stay removed. (Moving a list between
+// browsers: shortcutFile.ts.)
 
 import { activeSession, type Session } from './Session';
 import { Emitter } from '../store';
@@ -84,6 +87,19 @@ export interface Binding {
 }
 
 const STORE = 'webde.shortcuts';
+/** The defaults this browser's changed list has been offered (`defaultId`). */
+const OFFERED_STORE = 'webde.shortcuts.offered';
+
+/** Names a default among those offered: new keys for an old action count as
+ * a new one. */
+const defaultId = (b: Binding) => `${b.keys} ${b.action}`;
+
+function offered(): string[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(OFFERED_STORE) || 'null');
+    return Array.isArray(v) ? v.filter((id) => typeof id === 'string') : null;
+  } catch { return null; }
+}
 
 function own(): Binding[] | null {
   try {
@@ -96,10 +112,14 @@ export const shortcuts = new (class extends Emitter {
   actions = new Map<string, ShellAction>();
   defaults: Binding[] = [];
 
-  /** The shell's actions and its default keys. */
-  define(actions: ShellAction[], defaults: Binding[]) {
+  /** The shell's actions and its default keys. A changed list gets the
+   * defaults it hasn't been offered. `unseen`: the actions whose defaults
+   * are newer than the record of what was offered, so a list without that
+   * record gets them too. */
+  define(actions: ShellAction[], defaults: Binding[], unseen: string[] = []) {
     for (const a of actions) this.actions.set(a.id, a);
     this.defaults = defaults;
+    if (own()) this.offer(offered() ?? defaults.filter((b) => !unseen.includes(b.action)).map(defaultId));
     this.changed();
   }
 
@@ -108,14 +128,33 @@ export const shortcuts = new (class extends Emitter {
     return own() ?? this.defaults;
   }
 
-  set(list: Binding[]) {
+  /** The defaults `bindings` has been offered: goes with a list that's
+   * moved to another browser, whose shell may have more. */
+  get offered(): string[] {
+    return [...new Set([...(own() && offered()) || [], ...this.defaults.map(defaultId)])];
+  }
+
+  /** Change this browser's keys. `seen`: the defaults the list has been
+   * offered, when it comes from elsewhere; it gets the others. */
+  set(list: Binding[], seen = this.offered) {
     localStorage.setItem(STORE, JSON.stringify(list));
+    this.offer(seen);
     this.changed();
+  }
+
+  /** Adds the defaults not in `seen` to this browser's list, except where
+   * it already uses the keys, or has the action on keys of its own. */
+  private offer(seen: string[]) {
+    const list = own() ?? [];
+    const added = this.defaults.filter((d) => !seen.includes(defaultId(d)) && !list.some((b) => b.keys === d.keys || b.action === d.action));
+    if (added.length) localStorage.setItem(STORE, JSON.stringify([...list, ...added]));
+    localStorage.setItem(OFFERED_STORE, JSON.stringify([...new Set([...seen, ...this.defaults.map(defaultId)])]));
   }
 
   /** Back to the shell's defaults. */
   reset() {
     localStorage.removeItem(STORE);
+    localStorage.removeItem(OFFERED_STORE);
     this.changed();
   }
 

@@ -1,7 +1,7 @@
 // Keyboard shortcuts: the list in Settings, adding each kind, and what they
 // do when pressed.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from '../support/test.ts';
 import { ShortcutsPage } from '../support/shortcuts.ts';
 
@@ -168,4 +168,54 @@ test('keys can be sent to an app: those running are first to choose', async ({ d
   const apps = await shortcuts.editor.getByRole('combobox').locator('option').allTextContents();
   expect(apps[0]).toBe('Choose an app');
   expect(apps[1]).toMatch(/^Foot.*\(running\)$/);
+});
+
+test('a list changed before the screenshot keys existed gets them, and they can be deleted', async ({ desktop }) => {
+  const shortcuts = new ShortcutsPage(desktop);
+  await shortcuts.keep({ keys: 'Alt+KeyM', action: 'minimize' });
+  await desktop.reload();
+  await shortcuts.open();
+  const titles = async () => (await shortcuts.list()).map((row) => row.title);
+  expect(await titles(), 'and not the defaults it had already').toEqual(['Minimize the window', 'Take a screenshot', 'Take a screenshot of the window']);
+  await shortcuts.edit('Take a screenshot');
+  await shortcuts.finish('Delete');
+  await desktop.reload();
+  await shortcuts.open();
+  expect(await titles()).toEqual(['Minimize the window', 'Take a screenshot of the window']);
+});
+
+test('they’re exported to a file, and imported: in place of this browser’s or added to them', async ({ desktop }) => {
+  const shortcuts = new ShortcutsPage(desktop), { page } = desktop;
+  const mine = { keys: 'Alt+KeyM', action: 'minimize' }, command = { keys: 'Alt+KeyJ', action: 'command', command: 'true' };
+  await shortcuts.keep(mine, command);
+  await shortcuts.open();
+  const download = page.waitForEvent('download');
+  await shortcuts.root.getByRole('button', { name: 'Export' }).click();
+  const file = await (await download).path();
+  expect((await download).suggestedFilename()).toBe('webde-shortcuts.json');
+  expect(JSON.parse(readFileSync(file, 'utf8')).shortcuts).toEqual([mine, command]);
+
+  const choose = async (button: string) => {
+    await page.getByLabel('Shortcuts file').setInputFiles(file);
+    const question = page.getByRole('dialog', { name: 'Import 2 shortcuts?' });
+    await expect(question).toContainText('1 of them runs commands on the server');
+    await question.getByRole('button', { name: button, exact: true }).click();
+    await expect(question).toBeHidden();
+  };
+  const toast = (text: string) => page.locator('.k-toast', { hasText: text });
+  await shortcuts.root.getByRole('button', { name: 'Back to the default shortcuts' }).click();
+  await choose('Cancel');
+  expect(await shortcuts.kept()).toBeNull();
+  await choose('Replace');
+  await expect.poll(() => shortcuts.kept()).toEqual([mine, command]);
+
+  const other = { keys: 'Alt+KeyJ', action: 'close' };
+  await page.evaluate((list) => localStorage.setItem('webde.shortcuts', JSON.stringify(list)), [other]);
+  await choose('Add');
+  await expect.poll(() => shortcuts.kept(), 'Alt+J keeps what it does here').toEqual([other, mine]);
+  await expect(toast('Added 1 shortcut. 1 left out')).toBeVisible();
+
+  await page.getByLabel('Shortcuts file').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+  await expect(toast('Couldn’t import other.json')).toBeVisible();
+  expect(await shortcuts.kept()).toEqual([other, mine]);
 });

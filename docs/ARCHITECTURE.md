@@ -336,7 +336,7 @@ In `packages/client/src/`:
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |
 | `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
-| `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, key codes, streaming settings |
+| `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `shortcutFile.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, its list as a file, key codes, streaming settings |
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
 | `base.css` | the styles the library's elements need (canvas, input area, keysink) |
 | `net-worker.js` | the network worker: socket, decoding, drawing |
