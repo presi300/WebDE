@@ -352,9 +352,10 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`) |
+| `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
 | `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
+| `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
 
 The components (`web/packages/shell/src/components/`), a folder per part of the screen:
 - `bar/`: the bars (`Bar.tsx`) and their modules (`modules.tsx`: the list, with names,
@@ -441,7 +442,7 @@ folders; none touches a running WebDE or anything user-wide.
   - `tests/browser/default-shell/` uses the default shell as a person does, a file per part:
     the desktop and its widgets, the launcher, the quick settings, Settings and its search,
     streaming, the task bar, windows and snapping, the overview and virtual desktops, the
-    window switcher, screenshots and their editor, shortcuts (apps' own too), notifications, the file dialog, the system
+    window switcher, screenshots and their editor, shortcuts (apps' own too), WebDE as an installed app, notifications, the file dialog, the system
     monitor, sessions (a phone's too), login and lock screens, pens, and games that hold the
     mouse. The kiosk's settings and polkit's prompts get made-up answers from the server.
   - `tests/browser/example-shell/` logs in to the example shell, and opens, moves, types into

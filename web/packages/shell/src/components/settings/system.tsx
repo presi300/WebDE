@@ -1,11 +1,12 @@
 // Settings → Sessions, Devices & sign-in, System and About.
 
 import { useEffect, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import { api, describeBuild, manager, toasts, type Logs } from '@webde/client';
+import { MonitorDown, RotateCcw } from 'lucide-react';
+import { api, describeBuild, isMac, kiosk, manager, toasts, type Logs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, Kbd, Panel, TextField } from '../../kit';
 import { shell } from '../../shell/config';
+import { installed } from '../../shell/installed';
 import { auth } from '../dialogs/Auth';
 import { SessionList } from '../bar';
 import { AddDevicePanel, DeviceList, LoginServicesPanel, PasswordPanel } from '../login/Devices';
@@ -66,12 +67,13 @@ function Certificate() {
 }
 
 function ResetAll() {
-  const s = useServer();
-  return <Button onClick={s.resetAll}>Reset all</Button>;
+  const s = useLoaded().server;
+  return <Button disabled={!s} onClick={s?.resetAll}>Reset all</Button>;
 }
 
 function ConfigFiles() {
-  const s = useServer();
+  const s = useLoaded().server;
+  if (!s) return <span className="k-weak">Loading…</span>;
   return (
     <p className="k-weak">
       Your changes are saved to <code>{s.info.path}</code>
@@ -125,6 +127,25 @@ function AboutWebDE() {
         {info && <><dt>Session files</dt><dd><code>{info.runtime_dir}</code></dd></>}
       </dl>
     </div>
+  );
+}
+
+const isIos = /iP(hone|ad|od)/.test(navigator.userAgent) || (isMac && navigator.maxTouchPoints > 1);
+const isSafari = /^((?!chrom|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+
+/** Install WebDE as an app: the browser's own question where there is one,
+ * else how it's done in this browser. */
+function InstallApp() {
+  useEmitter(installed);
+  if (installed.here) return <span className="k-weak">Open as an app now</span>;
+  if (installed.canInstall) return <Button icon={MonitorDown} onClick={() => void installed.install()}>Install…</Button>;
+  return (
+    <span className="k-weak set-hint">
+      {isIos ? 'Tap Share, then Add to Home Screen. It asks you to log in once more.'
+        : isSafari ? 'In Safari’s File menu, choose Add to Dock.'
+          : !window.isSecureContext ? 'Browsers only install pages opened over HTTPS.'
+            : 'Use Install in the browser’s menu. Chrome and Edge have it once the certificate is trusted (Remote access sets that up); Firefox doesn’t.'}
+    </span>
   );
 }
 
@@ -211,6 +232,11 @@ export const system: SettingDef[] = [
     words: 'webde-auth session expiry', ...serverNumber('ticket_hours', 1, 24 * 365, 12),
   },
   // ---------------------------------------------------------- system
+  {
+    id: 'app.install', section: 'system', group: 'This device', scope: 'none', label: 'Install WebDE as an app',
+    description: 'Its own window, without the address bar and tabs, and an icon next to your other apps.',
+    words: 'pwa standalone window home screen dock desktop shortcut', when: () => !kiosk, Control: InstallApp,
+  },
   {
     id: 'restart', section: 'system', group: 'Server', scope: 'none', label: 'Restart WebDE',
     description: 'Runs the version on disk, if WebDE was updated. Sessions and their apps keep running.', words: 'reload update server', Control: Restart,

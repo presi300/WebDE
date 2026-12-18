@@ -96,7 +96,7 @@ fn main() {
     let sources = [
         "package.json", "package-lock.json", "tsconfig.base.json",
         "packages/client/package.json", "packages/client/tsconfig.json", "packages/client/src",
-        "packages/shell/package.json", "packages/shell/tsconfig.json", "packages/shell/src",
+        "packages/shell/package.json", "packages/shell/tsconfig.json", "packages/shell/src", "packages/shell/public",
         "packages/shell/index.html", "packages/shell/vite.config.ts",
     ];
     for s in sources {

@@ -71,6 +71,8 @@ export function applyTheme(t: Theme) {
   root.classList.toggle('no-anim', t.animations === false);
   if (t.fontFamily) root.style.setProperty('--font-family', `${t.fontFamily}, system-ui, sans-serif`);
   else root.style.removeProperty('--font-family');
+  // The title bar of WebDE's own window (installed as an app), and phones' status bar.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hex(SURFACE[dark ? 'dark' : 'light']));
   const c = accentColors(t.accent, dark);
   root.style.setProperty('--accent', c.accent);
   root.style.setProperty('--on-accent', c.onAccent);

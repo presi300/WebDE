@@ -92,6 +92,17 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .bar.edge-left { border-right-width: 1px; }
 .bar.edge-right { border-left-width: 1px; }
 .bar.vertical { flex-direction: column; padding: 8px 0; }
+/* In the title bar of WebDE's own window (shell/installed.ts measures it):
+   clear of the window's buttons; what's empty moves the window. Solid, as the
+   browser colours the rest of the title bar (theme-color, kit/theme.ts). */
+.bar.in-title, .title-strip { background: var(--surface-solid); }
+.bar.in-title { min-height: var(--title-height); padding-left: max(8px, var(--title-left)); padding-right: max(8px, var(--title-right)); app-region: drag; }
+.bar.in-title > :not(.spacer, .separator, .task-icons), .bar.in-title .task-icon { app-region: no-drag; }
+.title-strip {
+  flex: none; box-sizing: border-box; height: var(--title-height); padding-left: var(--title-left); padding-right: var(--title-right);
+  border-width: 0 0 1px; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap;
+  color: var(--text-weak); font-size: var(--text-sm); app-region: drag;
+}
 .bar .spacer { flex: 1; }
 .bar .separator { width: 1px; align-self: stretch; margin: 8px 2px; background: var(--panel-border); }
 .bar.vertical .separator { width: auto; height: 1px; margin: 2px 8px; align-self: stretch; }

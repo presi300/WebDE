@@ -13,6 +13,7 @@ import { SessionDesktop } from './components/windows/SessionDesktop';
 import { WindowSwitcher } from './components/windows/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
+import { installed } from './shell/installed';
 import { screenshot } from './components/screenshot/state';
 import { Notifications } from './components/Notifications';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
@@ -28,9 +29,13 @@ export function App() {
   const shown = manager.active;
   useEmitter(shown);
   useEmitter(screenshot);
+  useEmitter(installed);
   // A fullscreen app in front: bars hide (the app gets the whole screen)
   // and slide in over it when the pointer reaches their edge.
   const hide = !!shown?.fullscreenShown;
+  // Installed as an app, the page can reach into the window's title bar: the
+  // top bar sits there, or a strip to move the window by.
+  const inTitle = installed.titleBar && !hide;
   const hosts = <>
     <ContextMenuHost />
     <DialogHost />
@@ -48,6 +53,7 @@ export function App() {
     const home = s.overlay === 'home' || (!s.overlay && !s.appWindows.length && s.status === 'open');
     return (
       <div className={`shell mobile${hide ? ' fullscreen' : ''}`}>
+        {inTitle && <TitleStrip name={s.name} />}
         {!hide && <StatusBar s={s} />}
         <div className="middle">
           <main className="desktop-area">
@@ -64,11 +70,12 @@ export function App() {
     );
   }
   const bars = (edge: Edge) => {
-    const list = cfg.bars.filter((b) => b.edge === edge).map((b) => <Bar key={b.id} bar={b} />);
+    const list = cfg.bars.filter((b) => b.edge === edge).map((b, i) => <Bar key={b.id} bar={b} inTitle={inTitle && edge === 'top' && i === 0} />);
     return hide ? (list.length ? <AutoHide edge={edge}>{list}</AutoHide> : null) : list;
   };
   return (
     <div className="shell">
+      {inTitle && !cfg.bars.some((b) => b.edge === 'top') && <TitleStrip name={shown?.name} />}
       <div className="edge top">{bars('top')}</div>
       <div className="middle">
         <div className="edge left">{bars('left')}</div>
@@ -83,6 +90,11 @@ export function App() {
       {hosts}
     </div>
   );
+}
+
+/** The title bar of WebDE's own window, when no bar is there to fill it. */
+function TitleStrip({ name }: { name?: string }) {
+  return <div className="panel title-strip">{name ?? 'WebDE'}</div>;
 }
 
 function AutoHide({ edge, children }: { edge: Edge; children: React.ReactNode }) {

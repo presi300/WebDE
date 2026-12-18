@@ -290,7 +290,7 @@ already answers on the port (from `mode = "session"`, say), the login shows that
 With `headless = true` the login runs WebDE without showing it, for other devices only
 (suits a text login screen such as ly).
 
-In the local kiosk, the page goes full screen at the first click or key, so it can keep
+The browser runs with `--app`, so it has no tabs or address bar to fall back to. In the local kiosk, the page goes full screen at the first click or key, so it can keep
 the keyboard (browser shortcuts like Ctrl+W go to apps), and controllers aren't forwarded
 (games see the machine's own).
 
@@ -467,6 +467,30 @@ addresses, and remade when it gains new ones (in `tls/` next to `config.toml`). 
 warns about it once per device; accept it (or install `tls/cert.pem` as trusted on the
 device). With TLS off and an insecure page, a notice says what's missing, and sound still
 plays through a fallback player (no microphone).
+
+### As an app
+
+Browsers can install WebDE as an app: a window of its own, without the address bar and tabs,
+and an icon among the device's apps. **Settings → System → Install WebDE as an app** asks
+the browser, or says how it's done there:
+
+- **Chrome, Edge and other Chromium browsers:** that button, or the icon in the address bar.
+  They need a certificate they trust (Tailscale's below, or one of your own) or the server's
+  own `127.0.0.1`; with the self-signed one they only offer a plain shortcut.
+- **Safari on a Mac:** File → Add to Dock.
+- **iPhones and iPads:** Share → Add to Home Screen. Its logins are apart from Safari's, so
+  it asks for one once more (a pairing code works).
+- **Firefox** doesn't install web apps.
+
+In Chromium the arrow in the app's title bar hides that bar's own line, and WebDE draws
+there (Window Controls Overlay): a bar at the top of the screen moves up into it, beside the
+window's buttons; without one, a strip shows the session's name. Its empty parts move the
+window. As in a tab, keys such as Ctrl+W reach apps only in full screen.
+
+When the server doesn't answer, the app opens anyway, says so, and goes on by itself once it
+does. For that the browser keeps the shell's own files (a service worker,
+`web/packages/shell/public/sw.js`); it never handles the API, logins or the stream. Browsers
+allow this only with a trusted certificate too, and the kiosk doesn't use it.
 
 ### Tailscale
 

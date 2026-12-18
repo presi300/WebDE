@@ -3,7 +3,7 @@
 // own, and only processes with its address in their environment are stopped.
 
 import { request } from '@playwright/test';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -28,6 +28,7 @@ Exec=touch ${folder}/action-ran
 
 export class WebDE {
   readonly url: string;
+  private server: ChildProcess | null = null;
   private readonly env: Record<string, string>;
 
   private constructor(readonly folder: string, private readonly address: string, extra: Record<string, string>) {
@@ -66,16 +67,31 @@ export class WebDE {
     writeFileSync(`${folder}/config/defaults.toml`, '[shell.theme]\nmode = "light"\n');
     mkdirSync(`${folder}/data/applications`, { recursive: true });
     writeFileSync(`${folder}/data/applications/webde-test-actions.desktop`, testApp(folder));
-    const out = openSync(`${folder}/server.out`, 'w');
-    spawn(BINARY, [], { env: webde.env, stdio: ['ignore', out, out], detached: true }).unref();
-    closeSync(out);
     try {
-      await webde.waitUntilItAnswers();
+      await webde.startServer();
     } catch (error) {
       await webde.stop();
       throw error;
     }
     return webde;
+  }
+
+  /** Start the server, and wait until it answers: at first, or again after
+   * `stopServer`. */
+  async startServer() {
+    const out = openSync(`${this.folder}/server.out`, 'a');
+    this.server = spawn(BINARY, [], { env: this.env, stdio: ['ignore', out, out], detached: true });
+    this.server.unref();
+    closeSync(out);
+    await this.waitUntilItAnswers();
+  }
+
+  /** Stop only the server: its sessions go on. */
+  async stopServer() {
+    const server = this.server!;
+    const ended = new Promise((done) => server.once('exit', done));
+    server.kill();
+    await ended;
   }
 
   /** Stop the server, its sessions and their apps (sessions outlive it).

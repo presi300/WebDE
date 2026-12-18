@@ -50,6 +50,7 @@ let
       ../web/packages/shell/package.json
       ../web/packages/shell/tsconfig.json
       ../web/packages/shell/src
+      ../web/packages/shell/public
       ../web/packages/shell/index.html
       ../web/packages/shell/vite.config.ts
       # Listed in the workspaces; only its package.json is needed.

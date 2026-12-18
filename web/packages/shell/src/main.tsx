@@ -8,6 +8,8 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts, setWindowPolicy } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
+import { installed, keepShellFiles } from './shell/installed';
+import { Unreachable } from './components/login/Unreachable';
 import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
@@ -17,6 +19,8 @@ import './kit';
 import './styles.css';
 
 installErrorReporting();
+installed.watch();
+keepShellFiles();
 // The mouse's back and forward buttons are for apps (they get them as
 // BTN_SIDE/BTN_EXTRA): the browser would otherwise leave WebDE's page.
 for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
@@ -71,6 +75,8 @@ else api.me().then((me) => {
   }
 }, (e) => {
   if (e instanceof LoginNeeded) root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />);
+  // (fetch's own error: no answer at all.)
+  else if (e instanceof TypeError) root.render(<Unreachable />);
   else start();
 });
 

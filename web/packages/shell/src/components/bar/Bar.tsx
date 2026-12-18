@@ -10,13 +10,15 @@ import { openMenu } from '../ui';
 import { openSettings } from '../WebApps';
 import { MODULES, type ModuleProps } from './modules';
 
-export function Bar({ bar }: { bar: BarT }) {
+/** `inTitle`: it's in the title bar of WebDE's own window (installed as an
+ * app), between the window's buttons; its empty parts move the window. */
+export function Bar({ bar, inTitle }: { bar: BarT; inTitle?: boolean }) {
   const vertical = bar.edge === 'left' || bar.edge === 'right';
   useEmitter(manager);
   const s = manager.active;
   useEmitter(s);
   return (
-    <div className={cls('bar', 'panel', `edge-${bar.edge}`, vertical && 'vertical')} data-panel
+    <div className={cls('bar', 'panel', `edge-${bar.edge}`, vertical && 'vertical', inTitle && 'in-title')} data-panel
       style={vertical ? { width: bar.size } : { height: bar.size }}
       onContextMenu={(e) => {
         if ((e.target as Element).closest('button, input')) return;

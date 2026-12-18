@@ -289,3 +289,9 @@ Finished points, moved out of future_work.md with the record of what was done. B
 35. Shortcuts: new defaults reach changed lists, and import/export (asked 2026-12-18). *Done 2026-12-18:*
     - *A browser whose list was changed never got the shortcuts WebDE added later. It now keeps which defaults its list was offered (`webde.shortcuts.offered`) and gets the others, except where the keys or the action are already used; deleted ones stay deleted. Lists from before that record get the two screenshot ones.*
     - *Settings → Keyboard shortcuts: Export and Import… (replace or add), for the shortcuts this browser keeps. Not apps' own (the server keeps those per app) nor the kiosk's.*
+26. Installable web app (PWA). *Done 2026-12-18; not yet tried in Safari, on phones or on the real kiosk:*
+    - *A manifest and icons; Settings → System → Install WebDE as an app (the browser's own prompt, or how it's done there). Chromium installs it only with a trusted certificate.*
+    - *Window Controls Overlay: a top bar moves into the title bar, clear of the window's buttons; without one, a strip with the session's name.*
+    - *A service worker that keeps only the shell's files: with the server off, the app says it can't be reached and goes on once it answers.*
+    - *The kiosk's Chromium runs with `--app`.*
+    - *Fixed on the way: opening Settings straight at System could crash, as two of its rows didn't wait for the server's settings.*

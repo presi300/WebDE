@@ -42,7 +42,7 @@ let
       --disable-session-crashed-bubble --disable-features=Translate \
       --autoplay-policy=no-user-gesture-required \
       ${lib.escapeShellArgs browserArgs} \
-      "$url"
+      --app="$url"
     ${sway}/bin/swaymsg exit
   '';
 
