@@ -102,6 +102,21 @@ function popup(s: Session, w: Win, x = 0, y = 0): HTMLElement {
   return box;
 }
 
+/** A tab shows no session until one is chosen: the running ones, and a
+ * new one. */
+function picker() {
+  const box = el('div', 'picker', 'Choose a session:');
+  for (const info of manager.list) {
+    const b = el('button', '', info.name);
+    b.onclick = () => manager.attach(info.id);
+    box.append(b);
+  }
+  const add = el('button', '', 'New session');
+  add.onclick = () => manager.create();
+  box.append(add);
+  return box;
+}
+
 function desktop() {
   const desk = el('div', 'desk');
   const bar = el('div', 'bar');
@@ -123,10 +138,10 @@ function desktop() {
     const wins = s ? [...s.wins.values()] : [];
     const tops = wins.filter((w) => w.kind === 'toplevel');
     for (const id of frames.keys()) if (!s?.wins.has(id)) frames.delete(id);
-    show(desk, [
-      ...tops.map((w) => frame(s!, w)),
-      ...wins.filter((w) => w.kind === 'override' || w.kind === 'layer').map((w) => popup(s!, w, w.ox, w.oy)),
-    ]);
+    show(desk, s ? [
+      ...tops.map((w) => frame(s, w)),
+      ...wins.filter((w) => w.kind === 'override' || w.kind === 'layer').map((w) => popup(s, w, w.ox, w.oy)),
+    ] : [picker()]);
 
     const term = el('button', '', 'Terminal');
     term.onclick = () => s?.spawn(settings.terminal);
@@ -159,7 +174,7 @@ async function start() {
   const { defaults, user } = await api.shell(ID);
   Object.assign(settings, defaults, user);
   installGlobalInput();
-  // A session nobody else shows, or a new one (the library decides).
+  // This tab's sessions if it's reloaded; else none, and the picker.
   await manager.init();
   desktop();
 }

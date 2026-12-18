@@ -115,7 +115,7 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-fn new_id() -> String {
+pub fn new_id() -> String {
     let mut b = [0u8; 4];
     // SAFETY: fills our buffer.
     let n = unsafe { libc::getrandom(b.as_mut_ptr().cast(), b.len(), 0) };
@@ -226,16 +226,22 @@ pub fn restore(dir: &Path, id: &str, config: &Config) -> std::io::Result<Info> {
 /// No session is running: start the saved ones again (with
 /// `session.restore = "always"`), else a new one.
 pub fn start_first(dir: &Path, config: &Config) -> std::io::Result<Vec<Info>> {
-    if config.session.restore == crate::config::Restore::Always {
-        let restored: Vec<Info> = crate::session::layout::saved()
-            .iter()
-            .filter_map(|l| restore(dir, &l.id, config).inspect_err(|e| tracing::warn!("can't restore session {}: {e}", l.id)).ok())
-            .collect();
-        if !restored.is_empty() {
-            return Ok(restored);
-        }
+    let restored = restore_saved(dir, config);
+    if !restored.is_empty() {
+        return Ok(restored);
     }
     Ok(vec![create(dir, "Session 1", false, config)?])
+}
+
+/// The saved sessions started again, with `session.restore = "always"`.
+pub fn restore_saved(dir: &Path, config: &Config) -> Vec<Info> {
+    if config.session.restore != crate::config::Restore::Always {
+        return Vec::new();
+    }
+    crate::session::layout::saved()
+        .iter()
+        .filter_map(|l| restore(dir, &l.id, config).inspect_err(|e| tracing::warn!("can't restore session {}: {e}", l.id)).ok())
+        .collect()
 }
 
 /// Restored this soon after a restore, a session that crashes again isn't

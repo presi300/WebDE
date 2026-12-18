@@ -15,6 +15,8 @@ test('logs in, and opens, moves and closes a window that takes keys', async ({ p
     await page.goto(webde.loginLink());
     await page.locator('.login input').fill(PASSWORD);
     await page.keyboard.press('Enter');
+    await page.locator('.picker').getByRole('button', { name: 'New session' }).click();
+    await expect(page.locator('.bar .status')).toHaveText(/: open$/, { timeout: 30_000 });
     await page.locator('.bar').getByRole('button', { name: 'Terminal' }).click();
 
     const window = page.locator('.win');

@@ -26,6 +26,8 @@ export class Desktop {
   /** The menu that's open: an app's, a window's, the desktop's. */
   readonly menu: Locator;
   readonly dialog: Locator;
+  /** The session picker, of a tab showing no session. */
+  readonly picker: Locator;
   readonly settings: Settings;
 
   constructor(readonly page: Page, readonly webde: WebDE) {
@@ -35,12 +37,19 @@ export class Desktop {
     this.quickSettings = page.locator('.quick-popover');
     this.menu = page.locator('.k-context-menu');
     this.dialog = page.getByRole('dialog');
+    this.picker = page.locator('.picker');
     this.settings = new Settings(page);
   }
 
   /** Wait until the desktop is there and connected to its session. */
   async waitConnected() {
     await expect(this.bar.locator('.quick-btn .k-dot-ok')).toBeVisible({ timeout: 30_000 });
+  }
+
+  /** A new tab offers the sessions: start a new one, and wait for it. */
+  async newSession() {
+    await this.picker.getByRole('button', { name: 'New session' }).click();
+    await this.waitConnected();
   }
 
   async reload() {

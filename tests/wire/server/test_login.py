@@ -1,5 +1,6 @@
 """Logging in: links, the password, devices, and what's refused without them."""
 
+import time
 import urllib.parse
 
 import pytest
@@ -57,9 +58,21 @@ def test_first_start(fresh_webde):
     assert webde.login_state(cookie) == "ok", "setting it unlocks"
 
 
-def test_first_session_starts_by_itself(fresh_webde):
+def test_no_session_starts_by_itself(fresh_webde):
+    """Which one to show, and whether to start one, is chosen in the page."""
     fresh_webde.set_up()
-    until(lambda: any(s["state"] == "running" for s in fresh_webde.sessions()), 30, "the first session to run")
+    time.sleep(2)
+    assert fresh_webde.sessions() == []
+
+
+def test_each_start_of_the_server_says_so(own_webde):
+    """So a tab can tell the server started again since it chose its
+    sessions."""
+    first = own_webde.get("/api/sessions", cookie=own_webde.owner).body["server_start"]
+    assert own_webde.get("/api/sessions", cookie=own_webde.owner).body["server_start"] == first
+    own_webde.stop()
+    own_webde.start()
+    assert own_webde.get("/api/sessions", cookie=own_webde.owner).body["server_start"] not in ("", first)
 
 
 def test_changing_the_password_locks_other_devices(own_webde):

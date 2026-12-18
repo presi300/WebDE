@@ -49,7 +49,7 @@ export const test = base.extend<Options & Fixtures>({
   desktop: async ({ page, webde }, use) => {
     await page.goto(webde.loginLink());
     const desktop = new Desktop(page, webde);
-    await desktop.waitConnected();
+    await desktop.newSession();
     await use(desktop);
   },
 });

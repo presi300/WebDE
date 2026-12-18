@@ -40,9 +40,10 @@ In order, as the example's `start()` does them:
    - `state` is `'ok'`: go on.
 3. **`installGlobalInput()`**: page-wide keyboard, paste, controllers and media keys go to
    the session in front.
-4. **`await manager.init()`**: attaches this tab's sessions (one nobody else shows, or a new
-   one). `manager.active` is the session shown; `manager.subscribe(fn)` tells you when it
-   changes.
+4. **`await manager.init()`**: attaches this tab's sessions after a reload (not after the
+   server has started again). A new tab has none: offer `manager.list` (`manager.attach(id)`)
+   and `manager.create()`, a session picker. `manager.active` is the session shown (null
+   until one is chosen); `manager.subscribe(fn)` tells you when it changes.
 5. **The desktop.** Give the active session the element its windows live in:
    `session.setDesktop(el)`. The library measures it: its size is the screen apps see. Call
    `setDesktop(null)` on the session you stop showing.

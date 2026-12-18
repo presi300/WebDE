@@ -343,7 +343,7 @@ Settings changed in the web UI are saved to `~/.config/webde`, on top of `settin
 
 ```sh
 nix develop                          # Rust, Node.js (for the web client), ffmpeg, test apps
-cargo run --release -- foot          # optional: apps to launch in the first session
+cargo run --release -- foot          # optional: apps to launch (a session starts for them)
 # open http://127.0.0.1:8080
 ```
 
@@ -659,15 +659,18 @@ as Tailscale), not on the open internet.
 A session is a complete desktop (its own compositor process, Wayland socket, Xwayland
 display, audio devices and apps), independent of browser tabs and of other sessions.
 
-- The server starts one when none is running. More are started from the Sessions widget or
-  Settings → Sessions, where they can also be renamed and ended.
+- Sessions are started from the session picker, the Sessions widget or Settings →
+  Sessions, where they can also be renamed and ended. The server starts none by itself,
+  except one for apps given at its start and, with `session.restore = "always"`, the saved
+  ones.
 - A tab holds any number of sessions and shows one at a time (switch with the Sessions
   widget). Hidden sessions keep running, but nothing is streamed for them (no bandwidth);
   showing one sends only what changed meanwhile.
 - A session shows in one tab at a time. Opening it in another tab moves it there; the first
   tab offers to bring it back. Closing a tab, or "Close in this tab", leaves the session
-  running in the background. A new tab opens a session no other tab is showing, or lets you
-  choose. Windows keep their places and sizes from the other tab; ones too big for this
+  running in the background. A new tab shows the session picker (the kiosk's too), as does
+  a tab after the server has started again; a reload keeps the tab's sessions. On a phone
+  the picker's main button starts a mobile session. Windows keep their places and sizes from the other tab; ones too big for this
   screen (or for the tab after it shrinks) are made to fit and moved into view.
 - Sessions outlive the server: stopping and restarting WebDE (even after an update) finds
   them again. Sessions started by an older build are marked as such; end them and start
@@ -1361,7 +1364,8 @@ loopback host names are accepted (against DNS rebinding).
   false while it's stuck; `viewers`: one per open tab, `{device, name, kind, this_device,
   since, addr, tailnet}`, where `this_device` is the asking browser's, `addr` is null from
   the server itself, and `tailnet` is `{user, device, relay}` over Tailscale; `preview_at`:
-  when its still was sent, or null; `restorable`: stopped sessions with a saved layout, newest first);
+  when its still was sent, or null; `restorable`: stopped sessions with a saved layout, newest first;
+  `server_start`: different each time the server starts);
   `POST /api/sessions {name?, mobile?}`: start one; `POST /api/sessions/<id>/restore`:
   start a stopped one again from its layout (409 while it runs);
   `DELETE /api/sessions/<id>/layout`: forget a saved layout;

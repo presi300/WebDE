@@ -34,6 +34,9 @@ class Manager extends Emitter {
    * `session.single_instance_apps`). */
   singleInstance = new Set<string>();
   loaded = false;
+  /** Which start of the server the list is from (it changes each time the
+   * server starts). */
+  serverStart = '';
   /** WebDE is this login's desktop: it can log out. */
   canLogout = false;
   private pollTimer = 0;
@@ -49,22 +52,16 @@ class Manager extends Emitter {
   async init() {
     fetch('/api/ping').then((r) => r.json()).then((p) => checkProtocol('The WebDE server', p.protocol, 'restart WebDE')).catch(() => { /* offline: the connection says so */ });
     await Promise.all([this.refresh(), this.loadDefaults()]);
-    let saved: { attached: string[]; active: string | null } | null = null;
+    let saved: { attached: string[]; active: string | null; server?: string } | null = null;
     try { saved = JSON.parse(sessionStorage.getItem(TAB_KEY) || 'null'); } catch { /* none */ }
+    // Reloaded: the sessions it had. A new tab, or the server started
+    // again since: the picker, as which one to show (and whether one that
+    // stopped comes back) is the user's choice.
     const live = new Set(this.list.map((s) => s.id));
-    const restore = (saved?.attached || []).filter((id) => live.has(id));
+    const restore = saved?.server && saved.server === this.serverStart ? (saved.attached || []).filter((id) => live.has(id)) : [];
     if (restore.length) {
       for (const id of restore) this.attach(id, false);
       this.activate(saved?.active && restore.includes(saved.active) ? saved.active : restore[0]);
-    } else {
-      // A fresh tab: a session nobody is looking at, or a new one if there
-      // are none. (If all are open elsewhere, the picker lets the user
-      // choose instead of stealing one.)
-      // On a phone, a mobile session is the better fit.
-      const phone = isPhone();
-      const free = this.list.find((s) => s.attached === 0 && !!s.mobile === phone) || this.list.find((s) => s.attached === 0);
-      if (free) this.attach(free.id);
-      else if (!this.list.length) await this.create(undefined, phone);
     }
     this.loaded = true;
     this.changed();
@@ -86,6 +83,8 @@ class Manager extends Emitter {
   async refresh() {
     try {
       const r = await api.sessions();
+      const restarted = !!this.serverStart && !!r.server_start && r.server_start !== this.serverStart;
+      this.serverStart = r.server_start || '';
       this.list = r.sessions;
       this.restorable = r.restorable || [];
       this.build = r.build;
@@ -96,6 +95,7 @@ class Manager extends Emitter {
         const s = this.sessions.get(info.id);
         if (s && s.name !== info.name) { s.name = info.name; s.changed(); }
       }
+      if (restarted) this.closeAll();
       this.changed();
     } catch (e) {
       // Logged out (from another device): show the login screen.
@@ -109,7 +109,7 @@ class Manager extends Emitter {
   }
 
   private save() {
-    sessionStorage.setItem(TAB_KEY, JSON.stringify({ attached: [...this.sessions.keys()], active: this.activeId }));
+    sessionStorage.setItem(TAB_KEY, JSON.stringify({ attached: [...this.sessions.keys()], active: this.activeId, server: this.serverStart }));
   }
 
   /** Open a session in this tab (moving it here if another tab has it). */
@@ -153,6 +153,17 @@ class Manager extends Emitter {
     this.save();
     this.changed();
     setTimeout(() => this.refresh(), REFRESH_SOON);
+  }
+
+  /** Close every session in this tab, for the picker (they keep running
+   * on the server). */
+  closeAll() {
+    if (this.active) this.leaving(this.active);
+    for (const s of this.sessions.values()) s.destroy();
+    this.sessions.clear();
+    this.activeId = null;
+    this.save();
+    this.changed();
   }
 
   async create(name?: string, mobile = false) {

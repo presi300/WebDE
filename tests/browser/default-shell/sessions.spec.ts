@@ -4,6 +4,38 @@ import { expect, test } from '../support/test.ts';
 import type { Desktop } from '../support/desktop.ts';
 import { ROOT } from '../support/webde.ts';
 
+test('a new tab offers the sessions; a reload keeps its own', async ({ desktop }) => {
+  const { page } = desktop;
+  const name = await page.evaluate(() => webde.manager.active!.name);
+  // One no tab shows, too: still not chosen for it.
+  await page.evaluate(async () => { const here = webde.manager.activeId!; const free = await webde.manager.create('Free'); webde.manager.detach(free!.id); webde.manager.activate(here); });
+  const tab = await page.context().newPage();
+  await tab.goto(desktop.webde.url);
+  await expect(tab.locator('.picker')).toBeVisible();
+  await expect(tab.locator('.picker .session-row', { hasText: 'Free' })).toBeVisible();
+  await tab.close();
+  await desktop.reload();
+  expect(await page.evaluate(() => webde.manager.active?.name)).toBe(name);
+});
+
+test('after the server starts again, a tab offers the sessions', async ({ desktop }) => {
+  const { page } = desktop;
+  const name = await page.evaluate(() => webde.manager.active!.name);
+  // As the list says after a restart (the sessions themselves outlive it).
+  await page.route('**/api/sessions', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    await route.fulfill({ json: { ...await (await route.fetch()).json(), server_start: 'again' } });
+  });
+  await page.evaluate(() => webde.manager.refresh());
+  await expect(desktop.picker).toBeVisible();
+  await desktop.picker.locator('.session-row', { hasText: name }).click();
+  await desktop.waitConnected();
+  // Chosen since: a reload keeps it.
+  await desktop.reload();
+  expect(await page.evaluate(() => webde.manager.active?.name)).toBe(name);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('renaming one: Enter renames, Escape cancels', async ({ desktop }) => {
   const { page } = desktop;
   const button = desktop.bar.locator('.sessions-btn'), name = button.locator('span').first(), field = desktop.dialog.getByRole('textbox');

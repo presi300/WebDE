@@ -11,7 +11,7 @@ const test = base.extend<{ link: Link; far: Desktop }>({
     const way = await over(link, webde.loginLink());
     await page.goto(way.url);
     const desktop = new Desktop(page, webde);
-    await desktop.waitConnected();
+    await desktop.newSession();
     await use(desktop);
     way.stop();
   },

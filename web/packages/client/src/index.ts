@@ -26,7 +26,7 @@ export {
 export { describeBuild, parseBuild, type Build } from './build';
 
 // Sessions and their windows.
-export { manager } from './session/manager';
+export { manager, isPhone } from './session/manager';
 export {
   type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,

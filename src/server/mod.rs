@@ -111,6 +111,9 @@ struct Server {
     /// Bytes streamed per session (for the system monitor).
     traffic: crate::server::monitor::Counters,
     started: Instant,
+    /// Different each time the server starts: a tab that finds it changed
+    /// shows the session picker instead of the sessions it had open.
+    start_id: String,
     /// Logged-in browsers (see access.rs).
     access: crate::login::access::Access,
     /// Paired login services (see trust.rs).
@@ -196,6 +199,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         auth: crate::server::polkit::Auth::start(dir_for_auth),
         traffic: Default::default(),
         started: Instant::now(),
+        start_id: sessions::new_id(),
     });
 
     if login_session().is_none() {
@@ -203,7 +207,11 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     }
     let running = sessions::list(&server.dir);
     if running.is_empty() {
-        match sessions::start_first(&server.dir, &config) {
+        // Which session a tab shows is chosen there (the page's picker):
+        // one started now would just be one more to choose from. Apps to
+        // start need one, and saved sessions to restore come back.
+        let started = if config.apps.is_empty() { Ok(sessions::restore_saved(&server.dir, &config)) } else { sessions::start_first(&server.dir, &config) };
+        match started {
             Ok(started) => started.iter().for_each(print_session),
             Err(e) => tracing::error!("can't start a session: {e}"),
         }

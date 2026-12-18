@@ -460,7 +460,7 @@ export const api = {
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
-  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[] }>('GET', 'sessions'),
+  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string }>('GET', 'sessions'),
   /** What each session uses now, by id (it reads every process: ask only while it's shown). */
   sessionUsage: () => call<{ usage: Record<string, SessionUsage> }>('GET', 'sessions/usage'),
   createSession: (name?: string, mobile = false) => call<SessionInfo>('POST', 'sessions', { ...(name ? { name } : {}), ...(mobile ? { mobile } : {}) }),

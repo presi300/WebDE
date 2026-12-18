@@ -201,7 +201,7 @@ test('a window that draws before the page is ready for it isn’t blank', async 
   });
   await page.goto(webde.loginLink());
   const desktop = new Desktop(page, webde);
-  await desktop.waitConnected();
+  await desktop.newSession();
   const window = await desktop.newWindow(() => desktop.spawn("foot sh -c 'printf \"\\033[?25l\"; sleep 60'"));
   await expect.poll(() => window.frame.locator('canvas').first().evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0);
 });

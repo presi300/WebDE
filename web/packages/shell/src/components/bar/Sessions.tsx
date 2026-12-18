@@ -7,7 +7,7 @@ import {
   Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
   Trash2 as Trash2Icon,
 } from 'lucide-react';
-import { api, describeBuild, manager, previewUrl, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
+import { api, describeBuild, isPhone, manager, previewUrl, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
@@ -142,6 +142,7 @@ const started = (info: SessionInfo) =>
 export function SessionList({ close, big }: { close?: () => void; big?: boolean }) {
   useEmitter(manager);
   const usage = useUsage();
+  const phone = isPhone();
   // The row the pointer rests on, for its preview.
   const [hover, setHover] = useState<{ id: string; row: Element } | null>(null);
   const timer = useRef(0);
@@ -218,9 +219,10 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
         );
       })}
       <div className="session-actions">
-        <Button size="sm" icon={Smartphone} title="A session that works like a phone: apps fill the screen, with Back, Home and app switcher buttons"
+        {/* On a phone, a mobile session is the better fit. */}
+        <Button size="sm" variant={phone ? 'primary' : undefined} icon={Smartphone} title="A session that works like a phone: apps fill the screen, with Back, Home and app switcher buttons"
           onClick={() => { manager.create(undefined, true); close?.(); }}>Mobile session</Button>
-        <Button size="sm" variant="primary" icon={Plus} onClick={() => { manager.create(); close?.(); }}>New session</Button>
+        <Button size="sm" variant={phone ? undefined : 'primary'} icon={Plus} onClick={() => { manager.create(); close?.(); }}>New session</Button>
       </div>
     </div>
   );
