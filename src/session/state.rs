@@ -386,8 +386,8 @@ impl State {
                 json!({"t": "new_popup", "id": w.id, "parent": parent, "x": geo.loc.x, "y": geo.loc.y})
             }
             WinKind::X11(x) if x.is_override_redirect() => {
-                let g = x.geometry();
-                json!({"t": "new_override", "id": w.id, "x": g.loc.x, "y": g.loc.y})
+                let at = x.geometry().loc - self.origin_of(w.id);
+                json!({"t": "new_override", "id": w.id, "x": at.x, "y": at.y})
             }
             WinKind::Layer { .. } => {
                 let mut m = self.layer_placement(w).unwrap_or_else(|| json!({"id": w.id, "x": 0, "y": 0, "layer": 2, "keyboard": "none"}));
@@ -397,12 +397,12 @@ impl State {
             WinKind::X11(x) => {
                 // X11 apps often ask for a specific position (e.g. restoring
                 // where they were last time); the browser may honour it.
-                let g = x.geometry();
+                let at = x.geometry().loc - self.origin_of(w.id);
                 let parent = x.is_transient_for().and_then(|p| {
                     self.windows.iter().find(|w| w.x11().is_some_and(|y| y.window_id() == p)).map(|w| w.id)
                 });
                 json!({"t": "new_toplevel", "id": w.id, "title": x.title(), "app_id": x.class(), "ssd": w.ssd,
-                       "x": g.loc.x, "y": g.loc.y, "x11": true, "parent": parent,
+                       "x": at.x, "y": at.y, "x11": true, "parent": parent,
                        "fullscreen": w.want_fullscreen || x.is_fullscreen(), "maximized": w.want_maximized || x.is_maximized(), "wm": w.wm})
             }
         }
@@ -501,18 +501,20 @@ impl State {
         let origin = self.abs_origin(parent);
         // (A full-screen window's popups may use the whole screen.)
         let full = self.win(self.root_of(parent)).is_some_and(|w| w.is_fullscreen());
-        let output = if full { &self.output } else { &self.desk_output };
+        let who = self.who_sees(parent);
+        let output = if full || who.is_some() { self.screen(who) } else { &self.desk_output };
         let size = output.current_mode().map(|m| m.size).unwrap_or((1280, 800).into());
-        let size = (size.to_f64().to_logical(self.desk.output_scale())).to_i32_round();
+        let size = (size.to_f64().to_logical(self.viewer(who).output_scale())).to_i32_round();
         // Target area expressed relative to the parent's geometry.
-        let target = Rectangle::new((-origin.x, -origin.y).into(), size);
+        let target = Rectangle::new(self.origin(who) - origin, size);
         positioner.get_unconstrained_geometry(target)
     }
 
     /// Tell a surface about our output and its preferred scale.
     pub fn update_surface_scale(&self, surface: &WlSurface) {
-        self.output.enter(surface);
-        let scale = self.viewer_of(surface).output_scale();
+        let who = self.who_shows(surface);
+        self.screen(who).enter(surface);
+        let scale = self.viewer(who).output_scale();
         with_states(surface, |states| {
             send_surface_state(surface, states, scale.ceil() as i32, Transform::Normal);
             with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));

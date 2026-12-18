@@ -24,6 +24,8 @@ Commands:
                      other": which window X11 says is the active one
   screen             logs "screen <w> <h> work <w> <h>": the screen, and the
                      part of it free of bars (on X11; on Wayland, all of it)
+  monitors           logs "monitors" and each one's "<x>,<y>,<w>,<h>", with a
+                     "*" after the primary one's (on X11)
   scale              logs "scale <n> <dpi>": how many times bigger GTK draws,
                      and how big letters are with that (dots per inch)
   pointer            logs "pointer <x> <y> window <x> <y>": where the pointer
@@ -315,6 +317,16 @@ def open_stripes():
     stripes.show_all()
 
 
+def monitors():
+    display = Gdk.Display.get_default()
+    found = []
+    for i in range(display.get_n_monitors()):
+        monitor = display.get_monitor(i)
+        g = monitor.get_geometry()
+        found.append(f"{g.x},{g.y},{g.width},{g.height}{'*' if monitor.is_primary() else ''}")
+    log("monitors", *found)
+
+
 big = None
 
 
@@ -329,6 +341,7 @@ COMMANDS = {
     "screen": screen,
     "scale": scale,
     "pointer": pointer,
+    "monitors": monitors,
     "capture": capture,
     "stripes": open_stripes,
     "close-stripes": lambda: stripes.destroy(),

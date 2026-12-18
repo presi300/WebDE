@@ -2385,6 +2385,7 @@ dependencies = [
  "wayland-scanner",
  "webde-ticket",
  "webp",
+ "x11rb",
  "zbus",
 ]
 

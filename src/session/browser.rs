@@ -204,11 +204,8 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             // their frames are scaled down when composed.
             let scale_changed = (scale - state.viewer(who).scale).abs() > 1e-6;
             state.viewer_mut(who).scale = scale;
-            if who.is_some() {
-                if scale_changed {
-                    state.tell_scale(who);
-                }
-                return;
+            if let Some(i) = who {
+                return state.own_tab_output(i, (w, h), scale_changed);
             }
             let out = state.desk.output_scale();
             state.scale_x11_client();
@@ -220,10 +217,11 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 output.set_preferred(mode);
             }
             state.arrange_layers();
+            state.place_screens();
             // Bounds are only a hint; clients pick them up on their next
             // configure, so no need to send one now.
             let bounds = state.desktop_bounds();
-            for w in &state.windows {
+            for w in state.windows.iter().filter(|w| state.who_sees(w.id).is_none()) {
                 if let WinKind::Toplevel(t) = &w.kind {
                     t.with_pending_state(|s| s.bounds = Some(bounds));
                 }
@@ -234,16 +232,8 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
         }
         In::Position { id, x, y } => {
-            if let Some(w) = state.win_mut(id) {
-                w.pos = (x, y).into();
-                // X11 apps must know where they are (they place their own
-                // menus in absolute coordinates).
-                if let WinKind::X11(xs) = &w.kind
-                    && !xs.is_override_redirect() {
-                    let size = xs.geometry().size;
-                    let _ = xs.configure(Rectangle::new((x, y).into(), size));
-                }
-            }
+            let origin = state.origin(who);
+            state.move_window(id, origin + Point::from((x, y)));
         }
         In::Motion { id, x, y, dx, dy } => {
             state.user_activity();

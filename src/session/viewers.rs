@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::output::{Mode, Output, Scale};
+use smithay::reexports::wayland_server::backend::GlobalId;
+use smithay::utils::{Logical, Point, Rectangle, Transform};
 use tungstenite::Message;
 
 use crate::picture::net::Net;
@@ -29,6 +32,10 @@ const RELOAD_GRACE: Duration = Duration::from_secs(3);
 /// Games replace theirs when they go full screen, and a launcher's window
 /// gives way to the game's.
 const NEXT_WINDOW_GRACE: Duration = Duration::from_secs(5);
+
+/// How long a screen that's gone can still be asked for: an app hears of it
+/// with its next event, well within this.
+const SCREEN_GOES_AFTER: Duration = Duration::from_secs(10);
 
 /// More parents than any real dialog or menu has. (X11 apps can name each
 /// other as parents, in a circle.)
@@ -102,6 +109,9 @@ impl Viewer {
 pub struct OwnTab {
     pub window: u32,
     pub view: Viewer,
+    /// Its screen, beside the desktop's: apps see a second monitor, and games
+    /// take its size. None until the page says how big it is.
+    pub screen: Option<(Output, GlobalId)>,
     /// When its connection closed.
     left: Option<Instant>,
     /// The window closed: when, and the app whose next one it takes.
@@ -187,12 +197,16 @@ impl State {
         self.own_tabs.iter().position(|t| t.window == tab)
     }
 
-    /// The viewer of the window a surface is part of (the desktop for others).
-    pub fn viewer_of(&self, surface: &WlSurface) -> &Viewer {
+    /// Who sees the window a surface is part of (the desktop for others).
+    pub fn who_shows(&self, surface: &WlSurface) -> Who {
         if self.own_tabs.is_empty() {
-            return &self.desk;
+            return None;
         }
-        self.viewer(self.win_for_surface(surface).and_then(|id| self.who_sees(id)))
+        self.win_for_surface(surface).and_then(|id| self.who_sees(id))
+    }
+
+    pub fn viewer_of(&self, surface: &WlSurface) -> &Viewer {
+        self.viewer(self.who_shows(surface))
     }
 
     /// A window is gone: it has the keyboard nowhere.
@@ -306,7 +320,7 @@ impl State {
             Some(i) => i,
             None => {
                 tracing::info!("window {id} moves to a tab of its own");
-                self.own_tabs.push(OwnTab { window: id, view: Viewer::new(Net::new(self.config.stream.clone())), left: None, waiting: None });
+                self.own_tabs.push(OwnTab { window: id, view: Viewer::new(Net::new(self.config.stream.clone())), screen: None, left: None, waiting: None });
                 // What hangs off it goes along.
                 let along: Vec<u32> = self.seen_by(None).into_iter().filter(|w| self.tab_for(*w) == Some(id)).collect();
                 for w in along {
@@ -349,20 +363,29 @@ impl State {
         // (Dropping its sender closes the connection.)
         let tab = self.own_tabs.remove(i);
         tab.view.send(json!({"t": "own_tab", "id": id, "on": false}));
+        if let Some((output, global)) = tab.screen {
+            for w in back.iter().filter_map(|w| self.win(*w)) {
+                for (s, _) in crate::picture::surfaces::surface_tree(w.surface()) {
+                    output.leave(&s);
+                }
+            }
+            self.remove_screen(global);
+        }
         for w in back.iter().copied() {
             self.win_mut(w).unwrap().own_tab = None;
             self.start_over(w);
         }
         self.desk.send(json!({"t": "own_tab", "id": id, "on": false}));
-        for w in back.into_iter().filter(|w| *w != id) {
+        for w in back.iter().copied().filter(|w| *w != id) {
             if self.win(w).is_some_and(|w| w.mapped) {
                 self.send_new(w);
             }
         }
-        let scaled = tab.view.output_scale() != self.desk.output_scale();
-        if scaled {
-            self.tell_scale(None);
+        for w in &back {
+            self.tell_window_scale(*w);
         }
+        self.place_screens();
+        self.tell_x11_first_screen();
         if was_used {
             self.using = None;
             self.desk.focused = self.win(id).filter(|w| w.mapped).map(|w| w.id).or(self.desk.focused);
@@ -403,6 +426,10 @@ impl State {
         if self.using == Some(old) {
             self.using = Some(id);
         }
+        // X11 apps put a new window on the first screen.
+        let who = self.own_tabs.iter().position(|t| t.window == id);
+        self.move_window(id, self.origin(who));
+        self.tell_x11_first_screen();
     }
 
     /// Look, that much later, for tabs that are over.
@@ -437,15 +464,137 @@ impl State {
         self.using.and_then(|id| self.own_tabs.iter().position(|t| t.window == id))
     }
 
+    // ---- screens
+
+    /// What apps see a viewer as: a monitor.
+    pub fn screen(&self, who: Who) -> &Output {
+        who.and_then(|i| self.own_tabs.get(i)).and_then(|t| t.screen.as_ref()).map_or(&self.output, |(o, _)| o)
+    }
+
+    /// Where a viewer's top left corner is among the screens. Pages count from
+    /// their own; apps (X11's) know where they are among all of them.
+    pub fn origin(&self, who: Who) -> Point<i32, Logical> {
+        self.screen(who).current_location()
+    }
+
+    /// The same for who sees that window.
+    pub fn origin_of(&self, id: u32) -> Point<i32, Logical> {
+        self.origin(self.who_sees(id))
+    }
+
+    /// A tab said how big it is, and its scale.
+    pub fn own_tab_output(&mut self, i: usize, size: (i32, i32), scaled: bool) {
+        let who = Some(i);
+        let out = self.viewer(who).output_scale();
+        let mode = Mode { size: ((size.0.max(1) as f64 * out).round() as i32, (size.1.max(1) as f64 * out).round() as i32).into(), refresh: 60_000 };
+        let new = self.own_tabs[i].screen.is_none();
+        if new {
+            // (The lowest number that's free: apps remember places by name.)
+            let name = (2..).map(|n| format!("WEB-{n}")).find(|n| self.own_tabs.iter().all(|t| t.screen.as_ref().is_none_or(|(o, _)| o.name() != *n))).unwrap();
+            let output = Output::new(name, self.output.physical_properties());
+            output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(out)), Some(self.next_origin(i)));
+            let global = output.create_global::<State>(&self.dh);
+            self.own_tabs[i].screen = Some((output, global));
+        }
+        let output = self.screen(who);
+        output.change_current_state(Some(mode), None, Some(Scale::Fractional(out)), None);
+        output.set_preferred(mode);
+        self.place_screens();
+        for id in self.seen_by(who) {
+            if new || scaled {
+                self.tell_window_scale(id);
+            }
+            if let Some(WinKind::Toplevel(t)) = self.win(id).map(|w| &w.kind) {
+                t.with_pending_state(|s| s.bounds = Some(size.into()));
+            }
+        }
+        if new {
+            // Where its page puts it, until the page says so itself.
+            let window = self.own_tabs[i].window;
+            let at = self.origin(who);
+            self.move_window(window, at);
+            self.tell_x11_first_screen();
+        }
+    }
+
+    /// Right of the screens before.
+    fn next_origin(&self, i: usize) -> Point<i32, Logical> {
+        let before = std::iter::once(None).chain((0..i).map(Some)).filter(|w| w.is_none_or(|i| self.own_tabs[i].screen.is_some()));
+        let wide = |o: &Output| o.current_mode().map_or(0.0, |m| m.size.w as f64 / o.current_scale().fractional_scale()).round() as i32;
+        (before.map(|w| wide(self.screen(w))).sum(), 0).into()
+    }
+
+    /// Put the tabs' screens in a row right of the desktop's again, as one of
+    /// them got another size or is gone, with their windows on them.
+    pub fn place_screens(&mut self) {
+        for i in 0..self.own_tabs.len() {
+            if self.own_tabs[i].screen.is_none() {
+                continue;
+            }
+            let (from, to) = (self.origin(Some(i)), self.next_origin(i));
+            if from == to {
+                continue;
+            }
+            self.screen(Some(i)).change_current_state(None, None, None, Some(to));
+            for id in self.seen_by(Some(i)) {
+                if let Some(w) = self.win(id).filter(|w| has_tab(w)) {
+                    let at = w.pos + (to - from);
+                    self.move_window(id, at);
+                }
+            }
+        }
+    }
+
+    /// A window is now there, among all screens.
+    pub fn move_window(&mut self, id: u32, to: Point<i32, Logical>) {
+        let Some(w) = self.win_mut(id) else { return };
+        w.pos = to;
+        // X11 apps must know where they are (they place their own menus in
+        // absolute coordinates).
+        if let WinKind::X11(x) = &w.kind
+            && !x.is_override_redirect() {
+            let _ = x.configure(Rectangle::new(to, x.geometry().size));
+        }
+    }
+
+    /// X11's primary monitor is that of the last X11 window that got a tab,
+    /// or the desktop's: many games only offer the primary one's size.
+    fn tell_x11_first_screen(&self) {
+        let of_x11 = |t: &&OwnTab| t.screen.is_some() && self.win(t.window).is_some_and(|w| w.x11().is_some());
+        let first = self.own_tabs.iter().rfind(of_x11).and_then(|t| t.screen.as_ref()).map_or(&self.output, |(o, _)| o);
+        if let Some(display) = self.xdisplay.filter(|_| self.xwm.is_some()) {
+            crate::wayland::xwayland::set_primary(display, first.name());
+        }
+    }
+
+    /// Take a tab's monitor away.
+    fn remove_screen(&self, global: GlobalId) {
+        // An app may be asking for it right now, which would be an error
+        // once it's gone: first it's only not offered any more.
+        self.dh.disable_global::<State>(global.clone());
+        let _ = self.loop_handle.insert_source(Timer::from_duration(SCREEN_GOES_AFTER), move |_, _, state| {
+            state.dh.remove_global::<State>(global.clone());
+            TimeoutAction::Drop
+        });
+    }
+
     /// Tell the surfaces a viewer sees its scale; apps draw again at it.
     pub fn tell_scale(&mut self, who: Who) {
         for id in self.seen_by(who) {
-            let Some(w) = self.win_mut(id) else { continue };
-            w.dirty = true;
-            let root = w.wl.clone();
-            for (s, _) in crate::picture::surfaces::surface_tree(&root) {
-                self.update_surface_scale(&s);
-            }
+            self.tell_window_scale(id);
+        }
+    }
+
+    /// The same for one window, which may be on another screen than before.
+    fn tell_window_scale(&mut self, id: u32) {
+        let Some(w) = self.win_mut(id) else { return };
+        w.dirty = true;
+        let root = w.wl.clone();
+        let screens: Vec<Output> = std::iter::once(None).chain((0..self.own_tabs.len()).map(Some)).map(|w| self.screen(w).clone()).collect();
+        let on = self.screen(self.who_sees(id)).clone();
+        for (s, _) in crate::picture::surfaces::surface_tree(&root) {
+            screens.iter().filter(|o| **o != on).for_each(|o| o.leave(&s));
+            self.update_surface_scale(&s);
         }
     }
 }

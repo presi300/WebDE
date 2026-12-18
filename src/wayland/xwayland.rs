@@ -168,7 +168,8 @@ impl State {
         }
         self.scale_x11_client();
         // Nothing about the screen changed, but its size is another for X.
-        for output in [&self.output, &self.desk_output] {
+        let tabs = self.own_tabs.iter().filter_map(|t| t.screen.as_ref()).map(|(o, _)| o);
+        for output in [&self.output, &self.desk_output].into_iter().chain(tabs) {
             output.change_current_state(output.current_mode(), None, None, None);
         }
         self.follow_x11_scale();
@@ -213,6 +214,48 @@ impl State {
         tracing::debug!("X11 apps draw at {scale}");
         true
     }
+}
+
+/// How long Xwayland gets to show a new screen to X11 apps, and how often
+/// it's looked at: it hears of one over Wayland, in a few milliseconds.
+const SCREEN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const SCREEN_LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
+
+/// Make the screen of that name X11's primary one. Smithay has no way to, so
+/// this is an X11 client of its own; on a thread, as Xwayland may be waiting
+/// for us.
+pub fn set_primary(display: u32, name: String) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    // Only the last one asked for counts.
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let asked = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        let end = std::time::Instant::now() + SCREEN_WAIT;
+        while ASKED.load(Ordering::SeqCst) == asked {
+            match try_primary(display, &name) {
+                Ok(true) => return tracing::debug!("X11's primary screen is {name}"),
+                Err(e) => return tracing::warn!("couldn't make {name} X11's primary screen: {e}"),
+                Ok(false) if std::time::Instant::now() >= end => return tracing::warn!("X11 has no screen {name} to make the primary one"),
+                Ok(false) => std::thread::sleep(SCREEN_LOOK_EVERY),
+            }
+        }
+    });
+}
+
+/// False if X has no such screen (yet).
+fn try_primary(display: u32, name: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::randr::ConnectionExt;
+    let (conn, screen) = x11rb::connect(Some(&format!(":{display}")))?;
+    let root = conn.setup().roots[screen].root;
+    let now = conn.randr_get_screen_resources_current(root)?.reply()?;
+    for output in now.outputs {
+        if conn.randr_get_output_info(output, now.config_timestamp)?.reply()?.name == name.as_bytes() {
+            conn.randr_set_output_primary(root, output)?.check()?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether an X11 window's class is one of Wine's: a program's file name, or
@@ -493,7 +536,8 @@ impl XwmHandler for State {
         if (x.is_some() || y.is_some())
             && let Some(id) = self.win_for_x11(&window) {
             self.win_mut(id).unwrap().pos = g.loc;
-            self.send_to(id, json!({"t": "set_position", "id": id, "x": g.loc.x, "y": g.loc.y}));
+            let at = g.loc - self.origin_of(id);
+            self.send_to(id, json!({"t": "set_position", "id": id, "x": at.x, "y": at.y}));
         }
     }
 
@@ -501,7 +545,8 @@ impl XwmHandler for State {
         // Override-redirect windows move themselves.
         if window.is_override_redirect()
             && let Some(id) = self.win_for_x11(&window) {
-            self.send_to(id, json!({"t": "override_moved", "id": id, "x": g.loc.x, "y": g.loc.y}));
+            let at = g.loc - self.origin_of(id);
+            self.send_to(id, json!({"t": "override_moved", "id": id, "x": at.x, "y": at.y}));
         }
     }
 

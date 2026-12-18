@@ -4,7 +4,7 @@ which has that window and what hangs off it."""
 import pytest
 
 from harness.apps import Probe
-from harness.page import RIGHT, message
+from harness.page import RIGHT, SCREEN, message
 
 # Longer than a window keeps its tab after the tab's connection closed, in
 # seconds (RELOAD_GRACE in src/session/viewers.rs).
@@ -26,6 +26,17 @@ def tab(session, page, probe):
 def redraw(page, probe, size):
     """Have the app draw a new frame, at that size."""
     page.resize(probe.id, size)
+
+
+def wait_for_screen(tab, probe):
+    """Until the app knows the tab's screen: X takes a moment to grow, and
+    the pointer can't go where there's none yet."""
+    def seen():
+        log = probe.mark()
+        probe.do("monitors")
+        return len(probe.wait_log(lambda line: line.startswith("monitors"), 5, "the app's screens", log).split()) == 3
+
+    tab.until(seen, 5, "the app to see the tab's screen")
 
 
 def test_the_window_moves_to_its_tab(page, probe, tab):
@@ -56,6 +67,7 @@ def test_the_window_moves_to_its_tab(page, probe, tab):
 
 
 def test_menus_and_dialogs_go_along(page, probe, tab):
+    wait_for_screen(tab, probe)
     tab.focus(probe.id)
     tab.click(probe.id, probe.BODY, RIGHT)
     menu = tab.expect(lambda m: m["t"] in ("new_popup", "new_override"), 10, "the menu in the tab")
@@ -133,6 +145,59 @@ def test_the_desktop_can_come_and_go(session, page, probe, tab):
     assert known["own_tab"]
     tab.expect_none(message("replaced"), 0.5, "the tab keeps its connection")
     desktop.close()
+
+
+def test_the_tab_is_a_screen_of_its_own(page, probe, tab):
+    """Beside the desktop's, as big as the tab; X11 games, which take the
+    primary one's size, find it there."""
+    x11 = bool(probe.window.get("x11"))
+
+    def monitors():
+        log = probe.mark()
+        probe.do("monitors")
+        return probe.wait_log(lambda line: line.startswith("monitors"), 5, "the app's screens", log).split()[1:]
+
+    def expect(desktop, own, primary):
+        want = [m for m in (desktop, own) if m]
+        if x11:
+            want = [m + ("*" if m == primary else "") for m in want]
+        page.until(lambda: sorted(monitors()) == sorted(want), 5, f"the screens to be {want}, not {monitors()}")
+
+    desktop = f"0,0,{SCREEN[0]},{SCREEN[1]}"
+    tab.send({"t": "output", "w": 1600, "h": 900, "scale": 1})
+    own = f"{SCREEN[0]},0,1600,900"
+    expect(desktop, own, own)
+
+    # Its window is there, and its menus are placed from the tab's corner.
+    tab.send({"t": "position", "id": probe.id, "x": 0, "y": 0})
+    tab.resize(probe.id, (1600, 900), fullscreen=True)
+    tab.expect(message("geometry", id=probe.id, w=1600, h=900), 10, "it to fill the tab")
+    tab.focus(probe.id)
+    tab.click(probe.id, (1590, 800), RIGHT)
+    menu = tab.expect(lambda m: m["t"] in ("new_popup", "new_override"), 10, "the menu")
+    assert 1200 < menu["x"] < 1600 and 0 < menu["y"] < 900, f"inside the tab: {menu}"
+    probe.do("unmenu")
+
+    # The desktop gets smaller: the tab's screen moves up to it.
+    page.send({"t": "output", "w": 1000, "h": 700, "scale": 1})
+    desktop, own = "0,0,1000,700", "1000,0,1600,900"
+    expect(desktop, own, own)
+    if x11:
+        log = probe.mark()
+        probe.do("pointer")
+        at = probe.wait_log(lambda line: line.startswith("pointer"), 5, "where the window is", log).split()
+        assert at[-2:] == ["1000", "0"], f"the window moves along: {at}"
+
+    page.send({"t": "own_tab_end", "id": probe.id})
+    expect(desktop, None, desktop)
+
+
+def test_the_tab_has_its_own_scale(page, tab, probe):
+    if probe.window.get("x11"):
+        return  # (X11 has one scale for all its screens)
+    tab.send({"t": "output", "w": 800, "h": 600, "scale": 2})
+    tab.resize(probe.id, (400, 300))
+    tab.until(lambda: tab.sizes.get(probe.id, (0, 0))[0] >= 800, 10, "frames with twice the pixels")
 
 
 def test_the_apps_next_window_takes_the_tab(page, probe, tab):

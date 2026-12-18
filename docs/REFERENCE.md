@@ -1497,6 +1497,13 @@ the cursor, the pointer lock and the clipboard to the tab that's used. Closing t
 brings the window back to the desktop after 3 s, so a reload doesn't; when the window closes, its
 app's next one has 5 s to take the tab.
 
+Each own tab is a second screen to the apps (a Wayland output and X11 monitor named `WEB-2`,
+`WEB-3`…, to the right of the desktop's `WEB-1`) with the size and scale its page sends in
+`output`; a game that goes full screen there gets that size. While X11
+windows have own tabs, the screen of the last one is X11's primary monitor: many games look at
+no other.
+X11 apps all share one scale, the desktop's. The screen goes 10 s after its tab does.
+
 Browser → session (JSON): `output` (size + scale, `full`: a full-screen window’s size), `position`, `motion` (window id +
 window-local coords, raw movement `dx`/`dy`), `leave`, `button` (evdev), `axis`,
 `axis_stop`, `pinch` (`scale` since it began, `rotation` since the last one, `end`), `pen`
