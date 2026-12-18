@@ -4,6 +4,7 @@ import json
 import os
 import signal
 
+from harness import TEST_APPS
 from harness.apps import Probe
 from harness.page import message
 from harness.wait import until
@@ -98,3 +99,41 @@ def test_restoring_by_itself_but_not_in_a_loop(own_webde):
     until(lambda: not session.info(), 5, "it to be gone from the list")
     reply = own_webde.request("DELETE", f"{session.path}/layout", cookie=own_webde.owner)
     assert reply.status == 200 and not offered(session), "it can be forgotten"
+
+
+def sandboxed(page, how=""):
+    """tests/apps/probe.py in a stand-in for Flatpak's sandbox (it becomes
+    the process WebDE started, with an environment that doesn't name the
+    session, as bwrap does). The command, and the probe's window."""
+    folder = f"{page.folder}/sandboxed"
+    os.makedirs(folder, exist_ok=True)
+    command = f"python3 {TEST_APPS}/sandbox.py org.webde.Sandboxed python3 {TEST_APPS}/probe.py {folder} sandboxed"
+    since = page.mark()
+    page.spawn(how.format(command) if how else command)
+    window = page.expect(message("new_toplevel", title="sandboxed"), 20, "the sandboxed window", since)
+    return command, window
+
+
+def test_restoring_a_flatpak_app(webde):
+    """What's saved is the command WebDE ran, not the one inside the
+    sandbox (which only works there)."""
+    session = webde.new_session("Sandboxed")
+    page = session.connect()
+    command, _ = sandboxed(page)
+    page.until(lambda: layout(session)["apps"], 25, "the app to be saved")
+    assert [a["command"] for a in layout(session)["apps"]] == [command]
+
+    session.kill()
+    until(lambda: offered(session), 15, "it to be offered for restoring")
+    assert webde.post(f"{session.path}/restore", cookie=webde.owner).status == 200
+    page = session.connect()
+    page.expect(message("new_toplevel", title="sandboxed"), 30, "the window again")
+    session.end()
+
+
+def test_a_flatpak_app_started_otherwise_comes_back_with_flatpak_run(session, page):
+    """Started from a terminal or by another app (here: in the background,
+    so WebDE didn't start it itself): `flatpak run` and its id."""
+    sandboxed(page, "({}) &")
+    page.until(lambda: layout(session)["apps"], 25, "the app to be saved")
+    assert [a["command"] for a in layout(session)["apps"]] == ["flatpak run org.webde.Sandboxed"]

@@ -148,11 +148,16 @@ fn shell_join(args: &[String]) -> String {
         .join(" ")
 }
 
-/// The command that starts an app again: what WebDE launched it with, or
-/// its top process's command line (`sh -c CMD`: CMD).
+/// The command that starts an app again: what WebDE launched it with; for
+/// a Flatpak app started otherwise (from a terminal, by another app),
+/// `flatpak run` with its id (its own command line only works inside its
+/// sandbox); else its top process's command line (`sh -c CMD`: CMD).
 fn command_of(state: &State, app: &crate::session::procs::App) -> Option<String> {
     if let Some(cmd) = state.launched.borrow().get(&app.root) {
         return Some(cmd.clone());
+    }
+    if let Some(id) = &app.flatpak {
+        return Some(format!("flatpak run {}", shell_join(std::slice::from_ref(id))));
     }
     let c = &app.command;
     let shell = c.first().map(|a| a.rsplit('/').next().unwrap_or(a)).is_some_and(|a| ["sh", "bash", "dash", "zsh"].contains(&a));

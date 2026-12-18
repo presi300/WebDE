@@ -44,10 +44,14 @@ fn read_proc(pid: i32) -> Option<Proc> {
     Some(Proc { ppid, comm, argv0, rss_kb: pages * page_kb, flatpak: None })
 }
 
-/// The session's processes (not WebDE's own helpers): those whose
-/// environment names the session's Wayland socket or bus, and their
-/// descendants. (Sandboxes rewrite the environment: in a Flatpak app the
-/// socket and bus have other names, but it descends from `flatpak run`.)
+/// The session's processes (not WebDE's own helpers): those it started,
+/// those whose environment names the session's Wayland socket or bus, and
+/// their descendants. (Sandboxes rewrite the environment: `flatpak run`
+/// becomes bwrap in the process WebDE started, with an environment that
+/// names neither, and the app inside may name the socket otherwise. Without
+/// the started one, the app inside would count as the top of its tree, and
+/// its command line, which only works inside the sandbox, would be what's
+/// saved to restore it.)
 fn session_procs(state: &State) -> HashMap<i32, Proc> {
     let mut marks = vec![format!("WAYLAND_DISPLAY={}", state.socket_name).into_bytes()];
     if let Some(bus) = &state.bus {
@@ -55,6 +59,7 @@ fn session_procs(state: &State) -> HashMap<i32, Proc> {
     }
     let me = std::process::id() as i32;
     let helpers: HashSet<i32> = state.bus.as_ref().map(|b| b.pid() as i32).into_iter().collect();
+    let started: HashSet<i32> = state.launched.borrow().keys().copied().collect();
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
     let mut all: HashMap<i32, (Proc, bool)> = HashMap::new();
@@ -69,8 +74,10 @@ fn session_procs(state: &State) -> HashMap<i32, Proc> {
             continue;
         }
         let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-        let marked = env.split(|&b| b == 0).any(|v| marks.iter().any(|m| v == m.as_slice()));
         let Some(mut p) = read_proc(pid) else { continue };
+        // One it started is still its child (a pid used again by another
+        // process isn't).
+        let marked = (started.contains(&pid) && p.ppid == me) || env.split(|&b| b == 0).any(|v| marks.iter().any(|m| v == m.as_slice()));
         if p.comm == "Xwayland" {
             continue;
         }
@@ -189,11 +196,13 @@ pub fn list(state: &State) -> Json {
 }
 
 /// One of the session's apps: the process at the top of its tree, the
-/// command line that started it, and its windows.
+/// command line that started it, its windows, and its Flatpak id if it's
+/// one.
 pub struct App {
     pub root: i32,
     pub command: Vec<String>,
     pub windows: Vec<u32>,
+    pub flatpak: Option<String>,
 }
 
 /// The session's apps (see layout.rs).
@@ -204,13 +213,14 @@ pub fn apps(state: &State) -> Vec<App> {
         .into_iter()
         .map(|(root, pids)| {
             let windows = pids.iter().flat_map(|p| wins.get(p).into_iter().flatten().map(|w| w.0)).collect();
+            let flatpak = pids.iter().find_map(|p| procs[p].flatpak.clone());
             let command = std::fs::read(format!("/proc/{root}/cmdline"))
                 .unwrap_or_default()
                 .split(|&b| b == 0)
                 .filter(|a| !a.is_empty())
                 .map(|a| String::from_utf8_lossy(a).into_owned())
                 .collect();
-            App { root, command, windows }
+            App { root, command, windows, flatpak }
         })
         .collect()
 }
