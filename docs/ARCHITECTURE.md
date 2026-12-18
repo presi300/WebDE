@@ -364,8 +364,9 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   `Media.tsx`), sessions, tray and running apps, clock and calendar
 - `windows/`: one session's windows (`SessionDesktop.tsx`), their frames and popups
   (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), virtual desktops
-  (`Desks.tsx`), and a window's still and icon, as every list of windows shows them
-  (`thumb.tsx`)
+  (`Desks.tsx`), a window's still and icon, as every list of windows shows them
+  (`thumb.tsx`), and a session's still for the Sessions list's preview, sent to the server
+  while it's shown here (`stills.ts`)
 - `overview/`: the overview: every window and virtual desktop at a glance
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts)

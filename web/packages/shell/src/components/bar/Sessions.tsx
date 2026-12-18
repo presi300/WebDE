@@ -1,17 +1,20 @@
 // Sessions: the bar button and the list of sessions (also in Settings and
 // the mobile shell).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
   Trash2 as Trash2Icon,
 } from 'lucide-react';
-import { api, describeBuild, manager, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
+import { api, describeBuild, manager, previewUrl, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
 import { dur, kib } from '../monitor/data';
 import { relayName } from '../Slowdown';
+import { wallpaperCss } from '../Desktop';
+import { useShell } from '../../shell/config';
 import type { ModuleProps } from './modules';
 
 export function SessionsModule({ s, vertical }: ModuleProps) {
@@ -86,6 +89,51 @@ function openElsewhere(info: SessionInfo): string {
   return others.length ? `open on ${others.map(viewerName).join(' and ')}. Click to move it here.` : 'open in another tab. Click to move it here.';
 }
 
+/** How long after the pointer comes to rest on a row its preview shows
+ *  (passing over the list on the way elsewhere shows none). */
+const PREVIEW_DELAY = 350;
+/** The preview card's width (CSS pixels). */
+const CARD_W = 300;
+
+/** How old a still is, in words. */
+function ago(at: number): string {
+  const s = Date.now() / 1000 - at;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(at * 1000).toLocaleDateString();
+}
+
+/** A session's still over the wallpaper, as the page that showed it last
+ *  saw it. */
+function Still({ info, width }: { info: SessionInfo; width: number }) {
+  const cfg = useShell();
+  return (
+    <span className="session-still" style={{ width, aspectRatio: `${innerWidth} / ${innerHeight}`, background: wallpaperCss(cfg.theme.wallpaper) }}>
+      <img src={previewUrl(info.id, info.preview_at!)} alt="" />
+    </span>
+  );
+}
+
+/** The preview beside the list: next to row `row`, on the side with room. */
+function PreviewCard({ info, row }: { info: SessionInfo; row: Element }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    const list = (row.closest('.k-popover') || row).getBoundingClientRect(), r = row.getBoundingClientRect();
+    const h = ref.current?.offsetHeight || 0, gap = 8;
+    const left = list.left - CARD_W - gap >= gap ? list.left - CARD_W - gap : list.right + gap;
+    setPos({ left, top: Math.max(gap, Math.min(innerHeight - h - gap, r.top + r.height / 2 - h / 2)) });
+  }, [row]);
+  return createPortal(
+    <div ref={ref} className="k-popover k-passive session-preview" role="tooltip" style={pos ?? { left: -9999, top: -9999 }}>
+      <Still info={info} width={CARD_W - 16} />
+      <small>{info.name}, {ago(info.preview_at!)}</small>
+    </div>,
+    document.body,
+  );
+}
+
 /** When it started, for the stats' tooltip. */
 const started = (info: SessionInfo) =>
   `Started ${new Date(info.created * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}, ${dur(Date.now() / 1000 - info.created)} ago. Memory and CPU are its compositor's and its apps' together.`;
@@ -94,6 +142,11 @@ const started = (info: SessionInfo) =>
 export function SessionList({ close, big }: { close?: () => void; big?: boolean }) {
   useEmitter(manager);
   const usage = useUsage();
+  // The row the pointer rests on, for its preview.
+  const [hover, setHover] = useState<{ id: string; row: Element } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const hovered = hover && manager.list.find((x) => x.id === hover.id);
   return (
     <div className={cls('session-list', big && 'big')}>
       {manager.list.map((info) => {
@@ -111,13 +164,21 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
           } },
         ];
         return (
-          <div key={info.id} className={cls('session-row', isActive && 'active')} onContextMenu={(e) => openMenu(e, menu)}>
+          <div key={info.id} className={cls('session-row', isActive && 'active')} onContextMenu={(e) => openMenu(e, menu)}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'mouse' || big || isActive || !info.preview_at) return;
+              const row = e.currentTarget;
+              clearTimeout(timer.current);
+              timer.current = window.setTimeout(() => setHover({ id: info.id, row }), PREVIEW_DELAY);
+            }}
+            onPointerLeave={() => { clearTimeout(timer.current); setHover(null); }}>
             <button className="session-main" data-menu-item onClick={() => {
               if (where === 'here') manager.activate(info.id);
               else manager.attach(info.id);
               close?.();
             }}>
               <span className={`dot ${where}`} />
+              {big && !isActive && info.preview_at && <Still info={info} width={72} />}
               <span className="session-text">
                 <b>{info.mobile && <Phone />}{info.name}</b>
                 <small title={where === 'elsewhere' ? (info.viewers || []).map(viewerDetail).join('\n') : undefined}>
@@ -133,6 +194,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
           </div>
         );
       })}
+      {hovered && hovered.preview_at && <PreviewCard info={hovered} row={hover!.row} />}
       {!manager.list.length && <EmptyState icon={Layers} title="No sessions are running">Start one below{manager.restorable.length ? ', or restore a stopped one' : ''}.</EmptyState>}
       {manager.restorable.map((r) => {
         const menu: MenuItem[] = [

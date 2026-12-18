@@ -92,6 +92,9 @@ export abstract class Windows extends Connection {
 
   // ------------------------------------------------------------ desktop
 
+  /** The element its windows live in; null before it's shown. */
+  get desktopElement(): HTMLElement | null { return this.desktop; }
+
   /** The element windows live in (React gives it once mounted). */
   setDesktop(el: HTMLElement | null) {
     if (el === this.desktop) return;

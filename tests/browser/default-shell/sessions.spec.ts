@@ -56,6 +56,37 @@ test('one open on another device says which, and from where', async ({ desktop }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('hovering one shows how it looked when last shown', async ({ desktop }) => {
+  const { page } = desktop;
+  await desktop.openTerminal();
+  const first = await page.evaluate(() => webde.manager.activeId!);
+  // Showing another: the first one's still is taken as it's left.
+  await page.evaluate(() => webde.manager.create('Other'));
+  await expect.poll(() => page.evaluate((id) => webde.manager.activeId !== id, first)).toBe(true);
+  await expect.poll(() => page.evaluate(async (id) => { await webde.manager.refresh(); return !!webde.manager.info(id)?.preview_at; }, first), { timeout: 10_000 }).toBe(true);
+  await desktop.bar.locator('.sessions-btn').click();
+  const row = page.locator('.session-row').filter({ has: page.locator('.dot.here') }).filter({ hasNotText: 'shown here' }).first();
+  await row.hover();
+  const card = page.locator('.session-preview');
+  await expect(card).toBeVisible();
+  await expect(card.locator('small')).toHaveText(/, just now$/);
+  // A real picture, with the terminal in it: not all one colour.
+  const colours = await card.locator('img').evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, seen = new Set<number>();
+    for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    return { width: img.naturalWidth, colours: seen.size };
+  });
+  expect(colours.width).toBe(480);
+  expect(colours.colours).toBeGreaterThan(3);
+  await page.mouse.move(5, 5);
+  await expect(card).toBeHidden();
+});
+
 test('with none open, the page offers them', async ({ desktop }) => {
   await desktop.page.evaluate(() => webde.manager.list.forEach((session) => webde.manager.detach(session.id)));
   const picker = desktop.page.locator('.picker');

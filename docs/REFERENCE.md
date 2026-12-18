@@ -1356,12 +1356,17 @@ loopback host names are accepted (against DNS rebinding).
   name, saved, mobile, apps}], build}` (`apps`: names of its running apps; `responding`:
   false while it's stuck; `viewers`: one per open tab, `{device, name, kind, this_device,
   since, addr, tailnet}`, where `this_device` is the asking browser's, `addr` is null from
-  the server itself, and `tailnet` is `{user, device, relay}` over Tailscale; `restorable`: stopped sessions with a saved layout, newest first);
+  the server itself, and `tailnet` is `{user, device, relay}` over Tailscale; `preview_at`:
+  when its still was sent, or null; `restorable`: stopped sessions with a saved layout, newest first);
   `POST /api/sessions {name?, mobile?}`: start one; `POST /api/sessions/<id>/restore`:
   start a stopped one again from its layout (409 while it runs);
   `DELETE /api/sessions/<id>/layout`: forget a saved layout;
   `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
   `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
+  `POST /api/sessions/<id>/preview` (a WebP, PNG or JPEG image, at most 256 KB): a still of
+  its desktop, from the page showing it (every 30 s, and when it stops showing it); kept
+  in memory until the session ends. `GET /api/sessions/<id>/preview`: that still (404
+  without one).
   `GET /api/sessions/usage`: `{usage: {<id>: {rss_kb, cpu, processes}}}`, what each
   session's compositor and apps use together (`cpu`: % of the whole machine since the
   last time it was asked, within 30 s; null otherwise). It reads every process, so the

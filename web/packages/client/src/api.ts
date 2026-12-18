@@ -14,6 +14,8 @@ export interface SessionInfo {
   attached: number;
   /** Who has it open: one per tab. */
   viewers?: SessionViewer[];
+  /** When the page showing it last sent a still of it (see `sendPreview`); null: none yet. */
+  preview_at?: number | null;
   /** Build of WebDE the session runs. */
   build?: string;
   /** A mobile (phone-style) session. */
@@ -494,3 +496,19 @@ export const api = {
 
 /** URL of an icon by theme name or app id. */
 export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}`;
+
+/** A session's still, the one sent at `at` (so a newer one isn't cached as it). */
+export const previewUrl = (id: string, at: number) => `/api/sessions/${encodeURIComponent(id)}/preview?t=${at}`;
+
+/** A request kept alive past the page's end carries at most this much
+ *  (browsers' limit for all of them together is 64 KB). */
+const KEEPALIVE_MAX = 60_000;
+
+/** Send the server a still of session `id`'s desktop (an image). `leaving`:
+ *  the page is closing, so the request outlives it when it's small enough. */
+export async function sendPreview(id: string, image: Blob, leaving = false): Promise<void> {
+  await fetch(`/api/sessions/${encodeURIComponent(id)}/preview`, {
+    method: 'POST', headers: { 'X-WebDE': '1', 'Content-Type': image.type }, body: image,
+    keepalive: leaving && image.size <= KEEPALIVE_MAX,
+  });
+}

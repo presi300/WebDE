@@ -37,6 +37,10 @@ class Manager extends Emitter {
   /** WebDE is this login's desktop: it can log out. */
   canLogout = false;
   private pollTimer = 0;
+  /** Called with the session shown in this tab just before it stops being
+   *  shown (another is shown, or it's closed here), while its windows are
+   *  still laid out: a shell can keep a still of it. */
+  onLeave: ((s: Session) => void) | null = null;
 
   get active(): Session | null {
     return (this.activeId && this.sessions.get(this.activeId)) || null;
@@ -126,6 +130,7 @@ class Manager extends Emitter {
 
   activate(id: string | null) {
     if (id && !this.sessions.has(id)) { this.attach(id); return; }
+    if (this.activeId !== id && this.active) this.leaving(this.active);
     this.activeId = id;
     for (const [sid, s] of this.sessions) if (sid !== id) s.setActive(false);
     if (id) this.sessions.get(id)?.setActive(true);
@@ -133,10 +138,15 @@ class Manager extends Emitter {
     this.changed();
   }
 
+  private leaving(s: Session) {
+    try { this.onLeave?.(s); } catch (e) { console.warn('onLeave', e); }
+  }
+
   /** Close the session in this tab; it keeps running on the server. */
   detach(id: string) {
     const s = this.sessions.get(id);
     if (!s) return;
+    if (this.activeId === id) this.leaving(s);
     s.destroy();
     this.sessions.delete(id);
     if (this.activeId === id) this.activate([...this.sessions.keys()][0] ?? null);

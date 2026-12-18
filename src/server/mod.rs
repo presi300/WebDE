@@ -101,6 +101,8 @@ struct Server {
     addr_conns: Mutex<HashMap<std::net::IpAddr, usize>>,
     /// Open connections (tabs) per session, and whose.
     attached: Mutex<HashMap<String, Vec<Viewer>>>,
+    /// Each session's still, as a page last showed it (in memory only).
+    previews: Mutex<HashMap<String, Preview>>,
     /// Serializes session creation (so two tabs opening at once don't
     /// both create "the first" session).
     creating: Mutex<()>,
@@ -189,6 +191,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         dir,
         listening: listen::Listening::new(main),
         attached: Mutex::default(),
+        previews: Mutex::default(),
         creating: Mutex::default(),
         auth: crate::server::polkit::Auth::start(dir_for_auth),
         traffic: Default::default(),
@@ -245,6 +248,15 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
 /// One open connection, counted against its address's limit while it
 /// lasts. Loopback isn't limited: the kiosk, and proxies and tunnels
 /// (whose users all come from there), connect from it.
+/// A still of a session's desktop, made by the page that showed it, for
+/// the Sessions list's preview.
+struct Preview {
+    image: Vec<u8>,
+    ctype: &'static str,
+    /// When it was made (seconds since 1970).
+    at: u64,
+}
+
 struct Slot {
     server: Arc<Server>,
     addr: Option<std::net::IpAddr>,

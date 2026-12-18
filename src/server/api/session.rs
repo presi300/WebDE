@@ -2,16 +2,39 @@
 
 use super::*;
 
+/// The largest still taken: a few hundred pixels wide, as WebP it's some
+/// 10–40 KB; this leaves room for PNG (browsers without a WebP encoder).
+const PREVIEW_MAX: usize = 256 << 10;
+
+/// The image's type from its first bytes, if it's one a still may be (what
+/// the page says isn't trusted: it's served back as this type).
+fn image_type(b: &[u8]) -> Option<&'static str> {
+    if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if b.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else {
+        None
+    }
+}
+
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     let Api { server, req, parts, body, ctx, device } = *a;
     let single_instance = &ctx.config.session.single_instance_apps;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
         ("GET", ["sessions"]) => {
-            let list: Vec<Value> = sessions::list(&server.dir)
+            let live = sessions::list(&server.dir);
+            // Stills of sessions that ended go with them.
+            let mut previews = server.previews.lock().unwrap();
+            previews.retain(|id, _| live.iter().any(|s| &s.meta.id == id));
+            let list: Vec<Value> = live
                 .into_iter()
                 .map(|s| {
                     let mut v = serde_json::to_value(&s).unwrap();
+                    v["preview_at"] = previews.get(&s.meta.id).map(|p| p.at).into();
                     let viewers = viewers(server, &s.meta.id, &device.id);
                     v["attached"] = viewers.as_array().map_or(0, Vec::len).into();
                     v["viewers"] = viewers;
@@ -25,6 +48,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                     v
                 })
                 .collect();
+            drop(previews);
             // Saved layouts of sessions not running (layout.rs).
             let live: Vec<&str> = list.iter().filter_map(|s| s["id"].as_str()).collect();
             let restorable: Vec<Value> = crate::session::layout::saved()
@@ -86,6 +110,26 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
             }
         }
+        // A still of its desktop, from the page showing it.
+        ("POST", ["sessions", id, "preview"]) => {
+            if sessions::get(&server.dir, id).is_none() {
+                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+            }
+            let Some(ctype) = image_type(body).filter(|_| body.len() <= PREVIEW_MAX) else {
+                return bad(stream, format!("expected a WebP, PNG or JPEG image of at most {} KB", PREVIEW_MAX >> 10));
+            };
+            let preview = Preview { image: body.to_vec(), ctype, at: crate::login::access::now() };
+            server.previews.lock().unwrap().insert(id.to_string(), preview);
+            json_response(stream, "200 OK", &json!({"ok": true}))
+        }
+        ("GET", ["sessions", id, "preview"]) => {
+            // A copy: not locked while it's sent (a slow link).
+            let found = server.previews.lock().unwrap().get(*id).map(|p| (p.ctype, p.image.clone()));
+            match found {
+                Some((ctype, image)) => respond(stream, "200 OK", ctype, &image, &[("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")]),
+                None => json_response(stream, "404 Not Found", &json!({"error": "no preview"})),
+            }
+        }
         ("POST", ["sessions", id, "restore"]) => {
             let config = match session_config(server) {
                 Ok(c) => c,
@@ -114,6 +158,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("DELETE", ["sessions", id]) => {
             if sessions::end(&server.dir, id) {
                 tracing::info!("session {id} ended from the web client");
+                server.previews.lock().unwrap().remove(*id);
                 json_response(stream, "200 OK", &json!({"ok": true}))
             } else {
                 json_response(stream, "404 Not Found", &json!({"error": "no such session"}))

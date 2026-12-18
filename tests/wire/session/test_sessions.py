@@ -82,3 +82,31 @@ def test_who_has_it_open(session, webde):
     page.close()
     until(lambda: not session.info().get("viewers"), 10, "no one to have it open")
     assert session.info()["attached"] == 0
+
+
+def test_a_still_of_it_for_the_list(webde):
+    """The page showing a session sends a still of it; the Sessions list
+    shows it. Only images, not too big, and it goes with the session."""
+    other = webde.new_session("still")
+    path = f"{other.path}/preview"
+    webp = b"RIFF\x24\x00\x00\x00WEBPVP8 " + bytes(32)
+    image = {"Content-Type": "image/webp"}
+    assert webde.get(path, cookie=webde.owner).status == 404, "none yet"
+    assert other.info()["preview_at"] is None
+
+    assert webde.post(path, webp, cookie=webde.owner, headers=image).status == 200
+    got = webde.get(path, cookie=webde.owner)
+    assert got.status == 200 and got.raw == webp and got.headers["Content-Type"] == "image/webp"
+    assert got.headers["Cache-Control"] == "no-store" and got.headers["X-Content-Type-Options"] == "nosniff"
+    assert other.info()["preview_at"] > 0
+
+    page = b"<html><script>alert(1)</script>"
+    assert webde.post(path, page, cookie=webde.owner, headers={"Content-Type": "image/png"}).status == 400, "what it says it is doesn't count"
+    assert webde.post(path, webp + bytes(256 << 10), cookie=webde.owner, headers=image).status == 400, "too big"
+    assert webde.post("/api/sessions/nosuch/preview", webp, cookie=webde.owner, headers=image).status == 404
+    assert webde.post(path, webp, headers=image).status == 401, "needs a login"
+    assert webde.get(path, cookie=webde.owner).raw == webp, "refused ones replace nothing"
+
+    other.end()
+    until(lambda: not other.info(), 15, "it to end")
+    assert webde.get(path, cookie=webde.owner).status == 404, "its still went with it"
