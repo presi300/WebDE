@@ -22,6 +22,14 @@ export interface SessionInfo {
   app_groups?: { pid: number; names: string[]; windows: number }[];
 }
 
+/** What a session uses now (GET /api/sessions/usage). */
+export interface SessionUsage {
+  rss_kb: number;
+  /** CPU in % of the whole machine since the last reading; null the first time. */
+  cpu: number | null;
+  processes: number;
+}
+
 /** One process, as the system monitor shows it (GET /api/monitor). */
 export interface ProcessStat {
   pid: number; ppid: number; name: string;
@@ -433,6 +441,8 @@ export const api = {
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
   sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[] }>('GET', 'sessions'),
+  /** What each session uses now, by id (it reads every process: ask only while it's shown). */
+  sessionUsage: () => call<{ usage: Record<string, SessionUsage> }>('GET', 'sessions/usage'),
   createSession: (name?: string, mobile = false) => call<SessionInfo>('POST', 'sessions', { ...(name ? { name } : {}), ...(mobile ? { mobile } : {}) }),
   renameSession: (id: string, name: string) => call('POST', `sessions/${id}`, { name }),
   endSession: (id: string) => call('DELETE', `sessions/${id}`),

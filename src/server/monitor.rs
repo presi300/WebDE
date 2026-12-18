@@ -2,7 +2,8 @@
 //! own numbers and each session's (bandwidth to its tabs, CPU and memory of
 //! its compositor and apps), for the shell's System Monitor
 //! (`GET /api/monitor`); and ending a process from it
-//! (`POST /api/monitor/end`).
+//! (`POST /api/monitor/end`). Also what each session uses, for the
+//! Sessions list (`GET /api/sessions/usage`).
 //!
 //! Rates are differences between two samples: the server keeps the last
 //! one (the page asks every second while the monitor is open).
@@ -397,6 +398,53 @@ fn disks(now: &HashMap<String, DiskStat>, prev: Option<&HashMap<String, DiskStat
         out.push(json!({"name": name, "model": "", "size": 0, "read_bps": 0, "write_bps": 0, "busy": null, "mounts": m}));
     }
     Json::Array(out)
+}
+
+/// How long ago the last usage reading may be for a CPU figure: an average
+/// over longer than this would say little about now (the Sessions list asks
+/// every few seconds while it's open).
+const USAGE_FRESH: f64 = 30.0;
+
+/// A usage reading: when, and per process (start time, CPU jiffies).
+type Reading = (Instant, HashMap<i32, (u64, u64)>);
+
+/// The last usage reading, kept apart from the monitor's (LAST) so neither
+/// changes the other's rates.
+static USAGE_LAST: Mutex<Option<Reading>> = Mutex::new(None);
+
+/// What each session uses now, for the Sessions list: memory, and CPU in %
+/// of the whole machine since the last reading (null the first time).
+pub fn usage(dir: &Path) -> Json {
+    // SAFETY: getuid and sysconf have no preconditions.
+    let my_uid = unsafe { libc::getuid() };
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+    let ncpu = cpu_times().len().saturating_sub(1).max(1) as f64;
+    let now = Instant::now();
+    let procs = processes(my_uid);
+    let mut last = USAGE_LAST.lock().unwrap();
+    let prev = last.take().filter(|(at, _)| now.duration_since(*at).as_secs_f64() <= USAGE_FRESH);
+    let mut out = serde_json::Map::new();
+    for s in crate::sessions::list(dir) {
+        let (_, pids) = session_pids(dir, &s, &procs, my_uid);
+        let rss_kb: u64 = pids.iter().filter_map(|p| procs.get(p)).map(|p| p.rss_kb).sum();
+        let cpu = prev.as_ref().map(|(at, before)| {
+            let dt = now.duration_since(*at).as_secs_f64().max(0.001);
+            // Processes new since then count from 0 (their whole time so far
+            // would be too much); a reused pid is a new process.
+            let ticks: u64 = pids
+                .iter()
+                .filter_map(|p| {
+                    let q = procs.get(p)?;
+                    let &(start, cpu) = before.get(p)?;
+                    (start == q.start).then(|| q.cpu.saturating_sub(cpu))
+                })
+                .sum();
+            ticks as f64 / hz / dt * 100.0 / ncpu
+        });
+        out.insert(s.meta.id.clone(), json!({"rss_kb": rss_kb, "cpu": cpu, "processes": pids.len()}));
+    }
+    *last = Some((now, procs.iter().map(|(&pid, p)| (pid, (p.start, p.cpu))).collect()));
+    Json::Object(out)
 }
 
 /// The monitor's numbers now (rates since the last call).

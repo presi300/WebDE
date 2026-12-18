@@ -51,3 +51,17 @@ def test_sessions_are_independent(webde, page):
     until(lambda: not other.info(), 15, "it to be gone from the list")
     with pytest.raises(EOFError):
         other_page.pump(3)
+
+
+def test_what_each_session_uses(session, webde):
+    """The Sessions list's quick stats: memory at once, CPU from the second
+    reading on (it's the average since the one before)."""
+    session.connect()
+    session.wait_running()
+    usage = webde.get("/api/sessions/usage", cookie=webde.owner).body["usage"]
+    mine = usage[session.id]
+    assert mine["rss_kb"] > 0 and mine["processes"] >= 1, mine
+    again = webde.get("/api/sessions/usage", cookie=webde.owner).body["usage"][session.id]
+    assert isinstance(again["cpu"], float) and again["cpu"] >= 0, again
+    assert set(usage) <= {s["id"] for s in webde.sessions()}
+    assert webde.get("/api/sessions/usage").status == 401

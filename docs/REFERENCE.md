@@ -1360,6 +1360,10 @@ loopback host names are accepted (against DNS rebinding).
   `DELETE /api/sessions/<id>/layout`: forget a saved layout;
   `POST /api/sessions/<id>/close-apps {names}`: close those apps there;
   `POST /api/sessions/<id> {name}`: rename; `DELETE /api/sessions/<id>`: end it.
+  `GET /api/sessions/usage`: `{usage: {<id>: {rss_kb, cpu, processes}}}`, what each
+  session's compositor and apps use together (`cpu`: % of the whole machine since the
+  last time it was asked, within 30 s; null otherwise). It reads every process, so the
+  Sessions list asks for it only while it's open.
 - `GET /api/config`: `{path, defaults_file, user, effective, defaults, sources, locked,
   version, build, runtime_dir, logout, kiosk}` (`user`: config.toml; `defaults`: the system's,
   what Reset goes back to; `sources`: per setting name, `builtin`, `defaults`, `env`, `user`

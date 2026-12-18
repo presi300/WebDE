@@ -1,15 +1,16 @@
 // Sessions: the bar button and the list of sessions (also in Settings and
 // the mobile shell).
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
   Trash2 as Trash2Icon,
 } from 'lucide-react';
-import { describeBuild, manager } from '@webde/client';
+import { api, describeBuild, manager, type SessionInfo, type SessionUsage } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
+import { dur, kib } from '../monitor/data';
 import type { ModuleProps } from './modules';
 
 export function SessionsModule({ s, vertical }: ModuleProps) {
@@ -28,9 +29,46 @@ export function SessionsModule({ s, vertical }: ModuleProps) {
 
 const Phone = () => <span className="phone-badge" title="Mobile session"><Icon icon={Smartphone} size="sm" /></span>;
 
+/** How often the list asks what each session uses while it's shown: often
+ *  enough to follow a busy app, and the CPU figure is the average since the
+ *  last time (the server reads every process for it, so not every second). */
+const USAGE_EVERY = 3000;
+
+/** What each session uses, asked for while the list is shown. */
+function useUsage() {
+  const [usage, setUsage] = useState<Record<string, SessionUsage>>({});
+  useEffect(() => {
+    let alive = true;
+    const ask = () => api.sessionUsage().then((d) => { if (alive) setUsage(d.usage); }, () => {});
+    ask();
+    const timer = window.setInterval(ask, USAGE_EVERY);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  return usage;
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** A session's quick stats in a line: its apps and windows, then what they
+ *  use. Empty while it's starting (it hasn't said what runs in it yet). */
+export function sessionStats(info: SessionInfo, use?: SessionUsage): string {
+  if (info.state !== 'running' || !info.app_groups) return '';
+  const apps = info.app_groups.length;
+  const windows = info.app_groups.reduce((n, g) => n + g.windows, 0);
+  const parts = [apps ? `${count(apps, 'app')}, ${count(windows, 'window')}` : 'No apps open'];
+  if (use) parts.push(kib(use.rss_kb));
+  if (use?.cpu != null) parts.push(`${use.cpu < 1 ? '<1' : use.cpu.toFixed(0)}% CPU`);
+  return parts.join(', ');
+}
+
+/** When it started, for the stats' tooltip. */
+const started = (info: SessionInfo) =>
+  `Started ${new Date(info.created * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}, ${dur(Date.now() / 1000 - info.created)} ago. Memory and CPU are its compositor's and its apps' together.`;
+
 /** All sessions, with what can be done with each. */
 export function SessionList({ close, big }: { close?: () => void; big?: boolean }) {
   useEmitter(manager);
+  const usage = useUsage();
   return (
     <div className={cls('session-list', big && 'big')}>
       {manager.list.map((info) => {
@@ -61,6 +99,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
                   {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? 'open in another tab. Click to move it here.' : 'running in the background'}
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
+                {sessionStats(info, usage[info.id]) && <small className="session-stats" title={started(info)}>{sessionStats(info, usage[info.id])}</small>}
                 {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from its menu.">not responding</small>}
                 {manager.outdated(info.id) && <small className="outdated" title={`Runs ${describeBuild(info.build!)}. WebDE is now ${describeBuild(manager.build)}. End it and start a new session to get the update.`}>older WebDE version</small>}
               </span>

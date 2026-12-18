@@ -34,6 +34,9 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .collect();
             json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance}))
         }
+        // Asked every few seconds while a Sessions list is open: it reads
+        // every process, so it isn't part of GET sessions (asked by every tab).
+        ("GET", ["sessions", "usage"]) => json_response(stream, "200 OK", &json!({"usage": crate::server::monitor::usage(&server.dir)})),
         ("POST", ["sessions"]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let config = match session_config(server) {

@@ -26,6 +26,15 @@ test('renaming one: Enter renames, Escape cancels', async ({ desktop }) => {
   await expect(name).toHaveText('Renamed');
 });
 
+test('the list says what each one runs and uses', async ({ desktop }) => {
+  await desktop.bar.locator('.sessions-btn').click();
+  const stats = desktop.page.locator('.session-row').first().locator('.session-stats');
+  await expect(stats).toHaveText(/^(\d+ apps?, \d+ windows?|No apps open), [\d.]+ (KB|MB|GB)/);
+  // CPU from the second reading on (the average since the first).
+  await expect(stats).toHaveText(/, (<1|\d+)% CPU$/, { timeout: 10_000 });
+  await expect(stats).toHaveAttribute('title', /^Started .+ ago\./);
+});
+
 test('with none open, the page offers them', async ({ desktop }) => {
   await desktop.page.evaluate(() => webde.manager.list.forEach((session) => webde.manager.detach(session.id)));
   const picker = desktop.page.locator('.picker');
