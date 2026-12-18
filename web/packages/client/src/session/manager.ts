@@ -8,6 +8,7 @@
 import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
 import { Session } from './Session';
+import { ownTab } from './ownTab';
 import { setServerSettings } from './prefs';
 import { checkProtocol } from '../protocol';
 
@@ -52,6 +53,13 @@ class Manager extends Emitter {
   async init() {
     fetch('/api/ping').then((r) => r.json()).then((p) => checkProtocol('The WebDE server', p.protocol, 'restart WebDE')).catch(() => { /* offline: the connection says so */ });
     await Promise.all([this.refresh(), this.loadDefaults()]);
+    if (ownTab) {
+      const { session, window } = ownTab;
+      this.sessions.set(session, new Session(session, this.info(session)?.name || 'Session', window));
+      this.activate(session);
+      this.ready();
+      return;
+    }
     let saved: { attached: string[]; active: string | null; server?: string } | null = null;
     try { saved = JSON.parse(sessionStorage.getItem(TAB_KEY) || 'null'); } catch { /* none */ }
     // Reloaded: the sessions it had. A new tab, or the server started
@@ -63,6 +71,10 @@ class Manager extends Emitter {
       for (const id of restore) this.attach(id, false);
       this.activate(saved?.active && restore.includes(saved.active) ? saved.active : restore[0]);
     }
+    this.ready();
+  }
+
+  private ready() {
     this.loaded = true;
     this.changed();
     this.pollTimer = window.setInterval(() => this.refresh(), REFRESH_EVERY);
@@ -95,7 +107,8 @@ class Manager extends Emitter {
         const s = this.sessions.get(info.id);
         if (s && s.name !== info.name) { s.name = info.name; s.changed(); }
       }
-      if (restarted) this.closeAll();
+      // (A window's own tab has nothing to pick: it connects again.)
+      if (restarted && !ownTab) this.closeAll();
       this.changed();
     } catch (e) {
       // Logged out (from another device): show the login screen.
@@ -109,6 +122,7 @@ class Manager extends Emitter {
   }
 
   private save() {
+    if (ownTab) return;
     sessionStorage.setItem(TAB_KEY, JSON.stringify({ attached: [...this.sessions.keys()], active: this.activeId, server: this.serverStart }));
   }
 

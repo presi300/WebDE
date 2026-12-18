@@ -7,6 +7,7 @@ import { toasts } from '../store';
 import { outputScale } from './prefs';
 import { cursors } from '../cursors';
 import { Connection } from './connection';
+import { goToOwnTab } from './ownTab';
 import { animationsOn, keysink } from './page';
 import { windowPolicy, type DesktopInfo } from './policy';
 import { TILE_EDGES, TITLEBAR_H, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
@@ -107,7 +108,9 @@ export abstract class Windows extends Connection {
       this.outputTimer = requestAnimationFrame(() => {
         this.sendOutput();
         for (const w of this.wins.values()) {
-          if (w.fullscreen) this.setFullscreen(w, true);
+          if (w.inOwnTab) continue;
+          if (this.isOwn(w)) this.fillTab(w);
+          else if (w.fullscreen) this.setFullscreen(w, true);
           else if (w.maximized) this.maximize(w, true);
           else if (w.tiled && !this.mobile) this.tile(w, w.tiled);
           else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
@@ -287,6 +290,20 @@ export abstract class Windows extends Connection {
     }
     this.makeSurface(w);
     this.wins.set(w.id, w);
+    if (this.isOwn(w)) {
+      w.askedFull = !!m.fullscreen;
+      this.fillTab(w);
+      this.focus(w.id);
+      return;
+    }
+    if (m.own_tab) {
+      w.restore = st?.restore;
+      const size = st?.fs ? st.fsRestore : null;
+      if (size) { w.x = size.x; w.y = size.y; }
+      w.minimized = !!st?.min;
+      this.leaveForTab(w, { size, maximized: !!(size ?? { maximized: st?.max }).maximized, tiled: (size ? size.tiled : st?.tile) || null });
+      return;
+    }
     this.layout(w);
     // A restored window isn't focused on arrival (that would move focus to
     // whichever came last): the host says which one has it. (One without
@@ -310,7 +327,7 @@ export abstract class Windows extends Connection {
   /** Keep the host up to date on how a window is shown here, so the next
    * tab can show it the same way (sent in batches). */
   private noteWm(w: Win) {
-    if (w.kind !== 'toplevel' || this.mobile) return;
+    if (w.kind !== 'toplevel' || this.mobile || this.ownWindow !== null) return;
     this.wmDirty.add(w.id);
     if (this.wmTimer) return;
     this.wmTimer = window.setTimeout(this.sendWm, WM_BATCH);
@@ -414,7 +431,7 @@ export abstract class Windows extends Connection {
     if (w.kind !== 'web') setTimeout(() => this.worker.postMessage({ t: 'drop', id }), ghost ? CLOSE_DROP : 0);
     if (this.focusedId === id) {
       this.focusedId = null;
-      const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized && this.onDesk(x))
+      const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized && !x.inOwnTab && this.onDesk(x))
         .sort((a, b) => b.z - a.z)[0];
       if (next) this.focus(next.id);
       else this.send({ t: 'focus', id: null });
@@ -467,7 +484,7 @@ export abstract class Windows extends Connection {
       }
       Object.assign(s.hit.style, { left: `${input.x - geo.x}px`, top: `${input.y - geo.y}px`, width: `${input.w}px`, height: `${input.h}px` });
     }
-    if (w.kind === 'toplevel') {
+    if (w.kind === 'toplevel' && !w.inOwnTab) {
       // Let the host know where the window is, so it can keep popups on
       // screen. (Content origin = geometry origin.)
       const px = Math.round(w.x), py = Math.round(w.y + (this.hasTitlebar(w) ? TITLEBAR_H : 0));
@@ -518,6 +535,7 @@ export abstract class Windows extends Connection {
   focus(id: number | null, notify = true) {
     const w = id === null ? undefined : this.wins.get(id);
     if (w && w.kind !== 'toplevel' && w.kind !== 'web') return;
+    if (w?.inOwnTab) { goToOwnTab(this.id, w.id); return; }
     this.keyLayer = null; // the host gives the keyboard back too (layer_click)
     if (w && w.kind !== 'web') keysink().focus({ preventScroll: true });
     else if (!w && document.activeElement && document.activeElement !== document.body) (document.activeElement as HTMLElement).blur();
@@ -565,7 +583,7 @@ export abstract class Windows extends Connection {
     i = Math.max(0, Math.min(i, this.desks.count - 1));
     if (i === this.desks.current) return;
     this.showDesk(i);
-    const front = this.deskWindows.find((w) => !w.minimized);
+    const front = this.deskWindows.find((w) => !w.minimized && !w.inOwnTab);
     this.focus(front ? front.id : null);
   }
 
@@ -605,7 +623,7 @@ export abstract class Windows extends Connection {
     }
     if (follow && i >= 0) this.switchDesk(i);
     else if (!this.onDesk(w) && this.focusedId === w.id) {
-      const front = this.deskWindows.find((x) => !x.minimized);
+      const front = this.deskWindows.find((x) => !x.minimized && !x.inOwnTab);
       this.focus(front ? front.id : null);
     }
     this.sendVisibility();
@@ -647,12 +665,15 @@ export abstract class Windows extends Connection {
   }
 
   minimize(w: Win, on: boolean) {
+    // (A window in its own tab stays there, and so do its dialogs.)
+    if (w.inOwnTab || this.ownWindow !== null) return;
     w.minimized = on;
     if (on && this.focusedId === w.id) this.focus(null);
     this.layout(w);
   }
 
   maximize(w: Win, on: boolean) {
+    if (w.inOwnTab) return;
     if (w.fullscreen) {
       // Applies when fullscreen ends.
       if (w.fsRestore) w.fsRestore.maximized = on;
@@ -701,7 +722,7 @@ export abstract class Windows extends Connection {
   /** Snaps a window to half or a quarter of the screen, or (null) gives it
    * back the place and size it had before. */
   tile(w: Win, tile: Tile | null) {
-    if (w.kind !== 'toplevel' && w.kind !== 'web') return;
+    if ((w.kind !== 'toplevel' && w.kind !== 'web') || w.inOwnTab) return;
     if (w.fullscreen) {
       if (w.fsRestore) { w.fsRestore.tiled = tile; w.fsRestore.maximized = false; }
       return;
@@ -829,7 +850,105 @@ export abstract class Windows extends Connection {
     return !!w && w.fullscreen && !w.minimized;
   }
 
+  // ------------------------------------------------------------ own tabs
+
+  /** Whether this page is the window's own tab. */
+  protected isOwn(w: Win) {
+    return this.ownWindow === w.id;
+  }
+
+  /** Whether a window can be opened in a tab of its own: an app's, not a
+   * dialog (which goes with its window). */
+  canHaveTab(w: Win) {
+    return w.kind === 'toplevel' && !w.inOwnTab && this.ownWindow === null && !this.mobile && !(w.parent && this.wins.has(w.parent));
+  }
+
+  /** Open a window in a browser tab of its own. (The session says so once
+   * it's there.) */
+  openOwnTab(w: Win) {
+    goToOwnTab(this.id, w.id);
+  }
+
+  /** Bring a window back from its own tab, which closes. */
+  endOwnTab(w: Win) {
+    this.send({ t: 'own_tab_end', id: w.id });
+  }
+
+  /** In its own tab, the window is all there is. Only one that asked for it
+   * hears it's full screen: others would hide their menus and tabs. */
+  private fillTab(w: Win, again = false) {
+    const size = { w: this.width, h: this.height };
+    w.x = 0; w.y = 0;
+    w.fullscreen = true;
+    if (!again && w.sizeOverride?.w === size.w && w.sizeOverride.h === size.h) return;
+    w.sizeOverride = size;
+    this.layout(w);
+    this.send({ t: 'configure', id: w.id, ...size, maximized: !w.askedFull, fullscreen: !!w.askedFull });
+  }
+
+  /** A window goes to a tab of its own: the desktop keeps how to show it
+   * again, and lists it. */
+  private leaveForTab(w: Win, back: NonNullable<Win['comesBack']>) {
+    w.comesBack = back;
+    w.inOwnTab = true;
+    w.fullscreen = false;
+    w.fsRestore = undefined;
+    w.maximized = back.maximized;
+    w.tiled = back.tiled;
+    if (this.focusedId === w.id) {
+      const next = this.deskWindows.find((x) => !x.minimized && !x.inOwnTab);
+      this.focus(next ? next.id : null);
+    }
+    this.leaveBrowserFs();
+    this.layout(w);
+  }
+
+  protected wentToTab(w: Win) {
+    if (w.inOwnTab) return;
+    const r = w.fullscreen ? w.fsRestore : undefined;
+    if (r) { w.x = r.x; w.y = r.y; }
+    const size = r ? { w: r.w, h: r.h } : w.geo && { w: w.geo.w, h: w.geo.h };
+    this.leaveForTab(w, { size, maximized: r ? r.maximized : w.maximized, tiled: (r ? r.tiled : w.tiled) || null });
+  }
+
+  /** It's back, as it was before. `size`: what it had then; `fullscreen`: the
+   * app wants to be full screen now. */
+  protected cameBackFromTab(w: Win, size: Size | null, fullscreen: boolean) {
+    const back = w.comesBack;
+    w.inOwnTab = false;
+    w.comesBack = undefined;
+    w.sentX = w.sentY = null;
+    w.hiddenSent = undefined;
+    w.minimized = false;
+    w.sizeOverride = null;
+    w.maximized = false;
+    w.tiled = null;
+    const own = back?.size ?? size ?? FALLBACK_SIZE;
+    // (Kept: what it gets once it's neither maximized nor snapped.)
+    const keep = w.restore;
+    if (back?.maximized) this.maximize(w, true);
+    else if (back?.tiled) this.tile(w, back.tiled);
+    else this.send({ t: 'configure', id: w.id, w: own.w, h: own.h, maximized: false });
+    if (keep && (back?.maximized || back?.tiled)) w.restore = keep;
+    if (fullscreen) this.setFullscreen(w, true);
+    this.layout(w);
+    this.focus(w.id);
+  }
+
+  /** The browser went full screen for a window, and none needs it now. */
+  private leaveBrowserFs() {
+    if (!this.enteredBrowserFs || !document.fullscreenElement || [...this.wins.values()].some((x) => x.fullscreen)) return;
+    document.exitFullscreen().catch(() => {});
+    this.enteredBrowserFs = false;
+  }
+
   setFullscreen(w: Win, on: boolean) {
+    if (w.inOwnTab) return;
+    if (this.isOwn(w)) {
+      w.askedFull = on;
+      this.fillTab(w, true);
+      return;
+    }
     if (on) {
       const already = w.fullscreen;
       const size = this.fullscreenSize;
@@ -858,10 +977,7 @@ export abstract class Windows extends Connection {
       const r = w.fsRestore;
       w.fsRestore = undefined;
       w.sizeOverride = null;
-      if (this.enteredBrowserFs && document.fullscreenElement && ![...this.wins.values()].some((x) => x.fullscreen)) {
-        document.exitFullscreen().catch(() => {});
-        this.enteredBrowserFs = false;
-      }
+      this.leaveBrowserFs();
       if (r?.maximized) {
         w.maximized = false;
         this.maximize(w, true);
@@ -915,7 +1031,7 @@ export abstract class Windows extends Connection {
    * their apps rest. */
   private sendVisibility() {
     if (!this.connected) return;
-    const all = [...this.wins.values()].filter((w) => w.kind === 'toplevel' || w.kind === 'web');
+    const all = [...this.wins.values()].filter((w) => (w.kind === 'toplevel' || w.kind === 'web') && !w.inOwnTab);
     const covers = all.filter((o) => !o.minimized && this.onDesk(o) && (o.maximized || o.fullscreen));
     for (const w of all) {
       if (w.kind !== 'toplevel') continue;

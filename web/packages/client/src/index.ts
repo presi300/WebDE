@@ -58,6 +58,7 @@ export { PROTOCOL } from './protocol';
 
 // Where the page runs.
 export { kiosk, forwardControllers } from './kiosk';
+export { ownTab } from './session/ownTab';
 
 // Plumbing: change notifiers, toasts, errors, settings trees.
 export { Emitter, toasts, type ToastTone } from './store';

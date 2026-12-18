@@ -344,7 +344,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     state.loop_handle.insert_source(rx, |ev, _, state| {
         if let channel::Event::Msg(m) = ev {
             let m = notifications::keep_notification(state, m);
-            state.send_json(m);
+            state.send_shell(m);
         }
     })?;
     state.to_page = Some(tx.clone());

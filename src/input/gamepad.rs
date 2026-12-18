@@ -10,7 +10,7 @@
 //! sessions) see the pad too, named after the session. Creating one needs
 //! write access to /dev/uinput (see docs/REFERENCE.md).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -169,6 +169,8 @@ impl Drop for Pad {
 #[derive(Default)]
 pub struct Pads {
     pads: HashMap<u32, Pad>,
+    /// Those that couldn't be created: not tried again at every move.
+    failed: HashSet<u32>,
 }
 
 fn ioctl_int(fd: i32, req: libc::c_ulong, v: u16) -> std::io::Result<()> {
@@ -307,6 +309,7 @@ impl Pads {
                 Ok(())
             }
             Err(e) => {
+                self.failed.insert(index);
                 tracing::warn!("controller {index}: can't create a virtual pad: {e}");
                 Err(if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(libc::EACCES) {
                     "no access to /dev/uinput (see docs/REFERENCE.md: Controllers)".into()
@@ -317,7 +320,13 @@ impl Pads {
         }
     }
 
+    /// Whether a controller in use still needs `add`.
+    pub fn missing(&self, index: u32) -> bool {
+        !self.pads.contains_key(&index) && !self.failed.contains(&index)
+    }
+
     pub fn remove(&mut self, index: u32) {
+        self.failed.remove(&index);
         if self.pads.remove(&index).is_some() {
             tracing::info!("controller {index}: removed");
         }
@@ -325,6 +334,7 @@ impl Pads {
 
     pub fn clear(&mut self) {
         self.pads.clear();
+        self.failed.clear();
     }
 
     /// The browser's state of a controller (standard mapping: buttons 0..1,

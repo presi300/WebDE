@@ -171,6 +171,7 @@ export abstract class Keyboard extends Pointer {
   }
 
   onWindowFocus() {
+    this.sendActive();
     if (this.keyTarget) keysink().focus({ preventScroll: true });
     this.syncClipboardFromBrowser(false);
   }

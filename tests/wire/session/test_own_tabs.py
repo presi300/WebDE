@@ -219,3 +219,27 @@ def test_a_window_that_is_not_there(session, page):
     tab = session.connect(window=9999, hello=False)
     tab.expect(message("own_tab", id=9999, on=False), 5, "the tab to be told")
     tab.close()
+
+
+def test_it_comes_back_as_it_was(page, tab, probe):
+    """The desktop hears the size the window had there, and whether the app
+    is full screen now."""
+    size = [m for m in page.seen if m.get("t") == "geometry" and m["id"] == probe.id][-1]
+    tab.resize(probe.id, (800, 600), fullscreen=True)
+    tab.expect(message("geometry", id=probe.id, w=800, h=600), 10, "it to fill the tab")
+    since = page.mark()
+    tab.send({"t": "own_tab_end", "id": probe.id})
+    back = page.expect(message("own_tab", id=probe.id, on=False), 5, "the window to come back", since)
+    assert (back["w"], back["h"], back["fullscreen"]) == (size["w"], size["h"], True)
+
+
+def test_the_tab_knows_of_the_desktop(session, page, probe, tab):
+    """The window's tab plays the sound while no page has the desktop."""
+    assert tab.hello["desktop"]
+    since = tab.mark()
+    page.close()
+    tab.expect(message("desktop", on=False), 5, "the tab to hear the desktop closed", since)
+    since = tab.mark()
+    desktop = session.connect()
+    tab.expect(message("desktop", on=True), 5, "the tab to hear it's back", since)
+    desktop.close()

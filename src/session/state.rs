@@ -379,7 +379,7 @@ impl State {
                 // Dialogs open centred on their parent.
                 let parent = t.parent().and_then(|p| self.win_for_surface(&p));
                 json!({"t": "new_toplevel", "id": w.id, "title": title, "app_id": app_id, "ssd": w.ssd, "parent": parent,
-                       "fullscreen": w.want_fullscreen, "maximized": w.want_maximized, "wm": w.wm,
+                       "fullscreen": w.want_fullscreen || (w.own_tab.is_some() && w.is_fullscreen()), "maximized": w.want_maximized, "wm": w.wm,
                        "drag": self.dragged_at(&w.wl)})
             }
             WinKind::Popup { parent, geo, .. } => {

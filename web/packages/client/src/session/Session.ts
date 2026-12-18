@@ -30,6 +30,7 @@ import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
 import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
+import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
 import { TITLEBAR_H, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
   type RunningApp, type TrayItem, type TrayMenuItem } from './types';
@@ -100,8 +101,14 @@ export class Session extends Keyboard {
   private wakeSentinel: WakeLockSentinel | null = null;
   private wakeWanted = false;
 
-  constructor(id: string, name: string) {
-    super(id, name);
+  /** A window's own tab: whether some page has the session's desktop. That
+   * one plays the sound. */
+  private desktopOpen = false;
+  /** A window's own tab: the window is back on the desktop, or closed. */
+  tabOver = false;
+
+  constructor(id: string, name: string, ownWindow: number | null = null) {
+    super(id, name, ownWindow);
     this.dnd.icon.className = 'dnd-icon hidden';
     document.body.append(this.dnd.icon);
     // Opus didn't work in this browser after all: PCM instead.
@@ -131,6 +138,7 @@ export class Session extends Keyboard {
       active?.setActive(false);
       active = this;
       this.startAudio();
+      this.sendActive();
       if (this.focusedId !== null && this.wins.get(this.focusedId)?.kind !== 'web') keysink().focus({ preventScroll: true });
     } else {
       if (active === this) active = null;
@@ -166,6 +174,7 @@ export class Session extends Keyboard {
         this.trayAvailable = !!m.tray;
         this.appShortcutsProblem = m.app_shortcuts_problem ?? null;
         this.mobile = !!m.mobile;
+        this.desktopOpen = !!m.desktop;
         if (this.appsWatchers) this.send({ t: 'list_apps' });
         this.sendAppearance();
         this.mic.stop();
@@ -180,7 +189,20 @@ export class Session extends Keyboard {
         break;
       case 'drag_window': if (w && m.drag) this.dragWindow(w, m.drag); break;
       case 'decorations': if (w) { w.ssd = m.ssd; this.layout(w); } break;
-      case 'activate': if (w) this.focus(w.id); break;
+      case 'own_tab':
+        if (this.ownWindow !== null) {
+          if (m.on) { this.ownWindow = m.id; becomeOwnTabOf(this.id, m.id); }
+          else { this.tabOver = true; this.status = 'ended'; }
+          this.changed();
+        } else if (w && m.on) this.wentToTab(w);
+        else if (w?.inOwnTab) this.cameBackFromTab(w, m.w ? { w: m.w, h: m.h } : null, !!m.fullscreen);
+        break;
+      case 'desktop':
+        this.desktopOpen = m.on;
+        if (m.on) this.send({ t: 'audio', on: false });
+        else this.startAudio();
+        break;
+      case 'activate': if (w && !w.inOwnTab) this.focus(w.id); break;
       case 'new_popup': this.newPopup(m); break;
       case 'new_override': this.newOverride(m); break;
       case 'override_moved': if (w) { w.ox = m.x; w.oy = m.y; this.layout(w); } break;
@@ -219,7 +241,7 @@ export class Session extends Keyboard {
         if (w) { w.px = m.x; w.py = m.y; this.layout(w); }
         break;
       case 'cursor': this.setCursor(m.name); break;
-      case 'focused': this.focus(m.id, false); break;
+      case 'focused': if (!w?.inOwnTab) this.focus(m.id, false); break;
       case 'move_request': if (w) this.startMove(w, true); break;
       case 'resize_request': if (w) this.startResize(w, m.edges, true); break;
       case 'maximize_request': if (w) this.maximize(w, m.on); break;
@@ -322,7 +344,7 @@ export class Session extends Keyboard {
 
   /** Start playback (browsers allow it only after a user gesture). */
   async startAudio() {
-    if (!this.audioAvailable || !audioPref.on || !this.isActive) return;
+    if (!this.audioAvailable || !audioPref.on || !this.isActive || (this.ownWindow !== null && this.desktopOpen)) return;
     try {
       if (await this.player.start()) this.send({ t: 'audio', on: true, opus: await this.player.opus() });
     } catch { /* needs a gesture first */ }
@@ -330,7 +352,7 @@ export class Session extends Keyboard {
 
   /** First click or key press: unlock playback. */
   onGesture() {
-    if (this.audioAvailable && audioPref.on && this.isActive && !audioRunning()) this.startAudio();
+    if (!audioRunning()) this.startAudio();
   }
 
   async toggleAudio() {

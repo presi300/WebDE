@@ -48,6 +48,9 @@ export abstract class Connection extends Emitter {
   /** A mobile session: phone-style shell, every app window fills the
    * screen. */
   mobile = false;
+  /** The window this page is for, if it's that window's own tab (see
+   * ownTab.ts); null for a page with the desktop. */
+  ownWindow: number | null;
   readonly player = new Player();
   readonly mic = new Mic();
 
@@ -61,8 +64,9 @@ export abstract class Connection extends Emitter {
   private drainSeq = 0;
   private drainWaiters = new Map<number, () => void>();
 
-  constructor(id: string, name: string) {
+  constructor(id: string, name: string, ownWindow: number | null = null) {
     super();
+    this.ownWindow = ownWindow;
     this.id = id;
     this.name = name;
     this.worker = new Worker(new URL('../net-worker.js', import.meta.url), { type: 'module' });
@@ -86,7 +90,7 @@ export abstract class Connection extends Emitter {
     clearTimeout(this.retryTimer);
     this.status = this.status === 'open' ? 'open' : 'connecting';
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    this.worker.postMessage({ t: 'connect', url: `${proto}://${location.host}/s/${this.id}` });
+    this.worker.postMessage({ t: 'connect', url: `${proto}://${location.host}/s/${this.id}${this.ownWindow === null ? '' : `?window=${this.ownWindow}`}` });
     this.changed();
   }
 
@@ -127,6 +131,7 @@ export abstract class Connection extends Emitter {
         this.sendStreamPrefs();
         this.sendOutput();
         this.send({ t: 'visible', on: this.visible });
+        this.sendActive();
         this.changed();
         break;
       }
@@ -208,6 +213,12 @@ export abstract class Connection extends Emitter {
    * connection is lost; 0 while it's fine. */
   lostFor() {
     return this.lostSince === null ? 0 : Date.now() - this.lostSince;
+  }
+
+  /** The user is in this tab: the keyboard goes to its window, and not to
+   * one in another tab of the session. */
+  protected sendActive() {
+    if (this.isActive && document.hasFocus()) this.send({ t: 'active' });
   }
 
   private retry() {

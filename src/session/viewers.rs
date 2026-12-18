@@ -112,6 +112,8 @@ pub struct OwnTab {
     /// Its screen, beside the desktop's: apps see a second monitor, and games
     /// take its size. None until the page says how big it is.
     pub screen: Option<(Output, GlobalId)>,
+    /// The window's size before, which it gets back on the desktop.
+    size: Option<(i64, i64)>,
     /// When its connection closed.
     left: Option<Instant>,
     /// The window closed: when, and the app whose next one it takes.
@@ -301,6 +303,26 @@ impl State {
     pub fn desk_connected(&mut self, conn: u64, tx: mpsc::Sender<Message>) {
         let net = Net::new(self.config.stream.clone());
         self.desk.connect(conn, tx, net);
+        self.tell_tabs_of_desktop();
+    }
+
+    /// Windows' own tabs play the sound while no page has the desktop.
+    pub fn tell_tabs_of_desktop(&self) {
+        for t in &self.own_tabs {
+            t.view.send(json!({"t": "desktop", "on": self.desk.web.is_some()}));
+        }
+    }
+
+    /// Something for the page that isn't about a window: the desktop's, but
+    /// for what belongs where the user is.
+    pub fn send_shell(&self, m: Json) {
+        match m["t"].as_str() {
+            // The controller is in that browser; the app asking for a file is
+            // likely the one that's used.
+            Some("rumble" | "file_chooser") => self.viewer(self.who_uses()).send(m),
+            Some("file_chooser_close") => self.send_only(None, m.clone(), m),
+            _ => self.desk.send(m),
+        }
     }
 
     // ---- windows in a tab of their own
@@ -320,7 +342,8 @@ impl State {
             Some(i) => i,
             None => {
                 tracing::info!("window {id} moves to a tab of its own");
-                self.own_tabs.push(OwnTab { window: id, view: Viewer::new(Net::new(self.config.stream.clone())), screen: None, left: None, waiting: None });
+                let size = self.win(id).and_then(|w| w.sent_geo.as_ref()).and_then(|g| Some((g["w"].as_i64()?, g["h"].as_i64()?)));
+                self.own_tabs.push(OwnTab { window: id, view: Viewer::new(Net::new(self.config.stream.clone())), screen: None, size, left: None, waiting: None });
                 // What hangs off it goes along.
                 let along: Vec<u32> = self.seen_by(None).into_iter().filter(|w| self.tab_for(*w) == Some(id)).collect();
                 for w in along {
@@ -351,6 +374,10 @@ impl State {
         if self.using == Some(tab.window) {
             self.use_viewer(None);
         }
+        // Its file dialogs open on the desktop.
+        if let Some(p) = &self.portal {
+            p.send(crate::services::portal::Cmd::Refresh);
+        }
         self.check_own_tabs_in(RELOAD_GRACE);
     }
 
@@ -375,7 +402,11 @@ impl State {
             self.win_mut(w).unwrap().own_tab = None;
             self.start_over(w);
         }
-        self.desk.send(json!({"t": "own_tab", "id": id, "on": false}));
+        let mut msg = json!({"t": "own_tab", "id": id, "on": false, "fullscreen": self.win(id).is_some_and(|w| w.is_fullscreen())});
+        if let Some((w, h)) = tab.size {
+            (msg["w"], msg["h"]) = (w.into(), h.into());
+        }
+        self.desk.send(msg);
         for w in back.iter().copied().filter(|w| *w != id) {
             if self.win(w).is_some_and(|w| w.mapped) {
                 self.send_new(w);
@@ -417,6 +448,7 @@ impl State {
         let old = std::mem::replace(&mut tab.window, id);
         tracing::info!("window {id} takes the tab of window {old}");
         tab.waiting = None;
+        tab.size = None;
         tab.view.focused = Some(id);
         // So a reload asks for the right one.
         tab.view.send(json!({"t": "own_tab", "id": id, "on": true}));

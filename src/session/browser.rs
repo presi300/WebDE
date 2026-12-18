@@ -57,8 +57,6 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 hello["window"] = window.into();
                 state.viewer(who).send(hello);
                 state.show_all(who);
-                // Opened by the user just now, so in front.
-                state.use_viewer(who);
                 state.queue_pump();
             }
         }
@@ -115,7 +113,10 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
             match who {
                 Some(i) => state.own_tab_closed(i),
-                None => state.desk.web = None,
+                None => {
+                    state.desk.web = None;
+                    state.tell_tabs_of_desktop();
+                }
             }
         }
         WebEvent::Binary(conn, data) => {
@@ -156,7 +157,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
 
 /// What a page hears first.
 fn hello(state: &State) -> Json {
-    json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile,
+    json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile, "desktop": state.desk.web.is_some(),
         "app_shortcuts_problem": crate::services::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())})
 }
 
@@ -322,6 +323,10 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 state.desks = Some(s);
             }
         }
+        // Two tabs of one browser see the same controllers: those of the tab
+        // that's used count. Its page may have added them long ago, so
+        // `Pad` adds what's missing.
+        In::PadAdd { .. } | In::PadRemove { .. } | In::Pad { .. } if state.who_uses() != who => {}
         In::PadAdd { i } => {
             let name = format!("WebDE {}", state.session.id);
             let tx = state.to_page.clone();
@@ -332,6 +337,9 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
         In::PadRemove { i } => state.pads.remove(i),
         In::Pad { i, b, a } => {
             state.user_activity();
+            if state.pads.missing(i) {
+                handle_msg(state, who, In::PadAdd { i });
+            }
             state.pads.update(i, &b, &a);
         }
         In::Appearance(v) => {

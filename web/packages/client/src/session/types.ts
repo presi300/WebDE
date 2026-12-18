@@ -50,6 +50,13 @@ export interface Win {
   /** Snapped to half or a quarter of the screen (see Session.tile). */
   tiled?: Tile | null;
   minimized: boolean;
+  /** In a browser tab of its own: the desktop only lists it. */
+  inOwnTab?: boolean;
+  /** Where and how it goes back to the desktop from there. */
+  comesBack?: { size: Size | null; maximized: boolean; tiled: Tile | null };
+  /** In its own tab: the app asked to be full screen. (It fills the tab
+   * either way.) */
+  askedFull?: boolean;
   /** It goes with an app's drag and drop: the pointer reaches what's below. */
   carried?: boolean;
   /** Size shown while resizing or maximized (before the client follows). */
