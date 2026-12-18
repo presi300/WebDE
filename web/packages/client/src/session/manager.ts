@@ -117,6 +117,7 @@ class Manager extends Emitter {
     let s = this.sessions.get(id);
     if (!s) {
       s = new Session(id, this.info(id)?.name || 'Session');
+      s.onLongLoss = () => this.closeAll();
       this.sessions.set(id, s);
     } else if (s.status === 'replaced' || s.status === 'offline') {
       s.takeOver();

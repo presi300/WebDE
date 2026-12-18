@@ -32,6 +32,7 @@ export {
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
 export { returnFocusToApp } from './session/Session';
+export { LOST_AFTER } from './session/connection';
 export { installGlobalInput } from './session/globalInput';
 export { setWindowPolicy, type WindowPolicy, type DesktopInfo, type Point } from './session/policy';
 export { TILE_EDGES, TITLEBAR_H, type Rect, type Size, type Slow, type SlowCause, type Tile } from './session/types';

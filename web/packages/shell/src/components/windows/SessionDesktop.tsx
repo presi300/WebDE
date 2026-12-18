@@ -7,6 +7,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, Icon, MessageCard } from '../../kit';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { AppShortcutsRequests } from '../dialogs/AppShortcuts';
+import { lostText } from '../bar/Status';
 import { overview } from '../overview/state';
 
 // Seldom needed: loaded when first shown.
@@ -41,6 +42,9 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
 }
 
 function SessionNotice({ s }: { s: Session }) {
+  const lost = lostText(s);
+  // Nothing comes, though the socket hasn't noticed yet.
+  if (s.status === 'open' && lost) return <div className="session-notice"><div className="k-panel notice-pill" role="status"><Icon icon={WifiOff} size="sm" />{lost}. Reconnecting…</div></div>;
   switch (s.status) {
     case 'replaced':
       return (
@@ -72,7 +76,7 @@ function SessionNotice({ s }: { s: Session }) {
       );
     }
     case 'offline':
-      return <div className="session-notice"><div className="k-panel notice-pill" role="status"><Icon icon={WifiOff} size="sm" />Connection lost. Reconnecting…</div></div>;
+      return <div className="session-notice"><div className="k-panel notice-pill" role="status"><Icon icon={WifiOff} size="sm" />{lost ?? 'Connection lost'}. Reconnecting…</div></div>;
     case 'connecting':
       return s.wins.size ? null : <div className="session-notice"><div className="k-panel notice-pill" role="status">Connecting to “{s.name}”…</div></div>;
     default:

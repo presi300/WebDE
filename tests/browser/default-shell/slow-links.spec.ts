@@ -46,3 +46,36 @@ test.describe('on a phone', () => {
     expect(middle('late'), JSON.stringify(seen)).toBeLessThan(500);
   });
 });
+
+test.describe('a network that goes away', () => {
+  // The page's requests fail while it's gone.
+  test.use({ expectedErrors: [/net::ERR_/] });
+
+  test('is reported, and the session comes back with it', async ({ page, webde: server }) => {
+    const way = await over(LINKS.vpn, server.loginLink());
+    await page.goto(way.url);
+    const desktop = new Desktop(page, server);
+    await desktop.newSession();
+    const status = desktop.bar.locator('.quick-btn .k-status'), notice = page.locator('.notice-pill');
+    way.cut(true);
+    // The socket stays open: nothing comes, which is what says so.
+    await expect(status).toHaveAttribute('title', /^Connection lost for \d+ s/, { timeout: 10_000 });
+    await expect(notice).toContainText(/^Connection lost for \d+ s\. Reconnecting…$/);
+    await expect(status.locator('.k-dot-critical')).toBeVisible();
+    // Opened again past 10 s; the new one hangs (nothing goes through) until
+    // it's given up on and tried again.
+    await page.waitForTimeout(12_000);
+    await expect(notice).toContainText('Connection lost for');
+    way.cut(false);
+    await desktop.waitConnected();
+    await expect(notice).toHaveCount(0);
+
+    // Gone for long (as if for minutes): back, the tab offers the sessions.
+    way.cut(true);
+    await expect(status).toHaveAttribute('title', /^Connection lost/, { timeout: 10_000 });
+    await page.evaluate(() => { webde.manager.active!.lostSince = Date.now() - 6 * 60_000; });
+    way.cut(false);
+    await expect(desktop.picker).toBeVisible({ timeout: 30_000 });
+    way.stop();
+  });
+});

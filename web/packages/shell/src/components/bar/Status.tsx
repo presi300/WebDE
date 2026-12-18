@@ -2,7 +2,7 @@
 // (the clipboard, streaming settings, the system monitor, Settings).
 
 import { Activity, ClipboardPaste, Gauge, Settings as SettingsIcon } from 'lucide-react';
-import { type Session } from '@webde/client';
+import { LOST_AFTER, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { cls, Icon, Popover, Stats, StatusDot, usePopover, type LucideIcon } from '../../kit';
 import { openMonitor, openSettings } from '../WebApps';
@@ -12,9 +12,24 @@ import type { ModuleProps } from './modules';
 type Conn = 'up' | 'down' | 'off';
 const CONN_TONE = { up: 'ok', down: 'critical', off: 'idle' } as const;
 
+/** How long, briefly: "12 s", "3 min", "2 h 5 min". */
+function howLong(ms: number) {
+  const s = Math.floor(ms / 1000);
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+/** The connection has been lost for a while (not just a blip): since
+ * when, in words. */
+export function lostText(s: Session): string | null {
+  const ms = s.lostFor();
+  return ms >= LOST_AFTER && s.status !== 'replaced' && s.status !== 'ended' ? `Connection lost for ${howLong(ms)}` : null;
+}
+
 /** The session's connection, in words and as up, down or off. */
 export function connection(s: Session | null): [string, Conn] {
   if (!s) return ['No session', 'off'];
+  const lost = lostText(s);
+  if (lost) return [lost, 'down'];
   if (s.status === 'open') return ['Connected', 'up'];
   if (s.status === 'replaced') return ['Shown in another tab', 'off'];
   return [s.status === 'connecting' ? 'Connecting…' : 'Reconnecting…', 'down'];

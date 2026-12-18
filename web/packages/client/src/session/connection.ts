@@ -15,6 +15,15 @@ import type { NetStats, Status, Win } from './types';
  * RETRY_MAX: quick after a blip, gentle on a server that's down. */
 const RETRY_FIRST = 500;
 const RETRY_MAX = 5000;
+/** Nothing from the session for this long (ms; it sends something every
+ * second): the connection counts as lost, and says so. Shorter, a blip. */
+export const LOST_AFTER = 5000;
+/** Back after the connection was lost this long (ms): the tab offers the
+ * sessions again (the picker) instead of carrying on where it was. */
+export const PICKER_AFTER = 5 * 60_000;
+/** Asking the server whether the session still exists gives up after this
+ * long (ms): over a network that's gone, it may never answer. */
+const ASK_TIMEOUT = 5000;
 
 export abstract class Connection extends Emitter {
   readonly id: string;
@@ -26,6 +35,12 @@ export abstract class Connection extends Emitter {
   wins = new Map<number, Win>();
   focusedId: number | null = null;
   stats = { fps: 0, kbps: 0, video: false, hevc: false, decodeMs: null as number | null };
+  /** When the session was last heard from (Date.now()), while the
+   * connection is lost or being made again; null while it's fine. */
+  lostSince: number | null = null;
+  /** Called on reconnecting after the connection was lost for longer than
+   * PICKER_AFTER. */
+  onLongLoss: (() => void) | null = null;
   /** This browser said it decodes HEVC, then couldn't: video comes as H.264. */
   hevcFailed = false;
   net: NetStats | null = null;
@@ -102,7 +117,10 @@ export abstract class Connection extends Emitter {
 
   private onWorker(m: any) {
     switch (m.t) {
-      case 'open':
+      case 'open': {
+        const lost = this.lostFor();
+        this.lostSince = null;
+        if (lost >= PICKER_AFTER && this.onLongLoss) { this.onLongLoss(); return; }
         this.connected = true;
         this.failures = 0;
         this.status = 'open';
@@ -111,6 +129,7 @@ export abstract class Connection extends Emitter {
         this.send({ t: 'visible', on: this.visible });
         this.changed();
         break;
+      }
       case 'error': reportError('network worker', m.msg, m.stack); break;
       case 'close':
         this.connected = false;
@@ -121,10 +140,12 @@ export abstract class Connection extends Emitter {
           // Another tab took the session; don't fight it.
         } else {
           this.status = this.status === 'ended' ? 'ended' : 'offline';
+          this.lostSince ??= Date.now();
           this.failures++;
           if (this.failures >= 2) {
             // Gone for good (ended elsewhere)? Then stop retrying.
-            api.sessions().then((r) => {
+            const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no answer')), ASK_TIMEOUT));
+            Promise.race([api.sessions(), late]).then((r) => {
               if (!r.sessions.some((s) => s.id === this.id)) {
                 this.status = 'ended';
                 this.changed();
@@ -170,6 +191,8 @@ export abstract class Connection extends Emitter {
         this.stats = { fps: m.frames, kbps: m.bytes / 1024, video: m.video > 0, hevc: m.hevc > 0, decodeMs: m.decode_ms };
         // (Sessions from before don't know it, nor send `slow`.)
         if (m.shown && this.net?.slow !== undefined) this.send({ t: 'shown', ...m.shown });
+        if (m.quiet >= LOST_AFTER) this.lostSince ??= Date.now() - m.quiet;
+        else if (this.connected) this.lostSince = null;
         this.changed();
         break;
       case 'drained': {
@@ -179,6 +202,12 @@ export abstract class Connection extends Emitter {
         break;
       }
     }
+  }
+
+  /** How long (ms) the session hasn't been heard from, while the
+   * connection is lost; 0 while it's fine. */
+  lostFor() {
+    return this.lostSince === null ? 0 : Date.now() - this.lostSince;
   }
 
   private retry() {

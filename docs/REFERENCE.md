@@ -669,7 +669,12 @@ display, audio devices and apps), independent of browser tabs and of other sessi
 - A session shows in one tab at a time. Opening it in another tab moves it there; the first
   tab offers to bring it back. Closing a tab, or "Close in this tab", leaves the session
   running in the background. A new tab shows the session picker (the kiosk's too), as does
-  a tab after the server has started again; a reload keeps the tab's sessions. On a phone
+  a tab after the server has started again, or after its connection was lost for 5 minutes
+  or more; a reload keeps the tab's sessions.
+- A session sends something every second. After 5 seconds of nothing the connection counts
+  as lost, even if the socket hasn't noticed (a network that's gone can take TCP minutes):
+  the connection's dot and the desktop say "Connection lost for …". After 10 seconds the
+  tab drops it and connects again, giving up on an attempt that hasn't opened in 10 seconds. On a phone
   the picker's main button starts a mobile session. Windows keep their places and sizes from the other tab; ones too big for this
   screen (or for the tab after it shrinks) are made to fit and moved into view.
 - Sessions outlive the server: stopping and restarting WebDE (even after an update) finds

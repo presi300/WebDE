@@ -13,7 +13,8 @@
 //   pixels (0 × 0: it's no longer full screen)
 //   {t:'sharp', on}: whether games are enlarged sharply (Settings)
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
-//   {t:'size', id, w, h} {t:'stats', frames, bytes, video, hevc, shown} {t:'hevc_failed'} {t:'drained', n}
+//   {t:'size', id, w, h} {t:'stats', frames, bytes, video, hevc, shown, quiet} {t:'hevc_failed'} {t:'drained', n}
+//   (quiet: ms since the session last sent anything, while connected)
 
 import { AVC, HEV, decodes } from './codecs';
 import { createEnlarger } from './enlarge.js';
@@ -31,6 +32,16 @@ const KEY = 1, MORE = 2, SHAPE = 4; // a frame region's flags
 const CONFIG = { [H264]: AVC, [HEVC]: HEV };
 
 let ws = null;
+// When the session last sent anything (performance.now()). It sends its
+// link statistics every second while connected, shown or not.
+let heard = 0;
+// Nothing from the session for this long (ms): the network has gone
+// (a train's tunnel, Wi-Fi out of reach) without the socket noticing, as
+// TCP can take minutes to. Dropped and opened again.
+const SILENT_DROP = 10_000;
+// A connection that hasn't opened after this long (ms) is given up and
+// tried again: over a network that's gone, opening one hangs for minutes.
+const CONNECT_TIMEOUT = 10_000;
 const wins = new Map();
 // Windows whose picture came before their canvas, so it's lost. (The page
 // makes the canvas when it hears of the window; the first frame may be
@@ -86,19 +97,18 @@ function send(data) {
 
 function connect(url) {
   if (ws) { ws.onclose = null; ws.close(); }
-  ws = new WebSocket(url);
+  const sock = ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   missed.clear();
+  setTimeout(() => { if (ws === sock && sock.readyState === WebSocket.CONNECTING) drop(); }, CONNECT_TIMEOUT);
   ws.onopen = async () => {
+    heard = performance.now();
     await sendCaps();
     post({ t: 'open' });
   };
-  ws.onclose = () => {
-    ws = null;
-    for (const id of [...wins.keys()]) resetWin(id);
-    post({ t: 'close' });
-  };
+  ws.onclose = closed;
   ws.onmessage = (ev) => {
+    heard = performance.now();
     if (typeof ev.data === 'string') {
       // The host measures the connection's latency.
       if (ev.data.length < 40 && ev.data.includes('"t":"ping"')) {
@@ -627,8 +637,25 @@ function refreshed() {
   requestAnimationFrame(refreshed);
 }
 
+function closed() {
+  ws = null;
+  for (const id of [...wins.keys()]) resetWin(id);
+  post({ t: 'close' });
+}
+
+// Closed now, without waiting for the other end to agree (it can't).
+function drop() {
+  const sock = ws;
+  if (!sock) return;
+  sock.onopen = sock.onmessage = sock.onclose = null;
+  sock.close();
+  closed();
+}
+
 setInterval(() => {
-  post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null });
+  const quiet = ws?.readyState === WebSocket.OPEN ? Math.round(performance.now() - heard) : 0;
+  post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null, quiet });
+  if (quiet > SILENT_DROP) drop();
   stats.frames = stats.bytes = stats.video = stats.hevc = 0;
   shown.drawn = shown.refreshes = shown.skipped = shown.bunched = 0;
 }, 1000);
