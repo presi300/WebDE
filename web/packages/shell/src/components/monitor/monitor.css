@@ -54,6 +54,7 @@ span.mon-twist { cursor: default; }
 .mon-session { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
 .mon-session .mon-detail-head { align-items: center; }
 .mon-apps { display: flex; flex-direction: column; }
+.mon-viewers { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .mon-app { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 64px 80px auto; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); }
 .mon-app:hover { background: var(--hover); }
 .mon-num { text-align: end; font-variant-numeric: tabular-nums; }

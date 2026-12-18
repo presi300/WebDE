@@ -19,6 +19,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from harness.server import WebDE  # noqa: E402
+from harness.websocket import WebSocket  # noqa: E402
 from server.test_tailscale import FAKE, NAME  # noqa: E402
 
 SERVER, PHONE, ELSEWHERE = "100.70.0.1", "100.70.0.2", "10.9.9.1"
@@ -106,6 +107,16 @@ def main(binary):
             return next((d["tailnet"] for d in devices if d["name"] == "Phone"), None)
         soon(lambda: owner() is not None, "whose device it is")
         assert owner() == {"user": "tester@github", "device": "phone", "relay": "fra"}, owner()
+
+        # It opens a session: the Sessions list says who has it open, from where.
+        session = webde.new_session("Phone's")
+        tab = WebSocket(webde.port, f"/s/{session.id}", cookie, webde.tls, host=SERVER, source=PHONE)
+        def viewer():
+            return next((v for v in session.info().get("viewers", []) if v["name"] == "Phone"), None)
+        soon(lambda: viewer() is not None, "the phone in the session's viewers")
+        assert viewer()["addr"] == PHONE and viewer()["tailnet"] == owner(), viewer()
+        tab.close()
+        soon(lambda: viewer() is None, "the phone gone from the viewers")
 
         # Only some tailnet users: others don't even get the login page.
         def only(users):

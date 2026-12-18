@@ -65,3 +65,20 @@ def test_what_each_session_uses(session, webde):
     assert isinstance(again["cpu"], float) and again["cpu"] >= 0, again
     assert set(usage) <= {s["id"] for s in webde.sessions()}
     assert webde.get("/api/sessions/usage").status == 401
+
+
+def test_who_has_it_open(session, webde):
+    """Each tab's device, for "open on …" in the Sessions list."""
+    page = session.connect()
+    mine = until(lambda: session.info().get("viewers"), 10, "this tab in the list")
+    assert [(v["kind"], v["this_device"], v["addr"]) for v in mine] == [("local", True, None)], mine
+    # Another device, as "Add a device" pairs one.
+    link = webde.post("/api/devices", {"name": "Viewer"}, cookie=webde.owner).body["urls"][0]
+    phone = webde.log_in(link, headers={"X-Forwarded-For": "10.9.8.7"})
+    other = session.connect(cookie=phone)
+    seen = until(lambda: [v for v in session.info().get("viewers", []) if v["name"] == "Viewer"], 10, "the other device in the list")
+    assert seen[0]["this_device"] is False and seen[0]["kind"] == "device" and seen[0]["since"] > 0, seen
+    other.close()
+    page.close()
+    until(lambda: not session.info().get("viewers"), 10, "no one to have it open")
+    assert session.info()["attached"] == 0

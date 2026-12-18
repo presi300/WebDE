@@ -23,20 +23,22 @@ class WebSocket:
     thinks the connection is congested and sends less.
     """
 
-    def __init__(self, port, path, cookie, tls):
-        connection = socket.create_connection(("127.0.0.1", port), timeout=10)
-        self.socket = tls.wrap_socket(connection, server_hostname="127.0.0.1")
+    def __init__(self, port, path, cookie, tls, host="127.0.0.1", source=None):
+        """`host` and `source`: to and from which address (the network
+        namespace test connects from another of its own)."""
+        connection = socket.create_connection((host, port), timeout=10, source_address=(source, 0) if source else None)
+        self.socket = tls.wrap_socket(connection, server_hostname=host)
         self.closed = False
         self.answers = True  # acknowledge each frame, as a page that keeps up
         self._unread = b""
-        self._handshake(port, path, cookie)
+        self._handshake(port, path, cookie, host)
 
-    def _handshake(self, port, path, cookie):
+    def _handshake(self, port, path, cookie, host):
         key = base64.b64encode(os.urandom(16)).decode()
         self.socket.sendall((
             f"GET {path} HTTP/1.1\r\n"
-            f"Host: 127.0.0.1:{port}\r\n"
-            f"Origin: https://127.0.0.1:{port}\r\n"
+            f"Host: {host}:{port}\r\n"
+            f"Origin: https://{host}:{port}\r\n"
             f"Cookie: {cookie}\r\n"
             "Upgrade: websocket\r\n"
             "Connection: Upgrade\r\n"

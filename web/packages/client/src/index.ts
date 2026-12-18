@@ -19,7 +19,7 @@ export {
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type TailscaleStatus, type VpnInfo, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
-  type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type GamesQuality, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
+  type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type SessionViewer, type GamesQuality, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
 } from './api';
 
 // Which build of WebDE runs.

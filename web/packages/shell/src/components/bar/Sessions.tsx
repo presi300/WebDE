@@ -6,11 +6,12 @@ import {
   Layers, LogOut as LogOutIcon, MoreHorizontal, Pencil as PencilIcon, Plus, Power as PowerIcon, RotateCcw as RotateCcwIcon, Smartphone,
   Trash2 as Trash2Icon,
 } from 'lucide-react';
-import { api, describeBuild, manager, type SessionInfo, type SessionUsage } from '@webde/client';
+import { api, describeBuild, manager, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
 import { dur, kib } from '../monitor/data';
+import { relayName } from '../Slowdown';
 import type { ModuleProps } from './modules';
 
 export function SessionsModule({ s, vertical }: ModuleProps) {
@@ -61,6 +62,30 @@ export function sessionStats(info: SessionInfo, use?: SessionUsage): string {
   return parts.join(', ');
 }
 
+/** Who a viewer is, in a few words: its device's name, and how it's
+ *  connected when that's worth knowing (Tailscale, relayed is slower). */
+export function viewerName(v: SessionViewer): string {
+  const who = v.kind === 'kiosk' ? 'the kiosk' : v.this_device ? 'this browser' : v.name || (v.kind === 'local' ? 'a browser on the server' : 'another device');
+  if (!v.tailnet) return who;
+  return `${who} over Tailscale${v.tailnet.relay ? ', relayed' : ''}`;
+}
+
+/** All there is to say about a viewer: from where, since when, whose. */
+export function viewerDetail(v: SessionViewer): string {
+  const since = new Date(v.since * 1000).toLocaleTimeString(undefined, { timeStyle: 'short' });
+  const name = v.kind === 'kiosk' ? 'The kiosk' : v.name || 'A device';
+  let text = `${name}, ${v.addr ? `from ${v.addr}` : 'on the server'}, since ${since}.`;
+  if (v.tailnet) text += ` It’s ${v.tailnet.user}’s ${v.tailnet.device} on the tailnet${v.tailnet.relay ? `, connected through ${relayName(v.tailnet.relay)}` : ''}.`;
+  return text;
+}
+
+/** Where a session is open other than this tab, for its row. */
+function openElsewhere(info: SessionInfo): string {
+  // Another tab of this browser: as before. Other devices: by name.
+  const others = (info.viewers || []).filter((v) => !v.this_device || v.kind === 'kiosk');
+  return others.length ? `open on ${others.map(viewerName).join(' and ')}. Click to move it here.` : 'open in another tab. Click to move it here.';
+}
+
 /** When it started, for the stats' tooltip. */
 const started = (info: SessionInfo) =>
   `Started ${new Date(info.created * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}, ${dur(Date.now() / 1000 - info.created)} ago. Memory and CPU are its compositor's and its apps' together.`;
@@ -95,8 +120,8 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
               <span className={`dot ${where}`} />
               <span className="session-text">
                 <b>{info.mobile && <Phone />}{info.name}</b>
-                <small>
-                  {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? 'open in another tab. Click to move it here.' : 'running in the background'}
+                <small title={where === 'elsewhere' ? (info.viewers || []).map(viewerDetail).join('\n') : undefined}>
+                  {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? openElsewhere(info) : 'running in the background'}
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
                 {sessionStats(info, usage[info.id]) && <small className="session-stats" title={started(info)}>{sessionStats(info, usage[info.id])}</small>}

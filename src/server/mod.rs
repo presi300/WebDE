@@ -99,8 +99,8 @@ struct Server {
     hsts: bool,
     /// Open connections per address (see `Slot`).
     addr_conns: Mutex<HashMap<std::net::IpAddr, usize>>,
-    /// Open connections per session.
-    attached: Mutex<HashMap<String, usize>>,
+    /// Open connections (tabs) per session, and whose.
+    attached: Mutex<HashMap<String, Vec<Viewer>>>,
     /// Serializes session creation (so two tabs opening at once don't
     /// both create "the first" session).
     creating: Mutex<()>,
@@ -399,7 +399,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
             consume(&mut stream, req.head_len)?;
             return respond(&mut stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
         };
-        return connect_session(server, stream, &req, &device);
+        return connect_session(server, stream, &req, &device, peer);
     }
     consume(&mut stream, req.head_len)?;
     let api = api.unwrap_or_default();

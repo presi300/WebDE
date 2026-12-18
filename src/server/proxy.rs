@@ -19,8 +19,37 @@ pub(super) fn control(server: &Server, id: &str, msg: &str) -> Result<(), Box<dy
     Ok(())
 }
 
+/// A tab connected to a session: whose, from where, since when.
+#[derive(Clone)]
+pub(super) struct Viewer {
+    conn: u64,
+    device: String,
+    peer: Option<std::net::IpAddr>,
+    since: u64,
+}
+
+/// Who has session `id` open, for the Sessions list and the monitor: each
+/// tab's device (`me` is the asking one's), where it connects from (none
+/// from the server itself), and whose device it is on the tailnet.
+pub(super) fn viewers(server: &Server, id: &str, me: &str) -> Value {
+    let list = server.attached.lock().unwrap().get(id).cloned().unwrap_or_default();
+    let out: Vec<Value> = list
+        .iter()
+        .map(|v| {
+            let d = server.access.get(&v.device);
+            json!({
+                "device": v.device, "name": d.as_ref().map(|d| d.name.as_str()), "kind": d.as_ref().map(|d| d.kind),
+                "this_device": v.device == me, "since": v.since,
+                "addr": v.peer.map(|p| p.to_canonical()).filter(|p| !p.is_loopback()).map(|p| p.to_string()),
+                "tailnet": server.tailscale.owner(&v.device),
+            })
+        })
+        .collect();
+    Value::Array(out)
+}
+
 /// Proxy a tab's WebSocket to its session.
-pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::login::access::Device) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::login::access::Device, peer: Option<std::net::IpAddr>) -> Result<(), Box<dyn std::error::Error>> {
     let mut stream = stream;
     if !web::origin_ok(req.header("origin"), req.header("host")) {
         tracing::warn!("rejected websocket from origin {:?}", req.header("origin"));
@@ -45,9 +74,10 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     stream.set_read_timeout(None)?;
     stream.set_write_timeout(None)?;
     stream.set_nodelay();
-    *server.attached.lock().unwrap().entry(id.clone()).or_default() += 1;
     static NEXT_CONN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let conn_id = NEXT_CONN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let viewer = Viewer { conn: conn_id, device: device.id.clone(), peer, since: crate::login::access::now() };
+    server.attached.lock().unwrap().entry(id.clone()).or_default().push(viewer);
     server.conns.lock().unwrap().entry(device.id.clone()).or_default().push((conn_id, stream.try_clone()?));
     let (mut from_tab, mut to_tab) = (stream.try_clone()?, stream);
     let (mut from_session, mut to_session) = (unix.try_clone()?, unix);
@@ -66,9 +96,9 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
         list.retain(|(c, _)| *c != conn_id);
     }
     let mut attached = server.attached.lock().unwrap();
-    if let Some(n) = attached.get_mut(&id) {
-        *n -= 1;
-        if *n == 0 {
+    if let Some(list) = attached.get_mut(&id) {
+        list.retain(|v| v.conn != conn_id);
+        if list.is_empty() {
             attached.remove(&id);
         }
     }

@@ -3,18 +3,18 @@
 use super::*;
 
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
-    let Api { server, req, parts, body, ctx, .. } = *a;
+    let Api { server, req, parts, body, ctx, device } = *a;
     let single_instance = &ctx.config.session.single_instance_apps;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
         ("GET", ["sessions"]) => {
-            let attached = server.attached.lock().unwrap().clone();
             let list: Vec<Value> = sessions::list(&server.dir)
                 .into_iter()
                 .map(|s| {
-                    let n = attached.get(&s.meta.id).copied().unwrap_or(0);
                     let mut v = serde_json::to_value(&s).unwrap();
-                    v["attached"] = n.into();
+                    let viewers = viewers(server, &s.meta.id, &device.id);
+                    v["attached"] = viewers.as_array().map_or(0, Vec::len).into();
+                    v["viewers"] = viewers;
                     let groups = sessions::apps(&server.dir, &s.meta.id);
                     // All the names, for matching; and per app, for following one.
                     let mut names: Vec<&str> = groups.as_array().into_iter().flatten().flat_map(|g| g["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str())).collect();

@@ -8,6 +8,7 @@ import { useEmitter } from '@webde/client/react';
 import { Badge, Button, DataTable, EmptyState, Graph, Icon, IconButton, Stats, type Column, type MenuItem } from '../../kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, bits, bytes, HISTORY, kib, pct, type History } from './data';
+import { viewerDetail, viewerName } from '../bar/Sessions';
 
 const HEAT_CPU = 25;
 
@@ -30,7 +31,9 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
     { label: 'End session…', icon: Power, danger: true, action: () => endSession(x) },
   ];
   if (!list.length) return <div className="mon-page"><EmptyState icon={Power} title="No sessions are running">Start one from the sessions button in the bar.</EmptyState></div>;
-  const status = (x: MonitorSession) => (x.state !== 'running' ? 'Starting' : x.responding === false ? 'Not responding' : x.attached ? `Open in ${x.attached} tab${x.attached > 1 ? 's' : ''}` : 'Not open');
+  // Where it's open, by device: this browser's tabs together.
+  const where = (x: MonitorSession) => [...new Set(x.viewers.map((v) => (v.this_device && v.kind !== 'kiosk' ? 'in this browser' : `on ${viewerName(v)}`)))].join(' and ');
+  const status = (x: MonitorSession) => (x.state !== 'running' ? 'Starting' : x.responding === false ? 'Not responding' : x.viewers.length ? `Open ${where(x)}` : 'Not open');
   const columns: Column<MonitorSession>[] = [
     { id: 'name', label: 'Session', cellClass: () => 'mon-name',
       value: (x) => <>{x.mobile && <Icon icon={Smartphone} size="sm" />}<span className="mon-label">{x.name}</span>{manager.activeId === x.id && <Badge>This tab</Badge>}</> },
@@ -62,6 +65,8 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
             { label: 'Apps', value: `${pct(cur.apps.cpu)} · ${kib(cur.apps.rss_kb)}` },
             { label: 'Processes', value: cur.apps.processes + (cur.compositor ? 1 : 0) },
           ]} />
+          <h3>Open on</h3>
+          {cur.viewers.length ? <ul className="mon-viewers">{cur.viewers.map((v, i) => <li key={i}>{viewerDetail(v)}</li>)}</ul> : <p className="k-weak">No browser has it open. Its apps keep running.</p>}
           <h3>Apps</h3>
           {!cur.groups.length && <p className="k-weak">No apps are running.</p>}
           <div className="mon-apps">

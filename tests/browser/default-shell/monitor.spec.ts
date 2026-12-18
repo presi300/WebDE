@@ -55,4 +55,6 @@ test('shows a resource in detail, and the sessions', async ({ desktop: { page } 
   await section('Sessions').click();
   await expect(page.locator('.mon-sessions tbody tr .k-badge').first()).toBeVisible();
   await expect(page.locator('.mon-session .mon-detail-head'), 'it’s open here already').not.toContainText('Open in this tab');
+  await expect(page.locator('.mon-sessions tbody tr').filter({ has: page.locator('.k-badge') })).toContainText('Open in this browser');
+  await expect(page.locator('.mon-viewers li').first()).toHaveText(/^.+, on the server, since .+\.$/);
 });

@@ -1352,9 +1352,11 @@ loopback host names are accepted (against DNS rebinding).
   service for testing).
 
 - `GET /api/sessions`: `{sessions: [{id, name, created, state, responding, pid,
-  wayland_display, x_display, build, attached, mobile, apps}], restorable: [{id, name,
-  saved, mobile, apps}], build}` (`apps`: names of its running apps; `responding`: false
-  while it's stuck; `restorable`: stopped sessions with a saved layout, newest first);
+  wayland_display, x_display, build, attached, viewers, mobile, apps}], restorable: [{id,
+  name, saved, mobile, apps}], build}` (`apps`: names of its running apps; `responding`:
+  false while it's stuck; `viewers`: one per open tab, `{device, name, kind, this_device,
+  since, addr, tailnet}`, where `this_device` is the asking browser's, `addr` is null from
+  the server itself, and `tailnet` is `{user, device, relay}` over Tailscale; `restorable`: stopped sessions with a saved layout, newest first);
   `POST /api/sessions {name?, mobile?}`: start one; `POST /api/sessions/<id>/restore`:
   start a stopped one again from its layout (409 while it runs);
   `DELETE /api/sessions/<id>/layout`: forget a saved layout;
@@ -1378,7 +1380,7 @@ loopback host names are accepted (against DNS rebinding).
   `generic_name`, `keywords`, `categories`, `terminal`, `actions`: its own, each `name` and `exec`); `GET /api/icon/<name or app id>`: an icon.
 - `GET /api/monitor`: the system monitor's numbers (rates since the last call): the machine
   (CPU, memory, GPU, network, temperatures, each disk with its activity and filesystems),
-  WebDE's server, each session (traffic, compositor, apps), and every process (`pid`,
+  WebDE's server, each session (traffic, compositor, apps, `viewers` as above), and every process (`pid`,
   `start`, `name`, `cmd`, `cpu`, `rss_kb`, `io_bps`, `mine`, `session`, `app`, `role`).
 - `POST /api/monitor/end` `{pid, start, kill?}`: end a process (SIGTERM; `kill`: SIGKILL).
   Only WebDE's user's, the one started at `start`, and not the server or a session's

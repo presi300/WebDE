@@ -12,6 +12,8 @@ export interface SessionInfo {
   x_display?: number | null;
   /** Open connections (tabs) to the session. */
   attached: number;
+  /** Who has it open: one per tab. */
+  viewers?: SessionViewer[];
   /** Build of WebDE the session runs. */
   build?: string;
   /** A mobile (phone-style) session. */
@@ -20,6 +22,22 @@ export interface SessionInfo {
   apps?: string[];
   /** Its apps one by one: root process and names. */
   app_groups?: { pid: number; names: string[]; windows: number }[];
+}
+
+/** A tab that has a session open: whose, from where, since when. */
+export interface SessionViewer {
+  /** Its device (login) id, and that device's name. */
+  device: string;
+  name: string | null;
+  kind: 'local' | 'kiosk' | 'device' | 'ticket' | null;
+  /** The device asking (this browser, maybe another of its tabs). */
+  this_device: boolean;
+  /** When it connected (seconds since 1970). */
+  since: number;
+  /** The address it connects from; null from the server itself. */
+  addr: string | null;
+  /** Over Tailscale: whose device it is, and the relay it goes through. */
+  tailnet: { user: string; device: string; relay: string | null } | null;
 }
 
 /** What a session uses now (GET /api/sessions/usage). */
@@ -54,7 +72,7 @@ export interface MonitorApp {
 }
 
 export interface MonitorSession {
-  id: string; name: string; state: string; responding?: boolean; mobile?: boolean; attached: number;
+  id: string; name: string; state: string; responding?: boolean; mobile?: boolean; attached: number; viewers: SessionViewer[];
   down_bps: number; up_bps: number; down_total: number; up_total: number;
   compositor: { pid: number; cpu: number; rss_kb: number } | null;
   apps: { cpu: number; rss_kb: number; processes: number };

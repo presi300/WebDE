@@ -115,7 +115,7 @@ pub(super) fn apps_cached() -> Vec<icons::App> {
 }
 
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
-    let Api { server, req, parts, body, ctx, .. } = *a;
+    let Api { server, req, parts, body, ctx, device } = *a;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
         ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::server::cursors::themes()),
@@ -158,10 +158,11 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["monitor"]) => {
             let v = crate::server::monitor::sample(&server.dir, &server.traffic, server.started);
             let mut v = v;
-            let attached = server.attached.lock().unwrap().clone();
-            v["webde"]["tabs"] = attached.values().sum::<usize>().into();
+            v["webde"]["tabs"] = server.attached.lock().unwrap().values().map(Vec::len).sum::<usize>().into();
             for s in v["sessions"].as_array_mut().into_iter().flatten() {
-                s["attached"] = s["id"].as_str().and_then(|id| attached.get(id)).copied().unwrap_or(0).into();
+                let viewers = viewers(server, s["id"].as_str().unwrap_or(""), &device.id);
+                s["attached"] = viewers.as_array().map_or(0, Vec::len).into();
+                s["viewers"] = viewers;
             }
             json_response(stream, "200 OK", &v)
         }

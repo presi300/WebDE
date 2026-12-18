@@ -35,6 +35,27 @@ test('the list says what each one runs and uses', async ({ desktop }) => {
   await expect(stats).toHaveAttribute('title', /^Started .+ ago\./);
 });
 
+test('one open on another device says which, and from where', async ({ desktop }) => {
+  const { page } = desktop;
+  const phone = {
+    id: 'phones', name: 'Phone’s', created: Date.now() / 1000 - 600, state: 'running', attached: 1, app_groups: [],
+    viewers: [{ device: 'd1', name: 'Pixel 8', kind: 'device', this_device: false, since: Date.now() / 1000 - 60, addr: '100.70.0.2',
+      tailnet: { user: 'tester@github', device: 'pixel-8', relay: 'fra' } }],
+  };
+  await page.route('**/api/sessions', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const answer = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...answer, sessions: [...answer.sessions, phone] } });
+  });
+  await page.evaluate(() => webde.manager.refresh());
+  await desktop.bar.locator('.sessions-btn').click();
+  const where = page.locator('.session-row', { hasText: 'Phone’s' }).locator('small').first();
+  await expect(where).toHaveText('open on Pixel 8 over Tailscale, relayed. Click to move it here.');
+  await expect(where).toHaveAttribute('title', /^Pixel 8, from 100\.70\.0\.2, since .+\. It’s tester@github’s pixel-8 on the tailnet, connected through a Tailscale server \(fra\)\.$/);
+  // The list asks again every few seconds: not of a WebDE that's stopping.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('with none open, the page offers them', async ({ desktop }) => {
   await desktop.page.evaluate(() => webde.manager.list.forEach((session) => webde.manager.detach(session.id)));
   const picker = desktop.page.locator('.picker');
