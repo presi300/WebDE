@@ -10,6 +10,7 @@ import { applyTheme, MessageCard } from './kit';
 import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/windows/SessionDesktop';
+import { OwnTabOffer } from './components/windows/OwnTab';
 import { WindowSwitcher } from './components/windows/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
@@ -43,6 +44,7 @@ export function App() {
     <Notifications />
     <AuthHost />
     <WindowSwitcher />
+    {shown && <OwnTabOffer key={shown.id} s={shown} />}
     {shown && screenshot.open && <Suspense fallback={null}><Capture s={shown} /></Suspense>}
   </>;
   const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);

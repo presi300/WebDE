@@ -140,7 +140,7 @@ export default function Overview({ s }: { s: Session }) {
                   onDragEnd={refocus}
                   onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); s.close(w); } }}
                   onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}>
-                  <WindowCard title={w.title} option active={w === picked} minimized={w.minimized}
+                  <WindowCard title={w.title} option active={w === picked} minimized={w.minimized} ownTab={w.inOwnTab}
                     icon={<WindowIcon w={w} size={16} />} still={<WindowStill w={w} width={width} refresh={500} />}
                     onOpen={() => open(w)} onClose={() => s.close(w)}
                     onContextMenu={(e) => openMenu(e, windowMenu(s, w))} />
@@ -195,7 +195,7 @@ function DeskStrip({ s, dropped }: { s: Session; dropped: () => void }) {
           <button type="button" className="ov-desk-pic" style={{ width: DESK_W, height: h }} aria-pressed={i === current}
             aria-label={deskName(i)} title={deskName(i)}
             onClick={() => s.switchDesk(i)} onContextMenu={(e) => openMenu(e, deskActions(s, i))}>
-            {s.appWindows.filter((w) => (w.desk === i || w.desk === -1) && !w.minimized).sort((a, b) => a.z - b.z).map((w) => {
+            {s.appWindows.filter((w) => (w.desk === i || w.desk === -1) && !w.minimized && !w.inOwnTab).sort((a, b) => a.z - b.z).map((w) => {
               const size = s.contentSize(w);
               return (
                 <span key={w.id} className="ov-desk-win" style={{ left: w.x * k, top: w.y * k, width: Math.max(8, size.w * k), height: Math.max(6, (size.h + 32) * k) }}>

@@ -295,3 +295,10 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *A service worker that keeps only the shell's files: with the server off, the app says it can't be reached and goes on once it answers.*
     - *The kiosk's Chromium runs with `--app`.*
     - *Fixed on the way: opening Settings straight at System could crash, as two of its rows didn't wait for the server's settings.*
+29. A window in its own browser tab. *Done 2026-12-19; not yet tried with real games or a controller:*
+    - *"Open in its own tab" in an app window's menu, and a short offer when an app goes full screen (once per window, 10 s; "Don't offer again", or Settings → Appearance). The window fills the tab; a small bar there has Full screen and Bring it back. Closing the tab brings the window back to its place; a reload doesn't.*
+    - *A session now streams to several tabs, each with its own connection, bandwidth estimate and pacing (`src/session/viewers.rs`).*
+    - *Each own tab is a second monitor with its own size and scale, for Wayland and X11; X11's primary monitor follows the last X11 window that got a tab. Checked with Wine: in a 1600×900 tab it reports a 1600×900 screen (1280×800 before).*
+    - *Keyboard, mouse capture, clipboard, file dialogs and controllers go where the user is; sound stays with the desktop, and moves to the window's tab while no desktop is open.*
+    - *The task bar marks an app with a window in its own tab; its preview, the window switcher and All windows say so, and clicking goes to that tab.*
+    - *Not in the kiosk or mobile sessions. X11 apps share one scale, so they may look soft in a tab with another. Old games that measure all monitors together may get the wrong size. Layer-shell overlays (apps' own bars) stay on the desktop.*

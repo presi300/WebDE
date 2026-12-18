@@ -382,11 +382,12 @@ session shown, a session in another tab, and a session that stopped.
 
 **TitleBar** (built, in `kit/shell.tsx`, taken out of `Windows.tsx`). `{ title: string;
 icon?: ReactNode; focused: boolean; buttons: { style: 'icons' | 'circles'; placement:
-'left' | 'right' }; maximized?: boolean; align?: 'start' | 'center'; onMinimize,
+'left' | 'right' }; maximized?: boolean; canMinimize?: boolean; align?: 'start' | 'center'; onMinimize,
 onMaximize, onClose }`, and the bar's own events (dragging, double clicks, its menu). The
 real windows use it, and so do the pictures of window buttons and themes in Settings,
 through Miniature. The two button settings apply independently, and the app's icon takes
-the other end. Pressing a button doesn't take the keyboard from the app.
+the other end. Pressing a button doesn't take the keyboard from the app. `canMinimize={false}`
+leaves that button out (dialogs in their window's own tab).
 
 **Tile** (built, in `kit/shell.tsx`). An app or a place as an icon over its name.
 
@@ -406,8 +407,9 @@ ends in "…".
 
 **WindowCard** (built, in `kit/shell.tsx`). A window's still with its icon, title and a
 close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
-minimized?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
-windows are dimmed and marked "Minimized"; `option` makes it a listbox's option (the window
+minimized?: boolean; ownTab?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
+windows are dimmed and marked "Minimized", those in a browser tab of their own (`ownTab`)
+"In its own tab"; `option` makes it a listbox's option (the window
 switcher). `--wcard-w` sets its width. It's used for task previews (hover), the window
 switcher and the mobile app switcher, which wraps each card in what swipes it away (the
 pointer is captured only once it's a swipe, so taps on the card and its close button stay

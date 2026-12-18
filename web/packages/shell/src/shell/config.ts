@@ -80,6 +80,8 @@ export interface Theme {
   /** Dragging a window to a screen edge snaps it (to a half, a quarter, or
    * maximized at the top). */
   snap?: boolean;
+  /** Offer full-screen apps a browser tab of their own. */
+  offerTab?: boolean;
   /** Clock: the locale's way, or 12/24-hour. */
   clock: 'auto' | '12' | '24';
 }

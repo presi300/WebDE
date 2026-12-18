@@ -4,10 +4,10 @@
 // forward or (several) lists them. As an option, a button per window.
 
 import { useEffect, useRef, useState } from 'react';
-import { Pin as PinIcon, PinOff as PinOffIcon, Plus as PlusIcon, X } from 'lucide-react';
+import { Pin as PinIcon, PinOff as PinOffIcon, Plus as PlusIcon, SquareArrowOutUpRight, X } from 'lucide-react';
 import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { anchorOf, cls, Popover, WindowCard, type Anchor } from '../../kit';
+import { anchorOf, cls, Icon, Popover, WindowCard, type Anchor } from '../../kit';
 import { useShell } from '../../shell/config';
 import { WindowIcon, WindowStill } from '../windows/thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
@@ -107,7 +107,8 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
     else if (n > 1 && s) items.push({ separator: true }, { label: `Close ${n} windows`, icon: X, danger: true, action: () => g.windows.forEach((w) => s.close(w)) });
     return items;
   };
-  const title = n === 0 ? g.name : n === 1 ? `${g.name}: ${g.windows[0].title}` : `${g.name}: ${n} windows`;
+  const away = g.windows.filter((w) => w.inOwnTab).length;
+  const title = n === 0 ? g.name : n === 1 ? `${g.name}: ${g.windows[0].title}${away ? ' (in its own tab)' : ''}` : `${g.name}: ${n} windows${away ? `, ${away} in ${away === 1 ? 'its own tab' : 'their own tabs'}` : ''}`;
   return (
     <button className={cls('bar-btn', 'task-icon', n > 0 && 'running', active && 'active', open && 'open', vertical && 'vertical')}
       aria-label={title} title={open ? undefined : title}
@@ -122,16 +123,23 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
           {n <= 3 ? Array.from({ length: n }, (_, i) => <span key={i} className="task-mark" />) : <span className="task-count">{n}</span>}
         </span>
       )}
+      {away > 0 && <OwnTabMark />}
       {g.pinned && !n && <Elsewhere cmd={g.pinned.cmd} icon={g.pinned.icon} dot />}
     </button>
   );
+}
+
+/** On the icon of an app with a window in a browser tab of its own. (The
+ * button's name says it in words.) */
+function OwnTabMark() {
+  return <span className="task-own-tab" aria-hidden><Icon icon={SquareArrowOutUpRight} size={10} /></span>;
 }
 
 /** One window in the previews. Clicking brings it forward. */
 function Preview({ s, w, onDone }: { s: Session; w: Win; onDone: () => void }) {
   return (
     <WindowCard title={w.title} icon={<WindowIcon w={w} size={16} />} still={<WindowStill w={w} width={PREVIEW_W} refresh={PREVIEW_REFRESH_MS} />}
-      active={w.id === s.focusedId && !w.minimized} minimized={w.minimized}
+      active={w.id === s.focusedId && !w.minimized} minimized={w.minimized} ownTab={w.inOwnTab}
       onOpen={() => { s.focus(w.id); onDone(); }} onClose={() => s.close(w)}
       onContextMenu={(e) => openMenu(e, windowMenu(s, w))} className="task-preview" />
   );
@@ -146,12 +154,13 @@ function WindowList({ s, labels, vertical }: { s: Session | null; labels: boolea
   return (
     <div className={cls('tasks', vertical && 'vertical')}>
       {wins.map((w) => (
-        <button key={w.id} title={w.title}
+        <button key={w.id} title={w.inOwnTab ? `${w.title} (in its own tab)` : w.title}
           className={cls('task', w.id === s.focusedId && !w.minimized && 'active', w.minimized && 'minimized', !labels && 'icon')}
           onClick={() => (w.id === s.focusedId && !w.minimized ? s.minimize(w, true) : s.focus(w.id))}
           onAuxClick={(e) => { if (e.button === 1) s.close(w); }}
           onContextMenu={(e) => openMenu(e, windowMenu(s, w))}>
           <AppIcon src={w.icon} name={w.icon ? undefined : w.kind === 'web' ? 'preferences-system' : w.appId} label={w.title} size={16} />
+          {w.inOwnTab && <OwnTabMark />}
           {labels && <span className="task-title">{w.title}</span>}
         </button>
       ))}

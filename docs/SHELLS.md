@@ -94,6 +94,13 @@ The library asks the shell for a few things; each has a default.
 - **Snapping**: `session.tile(w, 'left' | 'right' | 'top-left' | … | null)`, `w.tiled`,
   `tileRect(w, tile)`; while a window is dragged to an edge, `session.snapPreview` is the
   rectangle it will snap to (draw an outline there; the default shell's is `.snap-preview`).
+- **A window in its own tab**: `session.canHaveTab(w)`, `openOwnTab(w)` (in a click or key
+  handler: browsers open tabs only then), `endOwnTab(w)` to bring it back. While
+  `w.inOwnTab`, list the window but give it no frame; `focus(w.id)` goes to its tab. That
+  tab loads your shell too, with `ownTab` set (`{ session, window }`, otherwise null): draw
+  the one window (`session.ownWindow`) and its dialogs and menus, and nothing else.
+  `session.tabOver` says the window has left it: close the tab. The default shell's is
+  `OwnTab.tsx`.
 - **Desktops**: `session.desks` (`count`, `current`), `w.desk` (-1: every desktop),
   `session.deskWindows` (the windows to list in a task bar or switcher), `onDesk(w)`,
   `switchDesk(i)`, `addDesk()`, `removeDesk(i)`, `moveToDesk(w, i, follow?)`. Windows on

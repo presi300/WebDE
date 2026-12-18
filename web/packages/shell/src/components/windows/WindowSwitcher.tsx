@@ -148,7 +148,7 @@ function Panel({ st }: { st: State }) {
       <div className="switcher k-panel">
         <div className="switcher-cards" role="listbox" aria-label="Windows" style={{ '--wcard-w': `${width + PAD}px`, maxHeight: rowH * ROWS } as React.CSSProperties}>
           {list.map((w) => (
-            <WindowCard key={w.id} option title={w.title} active={w === cur} minimized={w.minimized}
+            <WindowCard key={w.id} option title={w.title} active={w === cur} minimized={w.minimized} ownTab={w.inOwnTab}
               icon={<WindowIcon w={w} size={16} />} still={<WindowStill w={w} width={width} refresh={500} />}
               onOpen={() => commit(w.id)} />
           ))}
@@ -157,7 +157,7 @@ function Panel({ st }: { st: State }) {
           <div className="switcher-foot">
             <div className="switcher-sel">
               <span className="switcher-title">{cur.title || 'Window'}</span>
-              <span className="switcher-app">{appName(cur, apps)}{cur.minimized && ' · minimized: switching to it brings it back'}</span>
+              <span className="switcher-app">{appName(cur, apps)}{cur.inOwnTab ? ' · in its own tab: switching goes there' : cur.minimized && ' · minimized: switching to it brings it back'}</span>
             </div>
             <div className="switcher-hints">
               <span><Kbd keys="Tab" />next</span>

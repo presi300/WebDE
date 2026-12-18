@@ -4,13 +4,14 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
-  PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, X as XIcon,
+  PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../../kit';
 import { type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { deskMenu } from './Desks';
+import { offersOwnTab } from './OwnTab';
 import { screenshot } from '../screenshot/state';
 import { WebApp } from '../WebApps';
 
@@ -73,6 +74,17 @@ export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, m
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];
 
 function windowMenu(s: Session, w: Win): MenuItem[] {
+  const close: MenuItem = { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) };
+  if (w.inOwnTab) {
+    return [
+      { label: 'Go to its tab', icon: OwnTabIcon, action: () => s.focus(w.id) },
+      { label: 'Bring it back', icon: BackIcon, action: () => s.endOwnTab(w) },
+      { separator: true },
+      close,
+    ];
+  }
+  // (A dialog in its window's own tab: no desktop to arrange it on.)
+  if (s.ownWindow !== null) return [close];
   return [
     { label: 'Minimize', icon: MinusIcon, action: () => s.minimize(w, true) },
     { label: w.maximized ? 'Restore' : 'Maximize', icon: SquareIcon, action: () => s.maximize(w, !w.maximized) },
@@ -83,9 +95,10 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
     ] : []),
     ...(!s.mobile && (w.kind === 'toplevel' || w.kind === 'web') ? [deskMenu(s, w)] : []),
     { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
+    ...(offersOwnTab(s, w) ? [{ label: 'Open in its own tab', icon: OwnTabIcon, action: () => s.openOwnTab(w) }] : []),
     ...(!w.minimized && s.onDesk(w) ? [{ label: 'Take a screenshot', icon: CameraIcon, action: () => screenshot.window(s, w) }] : []),
     { separator: true },
-    { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) },
+    close,
   ];
 }
 
@@ -127,7 +140,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
       }}
       onContextMenuCapture={(e) => { if (e.altKey && w.kind === 'web') e.preventDefault(); }}>
       {titlebar && (
-        <TitleBar title={w.title} icon={icon} focused={focused} maximized={w.maximized}
+        <TitleBar title={w.title} icon={icon} focused={focused} maximized={w.maximized} canMinimize={s.ownWindow === null}
           buttons={{ style: theme.buttonStyle, placement: theme.buttons }} align={theme.titleAlign === 'center' ? 'center' : 'start'}
           onMinimize={() => s.minimize(w, true)} onMaximize={() => s.maximize(w, !w.maximized)} onClose={() => s.close(w)}
           onPointerDown={(e) => {

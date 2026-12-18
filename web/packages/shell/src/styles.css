@@ -217,6 +217,20 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .session-notice { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; pointer-events: none !important; z-index: 95000; }
 .notice-pill { display: flex; align-items: center; gap: var(--space-2); padding: 7px 16px; border-radius: 999px; box-shadow: var(--shadow-sm); }
 
+/* A small bar over a full-screen app, at the top: the offer of a tab of its
+   own, and what that tab can do. */
+.top-pill {
+  position: fixed; top: var(--space-2); left: 50%; translate: -50% 0; z-index: 120002; max-width: calc(100vw - 2 * var(--space-2));
+  display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1);
+  transition: translate var(--ease), opacity var(--ease), visibility var(--ease);
+}
+.top-pill.away { translate: -50% calc(-100% - var(--space-4)); opacity: 0; visibility: hidden; }
+.top-pill.offer { gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); animation: pill-in 0.2s ease-out; }
+.top-pill > .k-icon { flex: none; }
+.top-pill-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: var(--space-2); }
+@keyframes pill-in { from { opacity: 0; translate: -50% -50%; } }
+.own-tab { background: #000; }
+
 /* ---------------------------------------------------------------- windows */
 
 .window {

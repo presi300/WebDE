@@ -346,6 +346,7 @@ In `packages/client/src/`:
 | `enlarge.js` | enlarges games to the screen's size (FSR 1), for the network worker |
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
+| `session/ownTab.ts` | a window's own browser tab: its address, going to it |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |
@@ -368,7 +369,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   (`QuickSettings.tsx`), the status menu (`Status.tsx`), sound and media (`Sound.tsx`,
   `Media.tsx`), sessions, tray and running apps, clock and calendar
 - `windows/`: one session's windows (`SessionDesktop.tsx`), their frames and popups
-  (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), virtual desktops
+  (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), a window's own browser tab and the offer of one
+  (`OwnTab.tsx`), virtual desktops
   (`Desks.tsx`), a window's still and icon, as every list of windows shows them
   (`thumb.tsx`), and a session's still for the Sessions list's preview, sent to the server
   while it's shown here (`stills.ts`)

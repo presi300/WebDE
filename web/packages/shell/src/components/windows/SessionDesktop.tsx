@@ -1,6 +1,6 @@
 // One session's windows, with notices when the session isn't here.
 
-import { lazy, Suspense, useCallback } from 'react';
+import { lazy, Suspense, useCallback, type ReactNode } from 'react';
 import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
@@ -14,7 +14,9 @@ import { overview } from '../overview/state';
 const Overview = lazy(() => import('../overview/Overview'));
 const FileDialogs = lazy(() => import('../dialogs/FileDialog').then((m) => ({ default: m.FileDialogs })));
 
-export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
+/** `notice`: shown instead of the desktop's own when the session (a window's
+ * own tab) isn't in this tab. */
+export function SessionDesktop({ s, shown, notice }: { s: Session; shown: boolean; notice?: ReactNode }) {
   useEmitter(s);
   useEmitter(manager);
   useEmitter(overview);
@@ -28,12 +30,12 @@ export function SessionDesktop({ s, shown }: { s: Session; shown: boolean }) {
         <div className="snap-preview" aria-hidden
           style={{ left: s.snapPreview.x, top: s.snapPreview.y, width: s.snapPreview.w, height: s.snapPreview.h, zIndex: Math.max(0, ...wins.map((w) => w.z)) }} />
       )}
-      {wins.filter((w) => w.kind === 'toplevel' || w.kind === 'web').map((w) => (
+      {wins.filter((w) => (w.kind === 'toplevel' || w.kind === 'web') && !w.inOwnTab).map((w) => (
         <WindowFrame key={w.id} s={s} w={w} ver={s.version} focused={w.id === s.focusedId} blocked={s.isBlocked(w)} />
       ))}
       {wins.filter((w) => w.kind === 'layer').map((w) => <LayerSurface key={w.id} s={s} w={w} />)}
       {wins.filter((w) => w.kind === 'override').map((w) => <Override key={w.id} s={s} w={w} />)}
-      <SessionNotice s={s} />
+      {notice && (s.status === 'replaced' || s.status === 'ended') ? notice : <SessionNotice s={s} />}
       {shown && overview.open && <Suspense fallback={null}><Overview s={s} /></Suspense>}
       {shown && s.fileDialogs.length > 0 && <Suspense fallback={null}><FileDialogs s={s} /></Suspense>}
       {shown && <AppShortcutsRequests s={s} />}

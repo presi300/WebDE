@@ -109,6 +109,11 @@ export const appearance: SettingDef[] = [
     ...shellToggle((c) => c.theme.snap !== false, (c, v) => { c.theme.snap = v; }),
   },
   {
+    id: 'theme.offerTab', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Offer full-screen apps their own tab',
+    description: 'A short prompt when an app goes full screen. Any window’s menu can open it in its own tab, too.', words: 'browser tab game fullscreen window prompt popup',
+    ...shellToggle((c) => c.theme.offerTab !== false, (c, v) => { c.theme.offerTab = v; }),
+  },
+  {
     id: 'theme.radius', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Window corners', words: 'rounded radius round',
     ...shellSlider((c) => c.theme.radius, (c, v) => { c.theme.radius = v; }, 0, 16, 1, (v) => `${v} px`),
   },

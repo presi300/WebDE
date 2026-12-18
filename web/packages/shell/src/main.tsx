@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts, setWindowPolicy } from '@webde/client';
+import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { installed, keepShellFiles } from './shell/installed';
@@ -13,6 +13,7 @@ import { Unreachable } from './components/login/Unreachable';
 import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
+import { OwnTab } from './components/windows/OwnTab';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
 import './kit';
@@ -36,8 +37,9 @@ const followTheme = () => {
 followTheme();
 shell.subscribe(followTheme);
 installGlobalInput();
-// The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
-installShortcuts();
+// The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them). In a
+// window's own tab every key is the app's.
+if (!ownTab) installShortcuts();
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,
@@ -97,10 +99,10 @@ function reportKioskInput() {
 function start() {
   shell.load();
   manager.init();
-  keepStills();
+  if (!ownTab) keepStills();
   root.render(
     <StrictMode>
-      <App />
+      {ownTab ? <OwnTab /> : <App />}
     </StrictMode>,
   );
 }

@@ -364,6 +364,7 @@ export function Gallery() {
               <WindowCard title="~/Projects/WebDE — nix develop" icon={<Icon icon={Terminal} />} active still={<span className="gallery-still dark" />} onOpen={() => {}} onClose={() => {}} />
               <WindowCard title="WebDE design guide — Mozilla Firefox" icon={<Icon icon={AppWindow} />} still={<span className="gallery-still light" />} onOpen={() => {}} onClose={() => {}} />
               <WindowCard title="Downloads" icon={<Icon icon={FolderOpen} />} minimized still={<Icon icon={FolderOpen} size={40} />} onOpen={() => {}} onClose={() => {}} />
+              <WindowCard title="A game" icon={<Icon icon={AppWindow} />} ownTab still={<span className="gallery-still dark" />} onOpen={() => {}} onClose={() => {}} />
             </div>
           </Section>
         </Panel>

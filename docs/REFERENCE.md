@@ -957,6 +957,20 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   app's icon on the right; on the right they're minimize, maximize, close, with the icon on
   the left. Set in Appearance → Window buttons; pressing one leaves the keyboard with the
   app. Title bars take a tint of the accent colour, the focused window's more. Right-clicking a title bar gives the window's menu.
+- **A window in its own browser tab** (**Open in its own tab** in an app window's menu; also
+  offered when an app goes full screen, unless turned off in Appearance → Offer full-screen
+  apps their own tab). The window fills the tab, at the tab's size and scale, with no bar or
+  frame; its menus and dialogs go along, and so do the keyboard, mouse capture and controllers
+  while you're there. Apps see the tab as a second monitor. One that asked to be full screen
+  is told it is; others are told they're maximized. A small bar shows at first, and when the
+  pointer reaches the middle of the top edge: **Full screen** (browsers need a click for it) and
+  **Bring it back**, which returns the window to its place, as closing the tab does. A reload
+  keeps it there. On the desktop, the app's icon in the bar has a mark, its preview says **In
+  its own tab**, and clicking either goes to the tab. Sound plays in the desktop's tab, or in
+  the window's own while no desktop is open. If the app replaces its window (games do, going
+  full screen), the new one takes the tab. Shell shortcuts don't work there: every key is the
+  app's. Not in the kiosk, which has no tabs, nor in mobile sessions. X11 apps share one scale,
+  the desktop's, so they can look soft in a tab with another.
 - **Menus, dialogs and messages**: right-click menus work by keyboard (arrows, Enter,
   Escape; Right and Left open and leave submenus, such as tray apps' own). Escape closes
   the innermost thing open: a search's text first, then a dialog, then the menu or panel
@@ -1493,7 +1507,9 @@ connection, `/s/<id>?window=<n>`, with its own `caps`, `stream`, `output`, `visi
 gets that window and what hangs off it (menus, dialogs), their frames and their requests, and only
 it decides about them; the desktop still hears the window's title, icon and end. What isn't about a
 window (the tray, notifications, the mixer) goes to the desktop, answers to whoever asked, and
-the cursor, the pointer lock and the clipboard to the tab that's used. Closing the connection
+the cursor, the pointer lock, the clipboard, file dialogs and controllers (with their rumble) to
+the tab that's used. Only one page plays the sound: the desktop's, or the own tab while no page
+has the desktop. Closing the connection
 brings the window back to the desktop after 3 s, so a reload doesn't; when the window closes, its
 app's next one has 5 s to take the tab.
 
@@ -1534,8 +1550,8 @@ touches: top 1, bottom 2, left 4, right 8).
 Browser → session (binary): clipboard image `u8 1 | PNG`; microphone `u8 2 | s16le mono
 48 kHz`; dropped file data `u8 3 | u32 file index | bytes`.
 
-Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API; `window`: whose own tab this is), `new_toplevel` (X11 windows carry `x11` and their
-requested `x`/`y`; `own_tab`: the window has a tab of its own), `own_tab` (`id`, `on`: a window moved to a tab of its own or came back; to that tab: it's its window, or isn't any more and the tab is over), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
+Session → browser (JSON): `hello` (`protocol`: the version, see HTTP API; `window`: whose own tab this is; `desktop`: a page has the desktop), `desktop` (`on`: to own tabs, a page took or left the desktop), `new_toplevel` (X11 windows carry `x11` and their
+requested `x`/`y`; `own_tab`: the window has a tab of its own), `own_tab` (`id`, `on`: a window moved to a tab of its own or came back; to that tab: it's its window, or isn't any more and the tab is over; coming back, the desktop gets `w`, `h`: its size before it left, and `fullscreen`: whether it's full screen now), `new_popup`, `popup_moved`, `new_override` / `override_moved` (X11 menus
 and tooltips, desktop coordinates), `set_position` (an X11 app moved its window), `title`,
 `geometry` (window geometry, surface size, input-region box, min/max size), `decorations`,
 `video_parts` (from the window's next video frame on, the page draws only these `parts` of it, `[x, y, w, h]` each in device pixels; `null`: all of it; only to pages whose `caps` say `parts`), `destroy`, `cursor`, `activate`, `clipboard`, `clipboard_cleared`, `move_request`,

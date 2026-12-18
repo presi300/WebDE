@@ -31,6 +31,14 @@
 .bar.edge-left .task-icon.active .task-mark, .bar.edge-right .task-icon.active .task-mark { width: 4px; height: 10px; }
 .bar.edge-left .task-icon.active .task-mark ~ .task-mark, .bar.edge-right .task-icon.active .task-mark ~ .task-mark { height: 4px; }
 
+/* A window in a browser tab of its own: at the corner of its app's icon. */
+.task-own-tab {
+  position: absolute; left: calc(50% + 3px); top: calc(50% - 15px); display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px;
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px var(--panel-solid); pointer-events: none;
+}
+.task .task-own-tab { position: static; flex: none; box-shadow: none; }
+.task.icon .task-own-tab { position: absolute; left: auto; right: 3px; top: 3px; }
+
 /* The windows of an app, shown on hover or click. */
 .task-previews { padding: var(--space-2); max-width: calc(100vw - 12px); }
 .task-previews-head { padding: 0 var(--space-1) var(--space-2); font-weight: var(--weight-strong); font-size: var(--text-sm); color: var(--text-weak); }
