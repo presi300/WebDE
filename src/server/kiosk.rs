@@ -9,9 +9,10 @@
 //! another one for the same user can't change it.
 
 use std::io::{Read, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -167,6 +168,65 @@ pub fn apply(k: &Kiosk) -> Result<(), String> {
     }
 }
 
+/// How long a picture of the screen may take: some 100 ms for 2560×1440,
+/// but a busy machine's big screen needs longer.
+const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often to look whether it's there.
+const SHOT_POLL: Duration = Duration::from_millis(5);
+
+/// What can go into the screenshot's command as it is: sway splits commands
+/// at `;` and `,`, and the shell has its own characters.
+fn plain(v: &str) -> bool {
+    !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:+@/".contains(c))
+}
+
+/// The command that has sway run grim on a screen: the picture appears in
+/// `dir` as `shot.png` once it's whole, or else `failed` does (why is in
+/// `error`).
+fn shot_command(output: &str, dir: &str) -> Option<String> {
+    (plain(output) && plain(dir)).then(|| {
+        // -l 1: little compression. The picture only goes to the browser on
+        // this machine, and it's waited for.
+        format!("exec grim -l 1 -o '{output}' '{dir}/part' 2>'{dir}/error' && mv '{dir}/part' '{dir}/shot.png' || touch '{dir}/failed'")
+    })
+}
+
+/// A picture (PNG) of the screen the kiosk's browser is on, as it looks now,
+/// without the pointer. sway's own child takes it: that has the kiosk's
+/// display, which WebDE (started before sway) doesn't.
+pub fn screenshot() -> Result<Vec<u8>, String> {
+    if !managed() {
+        return Err("this WebDE wasn't started by the login session: it has no kiosk".into());
+    }
+    let outputs = ipc(GET_OUTPUTS, "").map_err(|e| format!("kiosk: {e}"))?;
+    let outputs = outputs.as_array().cloned().unwrap_or_default();
+    // The browser is the only window, so the focused screen is its own.
+    let output = outputs.iter().find(|o| o["focused"] == true).or_else(|| outputs.iter().find(|o| o["active"] == true));
+    let output = output.and_then(|o| o["name"].as_str()).ok_or("the kiosk has no screen that's on")?;
+    let dir = runtime_dir().join(format!("webde-shot-{}", crate::login::access::random_hex(8)));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+    let taken = take_shot(output, &dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    taken
+}
+
+fn take_shot(output: &str, dir: &Path) -> Result<Vec<u8>, String> {
+    let command = dir.to_str().and_then(|d| shot_command(output, d)).ok_or("the kiosk's screen or runtime folder has an unusual name")?;
+    ipc(RUN_COMMAND, &command).map_err(|e| format!("kiosk: {e}"))?;
+    let start = Instant::now();
+    while start.elapsed() < SHOT_TIMEOUT {
+        if let Ok(png) = std::fs::read(dir.join("shot.png")) {
+            return Ok(png);
+        }
+        if dir.join("failed").exists() {
+            let why = std::fs::read_to_string(dir.join("error")).unwrap_or_default();
+            return Err(format!("grim, which takes the kiosk's screenshots, failed: {}", why.trim()));
+        }
+        std::thread::sleep(SHOT_POLL);
+    }
+    Err("the kiosk took too long to take the screenshot".into())
+}
+
 /// The kiosk's screens and input devices, for the settings.
 pub fn info() -> Value {
     if !managed() {
@@ -215,5 +275,14 @@ mod tests {
         assert!(c.contains("bindsym --inhibited Ctrl+Alt+BackSpace exit"));
         assert!(c.contains("bindsym --inhibited Mod4+t exec foot"));
         assert!(!c.contains("bad key"));
+    }
+
+    #[test]
+    fn screenshot_command() {
+        let c = shot_command("DP-1", "/run/user/1000/webde-shot-x").unwrap();
+        assert!(c.starts_with("exec grim -l 1 -o 'DP-1' '/run/user/1000/webde-shot-x/part'"));
+        assert!(!c.contains([';', ',']), "sway would end the command there: {c}");
+        assert!(shot_command("DP-1; exit", "/run").is_none());
+        assert!(shot_command("DP-1", "/run/it's").is_none());
     }
 }

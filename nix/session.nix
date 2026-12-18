@@ -12,6 +12,7 @@
   symlinkJoin,
   curl,
   sway,
+  grim,
   chromium,
   webde,
   browser ? chromium,
@@ -47,7 +48,7 @@ let
 
   script = writeShellApplication {
     name = "webde-session";
-    runtimeInputs = [ curl webde ] ++ lib.optionals (!headless) [ sway browser ];
+    runtimeInputs = [ curl webde ] ++ lib.optionals (!headless) [ sway grim browser ];
     text = ''
       # Marks WebDE as this login's desktop: its shell can then log out.
       export WEBDE_LOGIN_SESSION=1

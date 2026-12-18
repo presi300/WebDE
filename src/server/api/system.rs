@@ -3,6 +3,7 @@
 //! logging out.
 
 use super::*;
+use crate::login::access::Kind;
 
 /// Page errors logged per `CLIENT_LOG_WINDOW`, from all tabs (a loop of
 /// errors would otherwise fill the log).
@@ -248,6 +249,17 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let settings = session_config(server).map(|c| c.kiosk).unwrap_or_default();
             info["settings"] = serde_json::to_value(settings).unwrap();
             json_response(stream, "200 OK", &info)
+        }
+        // Only for the kiosk itself: another device that's logged in mustn't
+        // be able to photograph this machine's screen.
+        ("POST", ["kiosk", "screenshot"]) => {
+            if device.kind != Kind::Kiosk {
+                return json_response(stream, "403 Forbidden", &json!({"error": "only the kiosk can take a picture of its screen"}));
+            }
+            match kiosk::screenshot() {
+                Ok(png) => respond(stream, "200 OK", "image/png", &png, &[]),
+                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
+            }
         }
         ("PUT", ["kiosk"]) => {
             let k: config::Kiosk = match serde_json::from_slice(body) {

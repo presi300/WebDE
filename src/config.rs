@@ -5,7 +5,7 @@
 //! Settings apply to sessions started afterwards (`listen` after a server
 //! restart); streaming settings can also be changed per browser, at once.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{ArgAction, CommandFactory, FromArgMatches, Parser};
 use serde::{Deserialize, Serialize};
@@ -192,6 +192,8 @@ pub struct Session {
     pub dbus_forward: Vec<String>,
     /// Where files dropped from the browser are saved.
     pub drop_dir: PathBuf,
+    /// Where screenshots are saved.
+    pub screenshot_dir: PathBuf,
     /// Program names of apps that run once per user whatever the display
     /// (browsers, Electron apps, Steam). Started in a session while
     /// running on the host's own desktop, their window would open there;
@@ -496,6 +498,25 @@ const DEFAULT_SINGLE_INSTANCE_APPS: &[&str] = &[
     "thunderbird", "teams-for-linux",
 ];
 
+/// The user's Pictures folder, which can have another name (in their
+/// language): xdg-user-dirs keeps it in `user-dirs.dirs`.
+fn pictures_dir(home: &Path) -> PathBuf {
+    let conf = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+    std::fs::read_to_string(conf.join("user-dirs.dirs")).ok().and_then(|text| user_dir(&text, "XDG_PICTURES_DIR", home)).unwrap_or_else(|| home.join("Pictures"))
+}
+
+/// A folder in `user-dirs.dirs`: `NAME="$HOME/Folder"` or `NAME="/folder"`.
+/// None if it isn't there, or is the home folder itself (which means it's
+/// off).
+fn user_dir(text: &str, name: &str, home: &Path) -> Option<PathBuf> {
+    let value = text.lines().find_map(|l| l.trim().strip_prefix(name)?.strip_prefix('='))?.trim().trim_matches('"');
+    let dir = match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(value),
+    };
+    (dir.is_absolute() && dir != home).then_some(dir)
+}
+
 impl Default for Session {
     fn default() -> Self {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
@@ -510,6 +531,7 @@ impl Default for Session {
                 .map(String::from)
                 .to_vec(),
             drop_dir: home.join("Downloads/WebDE"),
+            screenshot_dir: pictures_dir(&home).join("Screenshots"),
             single_instance_apps: DEFAULT_SINGLE_INSTANCE_APPS.iter().map(|s| s.to_string()).collect(),
             check_damage: false,
             restore: Restore::Ask,
@@ -779,5 +801,20 @@ impl Keyboard {
             variant: &self.variant,
             options: (!self.options.is_empty()).then(|| self.options.clone()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_dirs() {
+        let home = Path::new("/home/ana");
+        let text = "# made by xdg-user-dirs\nXDG_MUSIC_DIR=\"$HOME/\"\nXDG_PICTURES_DIR=\"$HOME/Снимки\"\nXDG_VIDEOS_DIR=\"/data/video\"\n";
+        assert_eq!(user_dir(text, "XDG_PICTURES_DIR", home), Some(home.join("Снимки")));
+        assert_eq!(user_dir(text, "XDG_VIDEOS_DIR", home), Some("/data/video".into()));
+        assert_eq!(user_dir(text, "XDG_MUSIC_DIR", home), None, "off: the home folder itself");
+        assert_eq!(user_dir(text, "XDG_DESKTOP_DIR", home), None);
     }
 }

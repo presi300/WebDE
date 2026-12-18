@@ -42,6 +42,7 @@ export class WebDE {
       WEBDE_CONFIG: `${folder}/config/config.toml`,
       WEBDE_DEFAULTS: `${folder}/config/defaults.toml`,
       WEBDE_LOG_DIR: `${folder}/logs`,
+      WEBDE__SESSION__SCREENSHOT_DIR: `${folder}/screenshots`,
       WEBDE_LOG: 'debug',
       WEBDE_TLS: 'true',
       WEBDE_GPU: 'false',

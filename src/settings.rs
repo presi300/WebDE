@@ -493,6 +493,7 @@ fn normalise(c: &mut Config) {
     c.password_file = c.password_file.take().map(expand);
     c.shell_dir = c.shell_dir.take().map(expand);
     c.session.drop_dir = expand(std::mem::take(&mut c.session.drop_dir));
+    c.session.screenshot_dir = expand(std::mem::take(&mut c.session.screenshot_dir));
     c.session.render_node = c.session.render_node.take().map(expand);
     c.session.single_instance_apps = c.session.single_instance_apps.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
     c.stream.max_fps = c.stream.max_fps.clamp(1, 240);

@@ -86,6 +86,7 @@ class WebDE:
             "WEBDE_CONFIG": f"{folder}/config/config.toml",
             "WEBDE_DEFAULTS": f"{folder}/config/defaults.toml",
             "WEBDE_LOG_DIR": f"{folder}/logs",
+            "WEBDE__SESSION__SCREENSHOT_DIR": f"{folder}/screenshots",
             "WEBDE_LOG": "debug",
             "WEBDE_TLS": "true",
             "WEBDE_GPU": "true" if gpu else "false",
