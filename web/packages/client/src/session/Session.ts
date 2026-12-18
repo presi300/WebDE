@@ -242,7 +242,7 @@ export class Session extends Keyboard {
       }
       case 'rumble': rumble(m.pad, m.strong, m.weak, m.ms); break;
       case 'pad_error': padError(m.error); break;
-      case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { cmd: m.cmd, code: m.code, secs: m.secs } })); break;
+      case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { session: this.id, cmd: m.cmd, code: m.code, secs: m.secs } })); break;
       case 'mixer': this.mixer = { output: m.output, input: m.input, apps: m.apps || [], recording: m.recording || [] }; this.changed(); break;
       case 'media': this.media = m.players; this.mediaAt = performance.now(); this.changed(); syncMediaSession(); break;
       case 'tray_menu': this.trayMenuWaiters.get(m.id)?.(m.items); this.trayMenuWaiters.delete(m.id); break;

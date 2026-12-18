@@ -13,6 +13,8 @@ declare global {
     manager: typeof manager;
     shell: { get(): any; update(change: (config: any) => any): void };
     openSettings(section?: string, setting?: string): void;
+    /** Start an app as the launcher does (asking first if it's open elsewhere). */
+    launch(session: unknown, cmd: string, name?: string, icon?: string): Promise<boolean>;
   };
 }
 

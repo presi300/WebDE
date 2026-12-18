@@ -680,7 +680,11 @@ display, audio devices and apps), independent of browser tabs and of other sessi
   brought forward), move the app here (a running app can't change sessions: it's closed
   there, after any question it asks, and started here), or open another one here.
   Terminals aren't asked about. Sessions report their apps (window app ids and program
-  names) every few seconds.
+  names) every few seconds; what the page started in a session in the last few seconds
+  counts as open there before its report says so. A session's apps are the processes it
+  started, those whose environment names its Wayland socket or D-Bus bus, and those with
+  one of its windows (Flatpak apps and Electron apps hide the first two), with their
+  children.
 
 ### When something fails
 

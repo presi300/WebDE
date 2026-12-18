@@ -2,6 +2,7 @@
 
 import { expect, test } from '../support/test.ts';
 import type { Desktop } from '../support/desktop.ts';
+import { ROOT } from '../support/webde.ts';
 
 test('renaming one: Enter renames, Escape cancels', async ({ desktop }) => {
   const { page } = desktop;
@@ -137,4 +138,41 @@ test.describe('a session for a phone', () => {
     await expect(card).toHaveCount(0);
     await expect(desktop.settings.window).toBeHidden();
   });
+});
+
+test('a single-instance app moves here, even straight after starting it elsewhere', async ({ desktop }) => {
+  const { page } = desktop;
+  const folder = `${desktop.webde.folder}/single`, cmd = `python3 ${ROOT}/tests/apps/single.py ${folder}`;
+  const launch = () => page.evaluate((cmd) => { void webde.launch(webde.manager.active, cmd, 'Single', 'webde-probe'); }, cmd);
+  // A session tells what it runs every few seconds: here, not yet.
+  await page.route('**/api/sessions', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const answer = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...answer, sessions: answer.sessions.map((x: object) => ({ ...x, apps: [], app_groups: [] })) } });
+  });
+  const first = await page.evaluate(() => webde.manager.active!.name);
+  await launch();
+  await desktop.window('single');
+  await page.evaluate(() => webde.manager.create('Other'));
+  await expect.poll(() => page.evaluate(() => webde.manager.active?.name)).toBe('Other');
+  await launch();
+  const dialog = desktop.dialog;
+  await expect(dialog).toContainText(`Single is open in “${first}”`);
+  // Its report comes in; moving it follows it there until it has ended.
+  await page.unrouteAll({ behavior: 'wait' });
+  await expect.poll(() => page.evaluate(async () => { await webde.manager.refresh(); return webde.manager.list.some((x) => x.apps?.includes('webde-probe')); }), { timeout: 10_000 }).toBe(true);
+  await dialog.getByRole('button', { name: 'Move it here' }).click();
+  // Everything it says from here on.
+  await page.evaluate(() => {
+    const said: string[] = (window as any).said = [];
+    new MutationObserver(() => {
+      for (const e of document.querySelectorAll('.k-toast, [role=dialog]')) if (!said.includes(e.textContent!)) said.push(e.textContent!);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await desktop.window('single');
+  expect(await page.evaluate(() => webde.manager.active?.name)).toBe('Other');
+  // Closed there for the move, it ended with an error code: nothing to
+  // report (that would come a few seconds after it ended).
+  await page.waitForTimeout(5000);
+  expect(await page.evaluate(() => (window as any).said)).toEqual([expect.stringMatching(/^Closing Single/), expect.stringMatching(/^Starting Single here/)]);
 });

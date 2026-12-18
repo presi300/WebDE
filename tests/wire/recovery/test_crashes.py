@@ -137,3 +137,18 @@ def test_a_flatpak_app_started_otherwise_comes_back_with_flatpak_run(session, pa
     sandboxed(page, "({}) &")
     page.until(lambda: layout(session)["apps"], 25, "the app to be saved")
     assert [a["command"] for a in layout(session)["apps"]] == ["flatpak run org.webde.Sandboxed"]
+
+
+def test_an_app_whose_environment_names_nothing_is_found_by_its_window(session, page):
+    """Electron apps (VS Code) write their process title over their
+    environment, and their main process leaves the one WebDE started: only
+    their window says they're the session's. Here: the session's socket by
+    its full path and no bus, which don't match, and started in the
+    background, so it isn't a child of anything WebDE started."""
+    folder = f"{page.folder}/elsewhere"
+    os.makedirs(folder, exist_ok=True)
+    since = page.mark()
+    page.spawn(f'(env -u DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" setsid python3 {TEST_APPS}/probe.py {folder} elsewhere &)')
+    page.expect(message("new_toplevel", title="elsewhere"), 20, "its window", since)
+    page.until(lambda: "elsewhere" in saved_windows(session), 25, "it to be saved as the session's")
+    until(lambda: "webde-probe" in session.info().get("apps", []), 10, "it among the session's apps")

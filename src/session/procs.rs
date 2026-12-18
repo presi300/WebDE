@@ -45,8 +45,10 @@ fn read_proc(pid: i32) -> Option<Proc> {
 }
 
 /// The session's processes (not WebDE's own helpers): those it started,
-/// those whose environment names the session's Wayland socket or bus, and
-/// their descendants. (Sandboxes rewrite the environment: `flatpak run`
+/// those that own one of its windows, those whose environment names the
+/// session's Wayland socket or bus, and their descendants. (Electron apps
+/// write their process title over their environment, so it names nothing:
+/// VS Code was only found by its window.) (Sandboxes rewrite the environment: `flatpak run`
 /// becomes bwrap in the process WebDE started, with an environment that
 /// names neither, and the app inside may name the socket otherwise. Without
 /// the started one, the app inside would count as the top of its tree, and
@@ -60,6 +62,7 @@ fn session_procs(state: &State) -> HashMap<i32, Proc> {
     let me = std::process::id() as i32;
     let helpers: HashSet<i32> = state.bus.as_ref().map(|b| b.pid() as i32).into_iter().collect();
     let started: HashSet<i32> = state.launched.borrow().keys().copied().collect();
+    let owners: HashSet<i32> = windows_by_pid(state).into_keys().collect();
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
     let mut all: HashMap<i32, (Proc, bool)> = HashMap::new();
@@ -77,7 +80,7 @@ fn session_procs(state: &State) -> HashMap<i32, Proc> {
         let Some(mut p) = read_proc(pid) else { continue };
         // One it started is still its child (a pid used again by another
         // process isn't).
-        let marked = (started.contains(&pid) && p.ppid == me) || env.split(|&b| b == 0).any(|v| marks.iter().any(|m| v == m.as_slice()));
+        let marked = (started.contains(&pid) && p.ppid == me) || owners.contains(&pid) || env.split(|&b| b == 0).any(|v| marks.iter().any(|m| v == m.as_slice()));
         if p.comm == "Xwayland" {
             continue;
         }

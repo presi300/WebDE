@@ -24,6 +24,25 @@ const WINDOW_GRACE = 2500;
  * close; then after a terminate (no windows left), or longer for one with
  * windows (it may be asking something); after a kill. */
 const END_WAIT = { close: 5, terminate: 12, windows: 15, kill: 6 };
+/** A session reports its apps every few seconds, and an app's name (its
+ * app id) only once it has a window: what was just started in a session
+ * counts as running there for this long, so launching it again right away
+ * still finds it. */
+const REPORT_LAG = 10_000;
+/** An app closed in a session for a move, ending within this long of its
+ * start, isn't one that "closed right after starting". */
+const CLOSING_FOR = 15_000;
+
+/** Apps started here lately, by session: not in its reports yet. */
+const recent: { session: string; names: string[]; at: number }[] = [];
+/** Sessions where an app is being closed to move it. */
+const closing = new Set<string>();
+
+function recentlyIn(session: string, names: string[]): boolean {
+  const now = performance.now();
+  while (recent.length && now - recent[0].at > REPORT_LAG) recent.shift();
+  return recent.some((r) => r.session === session && r.names.some((n) => names.includes(n)));
+}
 
 const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 /** Icon names that say nothing about the app. */
@@ -55,7 +74,7 @@ export function launchNames(cmd: string, icon?: string): string[] {
 /** Other sessions running an app going by one of these names. */
 export function sessionsRunning(names: string[], except?: string): SessionInfo[] {
   if (!names.length) return [];
-  return manager.list.filter((x) => x.id !== except && x.state === 'running' && x.apps?.some((a) => names.includes(a)));
+  return manager.list.filter((x) => x.id !== except && x.state === 'running' && (x.apps?.some((a) => names.includes(a)) || recentlyIn(x.id, names)));
 }
 
 /** Where else a launcher's app runs (for indicators). */
@@ -92,7 +111,7 @@ export async function launch(s: Session | null | undefined, cmd: string, name?: 
   if (!s) return false;
   const names = launchNames(cmd, icon);
   const what = name || names[0] || cmd;
-  const here = manager.info(s.id)?.apps?.some((a) => names.includes(a));
+  const here = manager.info(s.id)?.apps?.some((a) => names.includes(a)) || recentlyIn(s.id, names);
   const other = here ? undefined : sessionsRunning(names, s.id)[0];
   if (!here && !other && single(names) && manager.hostApps.some((a) => names.includes(a))) return onHost(s, cmd, names, what);
   if (!other) { start(s, cmd, names, what); return true; }
@@ -119,7 +138,10 @@ export async function launch(s: Session | null | undefined, cmd: string, name?: 
 function start(s: Session, cmd: string, names: string[], what: string) {
   // Any app may turn out to run once (Electron apps, Flatpaks…): if the
   // launch ends at once without a window, look where it went.
-  if (names.length) launched.set(cmd, { s, names, what, at: performance.now() });
+  if (names.length) {
+    launched.set(cmd, { s, names, what, at: performance.now() });
+    recent.push({ session: s.id, names, at: performance.now() });
+  }
   s.spawn(cmd);
 }
 
@@ -165,7 +187,9 @@ async function onHost(s: Session, cmd: string, names: string[], what: string): P
 /** The host reported that a launch ended within seconds. If no window of
  * it came here, it handed over to a copy elsewhere: say where. */
 window.addEventListener('webde-spawn-exit', async (e) => {
-  const { cmd, code } = (e as CustomEvent).detail as { cmd: string; code: number | null };
+  const { session, cmd, code } = (e as CustomEvent).detail as { session: string; cmd: string; code: number | null };
+  // Closed there on purpose, to move it.
+  if (closing.has(session)) return;
   const l = launched.get(cmd);
   if (!l) {
     if (code) quitAtOnce(cmd, code);
@@ -206,49 +230,58 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
   const alive = async () => {
     await manager.refresh();
     const groups = manager.info(other.id)?.app_groups;
-    // An old session reports names only.
-    if (!groups) return !!manager.info(other.id)?.apps?.some((a) => names.includes(a));
+    // An old session reports names only, and one just started may not be
+    // in its groups yet.
+    if (!groups || !pids.length) return !!manager.info(other.id)?.apps?.some((a) => names.includes(a));
     return groups.some((g) => pids.includes(g.pid));
   };
   const ask = (mode: 'close' | 'term' | 'kill') => api.closeApps(other.id, { names, pids, mode });
+  closing.add(other.id);
   try {
-    await ask('close');
-  } catch (e: any) {
-    toasts.show(`Couldn't close ${what} in “${other.name}”: ${e.message || e}`, 5000, 'critical');
-    return;
-  }
-  toasts.show(`Closing ${what} in “${other.name}”…`, 3000);
-  const waitGone = async (secs: number) => {
-    for (let i = 0; i < secs; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      if (!(await alive())) return true;
+    try {
+      await ask('close');
+    } catch (e: any) {
+      toasts.show(`Couldn't close ${what} in “${other.name}”: ${e.message || e}`, 5000, 'critical');
+      return;
     }
-    return false;
-  };
-  // Windows closed; an app that stays in the tray is asked to quit.
-  let gone = await waitGone(END_WAIT.close);
-  if (!gone) {
-    const g = manager.info(other.id)?.app_groups?.filter((x) => pids.includes(x.pid)) || [];
-    if (g.every((x) => x.windows === 0)) {
-      await ask('term');
-      gone = await waitGone(END_WAIT.terminate);
-    } else {
-      gone = await waitGone(END_WAIT.windows);
+    toasts.show(`Closing ${what} in “${other.name}”…`, 3000);
+    const waitGone = async (secs: number) => {
+      for (let i = 0; i < secs; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (!(await alive())) return true;
+      }
+      return false;
+    };
+    // Windows closed; an app that stays in the tray is asked to quit.
+    let gone = await waitGone(END_WAIT.close);
+    if (!gone) {
+      const g = manager.info(other.id)?.app_groups?.filter((x) => pids.includes(x.pid)) || [];
+      if (g.every((x) => x.windows === 0)) {
+        await ask('term');
+        gone = await waitGone(END_WAIT.terminate);
+      } else {
+        gone = await waitGone(END_WAIT.windows);
+      }
     }
+    if (!gone) {
+      const force = await choose(`${what} is still running in “${other.name}”`, 'It may be asking something there, or not responding.', [
+        { value: 'go', label: `Go to “${other.name}”` },
+        { value: 'kill', label: 'Force quit and open here', danger: true },
+      ]);
+      if (force === 'go') { manager.activate(other.id); manager.sessions.get(other.id)?.focusApp(names); return; }
+      if (force !== 'kill') return;
+      await ask('kill');
+      gone = await waitGone(END_WAIT.kill);
+      if (!gone) { toasts.show(`Couldn't close ${what} in “${other.name}”.`, 6000, 'critical'); return; }
+    }
+    // Single-instance apps' locks go a moment after the process.
+    await new Promise((r) => setTimeout(r, LOCK_RELEASE));
+    // It isn't there any more, whatever was started there lately.
+    for (let i = recent.length - 1; i >= 0; i--) if (recent[i].session === other.id && recent[i].names.some((n) => names.includes(n))) recent.splice(i, 1);
+    start(s, cmd, names, what);
+    toasts.show(`Starting ${what} here…`, 2500);
+  } finally {
+    // Its exit isn't one to report, whenever it comes.
+    setTimeout(() => closing.delete(other.id), CLOSING_FOR);
   }
-  if (!gone) {
-    const force = await choose(`${what} is still running in “${other.name}”`, 'It may be asking something there, or not responding.', [
-      { value: 'go', label: `Go to “${other.name}”` },
-      { value: 'kill', label: 'Force quit and open here', danger: true },
-    ]);
-    if (force === 'go') { manager.activate(other.id); manager.sessions.get(other.id)?.focusApp(names); return; }
-    if (force !== 'kill') return;
-    await ask('kill');
-    gone = await waitGone(END_WAIT.kill);
-    if (!gone) { toasts.show(`Couldn't close ${what} in “${other.name}”.`, 6000, 'critical'); return; }
-  }
-  // Single-instance apps' locks go a moment after the process.
-  await new Promise((r) => setTimeout(r, LOCK_RELEASE));
-  start(s, cmd, names, what);
-  toasts.show(`Starting ${what} here…`, 2500);
 }
