@@ -302,7 +302,9 @@ off/on, run a command; Ctrl+Alt+BackSpace logs out by default) are under **Setti
 Keyboard shortcuts → Kiosk**, under the list of WebDE's own. They're kept in the config
 file's `[kiosk]` section. The login's WebDE (`WEBDE_LOGIN_SESSION`) writes them as a sway
 snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which the kiosk's sway includes, and reloads
-sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`.
+sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`. Screenshots of the kiosk's screen go the same
+way: sway runs `grim`, which the session package includes (elsewhere, install it; without
+it, only windows can be captured there).
 
 To run WebDE at boot instead, without anyone logging in, use `mode = "session"` (a system
 service in a login session of its own) or `mode = "user"` (a systemd user service), both
@@ -412,6 +414,7 @@ what differs from the built-in defaults, and the original is kept as `config.tom
 | | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
 | | | `session.restore` | `ask` (a session that crashed, or was stopped by a shutdown, can be started again with its apps and windows: `ask` offers it, `always` does it by itself, `never` saves nothing; see Sessions) |
 | `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
+| | | `session.screenshot_dir` | `Screenshots` in your Pictures folder (as `~/.config/user-dirs.dirs` has it, else `~/Pictures`); made with the first one saved |
 | `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on the server's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
 | `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
 | `--quality auto\|best\|high\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` (see Streaming; the old `lossless` reads as `best`) |
@@ -997,6 +1000,29 @@ other) or by right-clicking bars, the desktop, icons and title bars:
   search, then closes; so does a click on the empty space. (A phone shows its switcher.)
   Along the top are the session's desktops, each with a small picture of its windows: click
   one to go there, drag a window onto one to move it, × removes one, + adds one.
+- **Screenshots** (**Print Screen**; the **Screenshot** bar widget, in the default bar;
+  **Screenshot** in Apps; **Take a screenshot…** in the desktop's menu): choose an area, a
+  window or the whole screen, with a delay to open a menu first. **Alt+Print Screen** and
+  the window menu's **Take a screenshot** capture that window at once. Many systems keep
+  Print Screen for themselves; then use the others, or set other keys. What's captured:
+
+  | | The kiosk | Other browsers | Phones |
+  |---|---|---|---|
+  | Window | whole, even if covered | whole, even if covered | the app in front, at once |
+  | Area | the real screen | the desktop: wallpaper, widgets and windows, not bars or menus | no |
+  | Whole screen | the real screen | the tab, after the browser asks to share it | no |
+
+  A page can't photograph itself, so outside the kiosk the desktop is put together again:
+  app windows are exact; the shell's own (Settings…) are close, without gradients. A
+  wallpaper from another site shows only if that site allows it.
+
+  The picture opens in an editor: crop, draw, highlight, arrow, box, text, and Hide, which
+  covers a part with solid black (blurred text can be worked back; this can't). Select
+  moves a mark, changes its colour and thickness, or deletes it (**Delete**); undo and redo
+  are **Ctrl+Z** and **Ctrl+Shift+Z**. **Copy** (**Ctrl+C**) puts it on the clipboard of
+  the browser and of the session's apps (over 15 MB, only the browser's), **Save to
+  Pictures** (**Ctrl+S**) saves it on the server (`session.screenshot_dir`), **Download** on
+  this device. Closing the editor discards a picture that wasn't kept.
 - **Desktops** (virtual desktops, up to 20 in each session; sessions stay separate from
   them): each window is on one desktop, or on every desktop. New windows open on the one
   you're on, dialogs on their parent's. Going to another desktop hides the rest (their apps
@@ -1406,6 +1432,10 @@ loopback host names are accepted (against DNS rebinding).
 - `GET /api/cursor-themes`; `GET /api/cursor/<theme>/<size>/<css name>`: `{png, x, y}`.
 - `POST /api/upload` (headers `X-Dir`, `X-Name`, body: the file): save a file from the
   browser's device (an existing name gets a number); `{path}`.
+- `POST /api/screenshots` (header `X-Name`, body: the PNG): save a screenshot in
+  `session.screenshot_dir`, the same way; `{path}`.
+- `POST /api/kiosk/screenshot`: a picture (`image/png`) of the kiosk's screen, taken by
+  `grim`. Only for the kiosk's own browser (403 for other devices).
 - `GET /api/auth/wait/<version>` (long poll): authentication prompts; `POST /api/auth/<id>
   {response | user | cancel}`.
 - `POST /api/host-apps/close {names}`: ask single-instance apps outside WebDE to quit

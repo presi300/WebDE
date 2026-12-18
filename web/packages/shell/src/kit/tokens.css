@@ -44,6 +44,10 @@
   /* Motion: short and plain (Appearance → Animations turns it off). */
   --ease: 0.12s ease-out;
 
+  /* Over what isn't being chosen (an area of the screen), in both modes:
+     it's the desktop that shows through, not a surface. */
+  --dim: rgba(8, 8, 12, 0.62);
+
   /* The accent and its companions (set by theme.ts). */
   --accent: #8ca0ff;
   --on-accent: #000;

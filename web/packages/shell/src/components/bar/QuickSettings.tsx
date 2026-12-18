@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import {
-  Activity, BellOff, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Power, Settings as SettingsIcon, Volume2, VolumeX,
+  Activity, BellOff, Camera, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Power, Settings as SettingsIcon, Volume2, VolumeX,
 } from 'lucide-react';
 import { audioPref, manager, streamPrefs, toasts, type Quality, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
@@ -18,6 +18,7 @@ import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
 import { Mixer, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
+import { screenshot } from '../screenshot/state';
 import { openMonitor, openSettings } from '../WebApps';
 
 const kib = (k: number) => (k < 1024 ? `${k.toFixed(0)} KiB/s` : `${(k / 1024).toFixed(1)} MiB/s`);
@@ -43,6 +44,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
   const actions: { icon: LucideIcon; label: string; act: () => void }[] = [
     { icon: ClipboardPaste, label: 'Paste to apps', act: () => { s.syncClipboardFromBrowser(true); close(); } },
     { icon: Activity, label: 'Monitor', act: () => { openMonitor(); close(); } },
+    ...(phone ? [{ icon: Camera, label: 'Screenshot', act: () => { close(); screenshot.start(); } }] : []),
     { icon: SettingsIcon, label: 'Settings', act: () => { openSettings(); close(); } },
     ...(manager.canLogout ? [{ icon: Power, label: 'Log out', act: () => { close(); logOut(); } }] : []),
   ];

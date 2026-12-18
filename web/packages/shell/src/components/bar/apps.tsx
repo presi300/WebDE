@@ -95,6 +95,7 @@ export interface AppGroup {
 const SHELL_APPS: Record<string, [string, string]> = {
   'web:settings': ['Settings', 'preferences-system'],
   'web:monitor': ['System Monitor', 'utilities-system-monitor'],
+  'web:screenshot': ['Screenshot', 'applets-screenshooter'],
 };
 
 /** The installed app a window key (or an app id) belongs to. */

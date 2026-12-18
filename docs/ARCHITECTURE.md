@@ -235,7 +235,7 @@ file goes.
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
-| `kiosk.rs` | the kiosk's sway settings |
+| `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
@@ -353,7 +353,7 @@ In `packages/shell/src/`:
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, lists to put in order, choosers (cards with pictures, colours, levels), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
+| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 
 The components (`web/packages/shell/src/components/`), a folder per part of the screen:
@@ -369,6 +369,10 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   (`thumb.tsx`), and a session's still for the Sessions list's preview, sent to the server
   while it's shown here (`stills.ts`)
 - `overview/`: the overview: every window and virtual desktop at a glance
+- `screenshot/`: screenshots: starting one (`state.ts`, in the main script; the rest loads
+  with the first), choosing what to capture (`Capture.tsx`), taking the picture (`grab.ts`;
+  `paint.ts` draws the shell's own parts of it), and the editor (`Editor.tsx`), its marks
+  and undo as data (`marks.ts`) and how they're drawn (`draw.ts`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts)
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
@@ -384,7 +388,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
 - on their own: the desktop behind the windows (`Desktop.tsx`: wallpaper, icons, widgets),
   the mobile shell (`Mobile.tsx`), notifications (`Notifications.tsx`), opening Settings
-  and the system monitor (`WebApps.tsx`, each loaded on first use), and shared pieces
+  and the system monitor, and the shell's other windows (`WebApps.tsx`, each loaded on first use), and shared pieces
   (`ui.tsx`: icons, menus, dialogs, toasts)
 
 `Session` is built in layers, one file each, every layer extending the one before:
@@ -416,7 +420,8 @@ folders; none touches a running WebDE or anything user-wide.
 - **`nix develop -c ./tests/wire.sh`**: WebDE without a browser. The test acts as the page,
   over HTTP and the wire protocol, so **it doesn't run the web client**. `tests/wire/` has
   - `server/`: logging in, locking, devices; the security headers, and 1500 mangled requests
-    to everything reachable without a login; the settings' layers; serving a shell
+    to everything reachable without a login; the settings' layers; serving a shell;
+    screenshots (with a made-up sway and grim)
   - `session/`: what a session does for apps, a file per topic: windows, X11, input (pens and
     gestures too), what's drawn and when, the GPU, layer-shell, the clipboard, D-Bus
     (notifications, the tray, media players), sound and the microphone, sandboxes, several
@@ -429,14 +434,14 @@ folders; none touches a running WebDE or anything user-wide.
   logout check.
 - **`cd web && npm test`**: the page's unit tests (`*.test.ts`, next to the code): video's pace, key
   combinations and their names, apps' suggested shortcuts, the Mac's Command key, combining
-  settings.
+  settings, a screenshot's marks and undo.
 - **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
   section for the commands.
 - **`nix develop -c ./tests/browser.sh`**: the web client, in headless Chromium.
   - `tests/browser/default-shell/` uses the default shell as a person does, a file per part:
     the desktop and its widgets, the launcher, the quick settings, Settings and its search,
     streaming, the task bar, windows and snapping, the overview and virtual desktops, the
-    window switcher, shortcuts (apps' own too), notifications, the file dialog, the system
+    window switcher, screenshots and their editor, shortcuts (apps' own too), notifications, the file dialog, the system
     monitor, sessions (a phone's too), login and lock screens, pens, and games that hold the
     mouse. The kiosk's settings and polkit's prompts get made-up answers from the server.
   - `tests/browser/example-shell/` logs in to the example shell, and opens, moves, types into

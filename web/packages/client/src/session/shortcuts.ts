@@ -318,7 +318,13 @@ const capturing = (e: Event) => !!(e.target as Element | null)?.closest?.('[data
 export function installShortcuts() {
   // A modifier pressed on its own, waiting to be let go.
   let lone: string | null = null;
+  let printDown = false;
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'PrintScreen') {
+      printDown = true;
+      // Held down, it's still one screenshot.
+      if (e.repeat) { swallow(e); return; }
+    }
     if (toGrab(e)) { lone = null; return; }
     if (capturing(e) || e.isComposing || typedWithAltGr(e)) { lone = null; return; }
     const combo = comboOf(e);
@@ -349,6 +355,13 @@ export function installShortcuts() {
     a.run({ reverse, held: modsOf(b.keys).filter((m) => !(reverse && m === 'Shift')), command: b.command, binding: b });
   }, true);
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'PrintScreen') {
+      // Windows keeps Print Screen's press to itself: browsers there only
+      // see it let go. The press it lacks comes first, then.
+      const { code, key, ctrlKey, altKey, shiftKey, metaKey } = e;
+      if (!printDown) (e.target ?? window).dispatchEvent(new KeyboardEvent('keydown', { code, key, ctrlKey, altKey, shiftKey, metaKey, bubbles: true, cancelable: true }));
+      printDown = false;
+    }
     if (toGrab(e)) { lone = null; return; }
     if (appHeld && e.code === appHeld.code) { swallow(e); lone = null; letGoApp(); return; }
     if (!MOD_CODES[e.code] || lone === null) { lone = null; return; }
@@ -360,5 +373,5 @@ export function installShortcuts() {
     if (hit) hit[1].run({ reverse: false, held: [], command: hit[0].command, binding: hit[0] });
   }, true);
   window.addEventListener('pointerdown', () => { lone = null; }, true);
-  window.addEventListener('blur', () => { lone = null; letGoApp(); });
+  window.addEventListener('blur', () => { lone = null; printDown = false; letGoApp(); });
 }

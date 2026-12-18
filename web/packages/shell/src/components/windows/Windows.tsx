@@ -3,7 +3,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
-  Activity as ActivityIcon, AppWindow as AppWindowIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
+  Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../../kit';
@@ -11,6 +11,7 @@ import { type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { deskMenu } from './Desks';
+import { screenshot } from '../screenshot/state';
 import { WebApp } from '../WebApps';
 
 /** Puts a window's session-owned canvas and input area into the frame. */
@@ -66,7 +67,7 @@ export function LayerSurface({ s, w }: { s: Session; w: Win }) {
 }
 
 /** Icons of the shell's own windows. */
-export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon };
+export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon, screenshot: CameraIcon };
 
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];
@@ -82,6 +83,7 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
     ] : []),
     ...(!s.mobile && (w.kind === 'toplevel' || w.kind === 'web') ? [deskMenu(s, w)] : []),
     { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
+    ...(!w.minimized && s.onDesk(w) ? [{ label: 'Take a screenshot', icon: CameraIcon, action: () => screenshot.window(s, w) }] : []),
     { separator: true },
     { label: 'Close', icon: XIcon, danger: true, action: () => s.close(w) },
   ];

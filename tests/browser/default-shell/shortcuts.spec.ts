@@ -18,6 +18,8 @@ test('lists the default ones', async ({ desktop }) => {
     'Super →: Snap the window to the right half',
     'Super ↑: Maximize or restore the window',
     'Super W: Show all windows',
+    'Print Screen: Take a screenshot',
+    'Alt Print Screen: Take a screenshot of the window',
     'Ctrl Super ←: Go to the desktop on the left',
     'Ctrl Super →: Go to the desktop on the right',
   ]);

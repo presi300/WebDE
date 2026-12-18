@@ -4,7 +4,7 @@
 
 import { useRef, useState, type ComponentType } from 'react';
 import {
-  AppWindow, ClipboardPaste, Clock, Columns3, Gauge, Keyboard, Layers, LayoutGrid, LayoutPanelTop, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
+  AppWindow, Camera, ClipboardPaste, Clock, Columns3, Gauge, Keyboard, Layers, LayoutGrid, LayoutPanelTop, Minus, Monitor as MonitorIcon, MoveHorizontal, Music,
   Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SlidersHorizontal, SquareTerminal, Volume2, X as XIcon,
 } from 'lucide-react';
 import { launch, type Session } from '@webde/client';
@@ -23,6 +23,7 @@ import { TasksModule } from './TaskManager';
 import { TrayModule } from './Tray';
 import { QuickModule } from './QuickSettings';
 import { overview } from '../overview/state';
+import { screenshot } from '../screenshot/state';
 import { DesksModule } from '../windows/Desks';
 
 /** What a module's view gets. */
@@ -68,6 +69,11 @@ export const MODULES: Record<BarWidgetType, BarModule> = {
     View: ({ vertical }) => (
       <button className="bar-btn icon overview-btn" title="Show all windows" aria-label="Show all windows" data-vertical={vertical || undefined}
         onClick={() => overview.toggle()}><Icon icon={LayoutPanelTop} /></button>
+    ) },
+  screenshot: { name: 'Screenshot', description: 'Captures an area, a window or the whole screen (also Print Screen)', icon: Camera,
+    View: ({ vertical }) => (
+      <button className="bar-btn icon" title="Take a screenshot (Print Screen)" aria-label="Take a screenshot" data-vertical={vertical || undefined}
+        onClick={() => screenshot.start()}><Icon icon={Camera} /></button>
     ) },
   quick: { name: 'Quick settings', description: 'Sound, microphone, Do not disturb, streaming quality, sessions and log out in one panel (scroll to change the volume)',
     icon: SlidersHorizontal, View: QuickModule },

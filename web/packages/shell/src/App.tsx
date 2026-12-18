@@ -2,7 +2,7 @@
 // overlays (menus, dialogs, toasts).
 
 import { AuthHost } from './components/dialogs/Auth';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge } from './shell/config';
@@ -13,8 +13,12 @@ import { SessionDesktop } from './components/windows/SessionDesktop';
 import { WindowSwitcher } from './components/windows/WindowSwitcher';
 import { Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
+import { screenshot } from './components/screenshot/state';
 import { Notifications } from './components/Notifications';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
+
+// Seldom needed: loaded when first shown.
+const Capture = lazy(() => import('./components/screenshot/Capture'));
 
 export function App() {
   const cfg = useShell();
@@ -23,6 +27,7 @@ export function App() {
   const sessions = [...manager.sessions.values()];
   const shown = manager.active;
   useEmitter(shown);
+  useEmitter(screenshot);
   // A fullscreen app in front: bars hide (the app gets the whole screen)
   // and slide in over it when the pointer reaches their edge.
   const hide = !!shown?.fullscreenShown;
@@ -33,6 +38,7 @@ export function App() {
     <Notifications />
     <AuthHost />
     <WindowSwitcher />
+    {shown && screenshot.open && <Suspense fallback={null}><Capture s={shown} /></Suspense>}
   </>;
   const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);
   useLayoutEffect(() => { document.documentElement.classList.toggle('mobile', mobile); }, [mobile]);

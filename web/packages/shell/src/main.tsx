@@ -10,6 +10,7 @@ import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
+import { screenshot } from './components/screenshot/state';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
 import './kit';
@@ -60,7 +61,12 @@ if (location.hash === '#gallery') import('./Gallery').then(({ Gallery }) => root
 else api.me().then((me) => {
   if (me.state !== 'ok') root.render(<LockScreen me={me} />);
   else {
-    if (me.device.kind === 'kiosk') reportKioskInput();
+    if (me.device.kind === 'kiosk') {
+      reportKioskInput();
+      // Only if this WebDE runs the kiosk's sway: not one that was already
+      // running as a service.
+      api.config().then((c) => { screenshot.realScreen = !!c.kiosk; }, () => {});
+    }
     start();
   }
 }, (e) => {

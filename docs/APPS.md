@@ -72,6 +72,8 @@ but drawn by the shell in the browser, not streamed.
 ```ts
 // Opens it, or brings it forward if it's open (props are passed again).
 session.openWeb('notes', 'Notes', { w: 700, h: 500 }, { file: 'todo' });
+// Always a window of its own.
+session.openWeb('notes', 'Notes', { w: 700, h: 500 }, { file: 'todo' }, { another: true });
 ```
 
 The window has `kind: 'web'` and `w.web = { app, props }`. When drawing windows, the shell

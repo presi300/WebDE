@@ -746,3 +746,33 @@ button.k-meter:hover { background: var(--hover); }
 .k-message-icon.k-accent { background: var(--accent-weak); color: var(--accent-text); }
 .k-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .k-message-actions .spacer { flex: 1; }
+
+/* ---------------------------------------------------------------- choosing an area */
+
+.k-area { position: absolute; inset: 0; outline: none; cursor: var(--cur-crosshair, crosshair); touch-action: none; user-select: none; -webkit-user-select: none; }
+.k-area-none { background: var(--dim); }
+/* The dimming is the box's own shadow, so there's no seam around it; what's
+   outside the parent is the parent's to clip, or to leave dimmed. */
+.k-area-box { position: absolute; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax var(--dim); cursor: var(--cur-move, move); }
+.k-area:focus-visible .k-area-box { outline: 2px solid var(--on-accent); outline-offset: 0; }
+.k-area-none:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.k-area-handle {
+  position: absolute; width: 12px; height: 12px; margin: -7px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); box-sizing: border-box;
+}
+/* Easier to hit than it looks. */
+.k-area-handle::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.k-area-handle[data-handle*="n"] { top: 0; }
+.k-area-handle[data-handle*="s"] { top: 100%; }
+.k-area-handle[data-handle*="w"] { left: 0; }
+.k-area-handle[data-handle*="e"] { left: 100%; }
+.k-area-handle[data-handle="n"], .k-area-handle[data-handle="s"] { left: 50%; cursor: var(--cur-ns-resize, ns-resize); }
+.k-area-handle[data-handle="e"], .k-area-handle[data-handle="w"] { top: 50%; cursor: var(--cur-ew-resize, ew-resize); }
+.k-area-handle[data-handle="nw"], .k-area-handle[data-handle="se"] { cursor: var(--cur-nwse-resize, nwse-resize); }
+.k-area-handle[data-handle="ne"], .k-area-handle[data-handle="sw"] { cursor: var(--cur-nesw-resize, nesw-resize); }
+.k-area-size {
+  position: absolute; left: 0; bottom: calc(100% + var(--space-2)); padding: 2px var(--space-2); border-radius: var(--radius-sm);
+  background: var(--surface-solid); color: var(--text); box-shadow: var(--shadow-sm);
+  font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+}
+.k-area-size.k-inside { bottom: auto; top: var(--space-3); left: var(--space-3); }

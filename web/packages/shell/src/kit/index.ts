@@ -13,6 +13,7 @@ export { EmptyState, Highlight, List, ListGroup, ListItem, NavList, Notice, Pane
 export { ActionBar, MessageCard, MessageIcon, NotificationCard, Tile, TitleBar, ToggleTile, WindowCard, type WindowButtons } from './shell';
 export { Calendar, Graph, SortHeader, type Series } from './data';
 export { DataTable, type Column, type MenuPoint, type RowGroup } from './table';
+export { AreaSelect, type Area } from './area';
 export { Meter } from './meter';
 export { Combobox, PathField, type Suggestion } from './combobox';
 export { ReorderList, type ReorderItem } from './reorder';

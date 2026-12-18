@@ -75,6 +75,10 @@ export const apps: SettingDef[] = [
     words: 'upload drag drop download directory', ...serverText('session.drop_dir'),
   },
   {
+    id: 'session.screenshot_dir', section: 'apps', group: SESSIONS, label: 'Screenshots folder', description: 'Save to Pictures in the screenshot editor puts them here.',
+    words: 'screen capture pictures directory print screen', ...serverText('session.screenshot_dir'),
+  },
+  {
     id: 'session.gpu', section: 'apps', group: SESSIONS, advanced: true, label: 'GPU acceleration', description: 'Apps hand their GPU buffers (dmabuf) to WebDE.',
     words: 'graphics dmabuf hardware acceleration opengl vulkan', ...serverToggle('session.gpu'),
   },

@@ -38,3 +38,4 @@
 .gallery-app { display: grid; place-items: center; border-radius: 25%; color: #15161c; }
 .gallery-app.a { background: #c3ccff; } .gallery-app.b { background: #ffd28a; } .gallery-app.c { background: #9fe3c4; }
 .gallery-message { position: relative; height: 260px; border-radius: var(--radius); overflow: hidden; background: linear-gradient(135deg, #3a2f63, #17465a); }
+.gallery-area { position: relative; height: 170px; overflow: hidden; border-radius: var(--radius); background: linear-gradient(135deg, #3a2f63, #17465a); }

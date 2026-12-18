@@ -12,6 +12,10 @@ import type { MediaPlayer } from './types';
 
 const MODIFIERS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock'].map((c) => EVDEV[c]));
 
+/** The biggest image sent to apps' clipboard (bytes): a WebSocket message
+ * over 16 MiB would end the connection. */
+const MAX_CLIP_IMAGE = 15 << 20;
+
 /** A paste key is held back until the browser's paste event has brought
  * the clipboard over, or this long. */
 const PASTE_WAIT = 200;
@@ -335,6 +339,25 @@ export abstract class Keyboard extends Pointer {
     this.lastClip = null;
     const blob = new Blob([new Uint8Array(buf, 1)], { type: 'image/png' });
     writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]), 'Image copied.');
+  }
+
+  /** Put a picture (PNG) on the clipboard, for this browser and for the
+   * session's apps. Call it from a click or a key press: browsers want one.
+   * (So it takes a promise: waiting for the picture first would lose it.) */
+  async copyImage(png: Promise<Blob>) {
+    this.lastClip = null;
+    const browser = !!navigator.clipboard?.write;
+    if (browser) writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), 'Image copied.');
+    const bytes = new Uint8Array(await (await png).arrayBuffer());
+    if (bytes.length > MAX_CLIP_IMAGE) {
+      if (!browser) toasts.show('The image is too big to copy. Save or download it instead.', 5000, 'warning');
+      return;
+    }
+    const msg = new Uint8Array(bytes.length + 1);
+    msg[0] = 1; // kind: clipboard PNG
+    msg.set(bytes, 1);
+    this.sendBinary(msg);
+    if (!browser) toasts.show('Image copied for apps here. This browser allows its own clipboard only over HTTPS.', 5000);
   }
 
   /** Pull the browser clipboard into the host (for pastes the browser

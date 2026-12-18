@@ -7,6 +7,7 @@ import { appLabel, loadApps, windowsOf } from '../components/bar/apps';
 import { toggleLauncher } from '../components/bar/launcher';
 import { switchWindows } from '../components/windows/WindowSwitcher';
 import { overview } from '../components/overview/state';
+import { screenshot } from '../components/screenshot/state';
 import { logOut } from './logout';
 
 /** The window in front in this tab, if any. */
@@ -77,6 +78,8 @@ const ACTIONS: ShellAction[] = [
   { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
   { id: 'overview', label: 'Show all windows', run: () => overview.toggle() },
+  { id: 'screenshot', label: 'Take a screenshot', run: () => screenshot.start() },
+  { id: 'screenshot-window', label: 'Take a screenshot of the window', run: () => { const f = focused(); if (f) screenshot.window(f.s, f.w); } },
   { id: 'desk-prev', label: 'Go to the desktop on the left', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current - 1); } },
   { id: 'desk-next', label: 'Go to the desktop on the right', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current + 1); } },
   { id: 'desk-move-prev', label: 'Move the window to the desktop on the left', run: () => { const f = focused(); if (f && f.s.desks.current > 0) f.s.moveToDesk(f.w, f.s.desks.current - 1, true); } },
@@ -107,7 +110,8 @@ export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence'
 
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, Super
  * and the arrows snap and maximize, Super+W shows all windows (as KDE's),
- * Ctrl+Super and the arrows go to the next desktop (as Windows'),
+ * Ctrl+Super and the arrows go to the next desktop (as Windows'), Print
+ * Screen takes a screenshot and Alt+Print Screen one of the window,
  * as on other desktops; and Alt+` too, as
  * browsers keep Alt+Tab (where the browser or the system keeps a key, it
  * never gets here). */
@@ -120,6 +124,8 @@ const DEFAULTS: Binding[] = [
   { keys: 'Super+ArrowRight', action: 'tile-right' },
   { keys: 'Super+ArrowUp', action: 'maximize' },
   { keys: 'Super+KeyW', action: 'overview' },
+  { keys: 'PrintScreen', action: 'screenshot' },
+  { keys: 'Alt+PrintScreen', action: 'screenshot-window' },
   { keys: 'Ctrl+Super+ArrowLeft', action: 'desk-prev' },
   { keys: 'Ctrl+Super+ArrowRight', action: 'desk-next' },
 ];
@@ -134,4 +140,5 @@ export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
   'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW', 'Ctrl+Super+ArrowLeft', 'Ctrl+Super+ArrowRight',
+  'PrintScreen', 'Alt+PrintScreen',
 ]);

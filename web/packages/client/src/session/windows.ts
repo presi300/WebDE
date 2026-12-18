@@ -371,9 +371,10 @@ export abstract class Windows extends Connection {
     if (id !== null) keysink().focus({ preventScroll: true });
   }
 
-  /** A shell window (settings and the like) managed like an app window. */
-  openWeb(app: string, title: string, size: Size, props?: Record<string, unknown>) {
-    const existing = [...this.wins.values()].find((w) => w.kind === 'web' && w.web?.app === app);
+  /** A shell window (settings and the like) managed like an app window. One
+   * per `app`, brought forward if it's open; with `another`, a new one. */
+  openWeb(app: string, title: string, size: Size, props?: Record<string, unknown>, { another = false } = {}) {
+    const existing = !another && [...this.wins.values()].find((w) => w.kind === 'web' && w.web?.app === app);
     if (existing) {
       if (props) existing.web = { app, props };
       // Opened again: here, on the desktop shown.

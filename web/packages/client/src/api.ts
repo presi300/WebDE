@@ -198,6 +198,7 @@ export interface ServerConfig {
     dbus: boolean;
     dbus_forward: string[];
     drop_dir: string;
+    screenshot_dir: string;
     check_damage: boolean;
     /** Bringing back a session that crashed or was stopped by a shutdown. */
     restore: 'ask' | 'always' | 'never';
@@ -413,13 +414,17 @@ export class LoginNeeded extends Error {
 const shellPath = (id?: string) => (id ? `shell/${encodeURIComponent(id)}` : 'shell');
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/${path}`, {
+  return answer<T>(await fetch(`/api/${path}`, {
     method,
     // The header marks requests from our page (the server refuses changes
     // without it).
     headers: body === undefined ? { 'X-WebDE': '1' } : { 'X-WebDE': '1', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }));
+}
+
+/** The JSON the server answered, or its error. */
+async function answer<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.error === 'login') {
     throw new LoginNeeded(!!data.local, Array.isArray(data.services) ? data.services : [], Array.isArray(data.origins) ? data.origins : []);
@@ -484,6 +489,17 @@ export const api = {
   /** Change settings: only what changes; null goes back to the default. */
   patchConfig: (patch: Record<string, unknown>) => call<ConfigInfo>('PATCH', 'config', patch),
   kiosk: () => call<KioskInfo>('GET', 'kiosk'),
+  /** A picture (PNG) of the kiosk's screen. Only the kiosk itself may ask. */
+  kioskScreenshot: async (): Promise<Blob> => {
+    const res = await fetch('/api/kiosk/screenshot', { method: 'POST', headers: { 'X-WebDE': '1' } });
+    return res.ok ? res.blob() : answer<never>(res);
+  },
+  /** Save a screenshot on the server, in its screenshots folder
+   * (`session.screenshot_dir`). Where it went: a name that's taken gets a
+   * number. */
+  saveScreenshot: async (png: Blob, name: string) => answer<{ path: string }>(await fetch('/api/screenshots', {
+    method: 'POST', headers: { 'X-WebDE': '1', 'X-Name': encodeURIComponent(name) }, body: png,
+  })),
   saveKiosk: (k: KioskSettings) => call<{ ok: boolean }>('PUT', 'kiosk', k),
   /** A shell's system defaults and your changes. Without an id, the
    * default shell's (`[shell]`, shell.json); other shells pass their own

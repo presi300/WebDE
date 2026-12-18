@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import {
-  Image as ImageIcon, LayoutDashboard as LayoutDashboardIcon, LayoutGrid as LayoutGridIcon, LayoutPanelTop as LayoutPanelTopIcon, Pencil as PencilIcon, Play as PlayIcon,
+  Camera as CameraIcon, Image as ImageIcon, LayoutDashboard as LayoutDashboardIcon, LayoutGrid as LayoutGridIcon, LayoutPanelTop as LayoutPanelTopIcon, Pencil as PencilIcon, Play as PlayIcon,
   Plus as PlusIcon, Settings as SettingsIcon, SquareTerminal as SquareTerminalIcon, X as XIcon,
 } from 'lucide-react';
 import { slowNow, slowShort } from './Slowdown';
@@ -14,6 +14,7 @@ import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere, useNow } from './bar';
 import { openSettings } from './WebApps';
 import { overview } from './overview/state';
+import { screenshot } from './screenshot/state';
 
 export function wallpaperCss(w: string): string {
   if (WALLPAPERS[w]) return WALLPAPERS[w];
@@ -49,6 +50,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
 
   const desktopMenu: MenuItem[] = [
     { label: 'Show all windows', icon: LayoutPanelTopIcon, shortcut: 'Super+W', action: () => overview.set(true) },
+    { label: 'Take a screenshot…', icon: CameraIcon, shortcut: 'Print Screen', action: () => screenshot.start() },
     { separator: true },
     { label: 'Add a shortcut…', icon: PlusIcon, action: () => addShortcut() },
     ...(Object.keys(DESKTOP_WIDGET_INFO) as DesktopWidgetType[]).map((t) => ({

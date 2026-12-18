@@ -50,7 +50,8 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Slider | keep | settings, sound |
 | Tabs | extend | monitor, edge choice, small choices |
 | OptionCards | built | theme, wallpaper, window buttons, quality; motion, icon size |
-| Swatches | built | accent colour |
+| Swatches | built | accent colour, screenshot marks |
+| AreaSelect | built | screenshots: the area to capture, cropping |
 | Combobox | built | file dialog path, anything with suggestions |
 | PathField | built | file dialog |
 | ReorderList | built | bar widgets, pinned apps |
@@ -132,6 +133,18 @@ makes one for a shell setting, with pictures made from the settings as they are.
 Round swatches with a ring when chosen. `custom` adds an "Other…" button that opens the
 browser's colour picker; a colour that isn't one of them shows on it. A radiogroup: arrows
 move, and the name is each swatch's label.
+
+**AreaSelect** (built, in `kit/area.tsx`). A rectangle over a picture or the screen.
+
+```ts
+{ value: Area | null; onChange: (a: Area | null) => void; label: string;
+  describe?: (a: Area) => string; onDrag?: (dragging: boolean) => void }
+```
+
+It fills its parent and works in its CSS pixels. Drag to draw one, drag it to move it, its
+eight handles to resize it; the rest is dimmed (`--dim`). `describe` is the text at its
+corner (its size), `onDrag` lets what floats over it get out of the way. Arrows move it,
+Shift and the arrows resize it, Ctrl makes the steps single pixels.
 
 **Combobox** (built, in `kit/combobox.tsx`). A text field with suggestions under it.
 

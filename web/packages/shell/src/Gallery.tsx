@@ -7,8 +7,8 @@ import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Mic, FolderOpen, Layer
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
-  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type MenuItem,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
+  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -57,6 +57,7 @@ export function Gallery() {
   const [dialog, setDialog] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [anchor, toggle, close] = usePopover();
+  const [area, setArea] = useState<Area | null>({ x: 60, y: 40, w: 160, h: 80 });
   const [picked, setPicked] = useState(1);
   const [keys, setKeys] = useState('Alt+Backquote');
   const [place, setPlace] = useState('apps');
@@ -229,7 +230,7 @@ export function Gallery() {
         </Panel>
 
         <Panel className="gallery-wide">
-          <Section title="Choosers" description="Cards with pictures drawn from real components (OptionCards with Miniature), cards with words, compact ones; colours (Swatches); levels (SliderRow); title bars (TitleBar), in front and behind.">
+          <Section title="Choosers" description="Cards with pictures drawn from real components (OptionCards with Miniature), cards with words, compact ones; colours (Swatches); levels (SliderRow); a part of a picture (AreaSelect); title bars (TitleBar), in front and behind.">
             <div className="gallery-choosers">
               <OptionCards label="Theme" value={mode} onChange={setMode} columns={2}
                 options={(['dark', 'light'] as const).map((m) => ({ value: m, label: m === 'dark' ? 'Dark' : 'Light', preview: (
@@ -259,6 +260,7 @@ export function Gallery() {
               <OptionCards label="Quality (compact)" look="compact" columns={2} value={choice} onChange={setChoice}
                 options={[{ value: 'auto', label: 'Automatic', description: 'Lossless when it can be', icon: Monitor }, { value: 'lossless', label: 'Lossless', description: 'Every pixel exact', icon: Check }]} />
               <Swatches label="Accent" value={accent} colors={ACCENTS} onChange={setAccent} custom />
+              <div className="gallery-area"><AreaSelect label="Area" value={area} onChange={setArea} describe={(a) => `${Math.round(a.w)} × ${Math.round(a.h)}`} /></div>
               <div className="gallery-levels">
                 <SliderRow label="All apps" value={vol} onChange={setVol} format={(v) => `${v}%`} max={150} warnAbove={100} muted={false} onMute={() => {}} />
                 <SliderRow media={<Icon icon={AppWindow} size={24} />} label="Firefox" detail="A video" value={levels.firefox} max={150} warnAbove={100} format={(v) => `${v}%`}
