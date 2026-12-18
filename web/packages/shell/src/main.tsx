@@ -8,6 +8,7 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, setPrompts, setWindowPolicy } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
+import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
@@ -53,18 +54,17 @@ if (!window.isSecureContext) {
 }
 
 // Logged in? Otherwise the page says how, and nothing else runs. (#gallery:
-// the component gallery, which needs no login.) The login and lock screens
-// load only when needed: most page loads are logged in already.
+// the component gallery, which needs no login.)
 const root = createRoot(document.getElementById('root')!);
 if (location.hash === '#gallery') import('./Gallery').then(({ Gallery }) => root.render(<Gallery />));
 else api.me().then((me) => {
-  if (me.state !== 'ok') import('./components/login/Devices').then(({ LockScreen }) => root.render(<LockScreen me={me} />));
+  if (me.state !== 'ok') root.render(<LockScreen me={me} />);
   else {
     if (me.device.kind === 'kiosk') reportKioskInput();
     start();
   }
 }, (e) => {
-  if (e instanceof LoginNeeded) import('./components/login/Devices').then(({ LoginScreen }) => root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />));
+  if (e instanceof LoginNeeded) root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />);
   else start();
 });
 

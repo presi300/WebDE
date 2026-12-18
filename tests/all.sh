@@ -31,8 +31,10 @@ build() {
 }
 
 # The page's main script stays small (docs/CONVENTIONS.md): parts loaded
-# only when needed (the component gallery) don't count.
-BUNDLE_BUDGET=500000
+# only when needed (the component gallery) don't count. 1 MiB: the user's
+# choice (2026-12-18), roomy enough that staying under it never calls for
+# contortions; going over is a question for them.
+BUNDLE_BUDGET=1048576
 bundle() {
     js=$(ls web/packages/shell/dist/assets/index-*.js 2>/dev/null)
     [ -n "$js" ] || { echo "no web build"; return 1; }

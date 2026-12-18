@@ -155,7 +155,8 @@ header gets a new file.
     act on it after that, and only on keys from inside themselves.
   - Right-click menus: `openMenu(e, items)` (`components/ui.tsx`) with the kit's
     `MenuItem` (Lucide icons). Questions: `ask`, `confirmDialog`, `choose`.
-  - The page's main script stays under 500 KB (`tests/all.sh` checks). Big parts that are
+  - The page's main script stays under 1 MiB (`tests/all.sh` checks); going over it is the
+    project owner's call, not a reason to split code. Big parts that are
     seldom needed load on demand (`import()`), like the gallery.
 
 ## Tests

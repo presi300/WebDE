@@ -11,9 +11,11 @@ test.describe('without access', () => {
   test('a password changed elsewhere locks the page until it’s given', async ({ desktop, webde }) => {
     const { page } = desktop;
     await webde.setPassword('another password', PASSWORD);
-    await page.reload();
+    // The page finds out by itself: its connection is dropped, and it
+    // reloads into the lock screen. (Reloading it here as well raced
+    // with that.)
     const field = page.locator('.login-card input[type=password]');
-    await expect(field).toBeFocused();
+    await expect(field).toBeFocused({ timeout: 20_000 });
     await page.keyboard.type('wrong');
     await page.keyboard.press('Enter');
     await expect(page.locator('.login-card .k-error')).toBeVisible();
