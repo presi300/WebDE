@@ -408,6 +408,19 @@ function plain(w) {
   w.ctx.drawImage(own, 0, 0);
 }
 
+/** A video picture of which only parts are shown is drawn here first, and
+ * they're copied over. Not clipped to them: on a GPU, Chromium then also fades
+ * rows of pixels beside them, more with each picture. Every window's, as big as
+ * the biggest was: each picture is copied right away. */
+let aside = null;
+function asideFor({ width, height }) {
+  aside ??= new OffscreenCanvas(width, height).getContext('2d');
+  const { canvas } = aside;
+  if (canvas.width < width) canvas.width = width;
+  if (canvas.height < height) canvas.height = height;
+  return aside;
+}
+
 function drawVideo(w, { frame, meta, arrived }) {
   // Resized when the picture of the new size is ready, not before (a
   // resized canvas is blank).
@@ -417,17 +430,16 @@ function drawVideo(w, { frame, meta, arrived }) {
   // the canvas crops.
   const k = Math.max(1, Math.round(w.canvas.width / frame.displayWidth));
   // Elsewhere the picture is exact (it has held still), and the video isn't.
-  if (meta?.moves) {
-    w.ctx.save();
-    w.ctx.beginPath();
-    for (const part of meta.moves) w.ctx.rect(...part);
-    w.ctx.clip();
-  }
-  if (k === 1) w.ctx.drawImage(frame, 0, 0);
-  else w.ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
+  const parts = meta?.moves;
+  const ctx = parts ? asideFor(w.canvas) : w.ctx;
+  if (k === 1) ctx.drawImage(frame, 0, 0);
+  else ctx.drawImage(frame, 0, 0, frame.displayWidth * k, frame.displayHeight * k);
   frame.close();
-  cut(w, frame.timestamp);
-  if (meta?.moves) w.ctx.restore();
+  cut(w, ctx, frame.timestamp);
+  for (const [x, y, pw, ph] of parts ?? []) {
+    w.ctx.clearRect(x, y, pw, ph); // (it may be see-through)
+    w.ctx.drawImage(ctx.canvas, x, y, pw, ph, x, y, pw, ph);
+  }
   if (w.fills) w.moving++;
   noteDraw(w, arrived);
   drawn(w, meta?.geometry);
@@ -449,15 +461,15 @@ function addArea(w, { seq, bw, bh, x, y }, bitmap) {
   shape.areas.push({ x, y, picture });
 }
 
-/** Video has no see-through parts: erase them from the picture just drawn,
- * frame `seq`. */
-function cut(w, seq) {
+/** Video has no see-through parts: erase them from the picture just drawn on
+ * `ctx`, frame `seq`. */
+function cut(w, ctx, seq) {
   while (w.shapes.length && w.shapes[0].seq <= seq) w.shape = w.shapes.shift();
   // (Of another size: the next one is on its way.)
   if (!w.shape || w.shape.bw !== w.canvas.width || w.shape.bh !== w.canvas.height) return;
-  w.ctx.globalCompositeOperation = 'destination-out';
-  for (const a of w.shape.areas) w.ctx.drawImage(a.picture, a.x, a.y);
-  w.ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const a of w.shape.areas) ctx.drawImage(a.picture, a.x, a.y);
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 function onFrame(buf) {

@@ -152,13 +152,20 @@ describe('a full-screen game with fewer pixels than the screen', () => {
 });
 
 describe('a window that moves only in parts', () => {
-  /** What's done to the canvas for each video picture. */
+  /** What's done to the window's canvas for each video picture: "picture" is
+   * one straight from the decoder, "copy" a part of one. */
   function play(...parts: (number[][] | null | undefined)[]) {
     const done: string[] = [];
     const ctx = new Proxy({}, {
-      get: (_, name: string) => (...args: unknown[]) => { done.push(name === 'drawImage' ? 'picture' : `${name} ${args}`.trim()); },
+      get: (_, name: string) => (...[from, ...args]: unknown[]) => {
+        done.push(name !== 'drawImage' ? `${name} ${[from, ...args]}` : from instanceof Canvas ? `copy ${args}` : 'picture');
+      },
       set: () => true,
     });
+    class Canvas {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { canvas: this, drawImage() {} }; }
+    }
     const sockets: any[] = [], decoders: any[] = [];
     class Socket { static OPEN = 1; readyState = 1; send() {} constructor() { sockets.push(this); } }
     class Decoder {
@@ -169,7 +176,7 @@ describe('a window that moves only in parts', () => {
     }
     const { newWin, wins, connect } = worker({
       performance: { now: () => 0 }, requestAnimationFrame() {},
-      WebSocket: Socket, VideoDecoder: Decoder,
+      WebSocket: Socket, VideoDecoder: Decoder, OffscreenCanvas: Canvas,
       EncodedVideoChunk: class { timestamp: number; constructor(o: { timestamp: number }) { this.timestamp = o.timestamp; } },
     }, 'newWin', 'wins', 'connect');
     const w = newWin({ width: 640, height: 400, getContext: () => ctx, addEventListener() {} });
@@ -187,10 +194,11 @@ describe('a window that moves only in parts', () => {
     });
     return w.chain.then(() => done);
   }
-  const CLIPPED = ['save', 'beginPath', 'rect 32,64,96,32', 'rect 0,0,32,32', 'clip', 'picture', 'restore'];
+  // (Never clipped: see `asideFor`.)
+  const PARTS = ['clearRect 32,64,96,32', 'copy 32,64,96,32,32,64,96,32', 'clearRect 0,0,32,32', 'copy 0,0,32,32,0,0,32,32'];
 
   it('is drawn there only, from the next picture until told otherwise', async () => {
-    expect(await play(undefined, [[32, 64, 96, 32], [0, 0, 32, 32]], undefined, null)).toEqual(['picture', ...CLIPPED, ...CLIPPED, 'picture']);
+    expect(await play(undefined, [[32, 64, 96, 32], [0, 0, 32, 32]], undefined, null)).toEqual(['picture', ...PARTS, ...PARTS, 'picture']);
   });
 });
 

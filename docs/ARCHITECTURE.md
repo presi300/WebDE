@@ -132,7 +132,8 @@ device shows the desktop as it was.
    to estimate bandwidth (`src/picture/net.rs`). It sends the estimate to the page every second (`net`). Lossy
    areas are re-sent losslessly once they stop changing, piece by piece while the rest of
    the window moves on (`src/picture/lossy.rs`). In a window that's video, the page then draws
-   the video only where things still move (`video_parts`). Apps often say that much more
+   the video only where things still move (`video_parts`; drawn aside and copied over,
+   because clipping makes Chromium fade the pixels beside them). Apps often say that much more
    changed than did; the GPU compares such a frame with the last one
    (`frame::note_changes`, `Gpu::different_tiles`).
 

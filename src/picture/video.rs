@@ -21,6 +21,17 @@ use smithay::backend::allocator::Buffer;
 
 use crate::config::VideoEncoder;
 
+/// How RGB becomes the video's YUV: BT.601, and marked so, rather than the
+/// BT.709 usual at these sizes. Chromium on Linux takes what the GPU decoded for
+/// BT.601 whatever it's marked as (seen with 158 on an RX 6800 XT): its colours
+/// were off, next to parts that are exact. BT.601 marked as such is right there,
+/// and wherever the mark is heeded.
+const MATRIX: ff::AVColorSpace = ff::AVColorSpace::AVCOL_SPC_SMPTE170M;
+/// The same by FFmpeg's other names for it: swscale's...
+const MATRIX_SWS: i32 = ff::SWS_CS_SMPTE170M as i32;
+/// ...and its filters'.
+const MATRIX_FILTER: &str = "smpte170m";
+
 /// A running encoder for one window size.
 pub struct Encoder {
     ctx: *mut ff::AVCodecContext,
@@ -132,7 +143,7 @@ impl Encoder {
             c.rc_max_rate = kbps as i64 * 1500;
             c.rc_buffer_size = (kbps as i32).saturating_mul(500);
             c.color_range = ff::AVColorRange::AVCOL_RANGE_MPEG;
-            c.colorspace = ff::AVColorSpace::AVCOL_SPC_BT709;
+            c.colorspace = MATRIX;
             c.color_primaries = ff::AVColorPrimaries::AVCOL_PRI_BT709;
             c.color_trc = ff::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
             c.flags |= ff::AV_CODEC_FLAG_LOW_DELAY as i32;
@@ -212,8 +223,8 @@ impl Encoder {
             if ff::sws_init_context(e.sws, ptr::null_mut(), ptr::null_mut()) < 0 {
                 return Err("swscale".into());
             }
-            // Full-range RGB in, limited-range BT.709 YUV out.
-            let coeffs = ff::sws_getCoefficients(ff::SWS_CS_ITU709 as i32);
+            // Full-range RGB in, limited-range YUV out.
+            let coeffs = ff::sws_getCoefficients(MATRIX_SWS);
             ff::sws_setColorspaceDetails(e.sws, coeffs, 1, coeffs, 0, 0, 1 << 16, 1 << 16);
             e.pkt = ff::av_packet_alloc();
         }
@@ -342,7 +353,7 @@ fn inode(fd: i32) -> Option<u64> {
 }
 
 /// Takes GPU buffers into VAAPI and converts them to what the encoder wants:
-/// buffer → `scale_vaapi` (RGB to limited-range BT.709 NV12) → sink.
+/// buffer → `scale_vaapi` (RGB to limited-range NV12) → sink.
 struct Import {
     /// Describes the imported buffers (VAAPI surfaces of RGB pixels).
     frames: *mut ff::AVBufferRef,
@@ -391,7 +402,7 @@ impl Import {
             check(ff::avfilter_init_str(i.src, ptr::null()), "filter source")?;
 
             let mut scale = ptr::null_mut();
-            let args = CString::new(format!("w={w}:h={h}:format=nv12:out_color_matrix=bt709:out_range=limited:out_color_primaries=bt709:out_color_transfer=bt709")).unwrap();
+            let args = CString::new(format!("w={w}:h={h}:format=nv12:out_color_matrix={MATRIX_FILTER}:out_range=limited:out_color_primaries=bt709:out_color_transfer=bt709")).unwrap();
             let filter = ff::avfilter_get_by_name(c"scale_vaapi".as_ptr());
             if filter.is_null() {
                 return Err("scale_vaapi not available".into());
@@ -509,5 +520,49 @@ impl Drop for Encoder {
                 ff::av_buffer_unref(&mut self.hw_device);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a decoder makes of a keyframe: its Y, U and V at 32, 32 and the
+    /// matrix it's marked with.
+    fn decode(data: &[u8]) -> ([u8; 3], ff::AVColorSpace) {
+        // SAFETY: FFmpeg's documented send/receive protocol; everything is
+        // checked, and freed at the end.
+        unsafe {
+            let mut ctx = ff::avcodec_alloc_context3(ff::avcodec_find_decoder(ff::AVCodecID::AV_CODEC_ID_H264));
+            assert_eq!(ff::avcodec_open2(ctx, ptr::null(), ptr::null_mut()), 0);
+            let (mut pkt, mut frame) = (ff::av_packet_alloc(), ff::av_frame_alloc());
+            assert_eq!(ff::av_new_packet(pkt, data.len() as i32), 0);
+            ptr::copy_nonoverlapping(data.as_ptr(), (*pkt).data, data.len());
+            assert_eq!(ff::avcodec_send_packet(ctx, pkt), 0);
+            ff::avcodec_send_packet(ctx, ptr::null()); // no more: out with it
+            assert_eq!(ff::avcodec_receive_frame(ctx, frame), 0);
+            let f = &*frame;
+            let at = |plane: usize, v: usize| *f.data[plane].add(v * f.linesize[plane] as usize + v);
+            let out = ([at(0, 32), at(1, 16), at(2, 16)], f.colorspace);
+            ff::av_frame_free(&mut frame);
+            ff::av_packet_free(&mut pkt);
+            ff::avcodec_free_context(&mut ctx);
+            out
+        }
+    }
+
+    #[test]
+    fn colours_are_marked_as_what_they_are() {
+        const ORANGE: [u8; 4] = [230, 110, 30, 255];
+        let mut e = Encoder::new(Kind::X264, false, (128, 128), (128, 128), 60, 4000, "").unwrap();
+        let (data, key) = e.encode(&ORANGE.repeat(128 * 128), 128, 128, 128 * 4, 0, true).unwrap();
+        assert!(key);
+        let (yuv, matrix) = decode(&data);
+        assert_eq!(matrix, ff::AVColorSpace::AVCOL_SPC_SMPTE170M);
+        // Limited range: Y from 16 to 235, U and V from 16 to 240.
+        let [r, g, b] = [230.0, 110.0, 30.0f64];
+        let y = 0.299 * r + 0.587 * g + 0.114 * b;
+        let want = [16.0 + y * 219.0 / 255.0, 128.0 + (b - y) / 1.772 * 224.0 / 255.0, 128.0 + (r - y) / 1.402 * 224.0 / 255.0];
+        assert!(yuv.iter().zip(want).all(|(got, want)| (*got as f64 - want).abs() <= 2.0), "{yuv:?}, not {want:?}");
     }
 }

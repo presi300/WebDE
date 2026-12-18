@@ -1484,7 +1484,7 @@ before it was shown.
 Session → browser (binary):
 - frame region: `u8 7 | u32 id | u32 seq | u32 bufW | u32 bufH | u8 codec | u8 flags | u16 0 |
   u32 x | u32 y | u32 w | u32 h | data` (device pixels). Codecs: 1 PNG, 2 WebP, 3 JPEG
-  (premultiplied RGBA images), 4 H.264, 5 HEVC (Annex B with the parameter sets before each keyframe, whole window; a
+  (premultiplied RGBA images), 4 H.264, 5 HEVC (Annex B with the parameter sets before each keyframe, whole window, limited-range BT.601 colours and marked so; a
   window's video changes codec only at a keyframe). Flags: 1 = keyframe,
   2 = more regions of this frame follow (the browser acknowledges a frame at its last
   region), 4 = not a region of the picture but of the window's shape: a PNG or WebP that's as

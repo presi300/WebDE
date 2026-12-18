@@ -17,11 +17,12 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            square over its corner that has a pixel for each of the screen's
   yuv      a GPU buffer of one YUV colour; logs "supported C/R ...", the colour
            encodings on offer (color-representation); on "C/R": shown as that
-  moving, moving-gpu
+  moving, moving-gpu, moving-two
            a window of 640x400 (of one-pixel stripes, red and green or blue
            and yellow; or plain, from GPU buffers) with a square of
-           140x80 on it, at 330, 170; on "start": all of it changes 30 times
-           a second, for 1.5 s, then only the square does, though the app says
+           140x80 on it, at 330, 170 (moving-two: and another at 10, 266);
+           on "start": all of it changes 30 times a second, for 1.5 s, then
+           only the squares do (two: in turn), though the app says
            all of it did; on "stop": it draws on for 3 s, changing nothing
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
@@ -250,7 +251,7 @@ def yuv(c):
         w.commit()
 
 
-def moving(c, gpu):
+def moving(c, gpu, two):
     WHOLE = 45  # frames
     W, H = 640, 400
     w = Window(c, f"protocols {WHAT}", W, H)
@@ -259,13 +260,15 @@ def moving(c, gpu):
         pictures = [Nv12(c, W, H, y, 80, 180, below).id for y, below in ((60, 100), (180, 140))]
     else:
         pictures = [w.columns([a, b] * (W // 2), H) for a, b in (((255, 0, 0, 255), (0, 255, 0, 255)), ((0, 0, 255, 255), (255, 255, 0, 255)))]
-    square = make(c, w.compositor, 0)
-    sub = make(c, subs, 1, square, w.surface)
-    c.send(sub, 1, 330, 170)
-    c.send(sub, 5)  # its changes show without the window's
     squares = [w.buffer(colour(i), 140, 80) for i in range(20)]
-    w.attach(squares[0], square)
-    w.commit(square)
+    places = []
+    for x, y in ((330, 170), (10, 266))[:1 + two]:
+        places.append(make(c, w.compositor, 0))
+        sub = make(c, subs, 1, places[-1], w.surface)
+        c.send(sub, 1, x, y)
+        c.send(sub, 5)  # its changes show without the window's
+        w.attach(squares[0], places[-1])
+        w.commit(places[-1])
     w.attach(pictures[0])
     w.commit()
     c.run(0.5)
@@ -277,6 +280,8 @@ def moving(c, gpu):
         stopped = None
         while not stopped or time.monotonic() < stopped + 3:
             n += not stopped
+            # (In turn: what changes in one frame may count as one area.)
+            square = places[n % len(places)]
             w.attach(squares[n % len(squares)], square)
             w.commit(square)
             # The whole of it changes at first, so it's sent as video.
@@ -547,8 +552,8 @@ try:
         drawing(client)
     elif WHAT == "yuv":
         yuv(client)
-    elif WHAT in ("moving", "moving-gpu"):
-        moving(client, WHAT == "moving-gpu")
+    elif WHAT in ("moving", "moving-gpu", "moving-two"):
+        moving(client, gpu=WHAT == "moving-gpu", two=WHAT == "moving-two")
     elif WHAT == "windows":
         windows(client)
     elif WHAT == "tab":
