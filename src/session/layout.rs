@@ -7,8 +7,7 @@
 //! them itself (browsers, editors: yes; a terminal reopens without its
 //! shell's state).
 //!
-//! **Saving** (the session): every SAVE_EVERY, and when it's stopped by the
-//! system (a shutdown), the session writes its apps (the command that
+//! **Saving** (the session): every SAVE_EVERY, the session writes its apps (the command that
 //! started each), and each app's windows (app id, title, size, and how the
 //! page shows it: position, stacking, maximized…) to `layouts/<id>.json`
 //! next to the logs, which survive a reboot. Ended by the user, the session
@@ -152,7 +151,14 @@ fn shell_join(args: &[String]) -> String {
 /// a Flatpak app started otherwise (from a terminal, by another app),
 /// `flatpak run` with its id (its own command line only works inside its
 /// sandbox); else its top process's command line (`sh -c CMD`: CMD).
-fn command_of(state: &State, app: &crate::session::procs::App) -> Option<String> {
+///
+/// VS Code's `code` ends once the app runs on its own, so it isn't what
+/// WebDE launched, and Electron writes its title over its command line,
+/// which is then one string. Such an app's desktop file says better how to
+/// start it: the string no longer tells a space from the end of a word, and
+/// names the program past its wrapper (on NixOS, of a version that may be
+/// gone after an update).
+fn command_of(state: &State, app: &crate::session::procs::App, windows: &[Window]) -> Option<String> {
     if let Some(cmd) = state.launched.borrow().get(&app.root) {
         return Some(cmd.clone());
     }
@@ -160,11 +166,22 @@ fn command_of(state: &State, app: &crate::session::procs::App) -> Option<String>
         return Some(format!("flatpak run {}", shell_join(std::slice::from_ref(id))));
     }
     let c = &app.command;
+    if let Some(words) = overwritten(c) {
+        return windows.iter().find_map(|w| crate::icons::command_of(&w.app_id)).or_else(|| Some(shell_join(&words)));
+    }
     let shell = c.first().map(|a| a.rsplit('/').next().unwrap_or(a)).is_some_and(|a| ["sh", "bash", "dash", "zsh"].contains(&a));
     if shell && c.len() >= 3 && c[1] == "-c" {
         return Some(c[2].clone());
     }
     (!c.is_empty()).then(|| shell_join(c))
+}
+
+/// The words of a command line that its app wrote over: one string with
+/// spaces, which no file is called.
+fn overwritten(command: &[String]) -> Option<Vec<String>> {
+    let [title] = command else { return None };
+    let words: Vec<String> = title.split_whitespace().map(String::from).collect();
+    (words.len() > 1 && !std::path::Path::new(title).exists()).then_some(words)
 }
 
 /// A window as it is now (None for dialogs: they come back with their app,
@@ -201,7 +218,7 @@ fn capture(state: &State) -> Option<Layout> {
         if windows.is_empty() && !launched {
             continue;
         }
-        let Some(command) = command_of(state, &app) else { continue };
+        let Some(command) = command_of(state, &app, &windows) else { continue };
         let program = command.split_whitespace().next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string();
         let name = windows.iter().map(|w| w.app_id.clone()).find(|a| !a.is_empty()).unwrap_or(program);
         apps.push(App { command, name, windows });
@@ -230,11 +247,10 @@ pub fn save(state: &State) {
 
 /// The session is stopping. Ended by the user (the server removed its
 /// metadata first): nothing to bring back. Stopped by the system (a
-/// shutdown): saved one last time.
+/// shutdown): what was last saved stays. The system stops the apps at the
+/// same time, so what's there now is only what's left of them.
 pub fn on_exit(state: &State) {
-    if state.session.meta().is_some() {
-        save(state);
-    } else {
+    if state.session.meta().is_none() {
         remove(&state.session.id);
     }
 }
@@ -361,6 +377,19 @@ mod tests {
         let named = |k: &str| Window { key: Some(k.into()), ..win("editor", "same") };
         let mut r = Restore { slots: vec![named("s/1"), named("s/2")], until: Instant::now() + RESTORE_WAIT };
         assert_eq!(r.take(Some("s/2"), "editor", "same").and_then(|w| w.key), Some("s/2".into()));
+    }
+
+    #[test]
+    fn a_title_over_a_command_line_is_taken_apart() {
+        let f = |c: &[&str]| overwritten(&c.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(f(&["/opt/code/code --ozone-platform-hint=auto"]), Some(vec!["/opt/code/code".into(), "--ozone-platform-hint=auto".into()]));
+        assert_eq!(f(&["foot"]), None);
+        assert_eq!(f(&["foot", "-T", "two words"]), None);
+        assert_eq!(f(&[]), None);
+        let file = std::env::temp_dir().join(format!("webde a program {}", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(f(&[file.to_str().unwrap()]), None);
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

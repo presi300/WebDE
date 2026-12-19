@@ -47,6 +47,7 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Where only parts of a window move, the page clipped the video to them. Drawing on a GPU, Chromium 158 then also fades rows of pixels beside the parts, about an eighth with each picture, until what's behind the window shows. 16 of 25 random sets of parts did it, over up to 1236 rows. The picture is drawn aside and its parts copied now (net-worker.js, `asideFor`), which takes as long as before.*
     - *Chromium on Linux takes video decoded on the GPU for BT.601 whatever it's marked as, so its colours were up to 20 (of 255) off, next to parts that are exact. The video is BT.601 now, and marked so (src/picture/video.rs, `MATRIX`); Firefox and decoding on the CPU show it right too.*
     - *The test browser draws without a GPU and shows neither: unit tests check that nothing is clipped and that the video is marked as what it is.*
+23. VS Code didn't come back with a restored session (reported 2026-12-19). *Fixed 2026-12-19, two causes.* Electron writes its title over its command line, so all of it was saved as the name of one program, which failed to start: such an app is now started as its desktop file says. And a shutdown stops the apps and the session at once, so the layout saved on the way out lacked the apps already gone (VS Code), and had a Flatpak's path from inside its sandbox (Fluxer): the layout saved last (every 10 s) is now kept. *Tried with VS Code 1.150: saved as `code`, and kept through a stop.*
 
 ## Phases
 

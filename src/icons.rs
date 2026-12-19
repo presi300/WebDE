@@ -265,6 +265,17 @@ fn parse_entry(id: &str, text: &str) -> Option<App> {
     (is_app && !hidden && !app.name.is_empty() && !app.exec.is_empty()).then_some(app)
 }
 
+/// The command that starts the app with this app id or X11 class, if a
+/// desktop file is named after it. (Looked up each time: apps get updated.)
+pub fn command_of(app_id: &str) -> Option<String> {
+    if app_id.is_empty() || app_id.contains('/') {
+        return None;
+    }
+    let names = [app_id.to_string(), app_id.to_lowercase()];
+    let text = data_dirs().iter().flat_map(|d| names.iter().map(move |n| d.join("applications").join(format!("{n}.desktop")))).find_map(|p| std::fs::read_to_string(p).ok())?;
+    parse_entry(app_id, &text).filter(|a| !a.terminal).map(|a| a.exec)
+}
+
 /// Installed apps that belong in a launcher, sorted by name.
 pub fn apps() -> Vec<App> {
     let mut by_id: HashMap<String, Option<App>> = HashMap::new();

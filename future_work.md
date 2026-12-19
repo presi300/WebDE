@@ -14,7 +14,6 @@ Keep these in mind while working on improvements. They need to be fixed ASAP, bu
 
 4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
 22. *Low priority (not noticed in real use).* X11 apps: a key pressed right after switching to an X11 window that has its own tab can get lost when the machine is busy. Probably the key reaches Xwayland before its keyboard focus has moved there (not looked into). Seen only as the test `test_own_tabs.py::test_the_keyboard_is_where_the_user_is[x11]` failing about 3 times in 12 under load; a failure of that test alone doesn't mean a change broke something.
-23. A Flatpak Electron app that starts itself again may not come back when the session is restored. Seen once (2026-12-19, in the log): a restored session ran `/app/fluxer/fluxer`, a path that exists only inside Fluxer's sandbox. Probably (not reproduced) the new process no longer descends from the one WebDE started, and Electron writes over the environment, so WebDE finds no FLATPAK_ID and saves the plain command line (`command_of` in src/session/layout.rs). `/proc/<pid>/root/.flatpak-info` names the app too, and can't be written over.
 More will be added as I use WebDE more.
 
 *Notes:*

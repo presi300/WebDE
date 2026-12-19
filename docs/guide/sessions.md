@@ -76,7 +76,9 @@ be ended.
 
 Apps and windows come back after a session crashed, or the computer was shut down with it running. A
 session saves its apps and windows every 10 s (how each app was started; each window's app id,
-title, size and place on the page) to `layouts/` next to the logs. Started again, its apps start
+title, size and place on the page) to `layouts/` next to the logs. A shutdown keeps what was saved
+last, so changes of its last 10 s may be missing. An app that hides how it was started (VS Code and
+other Electron apps) is started as its desktop file says. Started again, its apps start
 again and each window that comes back within 2 minutes gets its saved size and place, matched by app
 id and title (else app id, in order). Apps restore their own contents (browsers their tabs; a
 terminal starts afresh). With `session.restore = "ask"`, the crash screen has a **Restore** button,

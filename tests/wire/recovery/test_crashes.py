@@ -152,3 +152,61 @@ def test_an_app_whose_environment_names_nothing_is_found_by_its_window(session, 
     page.expect(message("new_toplevel", title="elsewhere"), 20, "its window", since)
     page.until(lambda: "elsewhere" in saved_windows(session), 25, "it to be saved as the session's")
     until(lambda: "webde-probe" in session.info().get("apps", []), 10, "it among the session's apps")
+
+
+def test_restoring_an_app_that_changed_its_command_line(webde):
+    """VS Code starts itself anew, so WebDE didn't start the process that
+    stays, and writes a title over its command line."""
+    session = webde.new_session("Retitled")
+    page = session.connect()
+    folder = f"{page.folder}/retitled"
+    os.makedirs(folder, exist_ok=True)
+    script = f"{TEST_APPS}/retitled.py {TEST_APPS}/probe.py {folder} retitled"
+    page.spawn(f"(python3 {script}) &")
+    page.expect(message("new_toplevel", title="retitled"), 20, "the window")
+    page.until(lambda: layout(session)["apps"], 25, "the app to be saved")
+    [app] = layout(session)["apps"]
+    assert app["command"].endswith(f"python3 {script}"), "its words, not one quoted string"
+
+    session.kill()
+    until(lambda: offered(session), 15, "it to be offered for restoring")
+    assert webde.post(f"{session.path}/restore", cookie=webde.owner).status == 200
+    session.connect().expect(message("new_toplevel", title="retitled"), 30, "the window again")
+    session.end()
+
+
+def running_in(folder):
+    """PIDs of the processes whose command line names that folder of the
+    test's (a sandbox's environment says nothing)."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                if folder.encode() in f.read():
+                    found.append(int(pid))
+        except OSError:
+            pass
+    return found
+
+
+def test_a_shutdown_keeps_what_was_open(webde):
+    """The system stops the session and its apps at once: what's saved is
+    what was open before, not what's left of it."""
+    session = webde.new_session("Shutdown")
+    page = session.connect()
+    sandboxed(page)
+    Probe(page, "probe")
+    page.until(lambda: len(saved_windows(session)) == 2, 25, "both windows to be saved")
+    before = layout(session)
+
+    pid = session.pid()
+    apps = running_in(page.folder)
+    assert len(apps) >= 3, "the probe, and the sandbox with the one in it"
+    # (Held, so it finds its apps gone and itself stopped at once.)
+    os.kill(pid, signal.SIGSTOP)
+    for app in apps:
+        os.kill(app, signal.SIGKILL)
+    os.kill(pid, signal.SIGTERM)
+    os.kill(pid, signal.SIGCONT)
+    until(lambda: offered(session), 15, "it to be offered for restoring")
+    assert layout(session) == before
