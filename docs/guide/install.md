@@ -76,7 +76,24 @@ install it; without it, only windows can be captured there).
 ## Without anyone logging in
 
 To run WebDE at boot instead, without anyone logging in, use `mode = "session"` (a system service in
-a login session of its own) or `mode = "user"` (a systemd user service), both with `user`.
+a login session of its own) or `mode = "user"` (a systemd user service), both with `user`:
+
+```nix
+services.webde = {
+  enable = true;
+  mode = "session";
+  user = "you";
+};
+```
+
+With `mode = "session"`:
+
+- Sessions and their apps keep running when the service restarts (an update, say). Password prompts of
+  apps started before the restart don't reach WebDE any more; start the app again, or the session.
+- "WebDE" isn't on the login screen, and the server's own screen doesn't show it.
+- The keyring (GNOME Keyring, KWallet) stays locked until something asks for it: no password was
+  typed to unlock it with.
+- Look at it with `systemctl status webde` and `journalctl -u webde`.
 
 ## Options of the NixOS module
 

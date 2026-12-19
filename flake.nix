@@ -40,6 +40,9 @@
         packages.default = self.packages.${system}.webde;
         apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };
 
+        # The NixOS module's `session` mode in a virtual machine (tests/README.md).
+        checks.session-mode = pkgs.callPackage ./nix/test-session-mode.nix { module = self.nixosModules.default; };
+
         devShells.default = pkgs.mkShell {
           # clang (via bindgenHook) generates the ffmpeg and PipeWire bindings; Node.js
           # builds the web client (build.rs runs npm).

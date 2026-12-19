@@ -146,3 +146,10 @@ test('Escape stays on the same window', async ({ desktop }) => {
   purpose go in `test.use({ expectedErrors: [/…/] })`.
 - **Answers of the server that can't be had here** (the kiosk, polkit) are made up with
   `page.route`.
+
+## The NixOS module
+
+`nix build -L .#checks.x86_64-linux.session-mode` boots a virtual machine with the module's
+`mode = "session"` (`nix/test-session-mode.nix`): WebDE starts at boot, runs an app in a login
+session of its own, and keeps it through a restart of the service. Not part of `all.sh` (it builds
+the package and needs KVM): run it after changing `nix/module.nix`.

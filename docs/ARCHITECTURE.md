@@ -449,7 +449,7 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   uses the same code
 - `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
   [vendor/README.md](../vendor/README.md) describes the patch
-- `nix/`: package, NixOS module, login-screen session
+- `nix/`: package, NixOS module (and its test in a virtual machine), login-screen session
 - `contrib/`: a systemd unit
 - `tests/`: every check in one command (`tests/all.sh`), the tests without a browser
   (`tests/wire/`), those in one (`tests/browser/`) and the apps they run

@@ -345,9 +345,10 @@ in
           # A login shell sets up the user's environment (PATH, XDG_DATA_DIRS…).
           ExecStart = "${pkgs.bash}/bin/bash -lc 'exec ${lib.getExe cfg.package} ${args}'";
           Restart = "on-failure";
-          # Sessions outlive the server: restarting WebDE keeps them (and
-          # their apps) running.
-          KillMode = "process";
+          # Sessions outlive the server: PAM puts them in the login session's
+          # own scope, which stopping this service leaves alone. (systemd
+          # refuses "process" for a service with a PAM login.)
+          KillMode = "mixed";
         };
       };
     })
