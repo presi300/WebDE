@@ -43,6 +43,12 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - With [another device's speakers](meetings.md), that device plays all of the session's sound, not one
   app's.
 
+## Camera
+
+- Apps see a [PipeWire camera](meetings.md#what-apps-need): those that only know `/dev/video0` have
+  none, and Firefox needs a setting. WebDE adds no kernel modules to make one.
+- It's 1280×720 at up to 30 pictures a second, whatever the real camera can do.
+
 ## Clipboard, drag and drop
 
 - Clipboard: only text and PNG cross to/from the browser; primary selection (middle-click) stays

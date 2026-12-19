@@ -1,11 +1,12 @@
 // Sound: one bar widget (and the mixer in Settings) for the session's sound
-// output and microphone, with a volume for every app playing or recording.
+// output, microphone and camera, with a volume for every app playing or
+// recording.
 
 import { type MixerLevel, type MixerStream, type MixerTarget, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Mic, MicOff, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Mic, MicOff, Video, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Icon, Popover, SliderRow, usePopover } from '../../kit';
+import { Icon, Popover, SliderRow, usePopover, type LucideIcon } from '../../kit';
 import { AppIcon } from '../ui';
 import { openSettings } from '../WebApps';
 import { SoundDevices } from './SoundDevices';
@@ -40,16 +41,25 @@ function Stream({ s, x, target }: { s: Session; x: MixerStream; target: MixerTar
   );
 }
 
-/** On the bar while apps can hear a microphone, this device's or another's. */
-export function MicOn({ vertical }: { vertical: boolean }) {
-  return <span className="mic-on" aria-label="Microphone on"><Icon icon={Mic} size="sm" />{!vertical && 'Microphone on'}</span>;
+/** What apps can hear or see of someone now, through this device or another:
+ * the microphone while it's on, the camera while an app uses it. */
+export function live(s: Session): { label: string; icon: LucideIcon }[] {
+  return [
+    ...(s.cameraUsed && s.place('camera') !== 'off' ? [{ label: 'Camera on', icon: Video }] : []),
+    ...(s.place('microphone') !== 'off' ? [{ label: 'Microphone on', icon: Mic }] : []),
+  ];
+}
+
+/** Those, on the bar. */
+export function Live({ s, vertical }: { s: Session; vertical: boolean }) {
+  return live(s).map(({ label, icon }) => <span key={label} className="live-mark" aria-label={label}><Icon icon={icon} size="sm" />{!vertical && label}</span>);
 }
 
 /** The whole mixer (bar popover and Settings). */
 export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClose?: () => void }) {
   useEmitter(s);
   const m = s.mixer;
-  if (!s.audioAvailable) return <p className="k-weak">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p>;
+  if (!s.audioAvailable) return <>{s.cameraAvailable && <SoundDevices s={s} />}<p className="k-weak">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p></>;
   return (
     <div className={`mixer${full ? ' full' : ''}`}>
       <SoundDevices s={s} />
@@ -76,15 +86,16 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
 export function SoundWidget({ s, vertical }: { s: Session | null; vertical: boolean }) {
   useEmitter(s);
   const [anchor, toggle, close] = usePopover();
-  if (!s?.audioAvailable) return null;
+  // (Without sound, the camera's choice is still here.)
+  if (!s || !(s.audioAvailable || s.cameraAvailable)) return null;
   const out = s.mixer?.output;
-  const silent = s.place('speakers') === 'off', mic = s.place('microphone') !== 'off';
+  const silent = s.place('speakers') === 'off', marks = live(s);
   const muted = silent || !!out?.mute;
-  const title = silent ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
+  const title = !s.audioAvailable ? 'Camera' : silent ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
   return (
     <>
-      <button className={`bar-btn${mic && !vertical ? '' : ' icon'} sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
-        title={`${title}${mic ? ' · Microphone on' : ''}\nScroll to change the volume, middle-click to mute`}
+      <button className={`bar-btn${marks.length && !vertical ? '' : ' icon'} sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
+        title={`${title}${marks.map((m) => ` · ${m.label}`).join('')}${out ? '\nScroll to change the volume, middle-click to mute' : ''}`}
         onClick={toggle}
         onAuxClick={(e) => { if (e.button === 1 && out) { e.preventDefault(); s.setVolume('sink', { mute: !out.mute }); } }}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -93,8 +104,8 @@ export function SoundWidget({ s, vertical }: { s: Session | null; vertical: bool
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));
           if (v !== out.volume || out.mute) s.setVolume('sink', { volume: v, ...(out.mute ? { mute: false } : {}) });
         }}>
-        <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={18} />
-        {mic && <MicOn vertical={vertical} />}
+        {s.audioAvailable ? <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={18} /> : <Icon icon={Video} size={18} />}
+        <Live s={s} vertical={vertical} />
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="sound-popover" label="Sound"><Mixer s={s} onClose={close} /></Popover>}
     </>

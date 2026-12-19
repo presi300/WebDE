@@ -36,9 +36,9 @@ a game that goes full screen there gets that size. While X11 windows have own ta
 the last one is X11's primary monitor: many games look at no other. X11 apps all share one scale,
 the desktop's. The screen goes 10 s after its tab does.
 
-### A device that shares its sound
+### A device that shares its own
 
-A device can lend its microphone and speakers to a session that's open on another one
+A device can lend its microphone, speakers and camera to a session that's open on another one
 ([how it works](sound.md#from-another-device)). Its page has two connections. Names in the code:
 `src/server/sharing.rs`, `src/session/shared.rs` and `web/packages/client/src/sharing.ts`.
 
@@ -46,10 +46,10 @@ A device can lend its microphone and speakers to a session that's open on anothe
 
 | From | Message | Fields | Meaning |
 |---|---|---|---|
-| page | `offer` | `name`, `microphone`, `speakers`, `using` | what it shares; again when that changes. `using`: the use it knows of (`session`, `by`, `server`, `microphone`, `speakers`), so that one survives a restart of the server |
+| page | `offer` | `name`, `microphone`, `speakers`, `camera`, `using` | what it shares; again when that changes. `using`: the use it knows of (`session`, `by`, `server`, `microphone`, `speakers`, `camera`), so that one survives a restart of the server |
 | page | `bye` |  | it stopped sharing |
 | page | `pong` |  | the answer to `ping` |
-| server | `use` | `id`, `session`, `name`, `by`, `microphone`, `speakers`, `server` | a session uses it: the device's own ID, the session and its name, the device it was chosen on, what's used, and which start of the server this is |
+| server | `use` | `id`, `session`, `name`, `by`, `microphone`, `speakers`, `camera`, `server` | a session uses it: the device's own ID, the session and its name, the device it was chosen on, what's used, and which start of the server this is |
 | server | `unused` |  | not any more |
 | server | `replaced` |  | another tab of the same browser shares now |
 | server | `ping` |  | every 5 s. 16 s without a word, and either side takes the connection for lost |
@@ -60,14 +60,16 @@ windows, and nothing else it sends counts.
 
 | From | Message | Fields | Meaning |
 |---|---|---|---|
-| page | `device` | `name`, `microphone`, `speakers`, `opus`, `sound` | what's used of it; `opus` and `sound` as in `audio` and `stream` |
+| page | `device` | `name`, `microphone`, `speakers`, `camera`, `opus`, `sound` | what's used of it; `opus` and `sound` as in `audio` and `stream` |
 | page | `bye` |  | it isn't used any more |
 | page | `pong` |  | the answer to `ping` |
 | page | binary 2 |  | the [microphone](#clipboard-image-microphone-and-files) |
+| page | binary 5 |  | the [camera](#camera) |
+| session | `camera` | `on` | send the camera's pictures from now, beginning with a key picture, or stop |
 | session | `ping` |  | every second; after 5 s without a word the device is lost |
 | session | binary 4, 8 |  | the [sound](#sound) |
 
-The desktop's page hears of it in [`shared`](#sound-and-media).
+The desktop's page hears of it in [`shared`](#sound-media-and-camera).
 
 ## Browser to session
 
@@ -152,12 +154,13 @@ Coordinates are relative to the window.
 | `list_apps` |  | ask for `apps_running` |
 | `app_signal` | `pid`, `kill` | end an app (all its processes): SIGTERM, or SIGKILL with `kill` |
 
-### Sound, media and controllers
+### Sound, media, camera and controllers
 
 | Message | Fields | Meaning |
 |---|---|---|
 | `audio` | `on`, `opus` | playback on or off; `opus`: the page decodes Opus |
 | `mic_off` |  | the microphone was switched off |
+| `camera` | `on` | this page's camera is the session's, or not any more. Pictures ([binary](#camera)) only when the session asks |
 | `volume` | `target`, `id`, `volume`, `mute` | the mixer. `target`: `sink`, `source`, `sink_input`, `source_output`; `id`: for app streams; `volume`: percent |
 | `media` | `player`, `action`, `position` | a media player. `action`: `play_pause`, `play`, `pause`, `next`, `previous`, `stop`, or `seek` to `position` (s) |
 | `pad_add` | `i` | a controller, by its index |
@@ -195,6 +198,13 @@ Coordinates are relative to the window.
 | `app_shortcut` | `app`, `id`, `pressed` | one was pressed or let go |
 | `app_shortcut_set` | `app`, `id`, `keys`, `label` | new keys for one |
 | `app_shortcuts_forget` | `app` | forget an app's shortcuts (it asks again next time) |
+
+### Permission questions
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `access_done` | `id`, `allow`, `choices` | the answer to `access`. No `allow`: closed without one, so the app's next try asks again; `choices`: each choice's id and the option chosen |
+| `camera_apps` | `forget` | ask for `camera_apps`, after forgetting an app's answer (`forget`, optional) |
 
 ## Session to browser
 
@@ -283,12 +293,14 @@ Coordinates are relative to the window.
 | `notify_close` | `id` | an app closed one |
 | `notifications` | `list` | the open ones, oldest first, when a page attaches |
 
-### Sound and media
+### Sound, media and camera
 
 | Message | Fields | Meaning |
 |---|---|---|
 | `mixer` | `output`, `input`, `apps`, `recording` | the session's volume and mute, and the app streams playing (`apps`) and recording: `id`, name, title, icon, pid, volume, mute, corked |
-| `shared` | `state`, `id`, `name`, `microphone`, `speakers` | another device's microphone or speakers are used (`on`), it can't be reached (`lost`: the sound plays here again, the microphone is off), or it isn't used any more (`off`) |
+| `shared` | `state`, `id`, `name`, `microphone`, `speakers`, `camera` | another device's microphone, speakers or camera are used (`on`), it can't be reached (`lost`: the sound plays here again, the microphone and camera are off), or it isn't used any more (`off`) |
+| `camera_state` | `available`, `used` | whether apps can find the session's camera, and whether one uses it |
+| `camera` | `on` | send this page's camera's pictures from now, beginning with a key picture, or stop |
 | `media` | `players` | the players, the one to show first: `id`, `app`, `desktop`, `status`, `title`, `artist`, `album`, `track`, `art`, `length`, `position`, `rate`, and what it can do (`can_play`, `can_pause`, `can_next`, `can_prev`, `can_seek`) |
 
 ### Controllers
@@ -317,6 +329,14 @@ Coordinates are relative to the window.
 | `app_shortcuts_request` | `id`, `app`, `shortcuts` | an app asks for shortcuts: each one's id, description, `preferred` keys (the XDG shortcuts spec's form) and `keys` kept from before |
 | `app_shortcuts_request_close` | `id` | it took that back |
 
+### Permission questions from apps
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `access` | `id`, `app`, `title`, `subtitle`, `body`, `camera`, `allow`, `deny`, `choices` | may an app do something? `camera`: it's about the camera; `allow`, `deny`: the buttons' words ("" for the usual); `choices`: each with `id`, `label`, `options` (`[id, label]`; none: yes or no) and `default` |
+| `access_close` | `id` | the app took it back |
+| `camera_apps` | `apps` | the apps that asked for the camera: `app`, `allowed` |
+
 ## Binary messages
 
 Both directions begin with a byte for the kind; numbers are little-endian.
@@ -326,6 +346,7 @@ Both directions begin with a byte for the kind; numbers are little-endian.
 | browser | 1 | [clipboard image](#clipboard-image-microphone-and-files) |
 | browser | 2 | [microphone](#clipboard-image-microphone-and-files) |
 | browser | 3 | [dropped file data](#clipboard-image-microphone-and-files) |
+| browser | 5 | [camera picture](#camera) |
 | session | 2 | [cursor image](#cursor-and-drag-icon) |
 | session | 3 | [clipboard image](#clipboard-image-and-window-icon) |
 | session | 4, 8 | [sound](#sound) |
@@ -387,3 +408,12 @@ From the browser:
 - clipboard image: `u8 1 | PNG`
 - microphone: `u8 2 | s16le mono 48 kHz`
 - dropped file data: `u8 3 | u32 file index | bytes`
+
+### Camera
+
+From the browser, only while the session asks for it:
+
+`u8 5 | u8 flags | u8 codec | data`
+
+Flags: 1 = a key picture. Codec: 0 = H.264 (Annex B, parameter sets before each key picture), 1 = VP8.
+Any size; the session fits it into what apps get ([Camera](camera.md)).

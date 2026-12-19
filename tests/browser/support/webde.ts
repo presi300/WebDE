@@ -51,6 +51,8 @@ export class WebDE {
       WEBDE_TAILSCALE: 'false',
       // Nor its network's connections.
       WEBDE_NETWORK_MANAGER: 'false',
+      // No camera in the user's PipeWire (camera.spec.ts has its own).
+      WEBDE_CAMERA: 'false',
       XDG_DATA_DIRS: `${folder}/data:${process.env.XDG_DATA_DIRS ?? '/usr/local/share:/usr/share'}`,
       ...extra,
     };

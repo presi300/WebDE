@@ -29,8 +29,8 @@
         # libglvnd provides libEGL (loaded at runtime by smithay); libgbm and
         # libdrm are needed to allocate/import GPU buffers on the render node.
         # ffmpeg (with VAAPI) encodes busy windows as H.264 video;
-        # libjpeg-turbo encodes lossy stills.
-        runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva ];
+        # libjpeg-turbo encodes lossy stills; PipeWire gives apps the camera.
+        runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva pipewire ];
       in {
         packages.webde = pkgs.callPackage ./nix/package.nix { inherit rev; };
         # Without the shell built in, and the default shell on its own (for
@@ -41,7 +41,7 @@
         apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };
 
         devShells.default = pkgs.mkShell {
-          # clang (via bindgenHook) generates the ffmpeg bindings; Node.js
+          # clang (via bindgenHook) generates the ffmpeg and PipeWire bindings; Node.js
           # builds the web client (build.rs runs npm).
           nativeBuildInputs = with pkgs; [ cargo rustc rustfmt clippy rust-analyzer pkg-config rustPlatform.bindgenHook nodejs ];
           buildInputs = runtimeLibs ++ [ pkgs.ffmpeg.dev ];
@@ -52,11 +52,16 @@
           # with either PulseAudio or PipeWire)
           # Python with pytest for tests/wire, and with GTK and D-Bus for the
           # test apps in tests/apps; gtk-layer-shell for the layer-shell one;
-          # openssl for the fake Tailscale's certificate (test_tailscale.py).
+          # openssl for the fake Tailscale's certificate (test_tailscale.py);
+          # WirePlumber and GStreamer for the camera (test_camera.py).
           packages = with pkgs; [
             (python3.withPackages (p: [ p.pygobject3 p.dbus-next p.pytest p.pytest-xdist ]))
             foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard steam xwayland pulseaudio dbus gtk-layer-shell openssl
+            wireplumber gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad
           ];
+          # GStreamer plays an app that uses the camera (its PipeWire plugin
+          # is in the pipewire package).
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs; [ gst_all_1.gstreamer.out gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad pipewire ]);
           # Where Python's GTK finds GTK 3's (and gtk-layer-shell's)
           # introspection data.
           GI_TYPELIB_PATH = pkgs.lib.makeSearchPath "lib/girepository-1.0" (with pkgs; [ gtk3 gtk-layer-shell pango.out gdk-pixbuf atk harfbuzz glib.out gobject-introspection ]);

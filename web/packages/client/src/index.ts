@@ -28,7 +28,7 @@ export { describeBuild, parseBuild, type Build } from './build';
 // Sessions and their windows.
 export { manager, isPhone } from './session/manager';
 export {
-  type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
+  type AccessRequest, type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
 export { returnFocusToApp } from './session/Session';
@@ -46,11 +46,12 @@ export { isMac, keyPrefs, type CmdKey } from './session/keys';
 export { addShortcuts, parseShortcuts, runsCommands, shortcutsFile, type ShortcutsFile } from './session/shortcutFile';
 export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext, type Step } from './session/shortcuts';
 export { canDecodeHevc } from './codecs';
-export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
+export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs, type Devices } from './session/audio';
+export { canSendCamera } from './session/camera';
 export { EVDEV } from './session/evdev';
 
-// This device's microphone and speakers, for a session on another device.
-export { sharing, type SharedDevice, type SharedParts } from './sharing';
+// This device's microphone, speakers and camera, for a session on another device.
+export { named, sharing, type SharedDevice, type SharedParts } from './sharing';
 
 // What the shell supplies: its look (for apps), its dialogs.
 export { look, type Look } from './look';

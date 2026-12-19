@@ -14,6 +14,7 @@
   libgbm,
   libdrm,
   ffmpeg,
+  pipewire,
   libjpeg_turbo,
   libva,
   xwayland,
@@ -80,7 +81,7 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     pkg-config
     makeWrapper
-    rustPlatform.bindgenHook # ffmpeg bindings
+    rustPlatform.bindgenHook # ffmpeg and PipeWire bindings
     addDriverRunpath
   ];
   buildInputs = [
@@ -92,6 +93,7 @@ rustPlatform.buildRustPackage {
     ffmpeg
     libjpeg_turbo
     libva
+    pipewire
   ];
 
   env = lib.optionalAttrs embedShell {

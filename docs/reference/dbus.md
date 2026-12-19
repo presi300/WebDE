@@ -83,6 +83,16 @@ if they register with an installed app's id; apps it can't name share one entry,
 session's D-Bus (`session.dbus`) and xdg-desktop-portal on the server; without them, Settings →
 Keyboard shortcuts says why apps can't ask.
 
+### Permission questions
+
+(Access.) Another portal asks whether an app may do something; the page shows the question, for the
+[camera](camera.md) with the choice of camera. The portal itself keeps the answer, in its permission
+store (table `devices`, entry `camera`): per app id, with one entry, "", for all the apps it can't name.
+Closing the question answers with an error, which isn't kept, so it's asked again next time.
+**Settings → Sound → Apps that asked for the camera** lists the answers and forgets them
+(`DeletePermission`). With the host's permission store passed through (above), they hold for the
+host's desktop as well.
+
 ### Screen sharing
 
 Screen sharing (ScreenCast) isn't offered.

@@ -197,6 +197,8 @@ export interface ServerConfig {
     /** X11 apps draw at the screen's scale. */
     sharp_x11: boolean;
     audio: boolean;
+    /** Apps see a camera: a browser's. */
+    camera: boolean;
     dbus: boolean;
     dbus_forward: string[];
     drop_dir: string;
@@ -468,7 +470,7 @@ export const api = {
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
   sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[] }>('GET', 'sessions'),
-  /** Use a shared device's microphone and speakers in a session (neither: stop). */
+  /** Use a shared device's microphone, speakers and camera in a session (none: stop). */
   useSharedDevice: (id: string, session: string, parts: SharedParts) => call('POST', `shared-devices/${id}/use`, { session, ...parts }),
   /** What each session uses now, by id (it reads every process: ask only while it's shown). */
   sessionUsage: () => call<{ usage: Record<string, SessionUsage> }>('GET', 'sessions/usage'),

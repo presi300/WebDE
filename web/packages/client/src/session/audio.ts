@@ -125,19 +125,21 @@ export function audioContext(): Promise<AudioContext> {
 
 export const audioRunning = () => !!ctx && ctx.state === 'running';
 
-/** Which of this device's speakers and microphones to use, and how the
+/** Which of this device's speakers, microphones and cameras to use, and how the
  * browser treats the microphone (per browser). */
 export interface DevicePrefs {
   /** Speakers (a deviceId; '' = the system's default). */
   output: string;
   /** Microphone (a deviceId; '' = the system's default). */
   input: string;
+  /** Camera (a deviceId; '' = the system's default). */
+  camera: string;
   echoCancellation: boolean;
   noiseSuppression: boolean;
   autoGainControl: boolean;
 }
 
-const DEVICE_DEFAULTS: DevicePrefs = { output: '', input: '', echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const DEVICE_DEFAULTS: DevicePrefs = { output: '', input: '', camera: '', echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const DEVICE_KEY = 'webde.audio-devices';
 /** Where older versions kept every one of these, defaults included. */
 const OLD_DEVICE_KEY = 'webde-audio-devices';
@@ -176,14 +178,25 @@ function applyOutput(id: string) {
   (ctx as any).setSinkId(id).catch(() => (ctx as any).setSinkId(''));
 }
 
-/** This device's speakers and microphones (labels only once the page may
- * use the microphone). */
-export async function audioDevices(): Promise<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }> {
+/** This device's speakers, microphones and cameras. */
+export interface Devices {
+  inputs: MediaDeviceInfo[];
+  outputs: MediaDeviceInfo[];
+  cameras: MediaDeviceInfo[];
+  /** There is a camera, though it may not be in `cameras` yet. */
+  hasCamera: boolean;
+}
+
+/** They're listed only once the page may use the microphone (the cameras:
+ * the camera). */
+export async function audioDevices(): Promise<Devices> {
   const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
   const real = (d: MediaDeviceInfo) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications';
   return {
     inputs: all.filter((d) => d.kind === 'audioinput' && real(d)),
     outputs: all.filter((d) => d.kind === 'audiooutput' && real(d)),
+    cameras: all.filter((d) => d.kind === 'videoinput' && real(d)),
+    hasCamera: all.some((d) => d.kind === 'videoinput'),
   };
 }
 

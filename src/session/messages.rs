@@ -65,6 +65,11 @@ pub enum In {
     /// The keys the user gave an app that asked for shortcuts (the
     /// GlobalShortcuts portal): `[{id, keys, label}]`; `null`: not now.
     AppShortcutsDone { id: u32, #[serde(default)] shortcuts: Json },
+    /// The answer to a question whether an app may do something (the Access
+    /// portal); without `allow`: none.
+    AccessDone { id: u32, #[serde(default)] allow: Option<bool>, #[serde(default)] choices: Json },
+    /// Which apps may use the camera; `forget` one's answer first.
+    CameraApps { #[serde(default)] forget: Option<String> },
     /// An app's shortcut pressed or let go.
     AppShortcut { app: String, id: String, pressed: bool },
     /// New keys for an app's shortcut ("": none).
@@ -134,6 +139,8 @@ pub enum In {
     },
     /// The microphone was switched off.
     MicOff,
+    /// The page's camera is the session's, or isn't any more.
+    Camera { on: bool },
     /// Mixer: volume or mute of the session's sound devices or app streams.
     Volume(crate::sound::mixer::Set),
     /// A touch point (slot) went down on, moved over or left a window;

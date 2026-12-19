@@ -94,6 +94,8 @@ class WebDE:
             # fake one).
             "WEBDE_TAILSCALE": "false",
             "WEBDE_NETWORK_MANAGER": "false",
+            # No camera in the user's PipeWire (test_camera.py has its own).
+            "WEBDE_CAMERA": "false",
             **env,
         }
         os.makedirs(f"{folder}/config")

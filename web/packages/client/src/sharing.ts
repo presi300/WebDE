@@ -1,9 +1,10 @@
-// Sharing this device's microphone and speakers with a session that's open
-// on another device (src/server/sharing.rs). The page holds a WebSocket to
+// Sharing this device's microphone, speakers and camera with a session that's
+// open on another device (src/server/sharing.rs). The page holds a WebSocket to
 // the server, saying what it offers; when a session uses it, the page
-// connects to that session too, only for sound (src/session/shared.rs).
+// connects to that session too, only for those (src/session/shared.rs).
 //
-// Nothing is recorded until a session uses the microphone. Both connections
+// Nothing is recorded until a session uses the microphone, or an app there
+// the camera. Both connections
 // are kept up: lost ones are made again, and a session that was using the
 // device goes on if that takes less than RETURN_WITHIN.
 //
@@ -13,11 +14,18 @@
 
 import { api, LoginNeeded } from './api';
 import { Emitter, toasts } from './store';
-import { Mic, Player, audioContext } from './session/audio';
+import { Mic, Player, audioContext, audioDevices } from './session/audio';
+import { Camera, canSendCamera, openCamera } from './session/camera';
 import { effectiveStreamPrefs } from './session/prefs';
 
 /** What a device shares, or a session uses of it. */
-export interface SharedParts { microphone: boolean; speakers: boolean }
+export interface SharedParts { microphone: boolean; speakers: boolean; camera: boolean }
+
+/** "microphone, speakers and camera", of those in `p`. */
+export function named(p: Partial<SharedParts>): string {
+  const list = (['microphone', 'speakers', 'camera'] as const).filter((k) => p[k]);
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join('');
+}
 
 /** A device that shares, for a session to use (`manager.sharedDevices`). */
 export interface SharedDevice extends SharedParts {
@@ -53,6 +61,8 @@ const RETURN_WITHIN = 60_000;
 /** Sound of the microphone waiting to be sent, in bytes: over this (half a
  * second) it's dropped, or people would hear it ever later. */
 const MIC_BACKLOG = 48_000;
+/** The same for the camera's pictures (most of a second). */
+const PICTURE_BACKLOG = 200_000;
 
 const socket = (path: string) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`);
 
@@ -60,10 +70,15 @@ class Sharing extends Emitter {
   /** 'lost': shared, but the server can't be reached. */
   state: 'off' | 'starting' | 'shared' | 'lost' = 'off';
   name = '';
-  parts: SharedParts = { microphone: true, speakers: true };
+  parts: SharedParts = { microphone: true, speakers: true, camera: true };
+  /** This device has a camera, and the browser can send its pictures. */
+  hasCamera = false;
+  /** An app uses the camera now. */
+  get filming() { return this.camera.on; }
   use: Use | null = null;
   private readonly mic = new Mic();
   private readonly player = new Player();
+  private readonly camera = new Camera();
   private server: WebSocket | null = null;
   private session: WebSocket | null = null;
   private heard = 0;
@@ -80,22 +95,33 @@ class Sharing extends Emitter {
     try {
       const own = JSON.parse(localStorage.getItem(KEY) || '{}');
       if (typeof own.name === 'string') this.name = own.name;
-      for (const k of ['microphone', 'speakers'] as const) if (typeof own[k] === 'boolean') this.parts[k] = own[k];
+      for (const k of ['microphone', 'speakers', 'camera'] as const) if (typeof own[k] === 'boolean') this.parts[k] = own[k];
     } catch { /* the defaults */ }
+    const look = () => audioDevices().then((d) => {
+      this.hasCamera = d.hasCamera && canSendCamera();
+      this.offer();
+      this.changed();
+    });
+    look();
+    navigator.mediaDevices?.addEventListener?.('devicechange', look);
     this.player.onOpusFailed = () => this.describe();
     document.addEventListener('visibilitychange', () => { if (this.state !== 'off') this.stayAwake(); });
   }
 
   get on() { return this.state !== 'off'; }
 
+  /** What it shares: what's ticked, of what it has. */
+  get shares(): SharedParts { return { ...this.parts, camera: this.parts.camera && this.hasCamera }; }
+
   /** Change the name or what's shared, also while sharing. */
   async set(change: Partial<SharedParts & { name: string }>) {
-    if (this.on && change.microphone && !this.parts.microphone && !await this.allowed()) return;
+    const more = { microphone: !!change.microphone && !this.parts.microphone, speakers: false, camera: !!change.camera && !this.parts.camera };
+    if (this.on && !await this.allowed(more)) return;
     const { name = this.name, ...parts } = change;
     this.name = name;
     this.parts = { ...this.parts, ...parts };
     localStorage.setItem(KEY, JSON.stringify({ name: this.name, ...this.parts }));
-    if (this.on && !this.parts.microphone && !this.parts.speakers) this.stop();
+    if (this.on && !named(this.shares)) this.stop();
     else this.offer();
     this.changed();
   }
@@ -105,7 +131,7 @@ class Sharing extends Emitter {
     if (this.on) return;
     this.state = 'starting';
     this.changed();
-    if (this.parts.microphone && !await this.allowed()) {
+    if (!await this.allowed(this.shares)) {
       this.state = 'off';
       this.changed();
       return;
@@ -139,9 +165,23 @@ class Sharing extends Emitter {
     if (this.mic.on) this.setMic(true, true);
   }
 
-  /** Whether the browser lets us use the microphone: it asks now, so it
-   * doesn't have to when a session wants it. */
-  private async allowed(): Promise<boolean> {
+  /** Another camera was chosen. */
+  restartCamera() {
+    if (!this.camera.on) return;
+    this.camera.stop();
+    this.film(true);
+  }
+
+  /** Whether the browser lets us use these: it asks now, so it doesn't have
+   * to when a session wants them. */
+  private async allowed(parts: SharedParts): Promise<boolean> {
+    if (parts.camera) {
+      try { (await openCamera()).getTracks().forEach((t) => t.stop()); } catch (e: any) {
+        toasts.show(`The camera isn’t available: ${e?.message || e}`, 8000, 'critical');
+        return false;
+      }
+    }
+    if (!parts.microphone) return true;
     try {
       if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('it needs a secure page (HTTPS)');
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -191,7 +231,7 @@ class Sharing extends Emitter {
 
   private offer() {
     const u = this.use;
-    this.send({ t: 'offer', name: this.name, ...this.parts, ...(u ? { using: { session: u.session, by: u.by, server: u.server, microphone: u.microphone, speakers: u.speakers } } : {}) });
+    this.send({ t: 'offer', name: this.name, ...this.shares, ...(u ? { using: { session: u.session, by: u.by, server: u.server, microphone: u.microphone, speakers: u.speakers, camera: u.camera } } : {}) });
   }
 
   private send(m: object) {
@@ -239,11 +279,14 @@ class Sharing extends Emitter {
     this.session = ws;
     ws.onopen = () => this.describe();
     ws.onmessage = (e) => {
-      if (typeof e.data !== 'string') this.player.push(e.data);
-      else if (JSON.parse(e.data).t === 'ping') ws.send('{"t":"pong"}');
+      if (typeof e.data !== 'string') { this.player.push(e.data); return; }
+      const m = JSON.parse(e.data);
+      if (m.t === 'ping') ws.send('{"t":"pong"}');
+      else if (m.t === 'camera') this.film(m.on);
     };
     ws.onclose = () => {
       this.session = null;
+      this.film(false);
       // Until the server says the session doesn't use it any more.
       if (this.use) window.setTimeout(() => { if (this.use && !this.session) this.join(); }, RETRY_FIRST * 2);
     };
@@ -256,7 +299,7 @@ class Sharing extends Emitter {
     const u = this.use;
     if (!u || this.session?.readyState !== WebSocket.OPEN) return;
     const sound = effectiveStreamPrefs()?.sound;
-    this.session.send(JSON.stringify({ t: 'device', name: this.name, microphone: u.microphone, speakers: u.speakers, opus, ...(sound ? { sound } : {}) }));
+    this.session.send(JSON.stringify({ t: 'device', name: this.name, microphone: u.microphone, speakers: u.speakers, camera: u.camera, opus, ...(sound ? { sound } : {}) }));
   }
 
   private unused() {
@@ -265,7 +308,24 @@ class Sharing extends Emitter {
     this.drop(this.session);
     this.session = null;
     this.setMic(false);
+    this.film(false);
     this.player.close();
+  }
+
+  /** Send the camera's pictures, beginning with a key picture, or stop. */
+  private film(on: boolean) {
+    if (on && this.use?.camera) {
+      this.camera.start((msg) => {
+        const s = this.session;
+        if (s?.readyState !== WebSocket.OPEN || s.bufferedAmount > PICTURE_BACKLOG) return false;
+        s.send(msg as Uint8Array<ArrayBuffer>);
+        return true;
+      }, (e: any) => {
+        toasts.show(`The camera isn’t available: ${e?.message || e}`, 8000, 'critical');
+        this.set({ camera: false });
+      });
+    } else this.camera.stop();
+    this.changed();
   }
 
   private setMic(on: boolean, again = false) {

@@ -2,6 +2,7 @@
 //! This file sets it up and runs its event loop.
 
 pub mod browser;
+pub mod camera;
 pub mod files;
 pub mod launch;
 pub mod layout;
@@ -311,6 +312,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         restore: None,
         audio_to: None,
         audio_opus: false,
+        camera: Default::default(),
         shared: None,
         notifications: Vec::new(),
         desks: None,
@@ -360,6 +362,9 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     // Before the bus: services it starts get the session's sound devices.
     if state.config.session.audio {
         start_audio(&mut state);
+    }
+    if state.config.session.camera {
+        camera::start(&mut state);
     }
     let (ptx, prx) = channel::channel::<portal::Event>();
     state.loop_handle.insert_source(prx, |ev, _, state| {

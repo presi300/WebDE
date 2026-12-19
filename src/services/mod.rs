@@ -4,6 +4,7 @@
 pub mod dbus;
 pub mod media;
 pub mod portal;
+pub mod portal_access;
 pub mod portal_files;
 pub mod portal_shortcuts;
 pub mod tray;

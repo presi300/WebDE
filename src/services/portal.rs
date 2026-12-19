@@ -18,7 +18,8 @@
 //! - Inhibit: keeping the screen on (the browser's wake lock);
 //! - Notification: notifications shown by the page;
 //! - GlobalShortcuts: apps' shortcuts, caught by the page; the user picks
-//!   the keys once per app (kept in app-shortcuts.json, next to config.toml).
+//!   the keys once per app (kept in app-shortcuts.json, next to config.toml);
+//! - Access: whether an app may use the camera, and the like.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -32,6 +33,7 @@ use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 use crate::server::polkit::Slot;
+use crate::services::portal_access::{Access, camera_apps};
 use crate::services::portal_files::FileChooser;
 use crate::services::portal_shortcuts::{GlobalShortcuts, ShortcutSession, Store, change_shortcuts, clip, load_store, shortcut_signal};
 
@@ -84,7 +86,7 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     }
     std::fs::write(
         portals.join("webde.portal"),
-        format!("[portal]\nDBusName={NAME}\nInterfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Notification;org.freedesktop.impl.portal.GlobalShortcuts;\n"),
+        format!("[portal]\nDBusName={NAME}\nInterfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Notification;org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.Access;\n"),
     )
     .or_warn("portals: writing webde.portal");
     // WebDE's, then a toolkit's for the rest (never GNOME's: it needs GNOME
@@ -92,7 +94,7 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     let rest: Vec<&str> = ["gtk", "kde", "lxqt"].into_iter().filter(|b| have.contains(&format!("{b}.portal"))).collect();
     let secret: Vec<&str> = ["gnome-keyring", "kwallet"].into_iter().filter(|b| have.contains(&format!("{b}.portal"))).collect();
     let mut text = format!("# Written by WebDE for this session.\n[preferred]\ndefault=webde;{}\n", rest.iter().map(|b| format!("{b};")).collect::<String>());
-    for iface in ["Settings", "FileChooser", "Inhibit", "Notification", "GlobalShortcuts"] {
+    for iface in ["Settings", "FileChooser", "Inhibit", "Notification", "GlobalShortcuts", "Access"] {
         text.push_str(&format!("org.freedesktop.impl.portal.{iface}=webde;\n"));
     }
     if !secret.is_empty() {
@@ -252,6 +254,11 @@ pub enum Cmd {
     ShortcutSet { app: String, id: String, keys: String, label: String },
     /// Forget an app's shortcuts: it asks again next time.
     ShortcutsForget { app: String },
+    /// The answer to a question of the Access portal: `{allow, choices}`
+    /// (`null`: closed without one).
+    AccessDone { id: u32, reply: Json },
+    /// Which apps may use the camera, for Settings; `forget` one first.
+    CameraApps { forget: Option<String> },
 }
 
 /// Events for the session loop.
@@ -298,6 +305,7 @@ impl Portal {
             .and_then(|b| b.serve_at(PATH, Inhibit { ctx: ctx.clone() }))
             .and_then(|b| b.serve_at(PATH, Notification { ctx: ctx.clone() }))
             .and_then(|b| b.serve_at(PATH, GlobalShortcuts { ctx: ctx.clone() }))
+            .and_then(|b| b.serve_at(PATH, Access { ctx: ctx.clone() }))
             .and_then(|b| b.build());
         let conn = match conn {
             Ok(c) => c,
@@ -378,7 +386,8 @@ fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
         Cmd::NotificationClosed { id } => {
             ctx.shared.lock().unwrap().notifs.remove(&id);
         }
-        Cmd::ShortcutsDone { id, reply } => {
+        Cmd::CameraApps { forget } => camera_apps(conn, ctx, forget),
+        Cmd::ShortcutsDone { id, reply } | Cmd::AccessDone { id, reply } => {
             if let Some((_, slot)) = ctx.shared.lock().unwrap().dialogs.remove(&id) {
                 slot.put(reply);
             }
@@ -464,6 +473,8 @@ pub(super) enum ReqKind {
     Inhibit,
     /// An app asking for shortcuts.
     Shortcuts(u32),
+    /// A question of the Access portal.
+    Access(u32),
 }
 
 /// A request object at the handle the frontend gave: closing it cancels a
@@ -490,6 +501,13 @@ impl Request {
                     s.put(Json::Null);
                 }
                 let _ = self.ctx.to_page.send(json!({"t": "app_shortcuts_request_close", "id": id}));
+            }
+            ReqKind::Access(id) => {
+                let slot = self.ctx.shared.lock().unwrap().dialogs.remove(&id).map(|(_, s)| s);
+                if let Some(s) = slot {
+                    s.put(Json::Null);
+                }
+                let _ = self.ctx.to_page.send(json!({"t": "access_close", "id": id}));
             }
             ReqKind::Inhibit => {
                 let on = {

@@ -9,7 +9,7 @@ test('logs in, and opens, moves and closes a window that takes keys', async ({ p
   // button starts is a setting of the shell's own, given as a default here.
   const webde = await WebDE.start({
     WEBDE_SHELL_DIR: `${ROOT}/web/examples/minimal-shell/dist`,
-    WEBDE__SHELLS__MINIMAL__terminal: 'foot --title minimal-term',
+    WEBDE__SHELLS__MINIMAL__terminal: 'foot --title minimal-term --override locked-title=yes', // (the user's shell sets one too)
   });
   try {
     await page.goto(webde.loginLink());

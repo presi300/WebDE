@@ -16,8 +16,9 @@ import subprocess
 import sys
 
 if len(sys.argv) > 2 and sys.argv[1] == "--env-fd":
-    # Inside: the environment it was started with comes through a pipe.
+    # Inside: the environment it was started with comes in a file in memory.
     with os.fdopen(int(sys.argv[2])) as f:
+        f.seek(0)
         env = json.load(f)
     app_id, command = sys.argv[3], sys.argv[4:]
     env["FLATPAK_ID"] = app_id
@@ -25,9 +26,9 @@ if len(sys.argv) > 2 and sys.argv[1] == "--env-fd":
 
 if len(sys.argv) < 3:
     sys.exit(__doc__)
-r, w = os.pipe()
-os.write(w, json.dumps(dict(os.environ)).encode())
-os.close(w)
-os.set_inheritable(r, True)
+# (Not a pipe: it holds 64 KiB, and the dev shell's environment is bigger.)
+file = os.memfd_create("environment", 0)
+with os.fdopen(os.dup(file), "w") as f:
+    json.dump(dict(os.environ), f)
 # The same process, with an empty environment, as bwrap's.
-os.execve(sys.executable, [sys.executable, __file__, "--env-fd", str(r), *sys.argv[1:]], {})
+os.execve(sys.executable, [sys.executable, __file__, "--env-fd", str(file), *sys.argv[1:]], {})

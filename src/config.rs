@@ -183,6 +183,8 @@ pub struct Session {
     pub sharp_x11: bool,
     /// Virtual audio devices streamed to the browser.
     pub audio: bool,
+    /// A camera for apps (PipeWire), showing a browser's.
+    pub camera: bool,
     /// A private D-Bus session bus, so apps started through D-Bus open in
     /// the session rather than on the host desktop.
     pub dbus: bool,
@@ -526,6 +528,7 @@ impl Default for Session {
             xwayland: true,
             sharp_x11: true,
             audio: true,
+            camera: true,
             dbus: true,
             dbus_forward: ["org.freedesktop.secrets", "org.freedesktop.impl.portal.Secret", "org.kde.kwalletd5", "org.kde.kwalletd6"]
                 .map(String::from)
@@ -602,6 +605,9 @@ pub struct Cli {
     /// Virtual audio devices streamed to the browser [default: true]
     #[arg(long, env = "WEBDE_AUDIO", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub audio: Option<bool>,
+    /// A camera for apps, showing a browser's [default: true]
+    #[arg(long, env = "WEBDE_CAMERA", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    pub camera: Option<bool>,
     /// Give each session its own D-Bus session bus [default: true]
     #[arg(long, env = "WEBDE_DBUS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
     pub dbus: Option<bool>,
@@ -768,6 +774,7 @@ impl Cli {
         add("render_node", "session.render_node", val(&self.render_node));
         add("xwayland", "session.xwayland", val(&self.xwayland));
         add("audio", "session.audio", val(&self.audio));
+        add("camera", "session.camera", val(&self.camera));
         add("dbus", "session.dbus", val(&self.dbus));
         add("drop_dir", "session.drop_dir", val(&self.drop_dir));
         add("single_instance_apps", "session.single_instance_apps", self.single_instance_apps.as_deref().map(|v| json!(parse_names(v))));

@@ -112,7 +112,7 @@ def sharer(webde):
 
 def test_a_shared_device_is_offered_and_used_by_one_session(webde, session, sharer):
     listed = lambda: next((d for d in webde.get("/api/sessions", cookie=webde.owner).body["shared_devices"] if d["id"] == sharer.id), None)
-    assert listed() == {"id": sharer.id, "name": "Laptop", "this_device": False, "microphone": True, "speakers": True, "used_by": None}
+    assert listed() == {"id": sharer.id, "name": "Laptop", "this_device": False, "microphone": True, "speakers": True, "camera": False, "used_by": None}
     with pytest.raises(Failed, match="403"):
         sharer.open(f"/s/{session.id}?share={sharer.id}")
     assert sharer.use(session).status == 200

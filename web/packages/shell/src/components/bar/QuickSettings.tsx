@@ -16,7 +16,7 @@ import { ConnDot, connection } from './Status';
 import type { ModuleProps } from './modules';
 import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
-import { MicOn, Mixer, SpeakerIcon } from './Sound';
+import { live, Live, Mixer, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
 import { screenshot } from '../screenshot/state';
 import { openMonitor, openSettings } from '../WebApps';
@@ -92,7 +92,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
           onChange={(v) => streamPrefs.update({ quality: v })} />
       </div>
       <div className="quick-parts">
-        {s.audioAvailable && partButton('sound', 'Sound')}
+        {(s.audioAvailable || s.cameraAvailable) && partButton('sound', 'Sound')}
         {partButton('apps', 'Running apps')}
         {partButton('sessions', 'Sessions')}
         {phone && partButton('notices', `Notifications${s.notificationList.length ? ` (${s.notificationList.length})` : ''}`)}
@@ -114,13 +114,13 @@ export function QuickModule({ s, vertical }: ModuleProps) {
   const [text] = connection(s);
   const slow = slowNow(s);
   const out = s?.audioAvailable ? s.mixer?.output : undefined;
-  const silent = s?.place('speakers') === 'off', mic = !!s && s.place('microphone') !== 'off';
+  const silent = s?.place('speakers') === 'off';
   const muted = silent || !!out?.mute;
   const sound = !s?.audioAvailable ? '' : silent ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
-        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${mic ? ' · Microphone on' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
+        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s ? live(s).map((m) => ` · ${m.label}`).join('') : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {
           if (!s || !out) return;
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));
@@ -128,7 +128,7 @@ export function QuickModule({ s, vertical }: ModuleProps) {
         }}>
         <ConnDot s={s} />
         {s?.audioAvailable && <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={17} />}
-        {mic && <MicOn vertical={vertical} />}
+        {s && <Live s={s} vertical={vertical} />}
         {quiet.on && <BellOff size={15} aria-label="Do not disturb" />}
       </button>
       {anchor && s && <Popover anchor={anchor} onClose={close} className="quick-popover" label="Quick settings"><QuickPanel s={s} close={close} /></Popover>}

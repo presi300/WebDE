@@ -1,11 +1,11 @@
-//! Devices that share their microphone and speakers with a session shown
+//! Devices that share their microphone, speakers and camera with a session shown
 //! somewhere else (a laptop's, for a meeting on the desktop).
 //!
 //! Only who offers what, and which session uses it, is kept here. The page
 //! of a device that shares holds a WebSocket to `/share`, where it says what
 //! it offers and hears when a session uses it. It then connects to that
 //! session itself (`/s/<id>?share=<device>`, proxied like any tab's; see
-//! session/shared.rs), so the sound goes straight there.
+//! session/shared.rs), so sound and pictures go straight there.
 //!
 //! A device is its login (access.rs), so each shares once, whichever of its
 //! tabs does it. Sharing always starts on the device: nothing here can turn
@@ -37,17 +37,18 @@ const MAX_MESSAGE: usize = 16 << 10;
 pub struct Parts {
     pub microphone: bool,
     pub speakers: bool,
+    pub camera: bool,
 }
 
 impl Parts {
     pub(super) fn from(v: &Value) -> Parts {
         let on = |k: &str| v[k].as_bool().unwrap_or(false);
-        Parts { microphone: on("microphone"), speakers: on("speakers") }
+        Parts { microphone: on("microphone"), speakers: on("speakers"), camera: on("camera") }
     }
 
     /// Those in both.
     fn and(self, o: Parts) -> Parts {
-        Parts { microphone: self.microphone && o.microphone, speakers: self.speakers && o.speakers }
+        Parts { microphone: self.microphone && o.microphone, speakers: self.speakers && o.speakers, camera: self.camera && o.camera }
     }
 
     fn any(self) -> bool {
@@ -90,7 +91,7 @@ impl State {
         let msg = match self.uses.get(id) {
             Some(u) => json!({
                 "t": "use", "id": id, "session": u.session, "name": session_name(dir, &u.session), "by": u.by,
-                "microphone": u.parts.microphone, "speakers": u.parts.speakers, "server": start_id,
+                "microphone": u.parts.microphone, "speakers": u.parts.speakers, "camera": u.parts.camera, "server": start_id,
             }),
             None => json!({"t": "unused"}),
         };
@@ -128,7 +129,7 @@ impl Sharing {
         list.into_iter()
             .map(|(id, o)| {
                 let used = st.uses.get(id).map(|u| json!({"id": u.session, "name": session_name(dir, &u.session)}));
-                json!({"id": id, "name": o.name, "this_device": id == me, "microphone": o.parts.microphone, "speakers": o.parts.speakers, "used_by": used})
+                json!({"id": id, "name": o.name, "this_device": id == me, "microphone": o.parts.microphone, "speakers": o.parts.speakers, "camera": o.parts.camera, "used_by": used})
             })
             .collect()
     }
@@ -289,8 +290,8 @@ fn hold(server: &Server, stream: Conn, conn: u64, id: &str) -> Result<(), Box<dy
 mod tests {
     use super::*;
 
-    const BOTH: Parts = Parts { microphone: true, speakers: true };
-    const MIC: Parts = Parts { microphone: true, speakers: false };
+    const BOTH: Parts = Parts { microphone: true, speakers: true, camera: false };
+    const MIC: Parts = Parts { microphone: true, speakers: false, camera: false };
 
     /// A device offering both, and what its page hears.
     fn offering(s: &Sharing, id: &str, conn: u64) -> mpsc::Receiver<Message> {
@@ -365,7 +366,7 @@ mod tests {
         offer(&s, "a", 1, &tx, MIC);
         choose(&s, "a", "1", BOTH).unwrap();
         assert_eq!(last(&rx)["speakers"], false);
-        offer(&s, "a", 1, &tx, Parts { microphone: false, speakers: true });
+        offer(&s, "a", 1, &tx, Parts { speakers: true, ..Default::default() });
         assert_eq!(last(&rx)["t"], "unused", "what was used isn't offered any more");
         assert!(!s.allows("a", "1"));
     }

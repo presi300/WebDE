@@ -1,11 +1,11 @@
-//! A device shared with this session: the microphone and speakers of a
-//! laptop, say, for a meeting on the desktop. Its page connects like any
-//! other, but has no desktop and no windows, only sound: it plays the
-//! session's, sends its microphone's, or both. The server says which device
-//! may (server/sharing.rs).
+//! A device shared with this session: the microphone, speakers and camera of
+//! a laptop, say, for a meeting on the desktop. Its page connects like any
+//! other, but has no desktop and no windows: it plays the session's sound,
+//! sends its microphone's and its camera's pictures, or some of these. The
+//! server says which device may (server/sharing.rs).
 //!
 //! If its connection is lost, the sound plays on the desktop's page again
-//! and the microphone is off, at once; the desktop's page says so. The
+//! and the microphone and camera are off, at once; the desktop's page says so. The
 //! device is waited for for a while, and goes on if it returns.
 
 use std::sync::mpsc;
@@ -17,7 +17,7 @@ use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use tungstenite::Message;
 
 use crate::server::sharing::RETURN_WITHIN;
-use crate::session::browser;
+use crate::session::{browser, camera};
 use crate::session::state::State;
 
 /// How often the device is asked whether it's there. (Its own timers can't
@@ -35,6 +35,7 @@ pub struct Shared {
     page: Option<(u64, mpsc::Sender<Message>)>,
     microphone: bool,
     speakers: bool,
+    camera: bool,
     opus: bool,
     quality: crate::config::Sound,
     heard: Instant,
@@ -53,6 +54,8 @@ enum In {
         microphone: bool,
         speakers: bool,
         #[serde(default)]
+        camera: bool,
+        #[serde(default)]
         opus: bool,
         #[serde(default)]
         sound: crate::config::Sound,
@@ -63,11 +66,11 @@ enum In {
 }
 
 impl Shared {
-    fn is(&self, conn: u64) -> bool {
+    pub fn is(&self, conn: u64) -> bool {
         self.page.as_ref().is_some_and(|(c, _)| *c == conn)
     }
 
-    fn send(&self, msg: Message) {
+    pub fn send(&self, msg: Message) {
         if let Some((_, tx)) = &self.page {
             let _ = tx.send(msg);
         }
@@ -83,6 +86,11 @@ impl Shared {
         self.speakers && self.page.is_some()
     }
 
+    /// Its connection, if its camera is the session's now.
+    pub fn films(&self) -> Option<u64> {
+        self.page.as_ref().filter(|_| self.camera).map(|(c, _)| *c)
+    }
+
     /// Opus's bitrate for it (kbit/s), or None for PCM.
     pub fn opus_kbps(&self) -> Option<u32> {
         if self.opus { self.quality.opus_kbps() } else { None }
@@ -94,7 +102,7 @@ impl Shared {
 
     /// For the desktop's page.
     pub fn describe(&self, state: &str) -> Json {
-        json!({"t": "shared", "state": state, "id": self.id, "name": self.name, "microphone": self.microphone, "speakers": self.speakers})
+        json!({"t": "shared", "state": state, "id": self.id, "name": self.name, "microphone": self.microphone, "speakers": self.speakers, "camera": self.camera})
     }
 
     pub fn state_now(&self) -> Json {
@@ -119,6 +127,7 @@ pub fn connected(state: &mut State, conn: u64, tx: mpsc::Sender<Message>, id: St
                 page: Some((conn, tx)),
                 microphone: false,
                 speakers: false,
+                camera: false,
                 opus: false,
                 quality: Default::default(),
                 heard: Instant::now(),
@@ -130,7 +139,7 @@ pub fn connected(state: &mut State, conn: u64, tx: mpsc::Sender<Message>, id: St
     }
     // Until it says what it's for (`device`), nothing is used of it.
     if let Some(s) = &mut state.shared {
-        (s.microphone, s.speakers) = (false, false);
+        (s.microphone, s.speakers, s.camera) = (false, false, false);
     }
     apply(state);
 }
@@ -155,9 +164,9 @@ pub fn text(state: &mut State, conn: u64, text: &str) -> bool {
     let Some(s) = state.shared.as_mut().filter(|s| s.is(conn)) else { return false };
     s.heard = Instant::now();
     match serde_json::from_str::<In>(text) {
-        Ok(In::Device { name, microphone, speakers, opus, sound }) => {
-            tracing::info!("shared device {name:?}: microphone {microphone}, speakers {speakers}");
-            (s.name, s.microphone, s.speakers, s.opus, s.quality) = (name, microphone, speakers, opus, sound);
+        Ok(In::Device { name, microphone, speakers, camera, opus, sound }) => {
+            tracing::info!("shared device {name:?}: microphone {microphone}, speakers {speakers}, camera {camera}");
+            (s.name, s.microphone, s.speakers, s.camera, s.opus, s.quality) = (name, microphone, speakers, camera, opus, sound);
             let told = s.state_now();
             apply(state);
             state.send_json(told);
@@ -169,11 +178,13 @@ pub fn text(state: &mut State, conn: u64, text: &str) -> bool {
     true
 }
 
-/// Sound from the device's microphone. False if `conn` isn't it.
+/// Sound from the device's microphone, or a picture from its camera. False if `conn` isn't it.
 pub fn binary(state: &mut State, conn: u64, data: &[u8]) -> bool {
     let Some(s) = state.shared.as_mut().filter(|s| s.is(conn)) else { return false };
     s.heard = Instant::now();
-    if s.microphone && data.first() == Some(&2)
+    if data.first() == Some(&5) {
+        camera::picture(state, conn, data);
+    } else if s.microphone && data.first() == Some(&2)
         && let Some(a) = state.audio.as_mut() {
         a.mic_data(&data[1..]);
     }
@@ -218,7 +229,8 @@ fn stop_mic(state: &mut State) {
     }
 }
 
-/// Send the sound where it plays now.
+/// Send the sound where it plays now, and take the camera that's used.
 fn apply(state: &mut State) {
     browser::route_sound(state);
+    camera::update(state);
 }

@@ -102,6 +102,7 @@ from the built-in defaults, and the original is kept as `config.toml.bak` (`shel
 | `--xwayland[=BOOL]` | `WEBDE_XWAYLAND` | `session.xwayland` | `true` |
 | | | `session.sharp_x11` | `true` (X11 apps draw at the screen's scale; off: at 1×, enlarged, in new sessions. See [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale)) |
 | `--audio[=BOOL]` | `WEBDE_AUDIO` | `session.audio` | `true` |
+| `--camera[=BOOL]` | `WEBDE_CAMERA` | `session.camera` | `true` ([a camera for apps](meetings.md#the-camera) that shows a browser's; needs PipeWire) |
 | `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
 | `--render-node PATH` | `WEBDE_RENDER_NODE` | `session.render_node` | first `/dev/dri/renderD*` |
 | `--check-damage` | `WEBDE_CHECK_DAMAGE` | `session.check_damage` | off |

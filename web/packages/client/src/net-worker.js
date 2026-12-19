@@ -91,6 +91,25 @@ function post(m, transfer) {
   self.postMessage(m, transfer || []);
 }
 
+/** The camera's pictures waiting to be sent, in bytes: over this (most of a
+ * second) they're dropped up to the next key picture, or they'd come ever
+ * later. */
+const PICTURE_BACKLOG = 200_000;
+let pictureHeld = false;
+
+/** A picture of this device's camera (session/camera.ts). */
+function sendPicture(data) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  const key = new Uint8Array(data, 1, 1)[0] & 1;
+  if (ws.bufferedAmount > PICTURE_BACKLOG || (pictureHeld && !key)) {
+    pictureHeld = true;
+    post({ t: 'picture_held' });
+    return;
+  }
+  pictureHeld = false;
+  ws.send(data);
+}
+
 function send(data) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
 }
@@ -678,6 +697,7 @@ self.onmessage = (e) => {
     case 'connect': connect(m.url); break;
     case 'close': if (ws) ws.close(); break;
     case 'send': send(m.data); break;
+    case 'picture': sendPicture(m.data); break;
     case 'canvas': {
       const w = newWin(m.canvas);
       w.id = m.id;

@@ -208,6 +208,7 @@ file goes.
 | `src/input/` | session | input that takes more than handing it to the app |
 | `src/picture/` | session | windows on their way to the browser |
 | `src/sound/` | session | sound devices, streaming, volumes |
+| `src/feed/` | session | video a browser sends for apps: its camera |
 | `src/services/` | session | what apps get over D-Bus |
 
 ### Used by both
@@ -240,7 +241,7 @@ In `src/server/`:
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
-| `sharing.rs` | devices that share their microphone and speakers (`/share`), and which session uses each |
+| `sharing.rs` | devices that share their microphone, speakers and camera (`/share`), and which session uses each |
 | `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
@@ -263,7 +264,8 @@ In `src/session/`:
 | `browser.rs` | acting on what the page sends: input, window-manager messages, settings |
 | `messages.rs` | those messages, as they arrive (`In`) |
 | `viewers.rs` | who sees what: the desktop's tab, and windows in tabs of their own |
-| `shared.rs` | another device's microphone and speakers, used in this session |
+| `shared.rs` | another device's microphone, speakers and camera, used in this session |
+| `camera.rs` | the session's camera: whose it is, and asking for pictures while an app uses it |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
 | `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
@@ -325,6 +327,12 @@ In `src/picture/`:
 `src/sound/`: `audio.rs` (the session's sound devices and streaming them),
 `opus.rs` (Opus encoding through FFmpeg's libopus), `mixer.rs` (volumes).
 
+### Camera
+
+`src/feed/`: `mod.rs` (a feed: pictures in, apps out), `decode.rs` (decompressing and fitting them,
+with FFmpeg), `node.rs` (the camera in PipeWire, on a thread of its own). Whose camera it is, and
+when it runs: `src/session/camera.rs`.
+
 ### Services
 
 In `src/services/`:
@@ -337,6 +345,7 @@ In `src/services/`:
 | `portal.rs` | WebDE's xdg-desktop-portal backend: its set-up, settings, notifications, keeping the screen on |
 | `portal_files.rs` | its file dialogs (FileChooser) |
 | `portal_shortcuts.rs` | its global shortcuts |
+| `portal_access.rs` | its questions whether an app may do something (Access), and the answers kept for the camera |
 
 ### Web client
 
@@ -360,7 +369,7 @@ In `packages/client/src/`:
 | `session/Session.ts` and its layers | one attached session, built in layers (below) |
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |
-| `session/audio.ts`, `media.ts`, `gamepads.ts` | sound and microphone, media keys, controllers |
+| `session/audio.ts`, `camera.ts`, `media.ts`, `gamepads.ts` | sound and microphone, the camera, media keys, controllers |
 | `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `shortcutFile.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, its list as a file, key codes, streaming settings |
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
 | `base.css` | the styles the library's elements need (canvas, input area, keysink) |
@@ -369,7 +378,7 @@ In `packages/client/src/`:
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `session/ownTab.ts` | a window's own browser tab: its address, going to it |
-| `sharing.ts` | sharing this device's microphone and speakers with a session open elsewhere |
+| `sharing.ts` | sharing this device's microphone, speakers and camera with a session open elsewhere |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |
@@ -390,7 +399,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   Frequent row and keys in `launcher.ts`), the task manager
   (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the quick settings
   (`QuickSettings.tsx`), the status menu (`Status.tsx`), sound and media (`Sound.tsx`;
-  `SoundDevices.tsx`: whose speakers and microphone; `Media.tsx`), sessions, tray and running apps, clock and calendar
+  `SoundDevices.tsx`: whose speakers, microphone and camera; `Media.tsx`), sessions, tray and running apps, clock and calendar
 - `windows/`: one session's windows (`SessionDesktop.tsx`), their frames and popups
   (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), a window's own browser tab and the offer of one
   (`OwnTab.tsx`), virtual desktops
@@ -403,7 +412,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   `paint.ts` draws the shell's own parts of it), and the editor (`Editor.tsx`), its marks
   and undo as data (`marks.ts`) and how they're drawn (`draw.ts`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
-  shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts)
+  shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
+  the like (`AccessRequests.tsx`)
 - `share/`: the page that shares this device (`/?share`), without a session in it
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search

@@ -90,7 +90,7 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 | `POST /api/sessions/<id>/preview` | a still of its desktop (a WebP, PNG or JPEG image, at most 256 KB), from the page showing it: every 30 s, and when it stops showing it. Kept in memory until the session ends |
 | `GET /api/sessions/<id>/preview` | that still (404 without one) |
 | `GET /api/sessions/usage` | `{usage: {<id>: {rss_kb, cpu, processes}}}`: what each session's compositor and apps use together. `cpu`: % of the whole machine since the last time it was asked, within 30 s; null otherwise. It reads every process, so the Sessions list asks for it only while it's open |
-| `POST /api/shared-devices/<id>/use {session, microphone, speakers}` | use another device's [microphone and speakers](sound.md#from-another-device) in a session, each true or false; neither: stop using it. 409 when it isn't shared (any more) or another session uses it, 404 without the session |
+| `POST /api/shared-devices/<id>/use {session, microphone, speakers, camera}` | use another device's [microphone, speakers and camera](sound.md#from-another-device) in a session, each true or false; none: stop using it. 409 when it isn't shared (any more) or another session uses it, 404 without the session |
 | `POST /api/host-apps/close {names}` | ask single-instance apps outside WebDE to quit (`GET /api/sessions` lists them as `host_apps`) |
 
 `GET /api/sessions` answers
@@ -107,14 +107,14 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 - `restorable`: stopped sessions with a saved layout, newest first:
   `{id, name, saved, mobile, apps}`.
 - `build`: the server's [build ID](../guide/logs.md#which-build).
-- `shared_devices`: devices sharing their microphone or speakers now:
-  `{id, name, this_device, microphone, speakers, used_by}`. `used_by`: the session using it,
+- `shared_devices`: devices sharing their microphone, speakers or camera now:
+  `{id, name, this_device, microphone, speakers, camera, used_by}`. `used_by`: the session using it,
   `{id, name}`, or null.
 - `server_start`: different each time the server starts.
 
 The session's desktop is the WebSocket `/s/<session id>`, proxied to the session's socket: see
-[Wire protocol](wire-protocol.md). The WebSocket `/share` is for a device that shares its microphone
-and speakers: see [its messages](wire-protocol.md#a-device-that-shares-its-sound). `/` connects to the oldest session. The server's own requests to
+[Wire protocol](wire-protocol.md). The WebSocket `/share` is for a device that shares its microphone,
+speakers or camera: see [its messages](wire-protocol.md#a-device-that-shares-its-own). `/` connects to the oldest session. The server's own requests to
 a session (closing apps) use its socket's `/.webde-control` WebSocket, which pages can't reach.
 
 ## Settings

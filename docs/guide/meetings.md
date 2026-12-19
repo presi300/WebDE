@@ -1,37 +1,63 @@
-# Another device's microphone and speakers
+# Meetings: another device's camera, microphone and speakers
 
-Use a laptop's microphone and speakers, or the earbuds connected to it, in a session that's open on
-your desktop computer: for a meeting, for example.
+Use a laptop's camera, microphone and speakers, or the earbuds connected to it, in a session that's
+open on your desktop computer: for a meeting, for example. This page also covers the camera of the
+device you're on, and what apps need to see one.
 
 ## Share the device
 
 1. On the laptop, open WebDE and log in. In the list of sessions, click **Share this device**. (If a
    session is open there: Settings → Sound → **Share with another device**.)
-2. Give it a name, and choose what it shares: the microphone, the speakers, or both, and which ones.
-   Earbuds connected to the laptop are in these lists too.
-3. Click **Start sharing**, and allow the microphone if the browser asks.
+2. Give it a name, and choose what it shares: the microphone, the speakers and the camera, and which
+   ones. Earbuds connected to the laptop are in these lists too.
+3. Click **Start sharing**, and allow the microphone and the camera if the browser asks.
 
 Nothing is recorded yet. The page says when a session uses the device, and which one. Keep it open:
 closing it stops sharing. Another tab or app may be in front of it.
 
-The microphone needs [HTTPS](other-devices.md), as always.
+The microphone and the camera need [HTTPS](other-devices.md), as always.
 
 ## Use it in a session
 
 On the desktop computer, open the sound menu in the taskbar or Settings → Sound. The laptop is at the
 top: **Use** takes everything it shares, and **Stop using** gives it back.
 
-**Speakers** and **Microphone** below it can be changed one by one: **This device**, the laptop, or
-**Off**. Keep both on the same device if you can. Otherwise the microphone may pick up what the
-speakers play, and the others in the meeting hear an echo.
+**Speakers**, **Microphone** and **Camera** below it can be changed one by one: **This device**, the
+laptop, or **Off**. Keep the speakers and the microphone on the same device if you can. Otherwise the
+microphone may pick up what the speakers play, and the others in the meeting hear an echo.
 
-While a microphone is on, the taskbar says **Microphone on**.
+While a microphone is on, the taskbar says **Microphone on**; while an app uses the camera,
+**Camera on**.
+
+## The camera
+
+Every session has one camera for apps, called **WebDE camera**. It shows what you chose under
+**Camera**, also when you change that during a meeting, and black when it's **Off**. The chosen
+camera only runs while an app uses it.
+
+The first time an app wants it, WebDE asks whether it may. The answer is kept: Settings → Sound lists
+the **Apps that asked for the camera**, and **Ask again** there forgets one's answer. Apps that don't
+say who they are, such as browsers that aren't Flatpaks, share one answer; the browser's own question
+for each website comes on top.
+
+### What apps need
+
+The camera is a PipeWire one, so it needs PipeWire and xdg-desktop-portal on the server, and an app
+that can use such cameras:
+
+| App | What to do |
+|---|---|
+| Chromium, Chrome, Brave, Edge, Vivaldi | nothing: WebDE starts them with the setting it takes (`--enable-features=WebRtcPipeWireCamera`). One that was running already has to be started again |
+| Firefox | open `about:config`, set `media.webrtc.camera.allow-pipewire` to `true`, and restart it |
+| other apps that use the camera portal | nothing |
+| Electron apps (Discord, Slack) | not tested; Chromium's setting may work when you start them with it |
+| apps that open `/dev/video0` themselves | they don't see it |
 
 ## When the connection is lost
 
-If the laptop goes to sleep or loses its network, the sound comes back to the desktop computer and
-the microphone goes **off**. A notice says so, and has a button to use the desktop's own microphone.
-If the laptop is back within a minute, it's used again as before.
+If the laptop goes to sleep or loses its network, the sound comes back to the desktop computer, and
+the microphone and the camera go **off**. A notice says so, and has a button to use the desktop's own
+microphone. If the laptop is back within a minute, it's used again as before.
 
 ## Good to know
 
@@ -39,5 +65,5 @@ If the laptop is back within a minute, it's used again as before.
 - The laptop plays everything the session plays, not only the meeting.
 - Bluetooth earbuds play in lower quality while their microphone is on. That's Bluetooth, not
   WebDE: use the laptop's own microphone with the earbuds to avoid it.
-- The sound takes [two trips](../reference/sound.md#from-another-device): from the server to the
-  laptop and back. On a home network you won't notice.
+- Sound and picture take [two trips](../reference/sound.md#from-another-device): from the server to
+  the laptop and back. On a home network you won't notice.

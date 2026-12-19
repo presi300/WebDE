@@ -1,11 +1,12 @@
-// Settings → Sound: the session's mixer, this browser's speakers and
-// microphone, and the defaults.
+// Settings → Sound: the session's mixer, this browser's speakers,
+// microphone and camera, and the defaults.
 
 import { useEffect, useState } from 'react';
-import { audioDevices, devicePrefs, kiosk, saveDevicePrefs, type DevicePrefs } from '@webde/client';
+import { audioDevices, canSendCamera, devicePrefs, kiosk, saveDevicePrefs, type DevicePrefs, type Devices } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, Select, Toggle } from '../../kit';
 import { Mixer } from '../bar/Sound';
+import { appLabel, useApps } from '../dialogs/AppShortcuts';
 import { shareAddress } from '../share/Share';
 import { serverToggle, useLabel } from './controls';
 import type { SettingDef } from './model';
@@ -15,13 +16,13 @@ import { useSession } from './state';
 function useDevices() {
   const s = useSession();
   useEmitter(s);
-  const [devices, setDevices] = useState<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }>({ inputs: [], outputs: [] });
+  const [devices, setDevices] = useState<Devices>({ inputs: [], outputs: [], cameras: [], hasCamera: false });
   useEffect(() => {
     const load = () => audioDevices().then(setDevices);
     load();
     navigator.mediaDevices?.addEventListener?.('devicechange', load);
     return () => navigator.mediaDevices?.removeEventListener?.('devicechange', load);
-  }, [s.mic.on]);
+  }, [s.mic.on, s.camera.on]);
   return devices;
 }
 
@@ -53,6 +54,33 @@ function Microphone() {
     onChange={(v) => update({ input: v }, true)} />;
 }
 
+function CameraChoice() {
+  const s = useSession();
+  const { cameras } = useDevices();
+  const [prefs, update] = usePrefs();
+  return <Select value={prefs.camera} label={useLabel()} options={[['', 'System default'], ...cameras.map((d, i) => [d.deviceId, deviceName(d, i, 'Camera')] as const)]}
+    onChange={(v) => { update({ camera: v }); s.restartCamera(); }} />;
+}
+
+/** The apps that asked for the camera, and the answer they got. */
+function CameraApps() {
+  const s = useSession();
+  useEmitter(s);
+  const apps = useApps();
+  useEffect(() => { s.askCameraApps(); }, [s]);
+  if (!s.cameraApps?.length) return <p className="k-weak">No app has asked yet.</p>;
+  return (
+    <div className="camera-apps">
+      {s.cameraApps.map((a) => (
+        <div key={a.app} className="access-choice">
+          <span>{a.app ? appLabel(a.app, apps) : 'Apps without a name'}<small className="k-weak">{a.allowed ? 'Allowed' : 'Not allowed'}</small></span>
+          <Button size="sm" onClick={() => s.askCameraApps(a.app)}>Ask again</Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const processing = (key: 'echoCancellation' | 'noiseSuppression' | 'autoGainControl') => function Processing() {
   const [prefs, update] = usePrefs();
   return <Toggle value={prefs[key]} label={useLabel()} onChange={(v) => update({ [key]: v }, true)} />;
@@ -82,6 +110,10 @@ export const sound: SettingDef[] = [
     description: 'Device names appear once you allow microphone access.', words: 'mic input audio device', Control: Microphone,
   },
   {
+    id: 'sound.camera', section: 'sound', group: 'This device', scope: 'browser', label: 'Camera',
+    description: 'Device names appear once you allow camera access.', words: 'webcam video meeting', when: () => canSendCamera(), Control: CameraChoice,
+  },
+  {
     id: 'sound.echoCancellation', section: 'sound', group: 'This device', scope: 'browser', label: 'Echo cancellation',
     description: 'Stops the speakers from echoing into the microphone. Not needed with headphones.', words: 'mic microphone', Control: processing('echoCancellation'),
   },
@@ -95,13 +127,22 @@ export const sound: SettingDef[] = [
   },
   {
     id: 'sound.share', section: 'sound', group: 'This device', scope: 'browser', label: 'Share with another device',
-    description: 'Use this device’s microphone and speakers in a session that’s open on another device.', words: 'meeting call remote laptop headset earbuds bluetooth',
+    description: 'Use this device’s microphone, speakers and camera in a session that’s open on another device.', words: 'meeting call remote laptop headset earbuds bluetooth',
     when: () => !kiosk, Control: ShareDevice,
   },
   {
     id: 'session.audio', section: 'sound', group: 'Sessions', label: 'Sound in sessions',
     description: 'A virtual speaker and microphone in each new session.', words: 'audio pulseaudio pipewire',
     ...serverToggle('session.audio'),
+  },
+  {
+    id: 'session.camera', section: 'sound', group: 'Sessions', label: 'Camera in sessions',
+    description: 'Apps in each new session see a camera: yours, or another device’s. Needs PipeWire.', words: 'webcam video pipewire meeting',
+    ...serverToggle('session.camera'),
+  },
+  {
+    id: 'sound.cameraApps', section: 'sound', group: 'Sessions', scope: 'session', layout: 'stacked', label: 'Apps that asked for the camera',
+    description: '“Ask again” forgets the answer.', words: 'webcam permission allow privacy portal', Control: CameraApps,
   },
   {
     id: 'browser.sound', section: 'sound', group: 'Defaults for other browsers', advanced: true, label: 'Play sound',

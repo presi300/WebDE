@@ -199,9 +199,10 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Sessions' quick stats, who has each open, and a still of each | `api.sessionUsage`; `viewers` and `preview_at` in `manager.list`; `manager.onLeave` (just before a session stops being shown), `session.desktopElement`, `sendPreview`, `previewUrl` | `components/bar/Sessions.tsx`, `components/windows/stills.ts` |
 | Apps' windows grouped by app, with stills | `session.appWindows`, `focus`, `minimize`, `close` | `components/bar/TaskManager.tsx`, `apps.tsx`, `components/windows/thumb.tsx` |
 | Apps' global shortcuts (GlobalShortcuts portal) | `session.appShortcuts`, `shortcutRequests`, `appShortcutsDone`, `setAppShortcut`, `forgetAppShortcuts`; the library catches the keys; `fromXdgTrigger` for an app's suggested keys | `components/dialogs/AppShortcuts.tsx` |
+| Whether an app may use the camera (Access portal). Without it, apps that ask wait for ever | `session.accessRequests`, `accessDone` (`null`: no answer); the answers kept: `askCameraApps`, `cameraApps` | `components/dialogs/AccessRequests.tsx`, `components/settings/sound.tsx` |
 | Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/windows/WindowSwitcher.tsx` |
 | Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/bar/Sound.tsx` |
-| Whose speakers and microphone: this device's, another's, or off | `session.place`, `setPlace`, `useShared`, `shared`; `manager.sharedDevices` | `components/bar/SoundDevices.tsx` |
+| Whose speakers, microphone and camera: this device's, another's, or off | `session.place`, `setPlace`, `useShared`, `shared`; `cameraAvailable`, `cameraUsed`, `canSendCamera`; `manager.sharedDevices` | `components/bar/SoundDevices.tsx` |
 | Sharing this device's with a session elsewhere | `sharing` (`start`, `stop`, `set`, `state`, `use`; an emitter), on a page that attaches no session | `components/share/Share.tsx` |
 | Media players | `session.media`, `mediaAction` | `components/bar/Media.tsx` |
 | Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |

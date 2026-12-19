@@ -143,11 +143,11 @@ export interface MixerStream extends MixerLevel {
   corked: boolean;
 }
 
-/** Another device whose microphone and speakers the session uses. 'lost':
+/** Another device whose microphone, speakers or camera the session uses. 'lost':
  * its connection was, and it may come back. */
 export interface SharedUse extends SharedParts { id: string; name: string; state: 'on' | 'lost' }
 
-/** Where the session's sound plays, or its microphone is: this device, none,
+/** Where the session's sound plays, or its microphone or camera is: this device, none,
  * or a shared device's id. */
 export type SoundPlace = 'here' | 'off' | (string & {});
 
@@ -185,6 +185,24 @@ export interface AppShortcutsRequest {
   id: number;
   app: string;
   shortcuts: { id: string; description: string; preferred: string; keys: string | null }[];
+}
+
+/** A question for the user whether an app may do something (the Access
+ * portal), such as using the camera. */
+export interface AccessRequest {
+  id: number;
+  /** Its id, as in AppShortcuts ("": the portal can't name it). */
+  app: string;
+  /** In the portal's words. */
+  title: string;
+  subtitle: string;
+  body: string;
+  /** It's about the camera. */
+  camera: boolean;
+  /** The buttons' words ("": the usual ones). */
+  allow: string;
+  deny: string;
+  choices: { id: string; label: string; options: [string, string][]; default: string }[];
 }
 
 export interface FileDialogReq {

@@ -49,10 +49,53 @@ pub const ENV_REMOVE: &[&str] = &[
     "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "BAMF_DESKTOP_FILE_HINT", "DBUS_SESSION_BUS_PID",
 ];
 
+/// Browsers built on Chromium, by their program or Flatpak id.
+const CHROMIUMS: &[&str] = &[
+    "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable", "chrome",
+    "brave", "brave-browser", "vivaldi", "vivaldi-stable", "microsoft-edge", "microsoft-edge-stable", "opera", "ungoogled-chromium", "helium",
+    "org.chromium.Chromium", "com.google.Chrome", "com.brave.Browser", "com.vivaldi.Vivaldi", "com.microsoft.Edge", "com.opera.Opera",
+    "io.github.ungoogled_software.ungoogled_chromium",
+];
+
+/// Chromium finds PipeWire's cameras, and so the session's, only when told
+/// to (as of version 158). Firefox has a setting for it, on by itself where
+/// the distribution chose so.
+fn with_camera(cmd: &str, nixos_wayland: bool) -> String {
+    const FEATURE: &str = "WebRtcPipeWireCamera";
+    const SWITCH: &str = "--enable-features=";
+    // Where a program's name ends, if it's a browser's. `first`: the next
+    // word is a program (not one of its arguments, as in `man chromium`).
+    let (mut start, mut first, mut flatpak) = (0, true, false);
+    let browser = cmd.split_inclusive(char::is_whitespace).find_map(|part| {
+        let word = part.trim_end();
+        let end = start + word.len();
+        start += part.len();
+        let name = word.trim_matches(['"', '\'']).rsplit('/').next().unwrap_or_default();
+        if first && CHROMIUMS.contains(&name) {
+            return Some(end);
+        }
+        flatpak = (flatpak && first) || (first && name == "flatpak");
+        first = matches!(word, "&&" | "||" | ";" | "") && (first || !word.is_empty())
+            || first && (flatpak && (name == "flatpak" || word == "run" || word.starts_with('-')) || matches!(name, "env" | "exec") || (word.contains('=') && !word.starts_with('-')));
+        None
+    });
+    let Some(end) = browser.filter(|_| !cmd.contains(FEATURE)) else { return cmd.into() };
+    // Only the last such switch counts.
+    if let Some(i) = cmd.rfind(SWITCH).filter(|i| *i > end) {
+        let at = i + SWITCH.len();
+        let quote = cmd[at..].chars().next().filter(|c| matches!(c, '"' | '\'')).map_or(0, char::len_utf8);
+        return format!("{}{FEATURE},{}", &cmd[..at + quote], &cmd[at + quote..]);
+    }
+    // NixOS's wrapper gives one of its own, which ours would replace.
+    let more = if nixos_wayland { ",WaylandWindowDecorations" } else { "" };
+    format!("{} {SWITCH}{FEATURE}{more}{}", &cmd[..end], &cmd[end..])
+}
+
 pub fn spawn_app(state: &State, cmd: &str) {
     tracing::info!("spawning {cmd:?}");
     let mut command = std::process::Command::new("sh");
-    command.arg("-c").arg(cmd);
+    let nixos_wayland = std::env::var_os("NIXOS_OZONE_WL").is_some_and(|v| !v.is_empty());
+    command.arg("-c").arg(if state.config.session.camera { with_camera(cmd, nixos_wayland) } else { cmd.into() });
     for var in ENV_REMOVE {
         command.env_remove(var);
     }
@@ -87,6 +130,26 @@ pub fn spawn_app(state: &State, cmd: &str) {
         Err(e) => {
             tracing::warn!("can't start {cmd:?}: {e}");
             state.error_to_page(format!("Couldn't start {cmd}: {e}"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_camera;
+
+    #[test]
+    fn chromium_browsers_look_for_the_camera() {
+        let f = |c: &str| with_camera(c, false);
+        assert_eq!(f("chromium"), "chromium --enable-features=WebRtcPipeWireCamera");
+        assert_eq!(f("/opt/google/chrome/chrome --new-window https://a.b"), "/opt/google/chrome/chrome --enable-features=WebRtcPipeWireCamera --new-window https://a.b");
+        assert_eq!(f("flatpak run --branch=stable com.google.Chrome @@u @@"), "flatpak run --branch=stable com.google.Chrome --enable-features=WebRtcPipeWireCamera @@u @@");
+        assert_eq!(f("chromium --enable-features=A,B x"), "chromium --enable-features=WebRtcPipeWireCamera,A,B x");
+        assert_eq!(f("chromium --enable-features='A B'"), "chromium --enable-features='WebRtcPipeWireCamera,A B'");
+        assert_eq!(f("mkdir -p \"$HOME/x\" && A=b chromium --user-data-dir=x"), "mkdir -p \"$HOME/x\" && A=b chromium --enable-features=WebRtcPipeWireCamera --user-data-dir=x");
+        assert_eq!(with_camera("brave", true), "brave --enable-features=WebRtcPipeWireCamera,WaylandWindowDecorations");
+        for other in ["firefox", "foot -e man chromium", "man chromium", "flatpak install com.google.Chrome", "chromium --enable-features=WebRtcPipeWireCamera", "", "  "] {
+            assert_eq!(f(other), other);
         }
     }
 }

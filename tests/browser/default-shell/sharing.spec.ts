@@ -43,7 +43,7 @@ test('a laptop’s microphone and speakers, used on the desktop', async ({ deskt
   await desktop.openQuickSettings();
   await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
   const offer = desktop.quickSettings.locator('.share-offer');
-  await expect(offer).toContainText('Shares its microphone and speakers');
+  await expect(offer).toContainText('Shares its microphone, speakers and camera');
   await offer.getByRole('button', { name: 'Use' }).click();
   const speakers = desktop.quickSettings.getByLabel('Speakers used'), mic = desktop.quickSettings.getByLabel('Microphone used');
   await expect(speakers.locator('option:checked')).toHaveText('Laptop');

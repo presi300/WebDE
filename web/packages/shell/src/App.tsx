@@ -118,7 +118,7 @@ function SessionPicker() {
     <MessageCard icon={Layers} title="Choose a session" soft className="picker">
       <p>Sessions keep running on the server while no tab shows them. Open one here, or start a new one.</p>
       <SessionList big />
-      <Button variant="plain" icon={Laptop} className="picker-share" title="Its microphone and speakers, for a session on another device" onClick={() => { location.href = shareAddress(); }}>Share this device</Button>
+      <Button variant="plain" icon={Laptop} className="picker-share" title="Its microphone, speakers and camera, for a session on another device" onClick={() => { location.href = shareAddress(); }}>Share this device</Button>
     </MessageCard>
   );
 }

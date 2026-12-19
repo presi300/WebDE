@@ -21,6 +21,7 @@ header gets a new file.
 | a kind of input device | `src/input/` |
 | how windows are drawn, encoded or sent | `src/picture/` |
 | sound | `src/sound/` |
+| video from a browser for apps | `src/feed/` |
 | something apps reach over D-Bus | `src/services/` |
 | the life of a session: its apps, saving, recovery | `src/session/` |
 | something both the server and the sessions use | `src/`, next to `main.rs` (nothing else goes there) |

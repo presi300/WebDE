@@ -8,6 +8,7 @@ import { Emitter, toasts } from '../store';
 import { reportError } from '../log';
 import { api, LoginNeeded } from '../api';
 import { Mic, Player, audioPref } from './audio';
+import { Camera } from './camera';
 import { effectiveStreamPrefs } from './prefs';
 import type { NetStats, Status, Win } from './types';
 
@@ -53,6 +54,7 @@ export abstract class Connection extends Emitter {
   ownWindow: number | null;
   readonly player = new Player();
   readonly mic = new Mic();
+  readonly camera = new Camera();
 
   protected worker: Worker;
   protected connected = false;
@@ -110,6 +112,12 @@ export abstract class Connection extends Emitter {
     if (this.connected) this.worker.postMessage({ t: 'send', data: bytes.buffer }, [bytes.buffer]);
   }
 
+  /** A picture of the camera. (Held up in the worker: it says so.) */
+  protected sendPicture(bytes: Uint8Array): boolean {
+    if (this.connected) this.worker.postMessage({ t: 'picture', data: bytes.buffer }, [bytes.buffer]);
+    return this.connected;
+  }
+
   /** Resolves once the socket's send buffer has drained (for uploads). */
   protected drained(): Promise<void> {
     const n = ++this.drainSeq;
@@ -121,6 +129,7 @@ export abstract class Connection extends Emitter {
 
   private onWorker(m: any) {
     switch (m.t) {
+      case 'picture_held': this.camera.key(); break;
       case 'open': {
         const lost = this.lostFor();
         this.lostSince = null;

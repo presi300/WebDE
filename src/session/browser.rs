@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::shared;
+use crate::session::{camera, shared};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::web::{Page, WebEvent};
@@ -92,6 +92,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             if let Some(d) = &state.shared {
                 state.send_json(d.state_now());
             }
+            camera::tell_page(state);
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::Refresh);
             }
@@ -126,6 +127,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 Some(i) => state.own_tab_closed(i),
                 None => {
                     state.desk.web = None;
+                    camera::offer(state, None);
                     state.tell_tabs_of_desktop();
                 }
             }
@@ -145,6 +147,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                         a.mic_data(&data[1..]);
                     }
                 }
+                Some(5) => camera::picture(state, conn, &data),
                 // u8 kind=3 | u32 file index | bytes: a dropped file.
                 Some(3) => state.browser_drop_data(&data[1..]),
                 _ => {}
@@ -384,6 +387,16 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
         In::AppShortcutsDone { id, shortcuts } => {
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::ShortcutsDone { id, reply: shortcuts });
+            }
+        }
+        In::AccessDone { id, allow, choices } => {
+            if let Some(p) = &state.portal {
+                p.send(crate::services::portal::Cmd::AccessDone { id, reply: json!({"allow": allow, "choices": choices}) });
+            }
+        }
+        In::CameraApps { forget } => {
+            if let Some(p) = &state.portal {
+                p.send(crate::services::portal::Cmd::CameraApps { forget });
             }
         }
         In::AppShortcut { app, id, pressed } => {
@@ -687,6 +700,13 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             if !shared_mic(state)
                 && let Some(a) = state.audio.as_mut() {
                 a.mic_stop();
+            }
+        }
+        // (Only the desktop's page has the controls.)
+        In::Camera { on } => {
+            let conn = state.desk.web.as_ref().map(|(c, _)| *c);
+            if who.is_none() {
+                camera::offer(state, conn.filter(|_| on));
             }
         }
         In::Volume(set) => {

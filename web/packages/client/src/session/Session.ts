@@ -23,10 +23,11 @@
 // Types are in types.ts; page helpers (the keysink…) in page.ts.
 
 import { api } from '../api';
-import type { SharedParts } from '../sharing';
+import { named, type SharedParts } from '../sharing';
 import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
+import { canSendCamera, openCamera } from './camera';
 import { look } from '../look';
 import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
@@ -34,7 +35,7 @@ import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
 import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
-import { TITLEBAR_H, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
+import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
   type RunningApp, type SharedUse, type SoundPlace, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
@@ -52,6 +53,9 @@ const NOTIFICATION_TIME = 6000;
 /** A choice of a shared device shows at once; if the device hasn't
  * connected this long after, what's really used shows again. */
 const SHARED_WAIT = 5000;
+/** An app has used the camera this long, and none is chosen: said so. (Some
+ * only look whether there is one.) */
+const CAMERA_OFF_AFTER = 1000;
 /** Cursor size when the theme doesn't say. */
 const DEFAULT_CURSOR_SIZE = 24;
 
@@ -92,7 +96,20 @@ export class Session extends Keyboard {
   mediaAt = 0;
   /** Volumes of the session's sound output, microphone and app streams. */
   mixer: MixerState | null = null;
-  /** Another device's microphone and speakers, used by this session. */
+  /** Apps see a camera here (the session has PipeWire). */
+  cameraAvailable = false;
+  /** An app uses the camera now. */
+  cameraUsed = false;
+  /** This device's camera is the session's: its pictures are sent while an
+   * app uses it. */
+  private cameraHere = false;
+  private cameraTimer = 0;
+  /** Questions whether an app may do something, waiting for the user. */
+  accessRequests: AccessRequest[] = [];
+  /** Apps the user let use the camera, or didn't (once asked for, see
+   * askCameraApps). */
+  cameraApps: { app: string; allowed: boolean }[] | null = null;
+  /** Another device's microphone, speakers and camera, used by this session. */
   shared: SharedUse | null = null;
   /** What was chosen of one, until the session says it's so. */
   private asked: ({ id: string } & SharedParts) | null = null;
@@ -134,6 +151,8 @@ export class Session extends Keyboard {
     this.worker.postMessage({ t: 'close' });
     this.worker.terminate();
     this.mic.stop();
+    this.camera.stop();
+    clearTimeout(this.cameraTimer);
     this.player.close();
     this.dnd.icon.remove();
     this.stopDesktop();
@@ -188,6 +207,9 @@ export class Session extends Keyboard {
         if (this.appsWatchers) this.send({ t: 'list_apps' });
         this.sendAppearance();
         this.mic.stop();
+        this.camera.stop();
+        this.cameraHere = false;
+        this.accessRequests = [];
         this.shared = null;
         if (this.isActive) this.startAudio();
         break;
@@ -278,6 +300,11 @@ export class Session extends Keyboard {
       case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { session: this.id, cmd: m.cmd, code: m.code, secs: m.secs } })); break;
       case 'mixer': this.mixer = { output: m.output, input: m.input, apps: m.apps || [], recording: m.recording || [] }; this.changed(); break;
       case 'shared': this.onShared(m); break;
+      case 'camera': this.sendCamera(m.on); break;
+      case 'camera_state': this.onCameraState(m); break;
+      case 'camera_apps': this.cameraApps = m.apps; this.changed(); break;
+      case 'access': this.accessRequests = [...this.accessRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
+      case 'access_close': this.accessRequests = this.accessRequests.filter((r) => r.id !== m.id); this.changed(); break;
       case 'media': this.media = m.players; this.mediaAt = performance.now(); this.changed(); syncMediaSession(); break;
       case 'tray_menu': this.trayMenuWaiters.get(m.id)?.(m.items); this.trayMenuWaiters.delete(m.id); break;
       case 'apps_running': this.apps = m.apps; this.changed(); break;
@@ -316,6 +343,20 @@ export class Session extends Keyboard {
     this.shortcutRequests = this.shortcutRequests.filter((r) => r.id !== id);
     this.send({ t: 'app_shortcuts_done', id, shortcuts });
     this.changed();
+  }
+
+  /** Answer whether an app may do something; null: not now (it's asked
+   * again next time). */
+  accessDone(id: number, allow: boolean | null, choices: Record<string, string> = {}) {
+    this.accessRequests = this.accessRequests.filter((r) => r.id !== id);
+    this.send({ t: 'access_done', id, ...(allow === null ? {} : { allow, choices }) });
+    this.changed();
+  }
+
+  /** Ask for `cameraApps`; `forget` an app's answer first, so it's asked
+   * again next time. */
+  askCameraApps(forget?: string) {
+    this.send({ t: 'camera_apps', ...(forget === undefined ? {} : { forget }) });
   }
 
   /** Press and let go of keys (`KeyboardEvent.code`s, in order) in window
@@ -400,11 +441,11 @@ export class Session extends Keyboard {
     this.changed();
   }
 
-  /** Whose microphone and speakers the session uses. */
+  /** Whose microphone, speakers and camera the session uses. */
   place(part: keyof SharedParts): SoundPlace {
     const d = this.sharedNow();
     if (d?.[part]) return d.id;
-    return (part === 'microphone' ? this.mic.on : audioPref.on) ? 'here' : 'off';
+    return (part === 'microphone' ? this.mic.on : part === 'camera' ? this.cameraHere : audioPref.on) ? 'here' : 'off';
   }
 
   /** The shared device used now, or chosen just now. */
@@ -412,23 +453,64 @@ export class Session extends Keyboard {
     return this.asked ?? (this.shared?.state === 'on' ? this.shared : null);
   }
 
-  /** Choose whose microphone or speakers to use. */
+  /** Choose whose microphone, speakers or camera to use. */
   async setPlace(part: keyof SharedParts, place: SoundPlace) {
     if (place === this.place(part)) return;
     // Lost, and maybe coming back: what it's to go on with then.
     const now = this.sharedNow() ?? this.shared;
     if (place !== 'here' && place !== 'off') {
       const kept = now?.id === place ? now : null;
-      await this.useShared(place, { microphone: !!kept?.microphone, speakers: !!kept?.speakers, [part]: true });
+      await this.useShared(place, { microphone: !!kept?.microphone, speakers: !!kept?.speakers, camera: !!kept?.camera, [part]: true });
       return;
     }
-    if (now?.[part]) await this.useShared(now.id, { microphone: now.microphone, speakers: now.speakers, [part]: false });
+    if (now?.[part]) await this.useShared(now.id, { microphone: now.microphone, speakers: now.speakers, camera: now.camera, [part]: false });
     if (part === 'microphone') {
       if (this.mic.on !== (place === 'here')) await this.toggleMic();
-    } else if (audioPref.on !== (place === 'here')) await this.toggleAudio();
+    } else if (part === 'camera') await this.setCamera(place === 'here');
+    else if (audioPref.on !== (place === 'here')) await this.toggleAudio();
   }
 
-  /** Use a shared device's microphone and speakers (neither: stop using it). */
+  /** This device's camera for the session's apps, or not. */
+  private async setCamera(on: boolean) {
+    if (on) {
+      // The browser asks now, not in the middle of a meeting.
+      try { (await openCamera()).getTracks().forEach((t) => t.stop()); } catch (e) { this.cameraFailed(e); return; }
+    }
+    this.cameraHere = on;
+    if (!on) this.camera.stop();
+    this.send({ t: 'camera', on });
+    this.changed();
+  }
+
+  /** The session wants this device's pictures from now on, or not. */
+  private sendCamera(on: boolean) {
+    if (on && this.cameraHere) this.camera.start((msg) => this.sendPicture(msg), (e) => { this.setCamera(false); this.cameraFailed(e); });
+    else this.camera.stop();
+  }
+
+  private cameraFailed(e: any) {
+    toasts.show(`The camera isn’t available: ${e?.message || e}`, 8000, 'critical');
+  }
+
+  /** Another camera was chosen in the settings. */
+  restartCamera() {
+    if (!this.camera.on) return;
+    this.camera.stop();
+    this.sendCamera(true);
+  }
+
+  private onCameraState(m: { available: boolean; used: boolean }) {
+    this.cameraAvailable = m.available;
+    this.cameraUsed = m.used;
+    clearTimeout(this.cameraTimer);
+    const off = () => this.cameraUsed && this.place('camera') === 'off';
+    if (off()) this.cameraTimer = window.setTimeout(() => {
+      if (off()) toasts.show('An app uses the camera, but none is chosen.', 15000, 'warning', canSendCamera() ? { label: 'Use this device’s camera', run: () => { this.setPlace('camera', 'here'); } } : undefined);
+    }, CAMERA_OFF_AFTER);
+    this.changed();
+  }
+
+  /** Use a shared device's microphone, speakers and camera (none: stop using it). */
   async useShared(id: string, parts: SharedParts) {
     this.asked = { id, ...parts };
     clearTimeout(this.askedTimer);
@@ -445,16 +527,17 @@ export class Session extends Keyboard {
 
   private onShared(m: { state: 'on' | 'lost' | 'off' } & Omit<SharedUse, 'state'>) {
     const before = this.shared, asked = this.asked;
-    const { id, name, microphone, speakers, state } = m;
-    this.shared = state === 'off' ? null : { id, name, microphone, speakers, state };
+    const { id, name, microphone, speakers, camera, state } = m;
+    this.shared = state === 'off' ? null : { id, name, microphone, speakers, camera, state };
     // (Not on the way to what was chosen, as when changing devices.)
-    if (!asked || state !== 'on' || (asked.id === id && asked.microphone === microphone && asked.speakers === speakers)) this.asked = state === 'off' && asked && asked.id !== id ? asked : null;
+    if (!asked || state !== 'on' || (asked.id === id && asked.microphone === microphone && asked.speakers === speakers && asked.camera === camera)) this.asked = state === 'off' && asked && asked.id !== id ? asked : null;
     if (state === 'on') {
       // Its microphone instead of this one's: both would be mixed up.
       if (microphone && this.mic.on) this.mic.stop();
+      if (camera && this.cameraHere) this.setCamera(false);
       if (before?.state === 'lost') toasts.show(`${name} is connected again.`, 4000, 'ok');
     } else if (before?.state === 'on' && !asked) {
-      const lost = [...(speakers ? [audioPref.on ? 'Sound plays on this device again.' : 'Sound is off.'] : []), ...(microphone ? ['The microphone is off.'] : [])].join(' ');
+      const lost = [...(speakers ? [audioPref.on ? 'Sound plays on this device again.' : 'Sound is off.'] : []), ...(microphone || camera ? [`The ${named({ microphone, camera })} ${microphone && camera ? 'are' : 'is'} off.`] : [])].join(' ');
       const own = microphone && navigator.mediaDevices ? { label: 'Use this device’s microphone', run: () => { this.setPlace('microphone', 'here'); } } : undefined;
       toasts.show(`${state === 'lost' ? `Lost the connection to ${name}.` : `${name} stopped sharing.`} ${lost}`, 15000, 'warning', own);
     }
