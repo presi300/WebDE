@@ -1,0 +1,83 @@
+# Input and clipboard
+
+How the browser's keyboard, mouse, touch, pens and clipboard reach apps, with drag and drop, input
+methods and pointer lock. Controllers have [a page of their own](../guide/controllers.md).
+
+## Keyboard layout
+
+Keys are sent as physical key codes and translated by the host's keymap, so set the layout of the
+browser's machine (Settings → Displays & input → Keyboard layout for apps, or `--xkb-layout de`,
+`--xkb-variant`, `--xkb-options`). Xwayland uses the same keymap.
+
+## Input methods
+
+This is for input methods (IME; the protocol is `text-input-v3`). When the focused app takes text
+input, the browser's input method (CJK, emoji pickers, phone keyboards) composes in the hidden
+textarea, which is moved to the app's caret so candidate windows appear in the right place; preedit
+and committed text go to the app. GTK and Qt use it by default; Chromium needs
+`--enable-wayland-ime --wayland-text-input-version=3`. X11 apps only get keys.
+
+## Mouse buttons
+
+Left, middle, right and the two side buttons (back and forward, sent as `BTN_SIDE`/`BTN_EXTRA`, X
+buttons 8 and 9), also pressed together (holding one while clicking another), all reach apps. The
+browser doesn't go back or forward a page on the side ones.
+
+## Touch
+
+Touches on a window are sent as `wl_touch` (multi-touch), not emulated mouse. See also
+[Touch screens](../guide/desktop.md#touch-screens).
+
+## Touchpad pinch
+
+Two fingers pinching over a window reach its app as a pinch (`pointer-gestures`), so it zooms;
+Safari also says how far they turn. Browsers don't report other gestures (swipes with three fingers,
+resting fingers).
+
+## Pens
+
+In the code: `src/input/pen.rs`; the protocol: `tablet-v2`.
+
+An app that knows pens gets the pen's pressure, tilt, turn, side buttons and eraser, and every
+movement the browser saw between frames. Any other app gets a mouse: the tip is the left button, the
+side button the right. Not done: a drag and drop can't be started with a pen in an app that knows
+pens (smithay only takes one from a mouse or a finger), and the buttons and dials on a drawing
+tablet itself (browsers don't report them).
+
+## Pointer lock
+
+When an app (typically a game) locks the pointer, the page requests the browser's Pointer Lock and
+sends raw movement as relative-pointer events (unaccelerated where the browser supports it).
+Browsers only grant this right after a click, always release it on Esc, and may show a banner. Only
+the window in front can hold the mouse: it's let go when another window comes forward or the shell
+opens something (all windows, the launcher, a dialog). When refused or released, the lock is paused
+until the next click in the window. Confinement isn't enforced (the browser can't confine the real
+cursor).
+
+## Clipboard
+
+The clipboard is bridged to the browser in both directions (text and PNG images):
+
+- *App → browser*: when an app copies, the host reads the data and the page writes it to the system
+  clipboard. If the browser refuses (no recent user gesture), it retries on the next click or key
+  press.
+- *Browser → app*: while an app window is focused, keyboard focus sits on a hidden textarea, so
+  paste shortcuts (Ctrl+V, Ctrl+Shift+V, Shift+Insert) produce a real browser `paste` event. Its
+  contents are sent to the host first, then the key is forwarded, so the app pastes the browser's
+  clipboard.
+- Pastes the browser can't see (an app's "Paste" menu item) use whatever the host clipboard holds.
+  **Paste to apps** in the quick settings (or **Send the clipboard to apps** in the status menu)
+  pulls the browser clipboard in on demand; once clipboard permission is granted it also syncs
+  whenever the tab regains focus.
+- Text both sides already agree on isn't sent back, so copy-paste within one app keeps its rich
+  formats.
+
+## Drag and drop
+
+- Between Wayland apps, with the drag icon shown next to the pointer.
+- From the browser's machine: files from its file manager (and text or links from other pages) can
+  be dropped onto a Wayland app. On drop the files are uploaded and saved on the host in the drop
+  folder (`--drop-dir`, default `~/Downloads/WebDE`, never overwriting), and the app gets their
+  paths as `text/uri-list`, like a drop from a local file manager. Folders can't be dropped.
+
+What doesn't work: [Known limitations](../guide/limitations.md#clipboard-drag-and-drop).

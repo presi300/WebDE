@@ -1,5 +1,5 @@
 // The version of what this library and the server say to each other: the
-// HTTP API and the session's wire protocol (docs/REFERENCE.md). The same
+// HTTP API and the session's wire protocol (docs/reference/http-api.md). The same
 // number as the server's (src/web.rs, PROTOCOL): raised only for a change
 // that breaks something existing, not for additions.
 

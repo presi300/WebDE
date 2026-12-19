@@ -8,7 +8,7 @@
 //! counts as part of the user's graphical session, whose desktop normally
 //! has an agent already: the prompts then appear *there*, and WebDE can't
 //! register (one agent per session). Started in a login session of its own
-//! (a system service with `PAMName=login`, see docs/REFERENCE.md), WebDE is that
+//! (a system service with `PAMName=login`, see docs/reference/polkit.md), WebDE is that
 //! session's agent and gets its apps' prompts.
 //!
 //! The server registers the agent; prompts reach pages through a
@@ -448,7 +448,7 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
                 ("unix-session", HashMap::from([("session-id", Value::from(id.clone()))])),
                 if own { format!("login session {id}") } else { format!("login session {id} (the graphical session: WebDE isn't in one of its own)") },
             ),
-            None => return (false, "WebDE isn't in a login session and there's no graphical session: polkit has nowhere to send prompts. Start WebDE in a login session (see docs/REFERENCE.md: Authentication prompts).".into()),
+            None => return (false, "WebDE isn't in a login session and there's no graphical session: polkit has nowhere to send prompts. Start WebDE in a login session (see docs/reference/polkit.md).".into()),
         }
     };
     let r = conn.call_method(
@@ -462,7 +462,7 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
         Ok(_) => (true, format!("prompts for {what} come to WebDE")),
         Err(e) if e.to_string().contains("already exists") => (
             false,
-            format!("another authentication agent (the host desktop's) has {what}: its prompts appear there, not in WebDE. Start WebDE in a login session of its own to get them here (see docs/REFERENCE.md: Authentication prompts)."),
+            format!("another authentication agent (the host desktop's) has {what}: its prompts appear there, not in WebDE. Start WebDE in a login session of its own to get them here (see docs/reference/polkit.md)."),
         ),
         Err(e) => (false, format!("polkit refused: {e}")),
     }
@@ -512,7 +512,7 @@ pub fn check_logout() {
             Some(Logout::WithLogin(scope)) => tracing::warn!(
                 "WebDE runs in your login ({scope}), and logind ends a login's processes when it logs out (KillUserProcesses): \
                  its sessions and their apps will end when you log out. To keep them, run WebDE as a systemd user service \
-                 (the NixOS module's mode = \"user\") with `loginctl enable-linger` (see docs/REFERENCE.md)"
+                 (the NixOS module's mode = \"user\") with `loginctl enable-linger` (see docs/guide/sessions.md)"
             ),
             Some(Logout::WithLastLogin) => tracing::info!(
                 "WebDE stops when you log out of your last login (logind then stops your user services); \

@@ -1,0 +1,88 @@
+# D-Bus and portals
+
+Each session's private bus, the host services passed through to it, apps that hand over to a copy
+running elsewhere, and WebDE's desktop portals.
+
+## The private bus
+
+Each session has its own D-Bus session bus (`session.dbus`). Without one, apps would share the bus
+of the desktop WebDE was started from, and anything started through it would open there, not in
+WebDE: D-Bus-activated apps and services, links opened through portals, and single-instance apps
+handing over to a copy already running on the host. The bus starts services with the session's
+environment (its Wayland and X displays), so portals' dialogs, file managers and the like open in
+the session.
+
+What WebDE offers on it: the system tray (`StatusNotifierItem` with `dbusmenu` menus), notifications
+(`org.freedesktop.Notifications`), media players (MPRIS, as a client) and the portals below.
+[Polkit](polkit.md) prompts are the server's.
+
+## Services passed through to the host
+
+Services that must not run twice (`session.dbus_forward`, the keyring by default) are passed through
+to the host's bus when the host runs them, so apps in WebDE use your real keyring; otherwise they
+can't be started on the private bus. (Started a second time, gnome-keyring never takes its name, and
+everything asking for it, the portal included, waited 25 s.) The document portal and its permission
+store are forwarded the same way when the host runs them (there can only be one: its FUSE mount is
+`$XDG_RUNTIME_DIR/doc`; Flatpak apps need it). Each forwarded service gets a connection of its own,
+so calls addressed to its unique bus name (as GDBus proxies send them) reach it too.
+
+## Apps that find a running copy
+
+Apps that find an already-running copy by other means than D-Bus still hand over to it: Chromium and
+Electron apps such as VS Code (a socket in their profile), Steam, Firefox. Their window then opens
+where that copy runs. WebDE checks first: launching one that runs on the host's desktop asks whether
+to close it there and open it here, or to open it here with a separate WebDE profile
+(`~/.local/share/webde/profiles/<app>`; browsers and Electron apps). A launch that ends within
+seconds without a window, while the app runs elsewhere, is reported the same way.
+
+## Portals
+
+Each session is its own desktop to apps: `XDG_CURRENT_DESKTOP=WebDE`, with a `webde-portals.conf`
+(in the runtime directory) that picks WebDE's portal backend, then GTK's or KDE's for the rest
+(never GNOME's, which needs GNOME Shell: with the host's GNOME/niri choice, every GTK Flatpak waited
+25 s at start). WebDE's backend, served by the session:
+
+### Settings
+
+Apps follow the shell's dark/light theme, accent colour, animations setting and cursor (libadwaita,
+GTK 4, Qt 6, Flatpaks), live.
+
+### File chooser
+
+A file dialog in the page, with your places (home, XDG folders, GTK bookmarks), filters, new
+folders, hidden files and a path field: type or paste a path (`~` is home) and it lists the folders
+that match (Tab completes, `/` goes into the one chosen, Enter opens). Its search finds files and
+folders by name in the folder shown and below it (nearest first, each with the folder it's in; up to
+6 levels, without hidden folders unless they're shown, or `node_modules`); a folder found opens with
+a double click. Keys: the arrows (Shift for a range when several can be picked), Enter, Backspace
+for the folder above, `/` or `~` to type a path, typing to search, Escape. **From this device**
+copies files from the machine the browser runs on into the folder shown and opens them.
+
+### Inhibit
+
+An app keeping the screen on keeps the browser's screen on (Wake Lock).
+
+### Notification
+
+Portal notifications (Flatpaks, GApplication) appear with WebDE's own.
+
+### Global shortcuts
+
+Version 1 of the portal. Keys an app asks for (push to talk, a screenshot tool's key) reach it
+wherever you are. The first time an app asks, the page shows its shortcuts with the keys it
+suggests; change them, clear them, then **Allow** or **Don't allow** (Escape: not now, it asks again
+next time). The answer is kept per app id in `app-shortcuts.json` next to `config.toml`, so the app
+isn't asked again; in **Settings → Keyboard shortcuts** (marked "App's own"), clicking one changes
+its keys (the app hears at once) or forgets the app.
+
+The page catches the keys in the session in front, after the shell's own (a clash with the shell's
+keys is marked, and the shell's win): the app gets a press when they go down and a release when the
+key comes up, or when the browser loses focus. Keys an app had already (Ctrl, Alt) are let go in the
+app first. A modifier on its own can't be an app's shortcut. The portal names unsandboxed apps only
+if they register with an installed app's id; apps it can't name share one entry, "". It needs the
+session's D-Bus (`session.dbus`) and xdg-desktop-portal on the server; without them, Settings →
+Keyboard shortcuts says why apps can't ask.
+
+### Screen sharing
+
+Screen sharing (ScreenCast) isn't offered.

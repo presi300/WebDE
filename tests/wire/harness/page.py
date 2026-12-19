@@ -19,7 +19,7 @@ LEFT, RIGHT, SIDE, EXTRA = 0x110, 0x111, 0x113, 0x114
 KEYS = {"t": 20, "o": 24, "u": 22, "c": 46, "h": 35, "k": 37, " ": 57, "\n": 28, "s": 31, "m": 50, "e": 18, "ctrl": 29, "shift": 42}
 
 # Binary messages, by their first byte, and the codecs of frames
-# (see "Wire protocol" in docs/REFERENCE.md).
+# (see docs/reference/wire-protocol.md).
 SOUND, ICON, FRAME, OPUS_SOUND, MICROPHONE = 4, 5, 7, 8, 2
 PNG, H264, HEVC = 1, 4, 5
 

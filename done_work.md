@@ -302,3 +302,8 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Keyboard, mouse capture, clipboard, file dialogs and controllers go where the user is; sound stays with the desktop, and moves to the window's tab while no desktop is open.*
     - *The task bar marks an app with a window in its own tab; its preview, the window switcher and All windows say so, and clicking goes to that tab.*
     - *Not in the kiosk or mobile sessions. X11 apps share one scale, so they may look soft in a tab with another. Old games that measure all monitors together may get the wrong size. Layer-shell overlays (apps' own bars) stay on the desktop.*
+36. The docs, a page per topic (asked 2026-12-19, to make them easy to search for people and agents). *Done 2026-12-19:*
+    - *docs/REFERENCE.md (19,600 words) is now 23 pages in docs/guide/ (setting up and using WebDE) and docs/reference/ (how it behaves), with an index, docs/README.md. The older entries here still name REFERENCE.md.*
+    - *Options are tables by topic; the HTTP API has a row per request and the wire protocol a row per message, compared with the code. `GET` and `PUT /api/kiosk` weren't documented.*
+    - *Bold lead-ins people would look up are headings now, also in the other docs. tests/docs.py checks links down to the heading, and that every page is in the index.*
+    - *Left: mdBook itself (the user's). It needs a book.toml and a SUMMARY.md, and the few links that leave docs/ need a web address there.*

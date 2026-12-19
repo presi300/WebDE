@@ -1,0 +1,66 @@
+# Known limitations
+
+What doesn't work, or works differently than on an ordinary desktop, by topic.
+
+## Security
+
+A logged-in browser controls the desktop and can run programs as you. WebDE listens only on the
+server itself by default; open it to a network you trust (your LAN, or a [VPN](vpn.md)), never
+straight to the internet. What protects it: [Protections](logging-in.md#protections).
+
+## Browser and keyboard
+
+- macOS and the browser keep some shortcuts: Cmd+Q, Cmd+Tab, Cmd+Space, and Cmd+W/T/N outside full
+  screen (Chromium-based browsers hand over more in full screen).
+- Pointer lock: the browser grants it only after a click in the window, and Esc always releases it;
+  the game gets the pointer back on the next click.
+- IME: the app's surrounding text isn't given to the browser's input method, so reconversion and
+  context-aware suggestions don't work.
+
+## Sessions and windows
+
+- Moving an app to another session restarts it: Wayland and X11 apps can't migrate between
+  compositors while running.
+- A session shows in one tab at a time (no shared viewing), but for
+  [windows in their own tabs](windows.md#a-window-in-its-own-browser-tab).
+- Popup grabs are simplified (outside clicks are detected by the browser).
+- GTK3 ignores the toplevel size hint, so some GTK3 apps open larger than the viewport.
+- Terminal apps from the app menu (`Terminal=true`) are started in `foot`.
+
+## GPUs
+
+- Without VAAPI encoding (usually NVIDIA), GPU buffers are read back to the CPU for every frame sent
+  and composited there before encoding. Games run, but a 4K window costs more CPU than it should.
+  Tested on AMD only; Intel should work the same way.
+- Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes through
+  GBM/EGL, which NVIDIA supports on recent drivers.
+
+## Sound
+
+- The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app sound is
+  compressed (Opus). Apps that use PipeWire directly and *record* audio get the sink's monitor
+  instead of the microphone (PipeWire has one target variable for both); PulseAudio apps are fine.
+
+## Clipboard, drag and drop
+
+- Clipboard: only text and PNG cross to/from the browser; primary selection (middle-click) stays
+  between host apps.
+- Drag and drop doesn't cross between X11 and Wayland apps (smithay's X window manager has no XDND
+  bridge), and browser drops only reach Wayland apps. Nothing can be dragged out of WebDE into the
+  browser's machine.
+
+## X11 apps
+
+- Those that know nothing of scales come out small on a screen with one (Wine, xterm): see
+  [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale).
+- An open X11 menu isn't closed by clicking a web element or a Wayland window (X only sees clicks on
+  X windows).
+- X11 screen capture sees only X11 windows.
+- A keyboard grab gives the keyboard to windows that place themselves (launchers like rofi or dmenu,
+  menus), also while a Wayland window has it, until they let go or the user goes to another window.
+  An ordinary window has the keyboard only while it's in front, and WebDE's own shortcuts always
+  work, whatever an app grabs.
+- X picks the window for pointer input from its own stacking order, so the X11 window under the
+  pointer is raised in X (not on screen) as the pointer enters it.
+- There's no `_NET_WM_PING` hang detection.
+- Old XEmbed tray icons (X11 apps that embed a window in the tray) aren't shown.

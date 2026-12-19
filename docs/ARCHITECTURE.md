@@ -2,7 +2,7 @@
 
 For anyone changing WebDE's code. It explains how the parts fit together and where things
 live. Options, the HTTP API and the wire protocol are listed in full in the
-[reference](REFERENCE.md); the rules for new code are in [CONVENTIONS.md](CONVENTIONS.md).
+[documentation's other pages](README.md); the rules for new code are in [CONVENTIONS.md](CONVENTIONS.md).
 Building another shell on the client library: [SHELLS.md](SHELLS.md); apps in WebDE:
 [APPS.md](APPS.md).
 
@@ -140,7 +140,7 @@ device shows the desktop as it was.
    (`frame::note_changes`, `Gpu::different_tiles`).
 
 Cursors, sound, clipboard images, window icons and drag icons travel on the same socket as
-other binary kinds; REFERENCE.md lists them.
+other binary kinds; [the wire protocol](reference/wire-protocol.md#binary-messages) lists them.
 
 ### What slows it down
 
@@ -189,7 +189,7 @@ Focus works the same way: the page decides and sends `focus`.
 - `src/server/parse.rs`: everything read from a browser before it's trusted (fuzzed).
 - `src/server/http.rs` (`respond`): adds the security headers to every answer.
 
-REFERENCE.md's "Logging in" and "Protections" sections describe the behaviour.
+How it behaves: [Logging in](guide/logging-in.md).
 
 ## Where things live
 
@@ -210,7 +210,9 @@ file goes.
 | `src/sound/` | session | sound devices, streaming, volumes |
 | `src/services/` | session | what apps get over D-Bus |
 
-**Used by both** (`src/`):
+### Used by both
+
+In `src/`:
 
 | File | What it does |
 |---|---|
@@ -222,7 +224,9 @@ file goes.
 | `icons.rs` | app icons (the session's window icons, the server's app list) |
 | `logging.rs` | log files, levels, crash reports, bug reports |
 
-**Server** (`src/server/`):
+### Server
+
+In `src/server/`:
 
 | File | What it does |
 |---|---|
@@ -243,9 +247,13 @@ file goes.
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
 | `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
 
-**Login** (`src/login/`): `access.rs`, `password.rs`, `trust.rs` (see "Logging in" above).
+### Login
 
-**Session** (`src/session/`):
+`src/login/`: `access.rs`, `password.rs`, `trust.rs` (see "Logging in" above).
+
+### Session
+
+In `src/session/`:
 
 | File | What it does |
 |---|---|
@@ -264,7 +272,9 @@ file goes.
 | `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |
 | `watchdog.rs` | noticing a stuck main loop; the heartbeat behind `responding` |
 
-**Protocols** (`src/wayland/`):
+### Protocols
+
+In `src/wayland/`:
 
 | File | What it does |
 |---|---|
@@ -279,7 +289,9 @@ file goes.
 | `sandbox.rs` | telling sandboxed apps (Flatpak) apart, and what they don't get |
 | `xwayland.rs`, `focus.rs` | X11 apps (and telling them the screen's scale), and keyboard focus for both kinds of window |
 
-**Input** (`src/input/`):
+### Input
+
+In `src/input/`:
 
 | File | What it does |
 |---|---|
@@ -288,7 +300,9 @@ file goes.
 | `ime.rs` | text-input-v3 from the browser's input method |
 | `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
 
-**Picture** (`src/picture/`):
+### Picture
+
+In `src/picture/`:
 
 | File | What it does |
 |---|---|
@@ -304,10 +318,14 @@ file goes.
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 through FFmpeg |
 
-**Sound** (`src/sound/`): `audio.rs` (the session's sound devices and streaming them),
+### Sound
+
+`src/sound/`: `audio.rs` (the session's sound devices and streaming them),
 `opus.rs` (Opus encoding through FFmpeg's libopus), `mixer.rs` (volumes).
 
-**Services** (`src/services/`):
+### Services
+
+In `src/services/`:
 
 | File | What it does |
 |---|---|
@@ -318,7 +336,9 @@ file goes.
 | `portal_files.rs` | its file dialogs (FileChooser) |
 | `portal_shortcuts.rs` | its global shortcuts |
 
-**Web client** (`web/`, npm workspaces): a client library that a shell is built on
+### Web client
+
+`web/`, npm workspaces: a client library that a shell is built on
 (`packages/client`, `@webde/client`), and the default shell around it (`packages/shell`,
 `@webde/shell`, a Vite + React app; its build is what the binary embeds). The library talks
 to the server and the sessions, draws app windows, sends them input and manages them; it
@@ -402,7 +422,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 Types are in `types.ts`; helpers shared by the layers are in `page.ts`. A layer that needs
 something from a later one declares it `abstract`, so tsc checks it's provided.
 
-**Elsewhere:**
+### Elsewhere
+
 - `crates/webde-ticket/`: login tickets and pairing, a crate of their own so WebDE-auth
   uses the same code
 - `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
@@ -441,8 +462,8 @@ folders; none touches a running WebDE or anything user-wide.
 - **`cd web && npm test`**: the page's unit tests (`*.test.ts`, next to the code): video's pace, key
   combinations and their names, apps' suggested shortcuts, the Mac's Command key, combining
   settings, a screenshot's marks and undo.
-- **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): see REFERENCE.md's Development
-  section for the commands.
+- **Fuzz targets** (`fuzz/`, `crates/webde-ticket/fuzz/`): the commands are in
+  [Development](reference/development.md#fuzz-targets).
 - **`nix develop -c ./tests/browser.sh`**: the web client, in headless Chromium.
   - `tests/browser/default-shell/` uses the default shell as a person does, a file per part:
     the desktop and its widgets, the launcher, the quick settings, Settings and its search,

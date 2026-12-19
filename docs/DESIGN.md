@@ -122,41 +122,57 @@ What the round 2 mockups need from the kit:
 
 ## Patterns
 
-**Windows.** The title bar shows the app's title and takes the accent tint only when
+### Windows
+
+The title bar shows the app's title and takes the accent tint only when
 focused. Its buttons have two settings of their own: their style (icons, or coloured
 circles) and their placement (left or right end); the app's icon takes the other end.
 Any style works at either end. Unfocused windows lose colour from their controls, not from their content.
 
-**The bar.** From the start: the Apps button (accent), the running apps, then on the far
+### The bar
+
+From the start: the Apps button (accent), the running apps, then on the far
 side the tray, status and clock. The focused app has `--accent-weak` behind it and a mark
 toward the screen edge; other open apps have a small mark. The bar can sit on any edge, so
 designs have to work vertically too.
 
-**Menus and popovers.** Open from what they belong to, through the kit's overlays.
+### Menus and popovers
+
+Open from what they belong to, through the kit's overlays.
 Destructive items go last, after a separator, in `--critical`. Ending something asks first
 with `confirmDialog`, which says what will happen ("Its apps will be closed, in every
 tab.").
 
-**Settings.** A list of sections on the left, one section on the right, with groups
+### Settings
+
+A list of sections on the left, one section on the right, with groups
 (`Section`) of rows (`SettingRow`). Each row has a label, an optional one-line
 description, and the control on the right. Rarely changed settings go under Advanced, not
 in a separate screen. Choices people judge by eye (theme, wallpaper, quality presets) show a
 preview, like the kit's `OptionCards`, not a dropdown.
 
-**Data screens** (the system monitor and similar). Summary meters first: name, current
+### Data screens
+
+For the system monitor and similar. Summary meters first: name, current
 value large, a short history graph, a detail line. Then the full list as a table with
 sortable headers (`SortHeader`), numbers right-aligned, the busiest values tinted. Actions
 on the selection sit above the table, and the destructive one is the only filled button.
 
-**Dialogs.** A title that's the question or the task, one or two sentences, and buttons
+### Dialogs
+
+A title that's the question or the task, one or two sentences, and buttons
 named for what they do ("End session", "Log out"), primary last. Never "OK"/"Cancel" for
 a destructive action.
 
-**Empty and failed states.** Say what's missing or what went wrong and what to do next
+### Empty and failed states
+
+Say what's missing or what went wrong and what to do next
 ("No sessions running. Start one to open apps here."), with the button to do it. No
 apologies, no vague "Something went wrong".
 
-**Mobile shell.** Full-screen apps, a home screen, an app switcher. Same tokens and kit,
+### Mobile shell
+
+Full-screen apps, a home screen, an app switcher. Same tokens and kit,
 bigger targets, one column.
 
 ## Words

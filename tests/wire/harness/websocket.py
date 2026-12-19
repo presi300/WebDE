@@ -12,7 +12,7 @@ from .wait import Failed
 
 TEXT, BINARY, CLOSE = 1, 2, 8
 # A window's frame on the wire, and the flag that more of it follows
-# (see "Wire protocol" in docs/REFERENCE.md).
+# (see docs/reference/wire-protocol.md).
 FRAME, MORE_TO_COME = 7, 2
 
 

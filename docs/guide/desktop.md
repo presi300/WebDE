@@ -1,0 +1,188 @@
+# The desktop: bars, launcher, settings
+
+WebDE's own shell: the bars and their widgets, the app menu, quick settings, notifications, the
+system monitor and the look. See also [Windows](windows.md), [Keyboard shortcuts](shortcuts.md) and
+[Screenshots](screenshots.md).
+
+Everything is customizable, from Settings or by right-clicking bars, the desktop, icons and title
+bars. The layout and appearance are stored on the server (`shell.json` next to `config.toml`,
+holding only what differs from the defaults, built-in or the system's `[shell]`), so they follow you
+to any browser.
+
+## Settings
+
+A window like any other, with sections for Appearance, Desktop & bars, Sound, Displays & input,
+Streaming, Apps, Sessions, Devices & sign-in, System and About, each with its rarely needed settings
+folded under Advanced. The search above the sections (Ctrl+F) looks through every setting by its
+name, description, other words for it and its choices, and shows the matches from all sections with
+their controls, the words marked; Enter shows the first one in its section, Escape clears the
+search. Badges say where a setting is kept: *this browser*, *system* (config.toml, for new sessions,
+saved with the Save bar that appears when one changed), *kiosk*; the rest are the shell's
+(shell.json).
+
+### Streaming, Sessions and System
+
+- **Streaming** is per browser: see [Streaming](../reference/streaming.md).
+- **Sessions** lists, starts, renames and ends [sessions](sessions.md).
+- **System** has the server's settings. Each shows whether it's a system default, set on the command
+  line or set by the system, and Reset goes back to the system's default. It also says whether
+  [password prompts](../reference/polkit.md) come to WebDE, and has **Restart WebDE**, which
+  restarts the server with the build on disk while sessions keep running.
+
+## Bars
+
+Bars can be on any screen edge (several are fine), each with a chosen size and widgets in any order:
+app menu (installed apps from `.desktop` files, search, run a command), task manager, pinned apps,
+run box, clock with calendar, sessions, sound (with the microphone), status, tray, on-screen
+keyboard (touch screens only), now playing (media controls), clipboard sync, settings, spacers and
+separators. The default bar has the app menu, task manager, now playing, tray, keyboard, sound,
+status, sessions and clock. Windows are maximized into the space between the bars, which is also the
+output size apps see.
+
+## App menu
+
+The launcher. **Super** on its own or **Alt+F1** opens and closes it, where the browser and the
+system let those keys through (see [Keyboard shortcuts](shortcuts.md)). It lists the installed apps
+by category (Internet, Games, Sound & video, Graphics, Office, Development, Education & science,
+Accessories, System, Settings, Other; an app is listed under the first that fits from its `.desktop`
+categories), with a **Frequent** row above all apps: those started from it most, and lately (kept in
+this browser). The search looks through names, `GenericName`, `Keywords`, descriptions and commands,
+marks the words, finds WebDE's own Settings and System monitor too, and always offers to run what
+was typed as a command.
+
+Keys: typing searches; the arrows move through the Frequent row and the list (PageUp/PageDown,
+Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (its own actions from its
+desktop file, such as "New private window"; pin; add to the desktop); Tab goes to the categories
+(the arrows pick one, typing searches again); Escape clears the search, then closes.
+
+## Task manager
+
+The window list: an icon per app, pinned and running together, with a mark for each open window (a
+count past three). Hovering over an icon shows the app's windows, each with a still of it, its title
+and a close button; clicking starts the app, brings its window forward (or minimizes it, if it's in
+front), or with several lists them to choose from. Middle-click opens another window; right-click
+offers the app's own actions (from its desktop file), pins or unpins it, opens a new window, and has
+the window's menu (or closes all its windows). Its option **A button per window** shows a button per
+window instead (with **Window titles** on or off). A Pinned apps widget on the same bar hides while
+the icons are shown, as they include the pinned apps.
+
+An app with a window [in its own browser tab](windows.md#a-window-in-its-own-browser-tab) has a mark
+on its icon.
+
+## Quick settings
+
+In the default bar, in place of Sound and Status: the connection's dot, the speaker, and marks for a
+shared microphone and Do not disturb; scroll on it to change the volume. Click it for one panel: the
+connection and its numbers; **Paste to apps**, the system monitor, Settings and **Log out** (when
+WebDE is the login's desktop); tiles for this browser's sound, the microphone, **Do not disturb**
+and full screen (and the on-screen keyboard on touch screens); the session's volume; this browser's
+**Streaming quality** (Auto, Best, High, Balanced, Saver; **More settings** opens the rest); and the
+mixer, the running apps and the sessions, each opening in place.
+
+## Status
+
+The connection's dot in the bar (and, with **Statistics in the bar**, the frame rate and bandwidth);
+click it for the connection, the stream's numbers, **Send the clipboard to apps**, the streaming
+settings, the system monitor and Settings.
+
+## Tray and running apps
+
+The tray has apps' status icons (StatusNotifierItem: Qt/KDE, Electron, Steam, Ayatana indicators…).
+Click to activate, middle-click for the secondary action, scroll, and right-click for the app's menu
+(drawn as a web menu). Next to them, **Running apps** lists the session's apps, including those
+running in the background without windows, with their processes and memory, to show, close, end or
+force-quit them.
+
+## Media
+
+What apps play (MPRIS: music and video players, browsers, Spotify…) shows in the bar with play/pause
+and skip buttons; click it for cover art, progress and seeking, and every player. It's passed to the
+browser's Media Session too, so the media controls of the machine you browse from work the session's
+players: hardware media keys, the lock screen, a phone's notification shade. Media keys pressed in
+the page go to the player in front as well.
+
+## Sound widget and mixer
+
+The speaker in the taskbar, Settings → Sound and the quick settings show the same controls:
+
+- whether this browser plays the sound (browsers need a click first);
+- the session's volume, and a volume and mute for **every app playing**;
+- the microphone: whether it's shared, its level, and each app recording.
+
+ Scroll on the speaker to change the volume, middle-click to mute; a red dot shows the microphone is
+ shared. Volumes are the session's (every device connected hears the same mix); which speakers and
+ microphone of the device, and the microphone's echo cancellation, noise suppression and automatic
+ level, are per browser.
+
+How the sound gets to the browser: [Sound](../reference/sound.md).
+
+## Notifications
+
+Notifications from apps appear at the top right, with their actions; in a background tab, also as
+browser notifications if the site may show them. One that goes away by itself (after 6 s, unless the
+app set its own time, which closes it) waits in the clock's menu, beside the calendar, until it's
+dismissed or its app closes it; a dot on the clock shows there are some (on a phone: Notifications
+in the panel). The session keeps them (at most 50), so they're still there after a reload or on
+another device. Do not disturb (in that menu, per browser) lets only critical ones pop up; the rest
+go straight to the list.
+
+## Menus, dialogs and messages
+
+Right-click menus work by keyboard (arrows, Enter, Escape; Right and Left open and leave submenus,
+such as tray apps' own). Escape closes the innermost thing open: a search's text first, then a
+dialog, then the menu or panel under it. Short messages (toasts) appear at the bottom and can be
+dismissed. Apps' notifications show at the top right with their actions and a Dismiss button, and
+wait in the clock's menu after they go.
+
+## When a session ends
+
+A session that ends shows why: stopped by the user, or crashed (with the reason and its crash
+report, and Restore, which starts it again with its apps and windows, when it was saved).
+
+## System monitor
+
+In the app menu and the status menu, laid out like Windows' Task Manager:
+
+- *Processes*: every app and process in one table, in groups (apps with windows, background
+  processes, WebDE's own, and other users' with *Other users*), with CPU, memory and disk use,
+  sortable by any column and searchable by name, command line or PID. An app opens to show its
+  processes. **End task** (the button, Delete, or the right-click menu) closes an app's windows or
+  ends a process; *Force quit* (Shift+Delete) stops it at once. Only WebDE's user's processes can be
+  ended, and not WebDE itself or a session's compositor (end the session instead).
+- *Performance*: CPU (per core), memory, each disk (activity, read and write, and its filesystems),
+  network, GPU and WebDE's streaming, each with a graph of the last minute; the one picked is shown
+  in large with its details.
+- *Sessions*: each session with its status, what it sends to and receives from browsers, and its CPU
+  and memory; the one picked with a graph, its apps (each can be ended), and *Open in this tab* and
+  *End session*.
+
+## Desktop icons and widgets
+
+App shortcuts (from the app menu, "Add to desktop", or any command), arranged by dragging; widgets
+(clock, sticky note, stream monitor).
+
+## Appearance
+
+- **Theme:** dark or light, and an accent colour. Apps follow both (the
+  [Settings portal](../reference/dbus.md#settings)).
+- **Wallpaper:** presets, a colour or an image URL.
+- **Windows:** corner radius, the title bar buttons' side and look, title alignment, and what
+  double-clicking a title bar does.
+- **Text:** size and font.
+- **Translucent panels.** Off: the whole shell is drawn solid, for browsers that draw slowly.
+- **Animations:** windows opening, closing and minimizing, menus, dialogs, the mobile shell. Off
+  when the system asks for reduced motion.
+- **Cursor theme and size:** the shell's cursors and apps' named ones are drawn from the theme; new
+  apps get `XCURSOR_THEME`/`XCURSOR_SIZE` and the Settings portal.
+- **Clock:** 12 or 24 hours.
+
+## Touch screens
+
+A finger taps, drags and scrolls in apps as a touchscreen (Wayland touch; X11 apps get it through
+Xwayland), and moves and resizes windows by their title bars and (larger) edges. The on-screen
+keyboard doesn't pop up on every tap: the keyboard widget shows it, and it comes up by itself when
+an app's text field takes focus (apps with text-input). Apps without text-input (X11 apps, most
+terminals) get the typed text as key presses, in the session's keyboard layout; words the phone
+keyboard is still composing are typed as they change.
+
+A phone gets a shell of its own: see [Mobile sessions](sessions.md#mobile-sessions).

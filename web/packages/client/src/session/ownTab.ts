@@ -1,6 +1,6 @@
 // A window in a browser tab of its own. Its page's address names the session
-// and the window; the page connects for that window only (see "Wire
-// protocol" in docs/REFERENCE.md), and the desktop's page goes on beside it.
+// and the window; the page connects for that window only (see
+// docs/reference/wire-protocol.md), and the desktop's page goes on beside it.
 
 import { toasts } from '../store';
 

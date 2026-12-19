@@ -8,7 +8,7 @@
 //!
 //! uinput devices are system-wide: apps outside the session (and in other
 //! sessions) see the pad too, named after the session. Creating one needs
-//! write access to /dev/uinput (see docs/REFERENCE.md).
+//! write access to /dev/uinput (see docs/guide/controllers.md).
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
@@ -312,7 +312,7 @@ impl Pads {
                 self.failed.insert(index);
                 tracing::warn!("controller {index}: can't create a virtual pad: {e}");
                 Err(if e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(libc::EACCES) {
-                    "no access to /dev/uinput (see docs/REFERENCE.md: Controllers)".into()
+                    "no access to /dev/uinput (see docs/guide/controllers.md)".into()
                 } else {
                     format!("/dev/uinput: {e}")
                 })

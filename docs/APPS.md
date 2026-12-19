@@ -5,12 +5,15 @@ its own D-Bus bus, sound devices and portals. Apps need no changes to run; this 
 about making them fit in well, for people and coding agents writing or packaging apps, and
 about the other kind of app: **web apps** drawn by the shell itself.
 
-Details of everything below are in [REFERENCE.md](REFERENCE.md) (Supported protocols,
-Sessions, D-Bus, Portals). For the shell around the apps see [SHELLS.md](SHELLS.md).
+Details of everything below: [Wayland support](reference/protocols.md),
+[X11 apps](reference/x11.md), [Sessions](guide/sessions.md) and
+[D-Bus and portals](reference/dbus.md). For the shell around the apps see [SHELLS.md](SHELLS.md).
 
 ## Wayland and X11 apps
 
-**What an app finds.** Launched from WebDE (the app menu, a shell's `session.spawn`, or
+### What an app finds
+
+Launched from WebDE (the app menu, a shell's `session.spawn`, or
 anything started inside the session), an app gets:
 
 | | |
@@ -22,7 +25,9 @@ anything started inside the session), an app gets:
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | the shell's cursor |
 | `QT_SCALE_FACTOR_ROUNDING_POLICY` | Qt 5 apps on X11 follow scales like 1.5 exactly |
 
-**Fitting in.** WebDE honours the usual desktop conventions; an app that follows them works
+### Fitting in
+
+WebDE honours the usual desktop conventions; an app that follows them works
 as on any desktop:
 
 - **A `.desktop` file** with `StartupWMClass` (or a Wayland app id matching the file name)
@@ -46,7 +51,7 @@ as on any desktop:
   controllers (each a virtual Xbox 360 pad on the host) work; the browser shows fullscreen apps
   fullscreen.
 
-**Things that differ from a local desktop**:
+### Things that differ from a local desktop
 
 - **One output**: the browser tab's desktop area. Its size and scale follow the browser
   window and zoom (`fractional-scale`), and change as it's resized.
@@ -57,8 +62,10 @@ as on any desktop:
 - **Latency**: windows are streamed. Prefer partial redraws: only the changed parts are
   read back and sent (a window that keeps changing is sent as video, from the GPU).
 
-**Testing an app** in WebDE without disturbing your own: run a WebDE on a spare port with
-temporary folders (see REFERENCE.md's Development), then start the app inside the session
+### Testing an app
+
+To test an app in WebDE without disturbing your own, run a WebDE on a spare port with
+temporary folders (see [Development](reference/development.md)), then start the app inside the session
 (the Run box, or `session.spawn` from the browser console: `webde.manager.active.spawn('app')`).
 What the session's apps print is in its apps log, `session-<id>.apps.log` (Settings →
 About → Logs).

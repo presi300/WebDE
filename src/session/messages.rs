@@ -1,5 +1,5 @@
 //! The messages the page sends a session, as they arrive. browser.rs acts on
-//! them; docs/REFERENCE.md describes them (the wire protocol).
+//! them; docs/reference/wire-protocol.md describes them.
 
 use serde::Deserialize;
 use serde_json::Value as Json;

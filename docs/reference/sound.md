@@ -1,0 +1,44 @@
+# Sound
+
+How apps' sound reaches the browser and its microphone reaches apps. The controls are in
+[Sound widget and mixer](../guide/desktop.md#sound-widget-and-mixer).
+
+## The session's devices
+
+Needs PulseAudio or PipeWire with pipewire-pulse, and `pactl`/`parec`/`pacat`, all in the devshell.
+Each session creates a virtual sink "WebDE (`<socket>`)" and a virtual microphone; they're removed
+when it ends.
+
+- Apps launched from WebDE play into the sink (`PULSE_SINK`, `PIPEWIRE_NODE`) and record from the
+  microphone (`PULSE_SOURCE`), which the browser's microphone feeds.
+- Apps that pick a device themselves (the sound server's default: cpal, some players and games) skip
+  those variables; their new streams are moved to the session's devices as they appear (a move by
+  hand later on stays).
+- The devices start unmuted (the sound server would otherwise bring back a mute from another
+  session), they don't become the server's default speaker or microphone, and WebDE's own streams
+  stay on them (its capture never records the server's speakers).
+
+## Sent to the browser
+
+The sink's output is streamed to the page in 10 ms chunks of 48 kHz stereo (silence is not sent) and
+played with a jitter buffer: 40 ms ahead, more (up to 500 ms) each time the connection holds sound
+up until it runs out, as a lost packet on a lossy link does, and 10 ms less after each 10 s without
+that.
+
+**Sound quality** (Settings → Streaming, per browser; `stream.sound`) says how it's sent:
+
+| Setting | `stream.sound` | Sent as |
+|---|---|---|
+| High (the default) | `high` | Opus at 160 kbit/s |
+| Standard | `standard` | Opus at 96 kbit/s |
+| Low | `low` | Opus at 48 kbit/s |
+| Uncompressed | `uncompressed` | PCM, about 1.5 Mbit/s while something plays |
+
+Opus is encoded with FFmpeg's libopus and decoded by the browser with WebCodecs, which needs a
+secure page. Without it, or when a browser's decoder keeps failing, the sound comes uncompressed.
+
+## Volumes
+
+The volumes are the session's. A thread follows `pactl subscribe` and lists the streams on the
+session's sink and source (the `mixer` [message](wire-protocol.md#sound-and-media)); the page's
+changes (`volume`) are applied with `pactl`.

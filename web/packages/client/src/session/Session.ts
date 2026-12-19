@@ -70,7 +70,7 @@ export class Session extends Keyboard {
   /** The session hosts a system tray (it has a private D-Bus bus). */
   trayAvailable = false;
   /** Why apps can't ask for global shortcuts here, if they can't (see
-   * REFERENCE: `hello`); null when they can. */
+   * wire-protocol.md: `hello`); null when they can. */
   appShortcutsProblem: 'dbus_off' | 'no_bus' | 'no_backend' | 'no_portal' | null = null;
   tray: TrayItem[] = [];
   /** File dialogs apps asked for (the FileChooser portal). */

@@ -9,7 +9,9 @@ Read before changing code:
 - [docs/CONVENTIONS.md](docs/CONVENTIONS.md): the rules for new code. Follow them.
   Its ["Where a new file goes"](docs/CONVENTIONS.md#where-a-new-file-goes) says which
   folder; `src/`'s top level isn't it, almost always.
-- [docs/REFERENCE.md](docs/REFERENCE.md): every option, the HTTP API and the wire protocol.
+- [docs/README.md](docs/README.md): the index of all the docs, a page per topic. Among them
+  [the options](docs/guide/options.md), [the HTTP API](docs/reference/http-api.md) and
+  [the wire protocol](docs/reference/wire-protocol.md).
 - [docs/DESIGN.md](docs/DESIGN.md): how the default shell's UI should look, behave and
   read. Read it before designing or restyling a screen.
 - [docs/COMPONENTS.md](docs/COMPONENTS.md): the reusable components the shell is built

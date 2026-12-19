@@ -1,29 +1,70 @@
 #!/usr/bin/env python3
-"""Every file and folder the docs mention exists: run from anywhere, prints
-those that don't. Only paths from the top of the project are checked
-(`src/…`, `web/…`), and links between documents."""
+"""The docs hold together: run from anywhere, prints what doesn't. Every file
+and folder they mention exists (only paths from the top of the project are
+checked: `src/…`, `web/…`), links between documents work, down to the heading,
+and every page of docs/ is in its index, docs/README.md."""
 
+import functools
 import glob
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOCS = ["AGENTS.md", "README.md", "future_work.md", "tests/README.md", "vendor/README.md", *sorted(glob.glob("docs/*.md", root_dir=ROOT))]
+PAGES = sorted(glob.glob("docs/**/*.md", root_dir=ROOT, recursive=True))
+DOCS = ["AGENTS.md", "README.md", "future_work.md", "tests/README.md", "vendor/README.md", *PAGES]
+INDEX = "docs/README.md"
 # A path in backticks, without placeholders (`src/<job>/`) and patterns.
 PATH = re.compile(r"`((?:src|web|tests|docs|nix|crates|vendor|contrib|examples|fuzz)/[\w./@-]*)`")
-LINK = re.compile(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)")
+# A link in the project: its file (none: this one) and its heading.
+LINK = re.compile(r"\]\(([^)#:\s]*)(?:#([^)\s]*))?\)")
 # Made by a build.
 BUILT = ("web/dist", "web/packages/shell/dist")
 
-missing = []
-for doc in DOCS:
+
+def lines(doc):
+    """The document's lines outside code blocks, numbered."""
+    code = False
     with open(os.path.join(ROOT, doc)) as file:
         for number, line in enumerate(file, 1):
-            base = os.path.join(ROOT, "vendor/smithay") if doc.startswith("vendor/") else ROOT
-            paths = [(path, base) for path in PATH.findall(line)]
-            paths += [(path, os.path.join(ROOT, os.path.dirname(doc))) for path in LINK.findall(line)]
-            missing += [f"{doc}:{number}: {path}" for path, base in paths if not path.startswith(BUILT) and not any(os.path.exists(os.path.join(b, path)) for b in (base, ROOT))]
+            if line.lstrip().startswith("```"):
+                code = not code
+            elif not code:
+                yield number, line
 
-print("\n".join(missing) or "every path in the docs exists")
-sys.exit(bool(missing))
+
+@functools.cache
+def headings(doc):
+    """The names links to its headings use, as GitHub and mdBook make them."""
+    names = set()
+    for _, line in lines(doc):
+        if title := re.match(r"#+ (.+)", line):
+            text = re.sub(r"\]\([^)]*\)", "", title[1].strip().lower())
+            name = re.sub(r"[^\w -]", "", text).replace(" ", "-")
+            count = 0
+            while (unique := f"{name}-{count}" if count else name) in names:
+                count += 1
+            names.add(unique)
+    return names
+
+
+wrong = []
+linked = set()
+for doc in DOCS:
+    base = "vendor/smithay" if doc.startswith("vendor/") else ""
+    for number, line in lines(doc):
+        for path in PATH.findall(line):
+            if not path.startswith(BUILT) and not any(os.path.exists(os.path.join(ROOT, b, path)) for b in (base, "")):
+                wrong.append(f"{doc}:{number}: {path} doesn't exist")
+        for path, heading in LINK.findall(line):
+            target = os.path.normpath(os.path.join(os.path.dirname(doc), path)) if path else doc
+            if doc == INDEX:
+                linked.add(target)
+            if not os.path.exists(os.path.join(ROOT, target)):
+                wrong.append(f"{doc}:{number}: {path} doesn't exist")
+            elif heading and target.endswith(".md") and heading not in headings(target):
+                wrong.append(f"{doc}:{number}: {target} has no heading #{heading}")
+wrong += [f"{INDEX}: doesn't list {page}" for page in PAGES if page != INDEX and page not in linked]
+
+print("\n".join(wrong) or "the docs' paths and links work, and the index is complete")
+sys.exit(bool(wrong))

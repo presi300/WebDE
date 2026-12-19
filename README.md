@@ -60,7 +60,7 @@ Add WebDE to your flake and enable it:
 After rebuilding, **WebDE appears on your login screen** (SDDM, GDM, ly…). Log in with it
 and WebDE starts as you, full-screen on that machine, and other devices can connect at
 the same time. Want it running at boot instead, with no one logging in, or headless? See
-[the NixOS options](docs/REFERENCE.md#install-with-nix).
+[the NixOS options](docs/guide/install.md#options-of-the-nixos-module).
 
 ### Any Linux with Nix
 
@@ -77,7 +77,7 @@ cargo run --release           # then open the login link it prints
 ```
 
 You need a Linux machine with a GPU (AMD and Intel work best; see the
-[limitations](docs/REFERENCE.md#known-limitations) about NVIDIA) and PulseAudio or PipeWire
+[limitations](docs/guide/limitations.md) about NVIDIA) and PulseAudio or PipeWire
 for sound.
 
 ## Using it
@@ -129,7 +129,7 @@ the app menu; its search finds any setting):
 
 Every browser has to log in once, with a one-time link: `webde --login-link` on this
 machine, or Settings → Devices & sign-in → Add a device for another device (see
-[Logging in](docs/REFERENCE.md#logging-in)). A password is required, but only unlocks
+[Logging in](docs/guide/logging-in.md)). A password is required, but only unlocks
 devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on the server itself (`127.0.0.1`). If
 you open it to your network:
 
@@ -137,7 +137,7 @@ you open it to your network:
   never straight on the internet;
 - keep HTTPS on (the default) so passwords and clipboard contents aren't sent in the clear;
 - give WebDE a host name of its own if other web services run on the same one: browsers
-  send cookies to every port of a host name (see [protections](docs/REFERENCE.md#protections)).
+  send cookies to every port of a host name (see [protections](docs/guide/logging-in.md#protections)).
 
 ## When something doesn't work
 
@@ -145,30 +145,22 @@ you open it to your network:
 |---|---|
 | No sound from another device | Use **https://**, not http://, click once in the page, and check **Play here** under the taskbar's speaker |
 | Certificate warning every time | Accept it once per device, or install `~/.config/webde/tls/cert.pem` as trusted |
-| Password prompts appear on the host's own screen | Use the login screen's WebDE session (NixOS) or run WebDE in its own login; see [polkit](docs/REFERENCE.md#authentication-prompts-polkit) |
+| Password prompts appear on the host's own screen | Use the login screen's WebDE session (NixOS) or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
-| Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/REFERENCE.md#controllers) |
+| Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/guide/controllers.md) |
 | Keyboard doesn't work on a Mac | Check the key tester in Settings → Displays & input (under Advanced) and report what it shows |
 | Wrong keyboard layout | Set the layout of the device you browse from in Settings → Displays & input → Keyboard layout for apps |
-| Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/REFERENCE.md#logs) |
+| Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/guide/logs.md) |
 
 ## Learn more
 
-The [reference](docs/REFERENCE.md) has everything in detail:
+[The documentation](docs/README.md) has a page per topic. Good places to start:
 
-- [how it works](docs/REFERENCE.md), [supported Wayland protocols](docs/REFERENCE.md#supported-protocols)
-  and app compatibility notes
-- [all options](docs/REFERENCE.md#options) (command line, environment, config file) and
-  [the NixOS module's](docs/REFERENCE.md#install-with-nix)
-- [HTTPS and other devices](docs/REFERENCE.md#other-devices-https),
-  [sessions](docs/REFERENCE.md#sessions), [mobile sessions](docs/REFERENCE.md#mobile-sessions),
-  [D-Bus](docs/REFERENCE.md#d-bus), [portals](docs/REFERENCE.md#portals),
-  [password prompts](docs/REFERENCE.md#authentication-prompts-polkit)
-- [the desktop shell](docs/REFERENCE.md#shell), [controllers](docs/REFERENCE.md#controllers),
-  [streaming and performance](docs/REFERENCE.md#streaming)
-- [logs and bug reports](docs/REFERENCE.md#logs), [development](docs/REFERENCE.md#development), [HTTP API](docs/REFERENCE.md#http-api-json),
-  [wire protocol](docs/REFERENCE.md#wire-protocol-one-websocket-per-session)
-- [known limitations](docs/REFERENCE.md#known-limitations)
+- [installing](docs/guide/install.md), [all options](docs/guide/options.md) and
+  [using WebDE from other devices](docs/guide/other-devices.md)
+- [the desktop](docs/guide/desktop.md), [windows](docs/guide/windows.md),
+  [shortcuts](docs/guide/shortcuts.md) and [sessions](docs/guide/sessions.md)
+- [streaming](docs/reference/streaming.md), and [what doesn't work](docs/guide/limitations.md)
 
 Changing WebDE's code? Start with [how it works inside](docs/ARCHITECTURE.md) and
 [the conventions](docs/CONVENTIONS.md).

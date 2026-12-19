@@ -1,0 +1,132 @@
+# Installing WebDE
+
+Installing WebDE on NixOS or from the Nix flake, the login-screen session and the kiosk, the NixOS
+module's options, and running from source.
+
+## With Nix
+
+The flake builds WebDE (`packages.webde`, also the default package) and has a NixOS module
+(`nixosModules.default`) and an overlay (`overlays.default`, adding `pkgs.webde`).
+
+```sh
+nix run github:you/webde             # try it (or `nix run .` in a checkout)
+nix build .#webde                    # ./result/bin/webde
+nix build .#webde-server             # without the shell built in (serves one from shell_dir)
+nix build .#webde-shell              # the default shell's files on their own
+```
+
+(A flake in a git checkout only sees files git knows about: `git add` new files before building, or
+build with `nix build path:.#webde`.)
+
+## On NixOS
+
+On NixOS, add the flake as an input and enable WebDE:
+
+```nix
+{
+  inputs.webde.url = "github:you/webde";
+
+  outputs = { nixpkgs, webde, ... }: {
+    nixosConfigurations.desk = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        webde.nixosModules.default
+        {
+          services.webde = {
+            enable = true;
+            listen = "0.0.0.0:8080";   # default: 127.0.0.1:8080
+            openFirewall = true;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+### WebDE on the login screen
+
+By default (`mode = "login"`) that adds **WebDE to the login screen** (SDDM, GDM, ly or any display
+manager). Logging in runs WebDE as that user, in that login (so
+[password prompts](../reference/polkit.md) and game controllers work without more setup), and shows
+it full-screen on the server's screen in a browser kiosk (Chromium, full screen on `sway`). Other
+devices connect at the same time as usual. "Log out" (app menu, or the quick settings) ends the
+login. If a WebDE server already answers on the port (from `mode = "session"`, say), the login shows
+that one. With `headless = true` the login runs WebDE without showing it, for other devices only
+(suits a text login screen such as ly).
+
+## The kiosk: WebDE on the server's own screen
+
+The browser runs with `--app`, so it has no tabs or address bar to fall back to. The page goes full
+screen at the first click or key, so it can keep the keyboard (browser shortcuts like Ctrl+W go to
+apps), and controllers aren't forwarded (games see the machine's own).
+
+**Settings → Displays & input → Kiosk** (shown when the kiosk runs) configures it, live: the mouse
+and touchpad (acceleration on or off, speed, scrolling, tap to click), the keyboard (layout for the
+shell, key repeat), each screen (resolution and refresh rate, scale, variable refresh rate, on/off).
+Shortcuts the machine's keyboard handles before WebDE (log out, screen off/on, run a command;
+Ctrl+Alt+BackSpace logs out by default) are under **Settings → Keyboard shortcuts → Kiosk**, under
+the list of WebDE's own. They're kept in the config file's `[kiosk]` section. The login's WebDE
+(`WEBDE_LOGIN_SESSION`) writes them as a sway snippet, `$XDG_RUNTIME_DIR/webde-kiosk.conf`, which
+the kiosk's sway includes, and reloads sway over `$XDG_RUNTIME_DIR/webde-kiosk.sock`. Screenshots of
+the kiosk's screen go the same way: sway runs `grim`, which the session package includes (elsewhere,
+install it; without it, only windows can be captured there).
+
+## Without anyone logging in
+
+To run WebDE at boot instead, without anyone logging in, use `mode = "session"` (a system service in
+a login session of its own) or `mode = "user"` (a systemd user service), both with `user`.
+
+## Options of the NixOS module
+
+All under `services.webde`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `enable` | `false` | turn WebDE on |
+| `mode` | `"login"` | `login`: on the login screen, as whoever logs in (above). `session`: a system service for `user` in a login session of its own (PAM `login`), started at boot: independent of any desktop on the machine, and polkit's prompts come to WebDE. `user`: a systemd user service for `user`, next to their desktop (whose polkit agent then gets the prompts); with `loginctl enable-linger` it runs without anyone logged in |
+| `user` | `null` | for `session` and `user`: whose desktop it is |
+| `headless` | `false` | `login`: don't show WebDE on the server's screen |
+| `kiosk.browser` | `pkgs.chromium` | `login`: the browser showing it (Chromium-based) |
+| `kiosk.extraArgs` | `[ ]` | `login`: extra browser options (e.g. `--force-device-scale-factor=1.5`) |
+| `listen` | `"127.0.0.1:8080"` | Browsers need a one-time login link, but a logged-in one controls the desktop (and can run programs as you). Listen on a network you trust (LAN, Tailscale, WireGuard), never straight on the internet |
+| `networks` | `null` | network interfaces also served, at `listen`'s port (`[ "tailscale0" ]`, `[ "*" ]` for every network); `null` leaves it to Settings, set here it's locked there |
+| `tailscale.enable` | `false` | set Tailscale up for WebDE: `services.tailscale`, `tailscale.operator` as tailscaled's operator, and `networks` = `[ "tailscale0" ]` as a system default. HTTPS certificates are still turned on in the tailnet's admin console, and the server logged in once (Settings → Remote access) |
+| `tailscale.operator` | `user` | who WebDE runs as, to manage Tailscale (needed in mode `login`) |
+| `passwordFile` | `null` | a file holding the [WebDE password](logging-in.md#the-password), readable by WebDE's user (an agenix or sops secret, not a Nix path); `null`: it's set in WebDE |
+| `singleInstanceApps` | `null` | program names of apps that run once per user, which WebDE offers to close first when they run outside it (`[ ]`: never ask); `null`: the built-in list |
+| `logLevel` | `null` | how much WebDE [logs](logs.md): `error`, `warn`, `info`, `debug` or `trace`; `null` leaves it to Settings |
+| `openFirewall` | `false` | open the port |
+| `tls` | `true` | HTTPS on the same port (a self-signed certificate unless `settings` has `tls_cert`/`tls_key`); the local kiosk uses plain HTTP on loopback, which browsers trust |
+| `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
+| `portals.enable` | `true` | xdg-desktop-portal with the GTK backend (WebDE's own backend comes first in its sessions) |
+| `settings` | `{ }` | system defaults for any setting, as in config.toml, plus `shell` (see [Options](options.md)): e.g. `{ keyboard.layout = "de"; stream.quality = "balanced"; }`. Users change them in Settings; deployment settings set here are fixed |
+| `environment` | `{ }` | extra environment (`WEBDE__STREAM__QUALITY`, … see [Options](options.md)) |
+| `extraArgs` | `[ ]` | extra command-line options |
+| `shell` | `null` | a shell to serve instead of the package's own: a folder or package with a shell's build output (sets `shell_dir`; see [SHELLS.md](../SHELLS.md)). Required with `webde-server` |
+| `package` | the flake's | the WebDE package to run |
+
+## Without NixOS
+
+Without NixOS, `webde-session` (in the flake's `nix/session.nix`) is the same login-screen session:
+install its `share/wayland-sessions/webde.desktop` where your display manager looks.
+
+The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio tools)
+after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps are started with your
+login environment (the service runs `webde` from a login shell). Settings changed in the web UI are
+saved to `~/.config/webde`, on top of `settings`; `listen` and `tls` are always set by the module,
+so they're fixed there.
+
+## From source
+
+```sh
+nix develop                          # Rust, Node.js (for the web client), ffmpeg, test apps
+cargo run --release -- foot          # optional: apps to launch (a session starts for them)
+# open http://127.0.0.1:8080
+```
+
+The build compiles the web client (`web/`: the client library and the default shell, with npm) and
+embeds the shell in the binary. Launch apps from the app menu, the run box, desktop icons, or from
+any shell with `WAYLAND_DISPLAY` set to a session's socket (printed at startup, and shown in
+Settings → About).

@@ -70,11 +70,15 @@ In order, as the example's `start()` does them:
    `launch(session, command)` for installed apps (it asks what to do about apps already open
    in another session).
 
-**Styles.** Import `@webde/client/base.css` before your own: the rules the library's
+### Styles
+
+Import `@webde/client/base.css` before your own: the rules the library's
 elements need (the canvas, the input area, the hidden keyboard field). Without it, windows
 don't draw or take input properly.
 
-**The keyboard.** While an app window has focus, keys go to a hidden textarea, the
+### The keyboard
+
+While an app window has focus, keys go to a hidden textarea, the
 keysink (`#keysink`). The library makes it if the page has none; a page may put its own in
 `index.html` (the default shell does, so phone keyboards behave from the start). A shell's
 own menus and dialogs: while one has focus, keys stay with it (the library leaves alone
@@ -163,8 +167,7 @@ the like.
 The library checks the server's and each session's protocol version (`PROTOCOL`) and
 tells the user when one is older. The API and the wire protocol only change incompatibly
 with a new version; new fields and messages can appear at any time, so ignore what you
-don't know. See REFERENCE.md's [HTTP API](REFERENCE.md#http-api-json) for the versioning
-rules.
+don't know. The versioning rules: [HTTP API](reference/http-api.md#versions).
 
 ## Beyond the example
 
@@ -204,7 +207,7 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Streaming choices (this browser's, over the server's defaults) | `streamPrefs` (`prefs`, `update`, `setResolution`, `reset`; an emitter) | `components/bar/QuickSettings.tsx`, `components/settings/streaming.tsx` |
 | Notifications | `session.notifications` (popped up now), `notificationList` (all still open, newest first), `notificationAction`, `hideNotification`, `closeNotification`, `clearNotifications` | `components/Notifications.tsx` |
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogDone` | `components/dialogs/FileDialog.tsx` |
-| Password prompts (polkit) | the HTTP API (`/api/auth`, see REFERENCE.md) | `components/dialogs/Auth.tsx` |
+| Password prompts (polkit) | the HTTP API ([`/api/auth`](reference/http-api.md#password-prompts)) | `components/dialogs/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |
 | Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them. A binding carries what its action needs (`command`; `app` and `send`; `steps`; `notify`), and the action gets it as `binding`. An action with `sharesKeys` (a multibind) makes its keys run every binding and app's shortcut on them; `shortcuts.trigger(keys)` does the same without the keys. Defaults added to `define` later reach changed lists too. `shortcutsFile()` gives this browser's list as a file's text; `parseShortcuts(text)` reads one, for `shortcuts.set(list, offered)` or `addShortcuts(list)`; `runsCommands` tells which to warn about | `shell/shortcuts.ts`, `components/settings/shortcuts.tsx` |
 | Keys sent to an app (global keys for apps without the portal) | `session.sendKeys(windowId, keyCodes('Ctrl+Shift+KeyM'))`: the window gets them though another has the keyboard | `shell/shortcuts.ts` (`send`), `components/bar/apps.tsx` (`windowsOf`) |
@@ -236,15 +239,21 @@ WEBDE_LISTEN=127.0.0.1:18080 WEBDE_RUNTIME_DIR=/tmp/webde-dev/run \
   WEBDE_CONFIG=/tmp/webde-dev/config.toml cargo run --release
 ```
 
-**With hot reload**: in your shell's folder, `WEBDE_DEV_TARGET=127.0.0.1:18080 npm run dev`
+### With hot reload
+
+In your shell's folder, `WEBDE_DEV_TARGET=127.0.0.1:18080 npm run dev`
 (the example's `vite.config.ts` forwards the API, the session sockets and the login pages to
 WebDE), then open the login link WebDE printed with the dev server's address instead
 (`http://localhost:5173/login?t=…`).
 
-**As it will be served**: `npm run build` in your shell's folder, then start WebDE with
+### As it will be served
+
+`npm run build` in your shell's folder, then start WebDE with
 `--shell-dir path/to/dist`.
 
-**Testing**: [`minimal-shell.spec.ts`](../tests/browser/example-shell/minimal-shell.spec.ts)
+### Testing
+
+[`minimal-shell.spec.ts`](../tests/browser/example-shell/minimal-shell.spec.ts)
 uses the example in headless Chromium (log in, open an app, move it, type into it, close it,
 settings, no page errors); copy it for your own shell. Run it with
 `nix develop -c ./tests/browser.sh minimal-shell`.

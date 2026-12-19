@@ -29,7 +29,7 @@ code shows a better one, but keep each component's job and its rules.
 - **In the gallery.** A new component, or a new prop, goes into `#gallery` with all its
   states in the same change.
 - **Small.** No new dependency without asking. Big, seldom-used parts load on demand. The
-  main script stays under 500 KB: a component only a lazily loaded screen uses gets a file
+  main script stays under 1 MiB: a component only a lazily loaded screen uses gets a file
   of its own (`table.tsx`, `meter.tsx`, `choosers.tsx`, `combobox.tsx`, `reorder.tsx`), so the main script doesn't carry it.
 
 ## At a glance
@@ -84,24 +84,34 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 
 ## Small pieces
 
-**Badge** (extend). Add `icon?: LucideIcon`. Tones stay neutral, accent, ok, warning,
+### Badge
+
+*Extend.* Add `icon?: LucideIcon`. Tones stay neutral, accent, ok, warning,
 critical. For short facts ("this browser", "3 windows"), never for actions.
 
-**Kbd** (new). `<Kbd keys="Super" />`, `<Kbd keys={['Ctrl', 'F']} />`: keys as people
+### Kbd
+
+*New.* `<Kbd keys="Super" />`, `<Kbd keys={['Ctrl', 'F']} />`: keys as people
 see them. On a Mac it shows ⌘ for the Command key (use `isMac`). Used in menus (the
 `shortcut` of a MenuItem renders one), the launcher's search and hints.
 
-**StatusDot** (new). `{ tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label:
+### StatusDot
+
+*New.* `{ tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label:
 string; showLabel?: boolean }`. A dot plus words. When `showLabel` is false the label is
 still the tooltip and what screen readers say, because state is never colour alone.
 
 ## Fields and choices
 
-**Tabs** (extend). Add `size?: 'sm' | 'md'` and `full?: boolean` (stretch to the width).
+### Tabs
+
+*Extend.* Add `size?: 'sm' | 'md'` and `full?: boolean` (stretch to the width).
 It's the segmented control: one choice among two to five short options, shown at once.
 Keys: arrows move and choose, Home and End.
 
-**OptionCards** (built, in `kit/fields.tsx`). The visual chooser.
+### OptionCards
+
+*Built, in `kit/fields.tsx`.* The visual chooser.
 
 ```ts
 options: readonly {
@@ -123,7 +133,9 @@ arrows), and skip disabled cards. One OptionCards is one setting. Two settings a
 shown as choices of one (see DESIGN.md). In Settings, `shellCards` (`settings/controls.tsx`)
 makes one for a shell setting, with pictures made from the settings as they are.
 
-**Swatches** (built). Colours to pick from, plus your own.
+### Swatches
+
+*Built.* Colours to pick from, plus your own.
 
 ```ts
 { value: string; colors: readonly { color: string; name: string }[];
@@ -134,7 +146,9 @@ Round swatches with a ring when chosen. `custom` adds an "Other…" button that 
 browser's colour picker; a colour that isn't one of them shows on it. A radiogroup: arrows
 move, and the name is each swatch's label.
 
-**AreaSelect** (built, in `kit/area.tsx`). A rectangle over a picture or the screen.
+### AreaSelect
+
+*Built, in `kit/area.tsx`.* A rectangle over a picture or the screen.
 
 ```ts
 { value: Area | null; onChange: (a: Area | null) => void; label: string;
@@ -146,7 +160,9 @@ eight handles to resize it; the rest is dimmed (`--dim`). `describe` is the text
 corner (its size), `onDrag` lets what floats over it get out of the way. Arrows move it,
 Shift and the arrows resize it, Ctrl makes the steps single pixels.
 
-**Combobox** (built, in `kit/combobox.tsx`). A text field with suggestions under it.
+### Combobox
+
+*Built, in `kit/combobox.tsx`.* A text field with suggestions under it.
 
 ```ts
 { value: string; onChange: (v: string) => void;
@@ -166,7 +182,9 @@ Escape, Enter or leaving the field. It hangs under the field, inside what holds 
 and Tab completes the common part. The list is a passive overlay that doesn't take the
 keyboard. The caller works out the suggestions, so the kit never reads files.
 
-**PathField** (built, on Combobox). Typing or pasting a path. As you type, it lists the
+### PathField
+
+*Built, on Combobox.* Typing or pasting a path. As you type, it lists the
 folders inside the folder typed so far that start with the rest, with what matched in bold.
 
 ```ts
@@ -185,7 +203,9 @@ that back, and after a folder opens the list of files has the keyboard.
 it's something you type. It sits in the file dialog's toolbar next to an "up a folder"
 button.
 
-**ReorderList** (built, in `kit/reorder.tsx`). Items you put in order: drag them, or use the keyboard.
+### ReorderList
+
+*Built, in `kit/reorder.tsx`.* Items you put in order: drag them, or use the keyboard.
 
 ```ts
 { items: readonly { id: string; label: string; icon?: LucideIcon; media?: ReactNode;
@@ -210,16 +230,22 @@ icons aren't on it: they have places on the desktop, not an order.
 
 ## Rows, lists and layout
 
-**SettingRow** (extend). Two looks only: inline (control on the right) and `stacked`
+### SettingRow
+
+*Extend.* Two looks only: inline (control on the right) and `stacked`
 (control under the words, for pickers and lists). Add `aside?: ReactNode` (a link or a
 legend on the right of the label) and `disabledReason?: string`. The reason shows under
 the description, so it's never just greyed out without saying why.
 
-**Section** (keep). The group title above a framed set of rows. A whole section kept in
+### Section
+
+*Keep.* The group title above a framed set of rows. A whole section kept in
 one place says so once, in `description` or by the page title, not as a badge on every
 row.
 
-**NavList** (built, in `kit/layout.tsx`). The list of sections down the left of Settings,
+### NavList
+
+*Built, in `kit/layout.tsx`.* The list of sections down the left of Settings,
 the monitor and the file dialog.
 
 ```ts
@@ -232,7 +258,9 @@ the monitor and the file dialog.
 Enter or Space opens. The open item has `aria-current="page"`; a `value` that matches no
 item (Settings while searching) marks none.
 
-**SidebarLayout** (built). `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
+### SidebarLayout
+
+*Built.* `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
 ReactNode; bodyClassName?; bodyRef?; divided?: boolean }`: a NavList beside the content,
 with an optional toolbar on top and footer below; the content scrolls between them. It's
 a size container: under 600 px wide (the window's width, not the screen's) the NavList
@@ -240,10 +268,14 @@ becomes a strip across the top that scrolls sideways, its header above it and it
 hidden. `--k-nav-width` sets the sidebar's width. **Toolbar** (built): `{ start?:
 ReactNode; end?: ReactNode; label? }`, a row that wraps on narrow windows.
 
-**ListItem** (extend). Add `description?: string` (a second line that isn't the subtitle
+### ListItem
+
+*Extend.* Add `description?: string` (a second line that isn't the subtitle
 style), `badge?: ReactNode` and `disabled`. Its `media` takes an AppIcon or any picture.
 
-**ListGroup** (new). A heading over a run of rows that can fold.
+### ListGroup
+
+*New.* A heading over a run of rows that can fold.
 
 ```ts
 { title: string; count?: number; open?: boolean; onToggle?: (open: boolean) => void;
@@ -256,7 +288,9 @@ the heading doesn't fold (the shortcuts page's groups by app, with the app's ico
 the launcher, "With windows" and "Running in the background", and inside DataTable for
 "Apps" and "Background processes".
 
-**SliderRow** (built). A volume or level.
+### SliderRow
+
+*Built.* A volume or level.
 
 ```ts
 { media?: ReactNode; label: string; detail?: ReactNode; value: number; onChange: (v: number) => void;
@@ -270,7 +304,9 @@ value by `wheelStep`, as the bar's sound button does, and doesn't scroll the pag
 `warnAbove` marks values past it (sound louder than 100 %). The mixer (bar, Settings,
 mobile) and the quick settings' volume use it.
 
-**Notice** (built). A state worth knowing, in place among what it's about: its icon, a
+### Notice
+
+*Built.* A state worth knowing, in place among what it's about: its icon, a
 title, and a line on what to do. It comes and goes with the state; something that
 *happened* is a Toast.
 
@@ -278,7 +314,9 @@ title, and a line on what to do. It comes and goes with the state; something tha
 { tone?: 'ok' | 'warning' | 'critical'; title: string; children?: ReactNode }
 ```
 
-**Stats** (new). Facts as name and value pairs, aligned, with tabular numbers.
+### Stats
+
+*New.* Facts as name and value pairs, aligned, with tabular numbers.
 
 ```ts
 { items: readonly { label: string; value: ReactNode; title?: string }[]; columns?: 1 | 2 | 3; look?: 'well' | 'plain' }
@@ -287,13 +325,17 @@ title, and a line on what to do. It comes and goes with the state; something tha
 `well` sits on `--surface-sunken`, as in the status menu. `plain` is a grid of label over
 value, as on the Performance tab. It renders as a `<dl>`.
 
-**EmptyState** (new). `{ icon?: LucideIcon; title: string; children?; action?: ReactNode
+### EmptyState
+
+*New.* `{ icon?: LucideIcon; title: string; children?; action?: ReactNode
 }`: what's missing and what to do next ("No sessions running", then "Start one"). Used in
 place of a list that's empty.
 
 ## Data
 
-**DataTable** (built, in `kit/table.tsx`).
+### DataTable
+
+*Built, in `kit/table.tsx`.*
 
 ```ts
 interface Column<R> {
@@ -322,7 +364,9 @@ under the row; other keys go to `onKeyDown` first. The header stays put while th
 scroll. It renders every row (fine for the few hundred processes a machine has); rendering
 only the rows in view is for when a table needs it.
 
-**Meter** (built, in `kit/meter.tsx`). One resource: its name, its value, a detail line and
+### Meter
+
+*Built, in `kit/meter.tsx`.* One resource: its name, its value, a detail line and
 its recent history.
 
 ```ts
@@ -333,7 +377,9 @@ its recent history.
 It draws a Graph: beside the words ('sm', the Performance tab's list) or under them
 ('md'). When it has `onSelect` it's an option in a listbox; the list moves between them.
 
-**Calendar** (built, in `kit/data.tsx`). `{ month: Date; onMonth: (d: Date) => void; today:
+### Calendar
+
+*Built, in `kit/data.tsx`.* `{ month: Date; onMonth: (d: Date) => void; today:
 Date; selected?: Date; onPick?: (d: Date) => void; weekStart?: number }`. A month grid with
 today marked, previous and next buttons, and "Back to this month" away from it. A grid:
 arrows move by a day or a week, PageUp and PageDown by a month, Home and End to the week's
@@ -342,17 +388,23 @@ Monday (as the clock always did) unless `weekStart` says otherwise.
 
 ## Overlays and feedback
 
-**Menu** (extend). MenuItem gains `description?: string` (a second line, for the status
+### Menu
+
+*Extend.* MenuItem gains `description?: string` (a second line, for the status
 menu's actions) and `heading?: string` (a group title in a menu). Destructive items go
 last, after a separator. `shortcut` renders as a Kbd.
 
-**Toast** (extend). Add `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
+### Toast
+
+*Extend.* Add `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
 `action?: { label: string; onClick: () => void }`. Short confirmations ("Session renamed")
 close by themselves. Ones with an action or a problem stay until they're dealt with. The
 connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
 the bottom centre.
 
-**NotificationCard** (built, in `kit/shell.tsx`). An app's notification.
+### NotificationCard
+
+*Built, in `kit/shell.tsx`.* An app's notification.
 
 ```ts
 { app: string; icon?: ReactNode; title: string; body?: string; time: string;
@@ -364,14 +416,18 @@ The first action is the secondary button, the rest are plain. It stacks in the c
 (`.notifications`). `urgent` marks it with the critical colour along its edge; the close
 button shows on hover or focus (always on touch screens).
 
-**ActionBar** (built, in `kit/shell.tsx`). A bar along the bottom of a view while
+### ActionBar
+
+*Built, in `kit/shell.tsx`.* A bar along the bottom of a view while
 something is pending: `{ message: ReactNode; actions: ReactNode; tone?: 'accent' |
 'warning'; label?: string }`, with a line of its tone along its top. It's the Save bar
 for system settings ("1 system setting changed. It applies after Save." with Undo and
 Save), and actions on a selection. It's a `status` region, and it never covers the last row
 (the view adds room under its content).
 
-**MessageCard** (built, in `kit/shell.tsx`; it was `NoticeCard`). A card in the middle
+### MessageCard
+
+*Built, in `kit/shell.tsx`; it was `NoticeCard`.* A card in the middle
 of the screen, over a dimmed backdrop: `{ icon: LucideIcon; tone?: 'neutral' | 'accent' |
 'critical'; title: string; children?; actions?; soft?: boolean }`: an icon, a title, words,
 then actions. `soft` dims less (nothing went wrong). `MessageIcon` is its round icon alone,
@@ -380,7 +436,9 @@ session shown, a session in another tab, and a session that stopped.
 
 ## Shell pieces
 
-**TitleBar** (built, in `kit/shell.tsx`, taken out of `Windows.tsx`). `{ title: string;
+### TitleBar
+
+*Built, in `kit/shell.tsx`, taken out of `Windows.tsx`.* `{ title: string;
 icon?: ReactNode; focused: boolean; buttons: { style: 'icons' | 'circles'; placement:
 'left' | 'right' }; maximized?: boolean; canMinimize?: boolean; align?: 'start' | 'center'; onMinimize,
 onMaximize, onClose }`, and the bar's own events (dragging, double clicks, its menu). The
@@ -389,7 +447,9 @@ through Miniature. The two button settings apply independently, and the app's ic
 the other end. Pressing a button doesn't take the keyboard from the app. `canMinimize={false}`
 leaves that button out (dialogs in their window's own tab).
 
-**Tile** (built, in `kit/shell.tsx`). An app or a place as an icon over its name.
+### Tile
+
+*Built, in `kit/shell.tsx`.* An app or a place as an icon over its name.
 
 ```ts
 { media: ReactNode; label: string; size?: 'sm' | 'md' | 'lg'; running?: number;
@@ -405,7 +465,9 @@ launcher, the phone's home screen).
 Frequent, the mobile home screen and desktop icons. The name wraps to two lines, then
 ends in "…".
 
-**WindowCard** (built, in `kit/shell.tsx`). A window's still with its icon, title and a
+### WindowCard
+
+*Built, in `kit/shell.tsx`.* A window's still with its icon, title and a
 close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
 minimized?: boolean; ownTab?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
 windows are dimmed and marked "Minimized", those in a browser tab of their own (`ownTab`)
@@ -415,12 +477,16 @@ switcher and the mobile app switcher, which wraps each card in what swipes it aw
 pointer is captured only once it's a swipe, so taps on the card and its close button stay
 clicks).
 
-**ToggleTile** (built, in `kit/shell.tsx`). A big on/off button with a state line: `{
+### ToggleTile
+
+*Built, in `kit/shell.tsx`.* A big on/off button with a state line: `{
 icon; label; state?: string; on?: boolean; onChange; disabled? }`. It's used in the mobile
 quick settings. `aria-pressed`, and the state line always in words ("On", "Off", "Not
 available"). Without `on` it's an action (Settings, Log out): no `aria-pressed`, no state.
 
-**Miniature** (built, in `kit/layout.tsx`). Draws real components small, for previews.
+### Miniature
+
+*Built, in `kit/layout.tsx`.* Draws real components small, for previews.
 
 ```ts
 { width: number; height: number; scale?: number; fit?: boolean; children: ReactNode; label: string }

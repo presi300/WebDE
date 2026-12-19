@@ -78,7 +78,7 @@ header gets a new file.
   `services.webde.settings`), `WEBDE__…` variables, config.toml and `--set`. Give it a row in
   Settings when people will change it there (an entry in a list under
   `web/packages/shell/src/components/settings/`, with words people would search for it by;
-  rarely needed ones `advanced`), and a row in REFERENCE.md's options table.
+  rarely needed ones `advanced`), and a row in [Options](guide/options.md).
   A named flag and variable (`--max-fps`, `WEBDE_MAX_FPS`) are for settings commonly given
   at launch; add them to `Cli::named` too. A setting the service or login session relies
   on (an address, a secret) goes in `settings::DEPLOYMENT`. Settings a browser keeps for
@@ -86,8 +86,8 @@ header gets a new file.
   The shell's settings take defaults from `[shell]`; shell.json keeps only changes.
 - **Shared data.** Anything both the server and the page need (such as the single-instance
   apps list) is owned by the server, which sends it. The page never keeps its own copy.
-- **Wire protocol and API.** A new message or endpoint is added to REFERENCE.md's lists in
-  the same change.
+- **Wire protocol and API.** A new message or endpoint is added to
+  [HTTP API](reference/http-api.md) or [Wire protocol](reference/wire-protocol.md) in the same change.
 
 ## Security
 
@@ -172,13 +172,27 @@ How to run and write them: [tests/README.md](../tests/README.md).
 - A test that starts processes kills only those it started, found by a marker in their
   environment.
 
+## Writing docs
+
+- **One topic per page,** in one of three places: `docs/guide/` for setting up and using WebDE,
+  `docs/reference/` for how it behaves in detail, `docs/` itself for changing it or building on
+  it. A new page gets a line in [the index](README.md).
+- **Say it once,** in the page it belongs to, and link there from elsewhere.
+- **Headings are what people search for:** the thing's name, in a few words. A heading, not a
+  bold line, for anything someone may look up or link to. Each page starts with a sentence or
+  two on what it covers.
+- **Tables for lists of facts** (options, messages, endpoints, keys), one to a row, with the exact
+  name in backticks.
+- **Links** are relative, with the heading (`page.md#the-heading`) where there's one. Anything in
+  angle brackets goes in backticks, or it disappears as HTML.
+
 ## Before calling work done
 
 1. `nix develop -c ./tests/all.sh` passes. It runs, and lists what failed:
    - `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
      clean;
    - `cargo test --workspace`;
-   - every path the docs mention exists (`tests/docs.py`);
+   - the docs' paths and links work, and every page is in the index (`tests/docs.py`);
    - `cd web && npm run typecheck` and `npm test` (the page's unit tests);
    - the wire tests and the browser tests (`tests/wire.sh`, `tests/browser.sh`; each runs
      alone too).
@@ -187,6 +201,7 @@ How to run and write them: [tests/README.md](../tests/README.md).
 3. Anything the default shell does: run it in a browser against a WebDE on a spare port,
    and give what can be checked a test in `tests/browser/default-shell/`.
    Changes to the client library: SHELLS.md updated for anything a shell uses.
-4. REFERENCE.md updated for any new option, endpoint or message. ARCHITECTURE.md updated if
-   the change moves where something lives.
+4. The docs updated: the page in `docs/guide/` or `docs/reference/` that covers what changed
+   (the [index](README.md) lists them), its table for a new option, endpoint or message, and
+   ARCHITECTURE.md if the change moves where something lives. See [Writing docs](#writing-docs).
 5. New files are added to git (`git add`) before a Nix build: Nix only sees tracked files.

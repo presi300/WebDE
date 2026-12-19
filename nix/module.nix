@@ -246,7 +246,7 @@ in
       '';
       description = ''
         System defaults for WebDE's settings, as in `config.toml` (see
-        docs/REFERENCE.md), plus `shell` for the desktop's own (panels,
+        docs/guide/options.md), plus `shell` for the desktop's own (panels,
         theme…). Users start from these and can change them in Settings,
         which keeps only their changes: Reset goes back to these. Deployment
         settings set here (`listen`, `tls`, `tls_cert`, `tls_key`,

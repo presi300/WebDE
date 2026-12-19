@@ -1,0 +1,70 @@
+# WebDE's documentation
+
+WebDE is a Linux desktop used from a web browser: the apps run on one machine, the windows and the
+desktop around them are drawn by a web page. What it offers and how to start:
+[the project's README](../README.md).
+
+Each page covers one topic and begins by saying which. To find something, search these files for the
+name of the option, message or feature: each is described in one place, under a heading of its own
+or in a table row.
+
+## Where to look
+
+| You want | Read |
+|---|---|
+| an option, its variable or its default | [Options](guide/options.md) |
+| an option of the NixOS module | [Installing WebDE](guide/install.md#options-of-the-nixos-module) |
+| to reach WebDE from outside your home | [Tailscale and other VPNs](guide/vpn.md) |
+| a browser to get in, or to stay out | [Logging in](guide/logging-in.md) |
+| what a key does | [Keyboard, mouse and shortcuts](guide/shortcuts.md) |
+| to know why something is slow or soft | [Streaming](reference/streaming.md) |
+| to know whether something is meant to work | [Known limitations](guide/limitations.md) |
+| the logs, or to report a bug | [Logs, bug reports and builds](guide/logs.md) |
+| an API request | [HTTP API](reference/http-api.md) |
+| a message between the page and a session | [Wire protocol](reference/wire-protocol.md) |
+| where something is in the code | [ARCHITECTURE.md](ARCHITECTURE.md#where-things-live) |
+
+## Guide: setting up and using WebDE
+
+- [Installing WebDE](guide/install.md): NixOS, the Nix flake, the login screen and the kiosk, from
+  source
+- [Options](guide/options.md): every setting, launch option and environment variable
+- [Using WebDE from other devices](guide/other-devices.md): HTTPS and certificates, installing WebDE
+  as an app, how connections are kept
+- [Tailscale and other VPNs](guide/vpn.md): WebDE from away from home
+- [Logging in](guide/logging-in.md): links and pairing codes, the password, login services,
+  protections
+- [The desktop](guide/desktop.md): bars, launcher, quick settings, notifications, system monitor,
+  appearance, touch screens
+- [Windows](guide/windows.md): snapping, full screen, virtual desktops, a window in its own browser
+  tab
+- [Keyboard, mouse and shortcuts](guide/shortcuts.md): the defaults, your own, Mac keyboards
+- [Screenshots](guide/screenshots.md): taking them, and the editor
+- [Sessions](guide/sessions.md): several desktops, lost connections, restoring after a crash, phone
+  sessions
+- [Game controllers](guide/controllers.md): and the access they need
+- [Logs, bug reports and builds](guide/logs.md)
+- [Known limitations](guide/limitations.md)
+
+## Reference: how it behaves in detail
+
+- [Streaming](reference/streaming.md): codecs, quality, resolution, flow control
+- [Wayland support](reference/protocols.md): every protocol, frame timing, activation, scale
+- [X11 apps](reference/x11.md): Xwayland, and sharp X11 apps on high-DPI screens
+- [Input and clipboard](reference/input.md): keyboard layout, input methods, pens, pointer lock,
+  drag and drop
+- [Sound](reference/sound.md): the session's devices, how sound is sent
+- [D-Bus and portals](reference/dbus.md): the private bus, file dialogs, global shortcuts
+- [Password prompts (polkit)](reference/polkit.md)
+- [HTTP API](reference/http-api.md)
+- [Wire protocol](reference/wire-protocol.md)
+
+## Building on WebDE, and changing it
+
+- [SHELLS.md](SHELLS.md): building a shell of your own on the client library
+- [APPS.md](APPS.md): making apps fit in well
+- [Development](reference/development.md): hot reload, builds, checks, fuzz targets
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and where things live
+- [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
+- [DESIGN.md](DESIGN.md): how the default shell looks, behaves and reads
+- [COMPONENTS.md](COMPONENTS.md): the default shell's component kit
