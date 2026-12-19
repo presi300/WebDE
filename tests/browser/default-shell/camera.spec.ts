@@ -9,7 +9,7 @@ import { expect, test } from '../support/test.ts';
 import { ROOT } from '../support/webde.ts';
 
 const APPS = `${ROOT}/tests/apps`;
-/** Bytes of a picture as apps get it (1280×720, I420). */
+/** Bytes of a picture as the app writes it (1280×720, I420). */
 const PICTURE = 1280 * 720 * 1.5;
 
 test.use({
@@ -58,7 +58,7 @@ test('an app sees a laptop’s camera, then this device’s', async ({ desktop, 
     const u = readFileSync(seen)[(n - 1) * PICTURE + 1280 * 720 + 640 * 10 + 10];
     return u < 110;
   };
-  await desktop.spawn(`timeout 60 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera num-buffers=400 ! video/x-raw,format=I420 ! filesink buffer-mode=unbuffered location=${seen}`);
+  await desktop.spawn(`timeout 60 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera num-buffers=400 ! videoconvert ! video/x-raw,format=I420 ! filesink buffer-mode=unbuffered location=${seen}`);
   await expect(desktop.bar).toContainText('Camera on', { timeout: 15_000 });
   await expect(part).toContainText('On: an app sees it');
   await expect.poll(green, { message: 'the app gets the laptop’s picture', timeout: 15_000 }).toBe(true);
@@ -83,7 +83,7 @@ test('an app that finds no camera chosen says so, and one that asks is answered'
   await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
   await expect(desktop.quickSettings.getByLabel('Camera used')).toBeVisible();
   await desktop.page.keyboard.press('Escape');
-  await desktop.spawn('timeout 20 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera ! video/x-raw,format=I420 ! fakesink');
+  await desktop.spawn('timeout 20 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera ! video/x-raw,format=YUY2 ! fakesink');
   await expect(toast).toContainText('An app uses the camera, but none is chosen.', { timeout: 15_000 });
   await toast.getByRole('button', { name: 'Use this device’s camera' }).click();
   await expect(desktop.bar).toContainText('Camera on');

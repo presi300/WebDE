@@ -2,6 +2,7 @@
 test's own (tests/apps/pipewire.py)."""
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -43,7 +44,7 @@ def watch(page, pictures):
     """An app that uses the camera, until it has so many pictures; its file."""
     path = f"{page.folder}/seen-{len(os.listdir(page.folder))}"
     page.spawn(f"timeout 20 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera num-buffers={pictures} "
-               f"! video/x-raw,format=I420 ! filesink location={path}")
+               f"! video/x-raw,format=YUY2 ! videoconvert ! video/x-raw,format=I420 ! filesink location={path}")
     return path
 
 
@@ -85,6 +86,26 @@ def test_an_app_gets_the_pages_camera_while_it_uses_it(camera_page):
     assert near(pixel(seen, 640, 360), RED), pixel(seen, 640, 360)
     assert near(pixel(seen, 170, 4), RED) and near(pixel(seen, 1110, 710), RED)
     assert near(pixel(seen, 100, 360), BLACK) and near(pixel(seen, 1200, 360), BLACK)
+
+
+def test_pictures_have_a_header(camera_page):
+    """Their number and time, which Chromium 152 crashes without."""
+    page = camera_page
+    page.send({"t": "camera", "on": True})
+    seen = f"{page.folder}/headers"
+    # (Again until PipeWire's session manager has the camera.)
+    page.spawn(f"for i in $(seq 20); do timeout 20 gst-launch-1.0 -v pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera num-buffers=10 ! video/x-raw "
+               f"! identity silent=false ! fakesink > {seen} 2>&1 && break; sleep 0.2; done")
+    red = encoded(page.folder, "red", VP8)
+
+    def numbers():
+        page.send(red)
+        page.pump(0.03)
+        with open(seen) as f:
+            found = [int(n) for n in re.findall(r"last-message = chain.* offset: (\d+)", f.read())]
+        return found if len(found) >= 10 else None
+    found = until(numbers, 15, "numbered pictures")
+    assert found == sorted(set(found)), "each picture has a number of its own, in order"
 
 
 def test_without_a_camera_chosen_it_is_black(camera_page):

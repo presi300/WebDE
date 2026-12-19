@@ -19,10 +19,12 @@ use decode::Decoder;
 use node::Node;
 
 /// How apps get the pictures. They take a camera's only as video and a
-/// screen's only as plain pixels.
+/// screen's only as plain pixels. Just one each: all apps that use a camera
+/// at once get the same, and YUY2 is what most webcams give, so what apps
+/// know (OBS takes neither I420 nor NV12 in one piece).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
-    I420,
+    Yuy2,
     Bgrx,
 }
 
@@ -69,7 +71,7 @@ impl Feed {
             // Below a real camera, which is the default where there is one.
             ("priority.session", "100"),
         ];
-        Feed::start(&props, Format::I420, size, fps, events)
+        Feed::start(&props, Format::Yuy2, size, fps, events)
     }
 
     /// A shared screen, for the app that asked the portal for it. Fails

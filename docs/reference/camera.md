@@ -6,13 +6,17 @@ How a browser's camera and screen reach the session's apps. Using them:
 ## The session's camera
 
 Each session offers one camera in the server's PipeWire (`Video/Source`, `media.role=Camera`, named
-`webde_<socket>_camera`, "WebDE camera" to people): 1280×720, 30 pictures a second, I420. It's there
+`webde_<socket>_camera`, "WebDE camera" to people): 1280×720, 30 pictures a second, YUY2. It's there
 from the session's start to its end, so a meeting finds it without a reload and goes on when another
 camera is chosen. If PipeWire isn't there or restarts, WebDE tries again every 5 s. `session.camera`
 turns it off, for sessions started afterwards.
 
 The server's PipeWire is shared by all that run on it: apps outside the session see the camera too, as
 they'd see one plugged in. WebDE loads no kernel module, so there's no `/dev/video` device.
+
+There's one format only, so several apps can use the camera at once: PipeWire gives them all the same.
+YUY2 is what most webcams send, so apps know it; OBS can't use I420. Each picture has a header (its
+time and number), which Chromium 152 crashes without.
 
 ## The pictures
 
@@ -30,9 +34,11 @@ With no camera chosen, apps get black, and the page offers to use this device's.
 ## Whether an app may
 
 Apps ask through the desktop portal, which asks WebDE's backend
-([Access](dbus.md#permission-questions)). Chromium-based browsers use the portal only with
-`--enable-features=WebRtcPipeWireCamera`, which WebDE adds to the commands it starts, also to a switch
-of that name already there.
+([Access](dbus.md#permission-questions)). Chromium-based browsers and Electron apps use the portal only
+with `--enable-features=WebRtcPipeWireCamera`, which WebDE adds to the commands it starts, also to a
+switch of that name already there. It knows the browsers by name, and an Electron app by its code,
+`resources/app.asar`: next to the program, named in the script that starts it, or in the Flatpak's
+files.
 
 ## Screen sharing
 

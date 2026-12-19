@@ -50,7 +50,8 @@ that can use such cameras:
 | Chromium, Chrome, Brave, Edge, Vivaldi | nothing: WebDE starts them with the setting it takes (`--enable-features=WebRtcPipeWireCamera`). One that was running already has to be started again |
 | Firefox | open `about:config`, set `media.webrtc.camera.allow-pipewire` to `true`, and restart it |
 | other apps that use the camera portal | nothing |
-| Electron apps (Discord, Slack) | not tested; Chromium's setting may work when you start them with it |
+| Electron apps (Fluxer, Element, Discord, Slack…), also as Flatpaks | nothing: WebDE starts them with Chromium's setting. One that was running already, also just in the tray, has to be quit and started again. Tried with Fluxer. An app that sets Chromium's features itself may drop the setting |
+| OBS Studio | add a **Video Capture Device (PipeWire)**, and choose "WebDE camera" and its format |
 | apps that open `/dev/video0` themselves | they don't see it |
 
 ## Share your screen

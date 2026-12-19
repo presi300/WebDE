@@ -108,7 +108,7 @@ impl Decoder {
             let colours = if f.colorspace == ff::AVColorSpace::AVCOL_SPC_BT709 { ff::SWS_CS_ITU709 } else { ff::SWS_CS_DEFAULT } as i32;
             let from = (f.width, f.height, f.format, full, colours);
             let to = match self.format {
-                Format::I420 => ff::AVPixelFormat::AV_PIX_FMT_YUV420P,
+                Format::Yuy2 => ff::AVPixelFormat::AV_PIX_FMT_YUYV422,
                 Format::Bgrx => ff::AVPixelFormat::AV_PIX_FMT_BGR0,
             };
             if self.sws.is_null() || self.from != from {
@@ -140,23 +140,12 @@ impl Decoder {
             let c = &*self.converted;
             check(ff::sws_scale(self.sws, f.data.as_ptr().cast(), f.linesize.as_ptr(), 0, f.height, c.data.as_ptr(), c.linesize.as_ptr()), "scaling")?;
             let mut out = black(self.format, self.size);
-            let (w, h, x, y, fw, fh) = (w as usize, h as usize, x as usize, y as usize, fw as usize, fh as usize);
-            // Each plane: where it starts in `out`, its row there, and the
-            // picture's place and size in it (bytes, rows).
-            let planes: &[(usize, usize, usize, usize, usize, usize)] = match self.format {
-                Format::I420 => &[
-                    (0, w, x, y, fw, fh),
-                    (w * h, w / 2, x / 2, y / 2, fw / 2, fh / 2),
-                    (w * h * 5 / 4, w / 2, x / 2, y / 2, fw / 2, fh / 2),
-                ],
-                Format::Bgrx => &[(0, w * 4, x * 4, y, fw * 4, fh)],
-            };
-            for (n, &(start, stride, x, y, bytes, rows)) in planes.iter().enumerate() {
-                for row in 0..rows {
-                    let from = std::slice::from_raw_parts(c.data[n].add(row * c.linesize[n] as usize), bytes);
-                    let at = start + (y + row) * stride + x;
-                    out[at..at + bytes].copy_from_slice(from);
-                }
+            let (w, x, y, fw, fh) = (w as usize, x as usize, y as usize, fw as usize, fh as usize);
+            let pixel = if self.format == Format::Bgrx { 4 } else { 2 };
+            for row in 0..fh {
+                let from = std::slice::from_raw_parts(c.data[0].add(row * c.linesize[0] as usize), fw * pixel);
+                let at = ((y + row) * w + x) * pixel;
+                out[at..at + from.len()].copy_from_slice(from);
             }
             Ok(out)
         }
@@ -200,7 +189,7 @@ mod tests {
 
     #[test]
     fn nonsense_is_refused() {
-        assert!(Decoder::new(9, Format::I420, (1280, 720)).is_err());
+        assert!(Decoder::new(9, Format::Yuy2, (1280, 720)).is_err());
         let mut d = Decoder::new(VP8, Format::Bgrx, (1280, 720)).unwrap();
         assert!(!matches!(d.decode(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), Ok(Some(_))));
         assert!(!matches!(d.decode(&[]), Ok(Some(_))));
@@ -213,8 +202,8 @@ mod tests {
         for (format, size, from) in [
             (Format::Bgrx, (1784, 1096), (1784, 1096)),
             (Format::Bgrx, (1810, 600), (1784, 600)),
-            (Format::I420, (1810, 600), (1784, 600)),
-            (Format::I420, (200, 100), (90, 100)),
+            (Format::Yuy2, (1810, 600), (1784, 600)),
+            (Format::Yuy2, (200, 100), (90, 100)),
         ] {
             let mut d = Decoder::new(VP8, format, size).unwrap();
             // SAFETY: the frame's buffers are as big as asked for here.
@@ -229,7 +218,7 @@ mod tests {
                 d.fit().unwrap()
             };
             let (x, y, w, h) = fitted(from, (size.0 as i32, size.1 as i32));
-            let pixel = if format == Format::Bgrx { 4 } else { 1 };
+            let pixel = if format == Format::Bgrx { 4 } else { 2 };
             assert_eq!(out.len(), black(format, size).len());
             for (row, line) in out.chunks(size.0 as usize * pixel).take(size.1 as usize).enumerate() {
                 for (col, p) in line.chunks(pixel).enumerate() {

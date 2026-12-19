@@ -12,7 +12,8 @@ use pw::spa::param::ParamType;
 use pw::spa::param::format::{FormatProperties, MediaSubtype, MediaType};
 use pw::spa::param::video::VideoFormat;
 use pw::spa::pod::{Object, Pod, Property, Value, serialize::PodSerializer};
-use pw::spa::utils::{Direction, Fraction, Rectangle, SpaTypes};
+use pw::spa::sys::{SPA_META_Header, spa_buffer, spa_buffer_find_meta_data, spa_meta_header};
+use pw::spa::utils::{Direction, Fraction, Id, Rectangle, SpaTypes};
 use pw::stream::{StreamFlags, StreamRc, StreamState};
 
 use super::{Event, Format};
@@ -40,9 +41,7 @@ pub fn black(format: Format, (w, h): (u32, u32)) -> Vec<u8> {
     if format == Format::Bgrx {
         return vec![0; luma * 4];
     }
-    let mut p = vec![16u8; luma * 3 / 2];
-    p[luma..].fill(128);
-    p
+    [16, 128].repeat(luma)
 }
 
 impl Node {
@@ -86,6 +85,36 @@ impl Drop for Node {
     }
 }
 
+/// Put a picture into a buffer of PipeWire's, with its header: when it was
+/// taken, and its number.
+///
+/// # Safety
+/// `buffer` is null, or one just taken from the stream and not given back.
+unsafe fn fill(buffer: *mut spa_buffer, picture: &[u8], stride: i32, sequence: u64) {
+    unsafe {
+        let Some(b) = buffer.as_ref() else { return };
+        let header = spa_buffer_find_meta_data(buffer, SPA_META_Header, size_of::<spa_meta_header>()).cast::<spa_meta_header>();
+        if let Some(header) = header.as_mut() {
+            let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t);
+            *header = spa_meta_header { flags: 0, offset: 0, pts: t.tv_sec * 1_000_000_000 + t.tv_nsec, dts_offset: 0, seq: sequence };
+        }
+        if b.n_datas == 0 {
+            return;
+        }
+        let Some(data) = b.datas.as_ref() else { return };
+        let fits = !data.data.is_null() && data.maxsize as usize >= picture.len();
+        if fits {
+            std::ptr::copy_nonoverlapping(picture.as_ptr(), data.data.cast::<u8>(), picture.len());
+        }
+        if let Some(chunk) = data.chunk.as_mut() {
+            chunk.offset = 0;
+            chunk.stride = stride;
+            chunk.size = if fits { picture.len() as u32 } else { 0 };
+        }
+    }
+}
+
 /// Runs until the node is dropped, or PipeWire ends (true).
 fn run(
     props: Vec<(String, String)>,
@@ -110,7 +139,7 @@ fn run(
     let latest = Rc::new(RefCell::new(black(format, size)));
     let bytes = latest.borrow().len();
     let (stride, video) = match format {
-        Format::I420 => (w as i32, VideoFormat::I420),
+        Format::Yuy2 => (w as i32 * 2, VideoFormat::YUY2),
         Format::Bgrx => (w as i32 * 4, VideoFormat::BGRx),
     };
     let gone = Rc::new(Cell::new(false));
@@ -129,7 +158,7 @@ fn run(
         })
         .register();
     let (streaming, ready_said) = (Cell::new(false), Cell::new(false));
-    let shown = latest.clone();
+    let (shown, sequence) = (latest.clone(), Cell::new(0));
     let _listener = stream
         .add_local_listener_with_user_data(())
         .state_changed(move |stream, (), _, new| {
@@ -157,25 +186,32 @@ fn run(
                     int(pw::spa::sys::SPA_PARAM_BUFFERS_stride, stride),
                 ],
             });
-            if let Some(p) = Pod::from_bytes(&buffers) {
-                let _ = stream.update_params(&mut [p]);
+            // Each picture comes with a header, as a real camera's do: Chromium
+            // 152 (in Electron 44) reads it without looking if there is one,
+            // and crashes.
+            let header = pod(Object {
+                type_: SpaTypes::ObjectParamMeta.as_raw(),
+                id: ParamType::Meta.as_raw(),
+                properties: vec![
+                    Property::new(pw::spa::sys::SPA_PARAM_META_type, Value::Id(Id(pw::spa::sys::SPA_META_Header))),
+                    int(pw::spa::sys::SPA_PARAM_META_size, size_of::<spa_meta_header>() as i32),
+                ],
+            });
+            if let (Some(b), Some(h)) = (Pod::from_bytes(&buffers), Pod::from_bytes(&header)) {
+                let _ = stream.update_params(&mut [b, h]);
             }
         })
         .process(move |stream, ()| {
-            let Some(mut buffer) = stream.dequeue_buffer() else { return };
-            let Some(data) = buffer.datas_mut().first_mut() else { return };
-            let picture = shown.borrow();
-            let size = match data.data() {
-                Some(to) if to.len() >= picture.len() => {
-                    to[..picture.len()].copy_from_slice(&picture);
-                    picture.len()
+            // SAFETY: the buffer is ours from here until it's queued again
+            // (None: no free one), on this thread.
+            unsafe {
+                let buffer = stream.dequeue_raw_buffer();
+                if buffer.is_null() {
+                    return;
                 }
-                _ => 0,
-            };
-            let chunk = data.chunk_mut();
-            *chunk.offset_mut() = 0;
-            *chunk.stride_mut() = stride;
-            *chunk.size_mut() = size as u32;
+                fill((*buffer).buffer, &shown.borrow(), stride, sequence.replace(sequence.get() + 1));
+                stream.queue_raw_buffer(buffer);
+            }
         })
         .register()?;
     let format = pod(pw::spa::pod::object!(
