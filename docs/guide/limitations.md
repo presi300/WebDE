@@ -38,8 +38,9 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 ## Sound
 
 - The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app sound is
-  compressed (Opus). Apps that use PipeWire directly and *record* audio get the sink's monitor
-  instead of the microphone (PipeWire has one target variable for both); PulseAudio apps are fine.
+  compressed (Opus). An app that uses PipeWire directly may play
+  on the server's own speakers for an instant, until its stream is moved to the session's; JACK apps
+  aren't moved at all.
 - With [another device's speakers](meetings.md), that device plays all of the session's sound, not one
   app's.
 
@@ -48,6 +49,12 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - Apps see a [PipeWire camera](meetings.md#what-apps-need): those that only know `/dev/video0` have
   none, and Firefox needs a setting. WebDE adds no kernel modules to make one.
 - It's 1280×720 at up to 30 pictures a second, whatever the real camera can do.
+
+## Screen sharing
+
+- What's shared comes [from the browser](meetings.md#share-your-screen): a screen, window or tab of the
+  device you're on. A single window of the session can't be chosen, and its sound isn't shared.
+- Each time, the browser asks again: it doesn't let a page remember the choice.
 
 ## Clipboard, drag and drop
 

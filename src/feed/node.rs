@@ -1,4 +1,5 @@
-//! A PipeWire node that gives apps video: what a camera is to them. It's
+//! A PipeWire node that gives apps video: what a camera or a shared screen is
+//! to them. It's
 //! always the same size, and sets its own pace: an app gets a picture when
 //! one comes from the browser.
 
@@ -14,11 +15,13 @@ use pw::spa::pod::{Object, Pod, Property, Value, serialize::PodSerializer};
 use pw::spa::utils::{Direction, Fraction, Rectangle, SpaTypes};
 use pw::stream::{StreamFlags, StreamRc, StreamState};
 
-use super::Event;
+use super::{Event, Format};
 
 enum Cmd {
-    /// A picture: I420, of the node's size.
+    /// A picture, of the node's format and size.
     Picture(Vec<u8>),
+    /// The last one again.
+    Again,
     Stop,
 }
 
@@ -31,9 +34,12 @@ fn pod(object: Object) -> Vec<u8> {
     PodSerializer::serialize(std::io::Cursor::new(Vec::new()), &Value::Object(object)).expect("a pod in memory").0.into_inner()
 }
 
-/// A black picture (I420).
-pub fn black((w, h): (u32, u32)) -> Vec<u8> {
+/// A black picture.
+pub fn black(format: Format, (w, h): (u32, u32)) -> Vec<u8> {
     let luma = (w * h) as usize;
+    if format == Format::Bgrx {
+        return vec![0; luma * 4];
+    }
     let mut p = vec![16u8; luma * 3 / 2];
     p[luma..].fill(128);
     p
@@ -41,7 +47,7 @@ pub fn black((w, h): (u32, u32)) -> Vec<u8> {
 
 impl Node {
     /// `events` is called from the node's thread.
-    pub fn start(props: &[(&str, &str)], size: (u32, u32), fps: u32, events: impl Fn(Event) + Send + 'static) -> Result<Node, String> {
+    pub fn start(props: &[(&str, &str)], format: Format, size: (u32, u32), fps: u32, events: impl Fn(Event) + Send + 'static) -> Result<Node, String> {
         let props: Vec<(String, String)> = props.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let (tx, rx) = pw::channel::channel();
         let (ready, started) = std::sync::mpsc::channel();
@@ -49,7 +55,7 @@ impl Node {
             .name("video-node".into())
             .spawn(move || {
                 let events = Rc::new(events);
-                match run(props, size, fps, events.clone(), rx, &ready) {
+                match run(props, format, size, fps, events.clone(), rx, &ready) {
                     Ok(true) => events(Event::Gone),
                     Ok(false) => {}
                     Err(e) => {
@@ -65,6 +71,10 @@ impl Node {
     pub fn show(&self, picture: Vec<u8>) {
         let _ = self.tx.send(Cmd::Picture(picture));
     }
+
+    pub fn again(&self) {
+        let _ = self.tx.send(Cmd::Again);
+    }
 }
 
 impl Drop for Node {
@@ -79,6 +89,7 @@ impl Drop for Node {
 /// Runs until the node is dropped, or PipeWire ends (true).
 fn run(
     props: Vec<(String, String)>,
+    format: Format,
     size: (u32, u32),
     fps: u32,
     events: Rc<impl Fn(Event) + 'static>,
@@ -96,8 +107,12 @@ fn run(
     let stream = StreamRc::new(core.clone(), "webde-video", p)?;
     let (w, h) = size;
     // Black until there is a picture.
-    let latest = Rc::new(RefCell::new(black(size)));
+    let latest = Rc::new(RefCell::new(black(format, size)));
     let bytes = latest.borrow().len();
+    let (stride, video) = match format {
+        Format::I420 => (w as i32, VideoFormat::I420),
+        Format::Bgrx => (w as i32 * 4, VideoFormat::BGRx),
+    };
     let gone = Rc::new(Cell::new(false));
     let _core = core
         .add_listener_local()
@@ -117,10 +132,10 @@ fn run(
     let shown = latest.clone();
     let _listener = stream
         .add_local_listener_with_user_data(())
-        .state_changed(move |_, (), _, new| {
+        .state_changed(move |stream, (), _, new| {
             // Connected: PipeWire has the node.
             if matches!(new, StreamState::Paused) && !ready_said.replace(true) {
-                events(Event::Ready);
+                events(Event::Ready(stream.node_id()));
             }
             let on = matches!(new, StreamState::Streaming);
             if streaming.replace(on) != on {
@@ -139,7 +154,7 @@ fn run(
                     int(pw::spa::sys::SPA_PARAM_BUFFERS_buffers, 4),
                     int(pw::spa::sys::SPA_PARAM_BUFFERS_blocks, 1),
                     int(pw::spa::sys::SPA_PARAM_BUFFERS_size, bytes as i32),
-                    int(pw::spa::sys::SPA_PARAM_BUFFERS_stride, w as i32),
+                    int(pw::spa::sys::SPA_PARAM_BUFFERS_stride, stride),
                 ],
             });
             if let Some(p) = Pod::from_bytes(&buffers) {
@@ -159,7 +174,7 @@ fn run(
             };
             let chunk = data.chunk_mut();
             *chunk.offset_mut() = 0;
-            *chunk.stride_mut() = w as i32;
+            *chunk.stride_mut() = stride;
             *chunk.size_mut() = size as u32;
         })
         .register()?;
@@ -168,7 +183,7 @@ fn run(
         ParamType::EnumFormat,
         pw::spa::pod::property!(FormatProperties::MediaType, Id, MediaType::Video),
         pw::spa::pod::property!(FormatProperties::MediaSubtype, Id, MediaSubtype::Raw),
-        pw::spa::pod::property!(FormatProperties::VideoFormat, Id, VideoFormat::I420),
+        pw::spa::pod::property!(FormatProperties::VideoFormat, Id, video),
         pw::spa::pod::property!(FormatProperties::VideoSize, Rectangle, Rectangle { width: w, height: h }),
         pw::spa::pod::property!(FormatProperties::VideoFramerate, Fraction, Fraction { num: fps, denom: 1 }),
     ));
@@ -176,17 +191,16 @@ fn run(
     let _rx = rx.attach(mainloop.loop_(), {
         let mainloop = mainloop.clone();
         let stream = stream.clone();
-        move |cmd| match cmd {
-            Cmd::Picture(p) => {
-                if p.len() == bytes {
-                    *latest.borrow_mut() = p;
-                }
-                // The node sets the pace: a picture comes, the app gets it.
-                if stream.is_driving() && matches!(stream.state(), StreamState::Streaming) {
-                    let _ = stream.trigger_process();
-                }
+        move |cmd| {
+            match cmd {
+                Cmd::Picture(p) if p.len() == bytes => *latest.borrow_mut() = p,
+                Cmd::Picture(_) | Cmd::Again => {}
+                Cmd::Stop => return mainloop.quit(),
             }
-            Cmd::Stop => mainloop.quit(),
+            // The node sets the pace: a picture comes, the app gets it.
+            if stream.is_driving() && matches!(stream.state(), StreamState::Streaming) {
+                let _ = stream.trigger_process();
+            }
         }
     });
     let _ = ready.send(Ok(()));

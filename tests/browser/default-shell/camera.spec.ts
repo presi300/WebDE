@@ -23,7 +23,7 @@ test.use({
     const folder = mkdtempSync('/tmp/webde-test-pw-');
     const pipewire = spawn('python3', [`${APPS}/pipewire.py`, folder], { stdio: ['pipe', 'pipe', 'inherit'] });
     await once(pipewire.stdout, 'data');
-    await use({ WEBDE_CAMERA: 'true', PIPEWIRE_REMOTE: `${folder}/pipewire-0` });
+    await use({ WEBDE_CAMERA: 'true', PIPEWIRE_REMOTE: `${folder}/pipewire-0`, PULSE_SERVER: `unix:${folder}/pulse/native` });
     pipewire.stdin.end();
     await once(pipewire, 'exit');
     rmSync(folder, { recursive: true });

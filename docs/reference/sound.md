@@ -9,10 +9,10 @@ Needs PulseAudio or PipeWire with pipewire-pulse, and `pactl`/`parec`/`pacat`, a
 Each session creates a virtual sink "WebDE (`<socket>`)" and a virtual microphone; they're removed
 when it ends.
 
-- Apps launched from WebDE play into the sink (`PULSE_SINK`, `PIPEWIRE_NODE`) and record from the
+- Apps launched from WebDE play into the sink (`PULSE_SINK`) and record from the
   microphone (`PULSE_SOURCE`), which the browser's microphone feeds.
-- Apps that pick a device themselves (the sound server's default: cpal, some players and games) skip
-  those variables; their new streams are moved to the session's devices as they appear (a move by
+- Apps that pick a device themselves (the sound server's default: cpal, some players and games) or
+  use PipeWire directly (mpv, SDL 3) skip those variables; their new streams are moved to the session's devices as they appear (a move by
   hand later on stays).
 - The devices start unmuted (the sound server would otherwise bring back a mute from another
   session), they don't become the server's default speaker or microphone, and WebDE's own streams

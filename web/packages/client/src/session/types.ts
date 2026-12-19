@@ -205,6 +205,15 @@ export interface AccessRequest {
   choices: { id: string; label: string; options: [string, string][]; default: string }[];
 }
 
+/** An app that wants to share the screen (the ScreenCast portal). */
+export interface ScreenRequest {
+  id: number;
+  /** Its id, as in AppShortcuts ("": the portal can't name it). */
+  app: string;
+  /** With the pointer in the picture. */
+  cursor: boolean;
+}
+
 export interface FileDialogReq {
   id: number;
   mode: 'open' | 'save' | 'save_files';

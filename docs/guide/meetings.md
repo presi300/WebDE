@@ -1,8 +1,8 @@
-# Meetings: another device's camera, microphone and speakers
+# Meetings: camera, microphone, speakers and screen sharing
 
 Use a laptop's camera, microphone and speakers, or the earbuds connected to it, in a session that's
 open on your desktop computer: for a meeting, for example. This page also covers the camera of the
-device you're on, and what apps need to see one.
+device you're on, what apps need to see one, and sharing your screen.
 
 ## Share the device
 
@@ -53,6 +53,21 @@ that can use such cameras:
 | Electron apps (Discord, Slack) | not tested; Chromium's setting may work when you start them with it |
 | apps that open `/dev/video0` themselves | they don't see it |
 
+## Share your screen
+
+Share the screen in the meeting app as usual. WebDE says which app asks; click **Choose what to
+share**, and your browser asks which screen, window or tab of this device:
+
+- **this WebDE tab**: the whole session, as you see it (not in Firefox, which shares no tabs: pick
+  its window);
+- another tab, a window or a screen of the device you're on.
+
+The taskbar says **Sharing your screen: stop** until you click it or the app ends it. Reloading the
+WebDE tab ends it too.
+
+This needs HTTPS, a browser on a computer (phones can't share theirs), and PipeWire and
+xdg-desktop-portal on the server. Apps that only share X11 screens see X11 windows at most.
+
 ## When the connection is lost
 
 If the laptop goes to sleep or loses its network, the sound comes back to the desktop computer, and
@@ -62,6 +77,8 @@ microphone. If the laptop is back within a minute, it's used again as before.
 ## Good to know
 
 - One session at a time can use a device.
+- What's shared goes up to 1920×1080 at 30 pictures a second, without its sound. On a slow connection
+  there are fewer pictures, not older ones.
 - The laptop plays everything the session plays, not only the meeting.
 - Bluetooth earbuds play in lower quality while their microphone is on. That's Bluetooth, not
   WebDE: use the laptop's own microphone with the earbuds to avoid it.

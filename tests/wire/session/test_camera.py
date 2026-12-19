@@ -10,6 +10,7 @@ import pytest
 
 from harness import TEST_APPS
 from harness.page import message
+from harness.server import sound_server
 from harness.wait import until
 
 CAMERA = 5
@@ -18,19 +19,8 @@ WIDTH, HEIGHT = 1280, 720
 
 
 @pytest.fixture
-def pipewire(tmp_path_factory):
-    # (Out of WebDE's folder, which it has to be there before.)
-    folder = str(tmp_path_factory.mktemp("pw"))
-    process = subprocess.Popen([sys.executable, f"{TEST_APPS}/pipewire.py", folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    assert process.stdout.readline() == "ready\n"
-    yield folder
-    process.stdin.close()
-    process.wait(10)
-
-
-@pytest.fixture
 def camera_page(new_webde, pipewire):
-    webde = new_webde(WEBDE_CAMERA="true", PIPEWIRE_REMOTE=f"{pipewire}/pipewire-0")
+    webde = new_webde(WEBDE_CAMERA="true", **sound_server(pipewire))
     webde.set_up()
     page = webde.new_session("camera").connect()
     page.expect(message("camera_state", available=True), 10, "a camera for apps")

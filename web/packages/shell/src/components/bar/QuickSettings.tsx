@@ -16,7 +16,7 @@ import { ConnDot, connection } from './Status';
 import type { ModuleProps } from './modules';
 import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
-import { live, Live, Mixer, SpeakerIcon } from './Sound';
+import { live, Live, Mixer, ScreenShared, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
 import { screenshot } from '../screenshot/state';
 import { openMonitor, openSettings } from '../WebApps';
@@ -119,6 +119,7 @@ export function QuickModule({ s, vertical }: ModuleProps) {
   const sound = !s?.audioAvailable ? '' : silent ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
+      {s && <ScreenShared s={s} vertical={vertical} />}
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
         title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s ? live(s).map((m) => ` · ${m.label}`).join('') : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {

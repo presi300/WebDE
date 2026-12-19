@@ -141,6 +141,12 @@ pub enum In {
     MicOff,
     /// The page's camera is the session's, or isn't any more.
     Camera { on: bool },
+    /// The answer to an app that wants the screen: what the browser captures
+    /// now, in this size (none: the user doesn't want to). `screen`: a whole
+    /// screen, not a window or tab.
+    ScreenShare { id: u32, #[serde(default)] w: Option<u32>, #[serde(default)] h: Option<u32>, #[serde(default)] screen: bool },
+    /// The user stopped sharing, or the page doesn't have it any more.
+    ScreenStop { id: u32 },
     /// Mixer: volume or mute of the session's sound devices or app streams.
     Volume(crate::sound::mixer::Set),
     /// A touch point (slot) went down on, moved over or left a window;

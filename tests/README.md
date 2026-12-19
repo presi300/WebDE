@@ -32,8 +32,8 @@ nix develop -c sh -c 'cd web && npx vitest shortcuts'   # one file, again at eac
 
 They're Python, run by [pytest](https://docs.pytest.org). The test acts as the page: it
 talks to WebDE over HTTP and the wire protocol, and has small apps (`tests/apps/`) do
-things in the session. Tests of the camera run a PipeWire of their own (`tests/apps/pipewire.py`);
-all others have it off, so the user's never gets a test's camera.
+things in the session. Tests of the camera and of screen
+sharing run a PipeWire of their own (`tests/apps/pipewire.py`); all others have the camera off, so the user's never gets a test's camera.
 
 ```sh
 nix develop -c ./tests/wire.sh                      # all, one after the other

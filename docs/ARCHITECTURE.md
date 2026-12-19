@@ -208,7 +208,7 @@ file goes.
 | `src/input/` | session | input that takes more than handing it to the app |
 | `src/picture/` | session | windows on their way to the browser |
 | `src/sound/` | session | sound devices, streaming, volumes |
-| `src/feed/` | session | video a browser sends for apps: its camera |
+| `src/feed/` | session | video a browser sends for apps: its camera, shared screens |
 | `src/services/` | session | what apps get over D-Bus |
 
 ### Used by both
@@ -266,6 +266,7 @@ In `src/session/`:
 | `viewers.rs` | who sees what: the desktop's tab, and windows in tabs of their own |
 | `shared.rs` | another device's microphone, speakers and camera, used in this session |
 | `camera.rs` | the session's camera: whose it is, and asking for pictures while an app uses it |
+| `screens.rs` | screens of the page's device that apps share |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
 | `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
@@ -327,11 +328,11 @@ In `src/picture/`:
 `src/sound/`: `audio.rs` (the session's sound devices and streaming them),
 `opus.rs` (Opus encoding through FFmpeg's libopus), `mixer.rs` (volumes).
 
-### Camera
+### Camera and shared screens
 
 `src/feed/`: `mod.rs` (a feed: pictures in, apps out), `decode.rs` (decompressing and fitting them,
-with FFmpeg), `node.rs` (the camera in PipeWire, on a thread of its own). Whose camera it is, and
-when it runs: `src/session/camera.rs`.
+with FFmpeg), `node.rs` (the camera or screen in PipeWire, on a thread of its own). Whose camera it is, and
+when it runs: `src/session/camera.rs`; what's shared: `src/session/screens.rs`.
 
 ### Services
 
@@ -346,6 +347,7 @@ In `src/services/`:
 | `portal_files.rs` | its file dialogs (FileChooser) |
 | `portal_shortcuts.rs` | its global shortcuts |
 | `portal_access.rs` | its questions whether an app may do something (Access), and the answers kept for the camera |
+| `portal_screen.rs` | its screen sharing (ScreenCast) |
 
 ### Web client
 
@@ -370,6 +372,7 @@ In `packages/client/src/`:
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |
 | `session/audio.ts`, `camera.ts`, `media.ts`, `gamepads.ts` | sound and microphone, the camera, media keys, controllers |
+| `session/screens.ts`, `pictures.ts` | sharing the screen; compressing the camera's and screens' pictures |
 | `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `shortcutFile.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, its list as a file, key codes, streaming settings |
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
 | `base.css` | the styles the library's elements need (canvas, input area, keysink) |
@@ -413,7 +416,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   and undo as data (`marks.ts`) and how they're drawn (`draw.ts`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
-  the like (`AccessRequests.tsx`)
+  the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
 - `share/`: the page that shares this device (`/?share`), without a session in it
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search

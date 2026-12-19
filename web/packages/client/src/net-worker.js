@@ -91,23 +91,27 @@ function post(m, transfer) {
   self.postMessage(m, transfer || []);
 }
 
-/** The camera's pictures waiting to be sent, in bytes: over this (most of a
- * second) they're dropped up to the next key picture, or they'd come ever
- * later. */
+/** Pictures of this device's camera or screen waiting to be sent, in bytes:
+ * over this the page skips some (session/pictures.ts) until it's down to
+ * half, or they'd come ever later. */
 const PICTURE_BACKLOG = 200_000;
-let pictureHeld = false;
+/** How often that's looked at meanwhile, in ms (a socket doesn't say). */
+const PICTURE_LOOK = 20;
+let picturesBusy = 0;
 
-/** A picture of this device's camera (session/camera.ts). */
+/** A picture of this device's camera or screen. */
 function sendPicture(data) {
+  // (The page hears of a lost connection, and begins again with a key one.)
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  const key = new Uint8Array(data, 1, 1)[0] & 1;
-  if (ws.bufferedAmount > PICTURE_BACKLOG || (pictureHeld && !key)) {
-    pictureHeld = true;
-    post({ t: 'picture_held' });
-    return;
-  }
-  pictureHeld = false;
   ws.send(data);
+  if (picturesBusy || ws.bufferedAmount <= PICTURE_BACKLOG) return;
+  post({ t: 'pictures_busy', on: true });
+  picturesBusy = setInterval(() => {
+    if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount > PICTURE_BACKLOG / 2) return;
+    clearInterval(picturesBusy);
+    picturesBusy = 0;
+    post({ t: 'pictures_busy', on: false });
+  }, PICTURE_LOOK);
 }
 
 function send(data) {

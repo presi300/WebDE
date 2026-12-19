@@ -143,7 +143,7 @@ fn adopt(kind: &str, id: u32, sink: &str, source: &str) {
     if st[dev_key].as_u64() == Some(our_index) {
         return;
     }
-    let Some(pid) = st["properties"]["application.process.id"].as_str().and_then(|p| p.parse::<u32>().ok()) else { return };
+    let Some(pid) = pid_of(st) else { return };
     // Ours if the app was started in this session (it inherited the
     // variable WebDE sets for it).
     let Ok(env) = std::fs::read(format!("/proc/{pid}/environ")) else { return };
@@ -156,6 +156,17 @@ fn adopt(kind: &str, id: u32, sink: &str, source: &str) {
         Some(_) => tracing::info!("mixer: {name} chose another device; moved its stream to {ours}"),
         None => tracing::warn!("mixer: moving {name}'s stream {id} to {ours} failed"),
     }
+}
+
+/// The process a stream is of. One of an app that uses PipeWire directly
+/// doesn't say; its client does.
+fn pid_of(stream: &Json) -> Option<u32> {
+    let pid = |of: &Json| of["properties"]["application.process.id"].as_str().and_then(|p| p.parse::<u32>().ok());
+    let number = |v: &Json| v.as_u64().or_else(|| v.as_str()?.parse().ok());
+    pid(stream).or_else(|| {
+        let client = number(&stream["client"])?;
+        list("clients").iter().find(|c| number(&c["index"]) == Some(client)).and_then(pid)
+    })
 }
 
 fn apply(set: &Set, sink: &str, source: &str) {

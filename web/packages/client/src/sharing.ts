@@ -61,7 +61,8 @@ const RETURN_WITHIN = 60_000;
 /** Sound of the microphone waiting to be sent, in bytes: over this (half a
  * second) it's dropped, or people would hear it ever later. */
 const MIC_BACKLOG = 48_000;
-/** The same for the camera's pictures (most of a second). */
+/** The camera's pictures waiting to be sent, in bytes (most of a second):
+ * over this, some are skipped. */
 const PICTURE_BACKLOG = 200_000;
 
 const socket = (path: string) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`);
@@ -317,10 +318,10 @@ class Sharing extends Emitter {
     if (on && this.use?.camera) {
       this.camera.start((msg) => {
         const s = this.session;
-        if (s?.readyState !== WebSocket.OPEN || s.bufferedAmount > PICTURE_BACKLOG) return false;
+        if (s?.readyState !== WebSocket.OPEN) return false;
         s.send(msg as Uint8Array<ArrayBuffer>);
         return true;
-      }, (e: any) => {
+      }, () => (this.session?.bufferedAmount ?? 0) > PICTURE_BACKLOG, (e: any) => {
         toasts.show(`The camera isn’t available: ${e?.message || e}`, 8000, 'critical');
         this.set({ camera: false });
       });

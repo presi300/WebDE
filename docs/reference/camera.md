@@ -1,6 +1,7 @@
-# Camera
+# Camera and screen sharing
 
-How a browser's camera reaches the session's apps. Using it: [Meetings](../guide/meetings.md#the-camera).
+How a browser's camera and screen reach the session's apps. Using them:
+[Meetings](../guide/meetings.md#the-camera).
 
 ## The session's camera
 
@@ -32,3 +33,27 @@ Apps ask through the desktop portal, which asks WebDE's backend
 ([Access](dbus.md#permission-questions)). Chromium-based browsers use the portal only with
 `--enable-features=WebRtcPipeWireCamera`, which WebDE adds to the commands it starts, also to a switch
 of that name already there.
+
+## Screen sharing
+
+An app asks through the ScreenCast portal ([its backend](dbus.md#screen-sharing)). The page asks the
+user, and the browser (`getDisplayMedia`) which screen, window or tab. The session makes a PipeWire
+node for it (`Stream/Output/Video`, `webde_<socket>_screen_<id>`, BGRx, up to 1920×1080) and gives the
+app its id. Nothing is drawn or sent twice: sharing the WebDE tab sends back what the browser already
+shows.
+
+The pictures travel as the camera's do, at up to 6 Mbit/s, while the app takes them. Three things
+differ:
+
+- A screen that stands still gives no new pictures. The page sends the last one again a few times,
+  each sharper than the one before, and the session repeats the last to the app.
+- Its size is fixed when sharing starts; a window resized later is fitted into it.
+- The page is told [the whole list](wire-protocol.md#sound-media-and-camera) of what's shared, on every
+  change and when it connects. It stops what isn't in it, and gives back what it doesn't have: after a
+  lost connection sharing goes on, after a reload it ends.
+
+## Which device an app's streams use
+
+Apps aren't given `PIPEWIRE_NODE`, which would send their sound to the session: it would point their
+video streams at a sound device too, and they'd find neither the shared screen nor the chosen camera.
+[Their sound](sound.md#the-sessions-devices) is moved instead.

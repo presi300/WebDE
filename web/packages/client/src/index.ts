@@ -28,7 +28,7 @@ export { describeBuild, parseBuild, type Build } from './build';
 // Sessions and their windows.
 export { manager, isPhone } from './session/manager';
 export {
-  type AccessRequest, type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget,
+  type AccessRequest, type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget, type ScreenRequest,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
 export { returnFocusToApp } from './session/Session';
@@ -48,6 +48,7 @@ export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcut
 export { canDecodeHevc } from './codecs';
 export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs, type Devices } from './session/audio';
 export { canSendCamera } from './session/camera';
+export { canShareScreen } from './session/screens';
 export { EVDEV } from './session/evdev';
 
 // This device's microphone, speakers and camera, for a session on another device.

@@ -18,6 +18,7 @@ or in a table row.
 | a browser to get in, or to stay out | [Logging in](guide/logging-in.md) |
 | what a key does | [Keyboard, mouse and shortcuts](guide/shortcuts.md) |
 | a laptop's camera or microphone in a meeting on the desktop, or a camera in an app | [Meetings](guide/meetings.md) |
+| to share your screen in a meeting | [Share your screen](guide/meetings.md#share-your-screen) |
 | to know why something is slow or soft | [Streaming](reference/streaming.md) |
 | to know whether something is meant to work | [Known limitations](guide/limitations.md) |
 | the logs, or to report a bug | [Logs, bug reports and builds](guide/logs.md) |
@@ -43,8 +44,8 @@ or in a table row.
 - [Screenshots](guide/screenshots.md): taking them, and the editor
 - [Sessions](guide/sessions.md): several desktops, lost connections, restoring after a crash, phone
   sessions
-- [Meetings](guide/meetings.md): another device's camera, microphone and speakers in a session, and
-  what apps need to see a camera
+- [Meetings](guide/meetings.md): another device's camera, microphone and speakers in a session,
+  what apps need to see a camera, and sharing your screen
 - [Game controllers](guide/controllers.md): and the access they need
 - [Logs, bug reports and builds](guide/logs.md)
 - [Known limitations](guide/limitations.md)
@@ -58,7 +59,7 @@ or in a table row.
   drag and drop
 - [Sound](reference/sound.md): the session's devices, how sound is sent, sound from
   and to another device
-- [Camera](reference/camera.md): the session's camera, and how a browser's pictures get to it
+- [Camera and screen sharing](reference/camera.md): how a browser's pictures get to the session's apps
 - [D-Bus and portals](reference/dbus.md): the private bus, file dialogs, global shortcuts
 - [Password prompts (polkit)](reference/polkit.md)
 - [HTTP API](reference/http-api.md)

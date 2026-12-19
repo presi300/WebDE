@@ -1,7 +1,7 @@
 """A PipeWire of a test's own, with no devices: `pipewire.py FOLDER`.
 
-Its socket is FOLDER/pipewire-0 (PIPEWIRE_REMOTE takes the path). It prints
-"ready" once it answers, and ends when it's told to or its starter is gone.
+Its sockets are FOLDER/pipewire-0 (PIPEWIRE_REMOTE takes the path) and, for
+sound, FOLDER/pulse/native (PULSE_SERVER=unix:PATH). It prints "ready" once it answers, and ends when it's told to or its starter is gone.
 The user's own never sees a test's camera.
 """
 
@@ -35,11 +35,11 @@ def end(*_):
 
 signal.signal(signal.SIGTERM, end)
 signal.signal(signal.SIGINT, end)
-for program in ("pipewire", "wireplumber"):
+for program, socket in (("pipewire", "pipewire-0"), ("wireplumber", None), ("pipewire-pulse", "pulse/native")):
     running.append(subprocess.Popen([program], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL))
-    while program == "pipewire" and not os.path.exists(f"{folder}/pipewire-0"):
-        if running[0].poll() is not None:
-            sys.exit("pipewire didn't start")
+    while socket and not os.path.exists(f"{folder}/{socket}"):
+        if running[-1].poll() is not None:
+            sys.exit(f"{program} didn't start")
         time.sleep(0.02)
 print("ready", flush=True)
 # Its starter holds the other end.

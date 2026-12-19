@@ -7,17 +7,21 @@
   own_webde     a WebDE of the test's own, set up, to do anything with
   fresh_webde   the same, before its first login (no password yet)
   new_webde     makes one with other options: new_webde(gpu=True)
+  pipewire      a sound and video server of the test's own (its folder), for
+                new_webde(**sound_server(pipewire))
 
 Each gets temporary folders and ends when the test does, whatever happened.
 """
 
 import glob
 import shutil
+import subprocess
+import sys
 import tempfile
 
 import pytest
 
-from harness import ROOT
+from harness import ROOT, TEST_APPS
 from harness.server import WebDE
 
 
@@ -95,6 +99,17 @@ def new_webde(request):
         yield servers.start
     finally:
         servers.stop()
+
+
+@pytest.fixture
+def pipewire(tmp_path_factory):
+    # (Out of WebDE's folder, which it has to be there before.)
+    folder = str(tmp_path_factory.mktemp("pw"))
+    process = subprocess.Popen([sys.executable, f"{TEST_APPS}/pipewire.py", folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert process.stdout.readline() == "ready\n"
+    yield folder
+    process.stdin.close()
+    process.wait(10)
 
 
 @pytest.fixture

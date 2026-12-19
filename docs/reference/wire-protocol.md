@@ -64,7 +64,7 @@ windows, and nothing else it sends counts.
 | page | `bye` |  | it isn't used any more |
 | page | `pong` |  | the answer to `ping` |
 | page | binary 2 |  | the [microphone](#clipboard-image-microphone-and-files) |
-| page | binary 5 |  | the [camera](#camera) |
+| page | binary 5 |  | the [camera](#camera-and-shared-screens) |
 | session | `camera` | `on` | send the camera's pictures from now, beginning with a key picture, or stop |
 | session | `ping` |  | every second; after 5 s without a word the device is lost |
 | session | binary 4, 8 |  | the [sound](#sound) |
@@ -160,7 +160,9 @@ Coordinates are relative to the window.
 |---|---|---|
 | `audio` | `on`, `opus` | playback on or off; `opus`: the page decodes Opus |
 | `mic_off` |  | the microphone was switched off |
-| `camera` | `on` | this page's camera is the session's, or not any more. Pictures ([binary](#camera)) only when the session asks |
+| `camera` | `on` | this page's camera is the session's, or not any more. Pictures ([binary](#camera-and-shared-screens)) only when the session asks |
+| `screen_share` | `id`, `w`, `h`, `screen` | the answer to `screen_request`: the size captured (even, at most 1920×1080 pixels, no side over 1920), and whether it's a whole screen. Only `id`: no |
+| `screen_stop` | `id` | the user stopped sharing, or this page doesn't have what `screens` lists |
 | `volume` | `target`, `id`, `volume`, `mute` | the mixer. `target`: `sink`, `source`, `sink_input`, `source_output`; `id`: for app streams; `volume`: percent |
 | `media` | `player`, `action`, `position` | a media player. `action`: `play_pause`, `play`, `pause`, `next`, `previous`, `stop`, or `seek` to `position` (s) |
 | `pad_add` | `i` | a controller, by its index |
@@ -301,6 +303,10 @@ Coordinates are relative to the window.
 | `shared` | `state`, `id`, `name`, `microphone`, `speakers`, `camera` | another device's microphone, speakers or camera are used (`on`), it can't be reached (`lost`: the sound plays here again, the microphone and camera are off), or it isn't used any more (`off`) |
 | `camera_state` | `available`, `used` | whether apps can find the session's camera, and whether one uses it |
 | `camera` | `on` | send this page's camera's pictures from now, beginning with a key picture, or stop |
+| `screen_request` | `id`, `app`, `cursor` | an app wants to share the screen; `cursor`: with the pointer in it |
+| `screen_request_close` | `id` | the app took it back |
+| `screens` | `list` | all that's shared now, `{id, on}` each, on every change and when a page attaches. `on`: send its pictures ([binary](#camera-and-shared-screens)), beginning with a key picture. The page ends what it shares that isn't listed any more |
+| `screen_key` | `id` | send a key picture next |
 | `media` | `players` | the players, the one to show first: `id`, `app`, `desktop`, `status`, `title`, `artist`, `album`, `track`, `art`, `length`, `position`, `rate`, and what it can do (`can_play`, `can_pause`, `can_next`, `can_prev`, `can_seek`) |
 
 ### Controllers
@@ -346,7 +352,7 @@ Both directions begin with a byte for the kind; numbers are little-endian.
 | browser | 1 | [clipboard image](#clipboard-image-microphone-and-files) |
 | browser | 2 | [microphone](#clipboard-image-microphone-and-files) |
 | browser | 3 | [dropped file data](#clipboard-image-microphone-and-files) |
-| browser | 5 | [camera picture](#camera) |
+| browser | 5, 6 | [pictures of the camera and of shared screens](#camera-and-shared-screens) |
 | session | 2 | [cursor image](#cursor-and-drag-icon) |
 | session | 3 | [clipboard image](#clipboard-image-and-window-icon) |
 | session | 4, 8 | [sound](#sound) |
@@ -409,11 +415,12 @@ From the browser:
 - microphone: `u8 2 | s16le mono 48 kHz`
 - dropped file data: `u8 3 | u32 file index | bytes`
 
-### Camera
+### Camera and shared screens
 
-From the browser, only while the session asks for it:
+From the browser, only while the session asks for them:
 
-`u8 5 | u8 flags | u8 codec | data`
+- camera: `u8 5 | u8 flags | u8 codec | data`
+- a shared screen: `u8 6 | u32 id | u8 flags | u8 codec | data`
 
 Flags: 1 = a key picture. Codec: 0 = H.264 (Annex B, parameter sets before each key picture), 1 = VP8.
-Any size; the session fits it into what apps get ([Camera](camera.md)).
+Any size; the session fits it into what apps get ([Camera and screen sharing](camera.md)).

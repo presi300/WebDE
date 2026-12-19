@@ -11,6 +11,7 @@ pub mod notifications;
 pub mod procs;
 pub mod pump;
 pub mod restart;
+pub mod screens;
 pub mod shared;
 pub mod slow;
 pub mod state;
@@ -313,6 +314,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         audio_to: None,
         audio_opus: false,
         camera: Default::default(),
+        screens: Default::default(),
         shared: None,
         notifications: Vec::new(),
         desks: None,
@@ -368,8 +370,10 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     }
     let (ptx, prx) = channel::channel::<portal::Event>();
     state.loop_handle.insert_source(prx, |ev, _, state| {
-        if let channel::Event::Msg(portal::Event::Inhibit(on)) = ev {
-            state.set_portal_inhibit(on);
+        match ev {
+            channel::Event::Msg(portal::Event::Inhibit(on)) => state.set_portal_inhibit(on),
+            channel::Event::Msg(portal::Event::ScreenEnded(id)) => screens::ended(state, id),
+            channel::Event::Closed => {}
         }
     })?;
     state.portal_events = Some(ptx);

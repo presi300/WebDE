@@ -28,6 +28,7 @@ import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
 import { canSendCamera, openCamera } from './camera';
+import { Screens } from './screens';
 import { look } from '../look';
 import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
@@ -35,7 +36,7 @@ import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
 import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
-import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
+import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget, type ScreenRequest,
   type RunningApp, type SharedUse, type SoundPlace, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
@@ -109,6 +110,12 @@ export class Session extends Keyboard {
   /** Apps the user let use the camera, or didn't (once asked for, see
    * askCameraApps). */
   cameraApps: { app: string; allowed: boolean }[] | null = null;
+  /** Apps that want to share the screen, waiting for the user. */
+  screenRequests: ScreenRequest[] = [];
+  /** The browser asks what to share now. */
+  private choosingScreen = false;
+  /** Screens of this device that apps share now. */
+  private readonly screens = new Screens((msg) => this.sendPicture(msg), () => this.picturesBusy, (id) => { this.send({ t: 'screen_stop', id }); this.changed(); });
   /** Another device's microphone, speakers and camera, used by this session. */
   shared: SharedUse | null = null;
   /** What was chosen of one, until the session says it's so. */
@@ -152,6 +159,7 @@ export class Session extends Keyboard {
     this.worker.terminate();
     this.mic.stop();
     this.camera.stop();
+    this.screens.stopAll();
     clearTimeout(this.cameraTimer);
     this.player.close();
     this.dnd.icon.remove();
@@ -210,10 +218,13 @@ export class Session extends Keyboard {
         this.camera.stop();
         this.cameraHere = false;
         this.accessRequests = [];
+        this.screenRequests = [];
+        // (Those shared go on: `screens` says which the session still has.)
+        this.screens.reconnected();
         this.shared = null;
         if (this.isActive) this.startAudio();
         break;
-      case 'replaced': this.status = 'replaced'; break;
+      case 'replaced': this.status = 'replaced'; this.screens.stopAll(); break;
       case 'clipboard': this.onClipboardText(m.text); break;
       case 'clipboard_cleared': this.lastClip = null; break;
       case 'new_toplevel':
@@ -304,6 +315,10 @@ export class Session extends Keyboard {
       case 'camera_state': this.onCameraState(m); break;
       case 'camera_apps': this.cameraApps = m.apps; this.changed(); break;
       case 'access': this.accessRequests = [...this.accessRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
+      case 'screen_request': this.screenRequests = [...this.screenRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
+      case 'screen_request_close': this.screenRequests = this.screenRequests.filter((r) => r.id !== m.id); this.changed(); break;
+      case 'screens': for (const id of this.screens.update(m.list)) this.send({ t: 'screen_stop', id }); this.changed(); break;
+      case 'screen_key': this.screens.key(m.id); break;
       case 'access_close': this.accessRequests = this.accessRequests.filter((r) => r.id !== m.id); this.changed(); break;
       case 'media': this.media = m.players; this.mediaAt = performance.now(); this.changed(); syncMediaSession(); break;
       case 'tray_menu': this.trayMenuWaiters.get(m.id)?.(m.items); this.trayMenuWaiters.delete(m.id); break;
@@ -350,6 +365,40 @@ export class Session extends Keyboard {
   accessDone(id: number, allow: boolean | null, choices: Record<string, string> = {}) {
     this.accessRequests = this.accessRequests.filter((r) => r.id !== id);
     this.send({ t: 'access_done', id, ...(allow === null ? {} : { allow, choices }) });
+    this.changed();
+  }
+
+  /** An app shares this device's screen. */
+  get sharesScreen() { return this.screens.ids.length > 0; }
+
+  /** Let an app have the screen: the browser asks which one, so call it from
+   * a click. */
+  async shareScreen(id: number) {
+    const r = this.screenRequests.find((x) => x.id === id);
+    if (!r || this.choosingScreen) return;
+    let answer = {};
+    this.choosingScreen = true;
+    try { answer = await this.screens.choose(id, r.cursor); } catch (e: any) {
+      // (That the user closed the browser's question is their answer.)
+      if (e?.name !== 'NotAllowedError') toasts.show(`The screen can’t be shared: ${e?.message || e}`, 8000, 'critical');
+    } finally { this.choosingScreen = false; }
+    if (!this.screenRequests.includes(r)) { this.screens.stop(id); return; } // the app gave up, or the connection was lost
+    this.answerScreen(id, answer);
+  }
+
+  /** Don't let an app have the screen. */
+  refuseScreen(id: number) { this.answerScreen(id, {}); }
+
+  private answerScreen(id: number, answer: object) {
+    this.screenRequests = this.screenRequests.filter((r) => r.id !== id);
+    this.send({ t: 'screen_share', id, ...answer });
+    this.changed();
+  }
+
+  /** Stop sharing this device's screen with every app. */
+  stopScreens() {
+    for (const id of this.screens.ids) this.send({ t: 'screen_stop', id });
+    this.screens.stopAll();
     this.changed();
   }
 
@@ -484,7 +533,7 @@ export class Session extends Keyboard {
 
   /** The session wants this device's pictures from now on, or not. */
   private sendCamera(on: boolean) {
-    if (on && this.cameraHere) this.camera.start((msg) => this.sendPicture(msg), (e) => { this.setCamera(false); this.cameraFailed(e); });
+    if (on && this.cameraHere) this.camera.start((msg) => this.sendPicture(msg), () => this.picturesBusy, (e) => { this.setCamera(false); this.cameraFailed(e); });
     else this.camera.stop();
   }
 

@@ -4,7 +4,7 @@
 //! Uses the PulseAudio protocol (`pactl`, `parec`, `pacat`), which both
 //! PulseAudio and PipeWire (pipewire-pulse) speak. Per WebDE instance:
 //! - a null sink "WebDE (<socket>)"; apps launched from WebDE are pointed at
-//!   it (`PULSE_SINK`, `PIPEWIRE_NODE`), and its monitor is recorded in
+//!   it (`PULSE_SINK`), and its monitor is recorded in
 //!   10 ms chunks of 48 kHz stereo s16le and sent to the browser as Opus
 //!   (`opus.rs`), or as that PCM where the browser can't decode Opus or
 //!   chose uncompressed sound;
@@ -200,14 +200,14 @@ impl Audio {
     }
 
     /// Environment for launched apps.
-    pub fn env(&self) -> [(&'static str, &str); 3] {
+    pub fn env(&self) -> [(&'static str, &str); 2] {
         [
             ("PULSE_SINK", &self.sink),
             ("PULSE_SOURCE", &self.mic_source),
-            // Apps using PipeWire directly (mpv, SDL3…). There's no
-            // separate variable for capture streams, so those would record
-            // the sink's monitor; documented as a limitation.
-            ("PIPEWIRE_NODE", &self.sink),
+            // (Apps using PipeWire directly, such as mpv and SDL3, are moved
+            // to them by mixer.rs. PipeWire's own variable, PIPEWIRE_NODE,
+            // would do it for sound, but misdirects video as well: apps found
+            // neither a shared screen nor the camera that was chosen.)
         ]
     }
 

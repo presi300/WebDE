@@ -1,7 +1,7 @@
-//! Decoding a browser's video with FFmpeg, on the CPU: a camera's picture is
+//! Decoding a browser's video with FFmpeg, on the CPU: meetings' pictures are
 //! small, and the memory is read by other apps. Whatever size it comes in (a
 //! phone held upright, a 4:3 camera), it's fitted into the feed's, with black
-//! around it: apps don't expect a camera to change its size.
+//! around it: apps don't expect a camera or a screen to change its size.
 
 // FFmpeg's constants have integer types that differ between its versions.
 #![allow(clippy::unnecessary_cast)]
@@ -10,6 +10,7 @@ use std::ptr;
 
 use ffmpeg_sys_next as ff;
 
+use super::Format;
 use super::node::black;
 
 /// Codecs as the page names them.
@@ -23,10 +24,11 @@ pub struct Decoder {
     pub codec: u8,
     ctx: *mut ff::AVCodecContext,
     sws: *mut ff::SwsContext,
-    /// What `sws` is for: size, pixel format, range.
-    from: (i32, i32, i32, bool),
+    /// What `sws` is for: size, pixel format, range, colours.
+    from: (i32, i32, i32, bool, i32),
     packet: *mut ff::AVPacket,
     frame: *mut ff::AVFrame,
+    format: Format,
     size: (u32, u32),
 }
 
@@ -35,7 +37,7 @@ fn check(e: i32, what: &str) -> Result<(), String> {
 }
 
 impl Decoder {
-    pub fn new(codec: u8, size: (u32, u32)) -> Result<Decoder, String> {
+    pub fn new(codec: u8, format: Format, size: (u32, u32)) -> Result<Decoder, String> {
         let id = match codec {
             H264 => ff::AVCodecID::AV_CODEC_ID_H264,
             VP8 => ff::AVCodecID::AV_CODEC_ID_VP8,
@@ -51,9 +53,10 @@ impl Decoder {
                 codec,
                 ctx: ff::avcodec_alloc_context3(av),
                 sws: ptr::null_mut(),
-                from: (0, 0, 0, false),
+                from: (0, 0, 0, false, 0),
                 packet: ff::av_packet_alloc(),
                 frame: ff::av_frame_alloc(),
+                format,
                 size,
             };
             if d.ctx.is_null() || d.packet.is_null() || d.frame.is_null() {
@@ -68,7 +71,7 @@ impl Decoder {
         }
     }
 
-    /// The picture as I420 in the feed's size, if this completes one.
+    /// The picture in the feed's format and size, if this completes one.
     pub fn decode(&mut self, data: &[u8]) -> Result<Option<Vec<u8>>, String> {
         // SAFETY: the pointers are valid while self is; the packet's data is
         // copied (av_new_packet adds the padding decoders read into).
@@ -99,27 +102,36 @@ impl Decoder {
             let (w, h) = (self.size.0 as i32, self.size.1 as i32);
             let (x, y, fw, fh) = fitted((f.width, f.height), (w, h));
             let full = f.color_range == ff::AVColorRange::AVCOL_RANGE_JPEG;
-            let from = (f.width, f.height, f.format, full);
+            let colours = if f.colorspace == ff::AVColorSpace::AVCOL_SPC_BT709 { ff::SWS_CS_ITU709 } else { ff::SWS_CS_DEFAULT } as i32;
+            let from = (f.width, f.height, f.format, full, colours);
+            let to = match self.format {
+                Format::I420 => ff::AVPixelFormat::AV_PIX_FMT_YUV420P,
+                Format::Bgrx => ff::AVPixelFormat::AV_PIX_FMT_BGR0,
+            };
             if self.sws.is_null() || self.from != from {
                 ff::sws_freeContext(self.sws);
                 let format = std::mem::transmute::<i32, ff::AVPixelFormat>(f.format);
                 self.sws = ff::sws_getContext(
-                    f.width, f.height, format, fw, fh, ff::AVPixelFormat::AV_PIX_FMT_YUV420P,
+                    f.width, f.height, format, fw, fh, to,
                     ff::SwsFlags::SWS_BILINEAR as i32, ptr::null_mut(), ptr::null_mut(), ptr::null(),
                 );
                 if self.sws.is_null() {
                     return Err(format!("can't convert pixel format {}", f.format));
                 }
-                let coeffs = ff::sws_getCoefficients(ff::SWS_CS_DEFAULT as i32);
-                ff::sws_setColorspaceDetails(self.sws, coeffs, full as i32, coeffs, 0, 0, 1 << 16, 1 << 16);
+                // (Pixels are full range, a camera's video isn't.)
+                let (coeffs, pixels) = (ff::sws_getCoefficients(colours), self.format == Format::Bgrx);
+                ff::sws_setColorspaceDetails(self.sws, coeffs, full as i32, coeffs, pixels as i32, 0, 1 << 16, 1 << 16);
                 self.from = from;
             }
-            let mut out = black(self.size);
+            let mut out = black(self.format, self.size);
             let base = out.as_mut_ptr();
             let (luma, chroma) = ((w * h) as usize, (w * h / 4) as usize);
             let at = (y / 2 * (w / 2) + x / 2) as usize;
-            let planes = [base.add((y * w + x) as usize), base.add(luma + at), base.add(luma + chroma + at), ptr::null_mut()];
-            let strides = [w, w / 2, w / 2, 0];
+            let first = (y * w + x) as usize;
+            let (planes, strides) = match self.format {
+                Format::I420 => ([base.add(first), base.add(luma + at), base.add(luma + chroma + at), ptr::null_mut()], [w, w / 2, w / 2, 0]),
+                Format::Bgrx => ([base.add(first * 4), ptr::null_mut(), ptr::null_mut(), ptr::null_mut()], [w * 4, 0, 0, 0]),
+            };
             check(ff::sws_scale(self.sws, f.data.as_ptr().cast(), f.linesize.as_ptr(), 0, f.height, planes.as_ptr(), strides.as_ptr()), "scaling")?;
             Ok(out)
         }
@@ -162,8 +174,8 @@ mod tests {
 
     #[test]
     fn nonsense_is_refused() {
-        assert!(Decoder::new(9, (1280, 720)).is_err());
-        let mut d = Decoder::new(VP8, (1280, 720)).unwrap();
+        assert!(Decoder::new(9, Format::I420, (1280, 720)).is_err());
+        let mut d = Decoder::new(VP8, Format::Bgrx, (1280, 720)).unwrap();
         assert!(!matches!(d.decode(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), Ok(Some(_))));
         assert!(!matches!(d.decode(&[]), Ok(Some(_))));
     }

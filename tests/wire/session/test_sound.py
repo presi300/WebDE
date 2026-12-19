@@ -6,11 +6,14 @@ and node.dont-reconnect keeps a stream from moving to the user's speakers
 when the session's own go away.
 """
 
+import json
 import os
+import subprocess
 
 import pytest
 
 from harness.page import MICROPHONE, OPUS_SOUND, SOUND, Page, message
+from harness.server import sound_server
 from harness.wait import Failed, until
 from harness.websocket import WebSocket
 
@@ -47,6 +50,36 @@ def test_sound_reaches_the_page(page):
 def test_the_mixer_lists_an_app_that_plays(page):
     play_noise(page, "webde-mixer-test")
     page.expect(lambda m: m["t"] == "mixer" and any(app["name"] == "webde-mixer-test" for app in m["apps"]), 15, "the app in the mixer")
+
+
+def test_apps_that_know_only_pipewire_use_the_sessions_devices(new_webde, pipewire):
+    """No variable tells them; they're moved. (In a sound server of the
+    test's own, with devices they'd choose otherwise.)"""
+    server = sound_server(pipewire)
+
+    def pactl(*args):
+        return subprocess.run(["pactl", *args], env={**os.environ, **server}, capture_output=True, text=True, check=True).stdout
+
+    def device(kind, program):
+        """Where that program's stream is now."""
+        one = {"sink-inputs": "sink", "source-outputs": "source"}[kind]
+        devices = {d["index"]: d["name"] for d in json.loads(pactl("-fjson", "list", f"{one}s"))}
+        return next((devices.get(s[one]) for s in json.loads(pactl("-fjson", "list", kind)) if s["properties"].get("node.name") == program), None)
+
+    pactl("load-module", "module-null-sink", "sink_name=other")
+    pactl("load-module", "module-null-sink", "media.class=Audio/Source/Virtual", "sink_name=other_mic", "channel_map=mono")
+    pactl("set-default-sink", "other")
+    pactl("set-default-source", "other_mic")
+    webde = new_webde(**server)
+    webde.set_up()
+    page = webde.new_session().connect()
+    page.expect(message("mixer"), 15, "the mixer")
+    ours = "webde_" + "".join(c if c.isalnum() else "_" for c in page.hello["socket"])
+    page.spawn("timeout 20 pw-cat -p --raw --rate 48000 --channels 2 -P node.name=plays /dev/zero")
+    page.spawn(f"timeout 20 pw-cat -r -P node.name=records {page.folder}/recorded.wav")
+    until(lambda: device("sink-inputs", "plays") == ours, 10, "its sound in the session")
+    until(lambda: device("source-outputs", "records") == f"{ours}_mic", 10, "the session's microphone for it")
+    page.close()
 
 
 def test_the_microphone_reaches_an_app(page):

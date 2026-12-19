@@ -21,7 +21,7 @@ the apps themselves run on the host, with its GPU.
   controllers, mouse capture and rumble work.
 - **Sound and microphone**, **clipboard** both ways, **drag and drop** of files from the
   device you're browsing on, and **file dialogs** that can upload from it.
-- **Meetings**: apps see your browser's camera, and you can use your laptop's camera, microphone,
+- **Meetings**: apps see your browser's camera and can share your screen, and you can use your laptop's camera, microphone,
   speakers or earbuds in the session on your desktop computer.
 - **Several desktops ("sessions")** that keep running when you close the tab, and come
   back where you left them from any device.

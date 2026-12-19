@@ -69,7 +69,7 @@ pub fn start(state: &mut State) {
 
 fn heard(state: &mut State, e: Event) {
     match e {
-        Event::Ready => {
+        Event::Ready(_) => {
             state.camera.ready = true;
             tell_page(state);
         }

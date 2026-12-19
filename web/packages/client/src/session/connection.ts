@@ -112,7 +112,10 @@ export abstract class Connection extends Emitter {
     if (this.connected) this.worker.postMessage({ t: 'send', data: bytes.buffer }, [bytes.buffer]);
   }
 
-  /** A picture of the camera. (Held up in the worker: it says so.) */
+  /** The connection is behind with this device's pictures: none for now. */
+  protected picturesBusy = false;
+
+  /** A picture of the camera or a screen. */
   protected sendPicture(bytes: Uint8Array): boolean {
     if (this.connected) this.worker.postMessage({ t: 'picture', data: bytes.buffer }, [bytes.buffer]);
     return this.connected;
@@ -129,7 +132,7 @@ export abstract class Connection extends Emitter {
 
   private onWorker(m: any) {
     switch (m.t) {
-      case 'picture_held': this.camera.key(); break;
+      case 'pictures_busy': this.picturesBusy = m.on; break;
       case 'open': {
         const lost = this.lostFor();
         this.lostSince = null;

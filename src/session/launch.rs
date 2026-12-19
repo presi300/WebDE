@@ -40,12 +40,13 @@ pub fn app_env(state: &State) -> Vec<(String, String)> {
 }
 
 /// Variables removed from apps' environment. DISPLAY is set again when
-/// Xwayland runs. The rest is launch identity meant for us, not for our
+/// Xwayland runs. PIPEWIRE_NODE would send their video to a sound device
+/// (see sound/audio.rs; an outer WebDE of before may have set it). The rest is launch identity meant for us, not for our
 /// apps: started from VS Code, CHROME_DESKTOP=code.desktop made Chromium
 /// call itself VS Code (and get its icon); GIO/startup ids would point at
 /// the wrong launcher.
 pub const ENV_REMOVE: &[&str] = &[
-    "DISPLAY", "CHROME_DESKTOP", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID",
+    "DISPLAY", "PIPEWIRE_NODE", "CHROME_DESKTOP", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID",
     "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "BAMF_DESKTOP_FILE_HINT", "DBUS_SESSION_BUS_PID",
 ];
 

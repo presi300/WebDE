@@ -161,6 +161,8 @@ pub struct State {
     pub audio_opus: bool,
     /// The session's camera, as apps see it.
     pub camera: crate::session::camera::Camera,
+    /// Screens of the page's device that apps share.
+    pub screens: crate::session::screens::Screens,
     /// Another device's microphone, speakers and camera, used here.
     pub shared: Option<crate::session::shared::Shared>,
     /// Apps' notifications still open (oldest first), for viewers that

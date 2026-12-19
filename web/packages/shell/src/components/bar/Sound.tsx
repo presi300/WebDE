@@ -4,7 +4,7 @@
 
 import { type MixerLevel, type MixerStream, type MixerTarget, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Mic, MicOff, Video, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Mic, MicOff, ScreenShare, Video, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Icon, Popover, SliderRow, usePopover, type LucideIcon } from '../../kit';
 import { AppIcon } from '../ui';
@@ -55,6 +55,16 @@ export function Live({ s, vertical }: { s: Session; vertical: boolean }) {
   return live(s).map(({ label, icon }) => <span key={label} className="live-mark" aria-label={label}><Icon icon={icon} size="sm" />{!vertical && label}</span>);
 }
 
+/** A button on the bar while an app shares this device's screen. */
+export function ScreenShared({ s, vertical }: { s: Session; vertical: boolean }) {
+  if (!s.sharesScreen) return null;
+  return (
+    <button className="live-mark live-stop" onClick={() => s.stopScreens()} aria-label="Stop sharing your screen" title="An app shares your screen. Click to stop.">
+      <Icon icon={ScreenShare} size="sm" />{!vertical && 'Sharing your screen: stop'}
+    </button>
+  );
+}
+
 /** The whole mixer (bar popover and Settings). */
 export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClose?: () => void }) {
   useEmitter(s);
@@ -87,13 +97,15 @@ export function SoundWidget({ s, vertical }: { s: Session | null; vertical: bool
   useEmitter(s);
   const [anchor, toggle, close] = usePopover();
   // (Without sound, the camera's choice is still here.)
-  if (!s || !(s.audioAvailable || s.cameraAvailable)) return null;
+  if (!s) return null;
+  if (!(s.audioAvailable || s.cameraAvailable)) return <ScreenShared s={s} vertical={vertical} />;
   const out = s.mixer?.output;
   const silent = s.place('speakers') === 'off', marks = live(s);
   const muted = silent || !!out?.mute;
   const title = !s.audioAvailable ? 'Camera' : silent ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
   return (
     <>
+      <ScreenShared s={s} vertical={vertical} />
       <button className={`bar-btn${marks.length && !vertical ? '' : ' icon'} sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
         title={`${title}${marks.map((m) => ` · ${m.label}`).join('')}${out ? '\nScroll to change the volume, middle-click to mute' : ''}`}
         onClick={toggle}

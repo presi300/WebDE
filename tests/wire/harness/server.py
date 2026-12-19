@@ -36,6 +36,12 @@ def free_port():
         return s.getsockname()[1]
 
 
+def sound_server(folder):
+    """The environment that has a WebDE use the test's own PipeWire (the
+    `pipewire` fixture) instead of the user's."""
+    return {"PIPEWIRE_REMOTE": f"{folder}/pipewire-0", "PULSE_SERVER": f"unix:{folder}/pulse/native"}
+
+
 class Reply:
     """An HTTP answer. `body` is the JSON, or the text if it isn't JSON."""
 

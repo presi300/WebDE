@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::{camera, shared};
+use crate::session::{camera, screens, shared};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::web::{Page, WebEvent};
@@ -93,6 +93,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 state.send_json(d.state_now());
             }
             camera::tell_page(state);
+            screens::tell_page(state);
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::Refresh);
             }
@@ -148,6 +149,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                     }
                 }
                 Some(5) => camera::picture(state, conn, &data),
+                Some(6) if state.desk.is(conn) => screens::picture(state, &data),
                 // u8 kind=3 | u32 file index | bytes: a dropped file.
                 Some(3) => state.browser_drop_data(&data[1..]),
                 _ => {}
@@ -707,6 +709,16 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             let conn = state.desk.web.as_ref().map(|(c, _)| *c);
             if who.is_none() {
                 camera::offer(state, conn.filter(|_| on));
+            }
+        }
+        In::ScreenShare { id, w, h, screen } => {
+            if who.is_none() {
+                screens::shared(state, id, w.zip(h), screen);
+            }
+        }
+        In::ScreenStop { id } => {
+            if who.is_none() {
+                screens::stop(state, id);
             }
         }
         In::Volume(set) => {

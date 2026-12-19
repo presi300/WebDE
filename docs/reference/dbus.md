@@ -95,4 +95,9 @@ host's desktop as well.
 
 ### Screen sharing
 
-Screen sharing (ScreenCast) isn't offered.
+(ScreenCast, version 5.) The page asks the user, and the browser what to share: see
+[how it works](camera.md#screen-sharing). Sources are a screen or a window (a browser tab counts as
+one), as the browser offers them, whatever the app asked for; the cursor is drawn in or left out. The
+choice isn't kept (no `restore_data`). When the user stops, the portal session is closed.
+
+Remote control (RemoteDesktop) and the Screenshot portal aren't offered.

@@ -7,6 +7,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, Icon, MessageCard } from '../../kit';
 import { LayerSurface, Override, WindowFrame } from './Windows';
 import { AccessRequests } from '../dialogs/AccessRequests';
+import { ScreenRequests } from '../dialogs/ScreenRequests';
 import { AppShortcutsRequests } from '../dialogs/AppShortcuts';
 import { lostText } from '../bar/Status';
 import { overview } from '../overview/state';
@@ -41,6 +42,7 @@ export function SessionDesktop({ s, shown, notice }: { s: Session; shown: boolea
       {shown && s.fileDialogs.length > 0 && <Suspense fallback={null}><FileDialogs s={s} /></Suspense>}
       {shown && <AppShortcutsRequests s={s} />}
       {shown && <AccessRequests s={s} />}
+      {shown && <ScreenRequests s={s} />}
     </div>
   );
 }

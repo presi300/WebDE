@@ -21,7 +21,7 @@ anything started inside the session), an app gets:
 | `WAYLAND_DISPLAY`, `DISPLAY` | the session's compositor, and its Xwayland |
 | `XDG_CURRENT_DESKTOP=WebDE` | portals: WebDE's backend for settings, file chooser, inhibit, notifications; GTK's or KDE's for the rest |
 | `DBUS_SESSION_BUS_ADDRESS` | the session's own bus (the keyring and document portal forwarded to the host's) |
-| `PULSE_SINK`, `PULSE_SOURCE`, `PIPEWIRE_NODE` | the session's speakers and microphone, streamed to and from the browser |
+| `PULSE_SINK`, `PULSE_SOURCE` | the session's speakers and microphone, streamed to and from the browser |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | the shell's cursor |
 | `QT_SCALE_FACTOR_ROUNDING_POLICY` | Qt 5 apps on X11 follow scales like 1.5 exactly |
 

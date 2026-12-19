@@ -567,6 +567,9 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .speaker-icon .fill { fill: currentColor; stroke: none; }
 .sound-btn { position: relative; }
 .live-mark { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--critical) 16%, transparent); color: var(--critical); }
+.live-stop { flex: none; border: 0; font: inherit; cursor: var(--cur-pointer, pointer); }
+.live-stop:hover { background: color-mix(in srgb, var(--critical) 26%, transparent); }
+.live-stop:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 .sound-popover { width: 330px; padding: 12px; }
 .mixer { display: flex; flex-direction: column; gap: 6px; }
 .mixer.full { max-width: 560px; margin-bottom: 10px; }
