@@ -37,7 +37,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 4. **Streaming:** 18, then 17 (2 is done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
-5. **The shell, still open:** 16's settings; 38 (wallpapers, screensaver, login page).
+5. **The shell, still open:** 16's settings; 38 (wallpapers, screensaver, login screen).
 6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
 
 ### Dependencies behind this order
@@ -141,7 +141,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
-38. Wallpapers, a screensaver and the login page (asked 2026-12-19). Needs a plan and a mockup first.
+38. Wallpapers, a screensaver and the login screen (asked 2026-12-19). *Plan (below) and mockup (https://claude.ai/artifact/4YybrSbFAAYhwRSqYwcFJ9) made 2026-12-19, waiting for the user's approval.*
     - Today: the wallpaper is one value for everyone (`theme.wallpaper`: a preset, a colour, an image's URL or other CSS), so choosing a preset forgets your own. There's no screensaver. The login and lock screens can't be customized.
     - What the user asked for:
         - Animated wallpapers drawn by the browser from shaders, never streamed. As in macOS: the wallpaper stands still while you work, moves as the screensaver when nobody is there, and slows smoothly to a stop on its last frame when you come back or log in.
@@ -149,7 +149,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - A basic benchmark that says how heavy a shader is on this device.
         - WebDE remembers several wallpapers.
         - Wallpapers from the server's own files.
-        - Somewhat more customization of the login page.
+        - Somewhat more customization of the login screen: the one for paired devices that are locked. The pairing screen (for devices that aren't paired) is another one, and stays as basic as possible.
     - Proposed, to settle in the plan:
         - One component draws a shader for the wallpaper, the screensaver and the previews in Settings. It controls the shader's clock, so stopping is easing the speed to zero; then nothing is drawn until the next time. Wallpapers that always move: an extra, later.
         - The desktop can be used at once on coming back; the slowing down goes on behind it. The click or key that ends the screensaver doesn't reach an app.
@@ -159,8 +159,13 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - Built-in shaders: one or two to start with, light (about 5 ms a frame at 1080p on integrated graphics), good to look at wherever they stop, our own or freely licensed (Shadertoy's aren't by default).
         - Saved wallpapers: a list in the shell's settings, with names and previews; add, remove, choose. Perhaps a different one for light and dark.
         - From the server: chosen in a file dialog, and those the system has (`/usr/share/backgrounds`, `/run/current-system/sw/share/backgrounds`). Served only to logged-in devices, only pictures, scaled down to the screen, with small previews.
-        - The login page: its wallpaper, the clock, a greeting or the server's name. What it shows is seen by anyone who can reach WebDE, so it has a wallpaper of its own (a built-in one unless chosen), and Settings says so.
+        - The login screen: its wallpaper (the desktop's, or another of the saved ones), the clock, a greeting. Only paired devices get it, so the server gives its settings and picture to those alone, also while they're locked; nothing else of the shell's settings. The pairing screen gets no wallpaper, no shader and no setting.
         - From login to the desktop, the page has to keep the moving picture, or pass on where it was.
+    - Plan, each step useful by itself:
+        1. Wallpapers: a section of their own in Settings, the saved list, adding from the server (installed ones, or the file dialog) and by link or colour. The wallpaper in use today is kept, and one of your own joins the list.
+        2. The shader component, two built-in shaders, the benchmark, and the setting for this browser (Automatic, On, Off). Loaded only when needed, so the main script stays small.
+        3. The screensaver: the delay, the clock, what keeps it away, waking, the slowing down, and no window pictures meanwhile.
+        4. The login screen: its settings, what the server gives a locked device, and going to the desktop without a reload, so the picture slows down there too.
     - Later, if wanted: videos; screensavers that are web pages, in an isolated frame; Windows' `.scr` files through an emulator in the browser (RetroTick, CC0, says it runs 3D Maze and 3D Pipes; not tried). Locking after the screensaver is separate, and the server has to enforce it.
 
 ## Basic functionality
