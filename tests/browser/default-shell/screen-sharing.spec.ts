@@ -91,3 +91,37 @@ test('the user can refuse, and a reload ends what was shared', async ({ desktop,
   await expect(stop).toBeHidden();
   await shared.close();
 });
+
+test('sharing WebDE’s own tab: full screen is left to the browser’s key', async ({ desktop, webde }) => {
+  await desktop.openTerminal();
+  await meeting(desktop, webde, 'screen');
+  // Whether the page keeps F11 from the browser (then an app gets it).
+  const keepsF11 = () => desktop.page.evaluate(() => {
+    const press = new KeyboardEvent('keydown', { code: 'F11', key: 'F11', bubbles: true, cancelable: true });
+    (document.activeElement ?? document.body).dispatchEvent(press);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keyup', { code: 'F11', key: 'F11', bubbles: true }));
+    return press.defaultPrevented;
+  });
+  const askFull = async () => {
+    await desktop.bar.locator('.quick-btn').click();
+    await desktop.quickSettings.getByRole('button', { name: 'Full screen' }).click();
+  };
+  const isFull = () => desktop.page.evaluate(() => !!document.fullscreenElement);
+  await desktop.page.evaluate(() => { document.title = 'Shared page'; });
+  await desktop.dialog.getByRole('button', { name: 'Choose what to share' }).click();
+  const stop = desktop.bar.getByRole('button', { name: 'Stop sharing your screen' });
+  await expect(stop).toBeVisible();
+  // (The dialog is gone, and the terminal has the keyboard again.)
+  await expect.poll(keepsF11, { message: 'F11 is the app’s' }).toBe(true);
+
+  await askFull();
+  await expect(desktop.page.getByText('press F11 to enter it')).toBeVisible();
+  expect(await isFull(), 'not “full screen” inside the tab').toBe(false);
+  expect(await keepsF11(), 'the next F11 is the browser’s').toBe(false);
+
+  // Not shared any more: the page’s own full screen again.
+  await stop.click();
+  await expect(stop).toBeHidden();
+  await askFull();
+  await expect.poll(isFull).toBe(true);
+});

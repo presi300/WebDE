@@ -15,7 +15,8 @@ switcher and All windows.
 ## Full screen
 
 Apps can ask for it (F11, a game), and the window menu has it. It hides the bars, which slide in at
-the screen edge, and makes the browser full screen too if it allows.
+the screen edge, and makes the browser full screen too if it allows. (While you
+[share the WebDE tab](meetings.md#share-your-screen), press F11 for that.)
 
 ## Snapping
 

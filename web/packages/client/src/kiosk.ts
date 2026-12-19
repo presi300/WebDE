@@ -1,6 +1,8 @@
 // WebDE shown on the machine itself: the login screen's "WebDE" session
 // opens it full-screen in a browser kiosk (`?kiosk` in the address).
 
+import { enterFullscreen } from './fullscreen';
+
 export const kiosk = new URLSearchParams(location.search).has('kiosk');
 
 /** Everything runs on this machine, controllers included (games see them
@@ -13,7 +15,7 @@ export const forwardControllers = !kiosk;
 export function installKiosk() {
   if (!kiosk) return;
   const go = () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    enterFullscreen();
   };
   window.addEventListener('pointerdown', go, true);
   window.addEventListener('keydown', go, true);

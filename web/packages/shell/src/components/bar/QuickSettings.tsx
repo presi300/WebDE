@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   Activity, BellOff, Camera, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Power, Settings as SettingsIcon, Volume2, VolumeX,
 } from 'lucide-react';
-import { manager, streamPrefs, toasts, type Quality, type Session } from '@webde/client';
+import { isFullscreen, manager, streamPrefs, toggleFullscreen, type Quality, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, IconButton, Popover, SliderRow, Tabs, ToggleTile, usePopover, type LucideIcon } from '../../kit';
 import { logOut } from '../../shell/logout';
@@ -33,7 +33,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
   useEmitter(streamPrefs);
   const [part, setPart] = useState<Part | null>(null);
   const [text, conn] = connection(s);
-  const fs = !!document.fullscreenElement;
+  const fs = isFullscreen();
   const quality: Quality = streamPrefs.prefs?.quality ?? s.net?.prefs?.quality ?? 'auto';
   /** A setting that's on or off (`on`), or an action (`on` null). */
   const tile = (on: boolean | null, icon: LucideIcon, label: string, act: () => void, disabled = false) => (
@@ -71,8 +71,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
         {tile(s.place('microphone') !== 'off', s.place('microphone') !== 'off' ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || (!navigator.mediaDevices && s.place('microphone') === 'off'))}
         {tile(quiet.on, BellOff, 'Do not disturb', () => quiet.set(!quiet.on))}
         {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
-          if (fs) document.exitFullscreen().catch(() => {});
-          else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn’t available here.', 5000, 'critical'));
+          toggleFullscreen();
           close();
         })}
         {(phone || navigator.maxTouchPoints > 0) && tile(s.vkbd, Keyboard, 'Keyboard', () => { s.showKeyboard(!s.vkbd); close(); })}

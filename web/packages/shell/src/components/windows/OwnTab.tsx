@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppWindow, CircleStop, Expand, Minimize, SquareArrowOutUpRight, Undo2, X } from 'lucide-react';
-import { iconUrl, kiosk, manager, toasts, type Session, type Win } from '@webde/client';
+import { iconUrl, kiosk, manager, toasts, toggleFullscreen, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { applyTheme, Button, cls, Icon, IconButton, MessageCard } from '../../kit';
 import { shell, useShell } from '../../shell/config';
@@ -122,14 +122,10 @@ function Controls({ s, w }: { s: Session; w: Win }) {
       document.removeEventListener('fullscreenchange', fullChanged);
     };
   }, []);
-  const toggleFull = () => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen?.().catch(() => toasts.show('Full screen isn’t available here.', 5000, 'critical'));
-  };
   return (
     // (Pressing it leaves the keyboard with the app.)
     <div ref={bar} className={cls('k-panel', 'top-pill', !shown && 'away')} role="toolbar" aria-label="This tab" onMouseDown={(e) => e.preventDefault()}>
-      <Button variant="plain" size="sm" icon={full ? Minimize : Expand} onClick={toggleFull}>{full ? 'Leave full screen' : 'Full screen'}</Button>
+      <Button variant="plain" size="sm" icon={full ? Minimize : Expand} onClick={() => toggleFullscreen()}>{full ? 'Leave full screen' : 'Full screen'}</Button>
       <Button variant="plain" size="sm" icon={Undo2} onClick={() => s.endOwnTab(w)}>Bring it back</Button>
     </div>
   );

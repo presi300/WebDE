@@ -20,6 +20,16 @@ const FIRST_PICTURE = 5000, LISTEN_AGAIN = 400;
 /** Whether this browser can share a screen. (Phones' can't.) */
 export const canShareScreen = () => canSendVideo() && !!navigator.mediaDevices.getDisplayMedia;
 
+/** How this page knows its own tab among those captured. (Random: another
+ * WebDE tab isn't this one.) */
+const THIS_TAB = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
+/** What's captured now, for any session. */
+const captured = new Set<MediaStreamTrack>();
+
+/** Whether this very tab is shared. (Asked of the browser each time: the user
+ * can switch to another tab there.) */
+export const sharesThisTab = () => [...captured].some((t) => t.readyState === 'live' && (t as any).getCaptureHandle?.()?.handle === THIS_TAB);
+
 /** The size apps get for one captured in this size: no more than is sent,
  * and even. */
 export function screenSize(w: number, h: number): [number, number] {
@@ -53,9 +63,17 @@ export class Screens {
       // This tab shows the session, so it's what people will often want.
       selfBrowserSurface: 'include', surfaceSwitching: 'include',
     };
+    try { (navigator.mediaDevices as any).setCaptureHandleConfig?.({ handle: THIS_TAB, permittedOrigins: [location.origin] }); } catch { /* in a frame */ }
     const stream = await navigator.mediaDevices.getDisplayMedia(wanted);
     const track = stream.getVideoTracks()[0];
+    // What goes full screen in a captured tab gets the largest size asked for
+    // as its own: that has to have the screen's shape, not be a square.
+    if ((track.getSettings() as any).displaySurface === 'browser') {
+      const [w, h] = screenSize(window.screen.width * devicePixelRatio, window.screen.height * devicePixelRatio);
+      await track.applyConstraints({ ...wanted.video, width: { max: w }, height: { max: h } }).catch(() => {});
+    }
     const { width, height } = await sizeOf(track).catch((e) => { track.stop(); throw e; });
+    captured.add(track);
     this.shared.set(id, { stream, pictures: null, known: false });
     track.onended = () => { this.stop(id); this.ended(id); };
     const [w, h] = screenSize(width, height);
@@ -100,7 +118,7 @@ export class Screens {
     const s = this.shared.get(id);
     this.shared.delete(id);
     s?.pictures?.stop();
-    s?.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    s?.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); captured.delete(t); });
   }
 
   stopAll() { for (const id of this.ids) this.stop(id); }

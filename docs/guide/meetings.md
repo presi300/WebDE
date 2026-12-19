@@ -62,6 +62,12 @@ share**, and your browser asks which screen, window or tab of this device:
   its window);
 - another tab, a window or a screen of the device you're on.
 
+While the WebDE tab itself is shared, Chromium doesn't let the page go full screen, and ends it if it
+was. Its own full screen still works: click **Full screen** in the quick settings, then press F11
+(Control+Command+F on a Mac) within 10 seconds; the same again leaves it. Chromium's strip that says
+the tab is shared stays at the top, and the browser keeps shortcuts such as Ctrl+W. To keep WebDE's
+usual full screen, share the whole screen instead of the tab.
+
 The taskbar says **Sharing your screen: stop** until you click it or the app ends it. Reloading the
 WebDE tab ends it too.
 

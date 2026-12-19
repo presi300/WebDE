@@ -63,6 +63,7 @@ export { PROTOCOL } from './protocol';
 
 // Where the page runs.
 export { kiosk, forwardControllers } from './kiosk';
+export { isFullscreen, toggleFullscreen } from './fullscreen';
 export { ownTab } from './session/ownTab';
 
 // Plumbing: change notifiers, toasts, errors, settings trees.

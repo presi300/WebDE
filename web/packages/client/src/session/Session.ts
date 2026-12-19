@@ -24,11 +24,12 @@
 
 import { api } from '../api';
 import { named, type SharedParts } from '../sharing';
+import { hintBrowserFullscreen } from '../fullscreen';
 import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
 import { canSendCamera, openCamera } from './camera';
-import { Screens } from './screens';
+import { Screens, sharesThisTab } from './screens';
 import { look } from '../look';
 import { checkProtocol } from '../protocol';
 import { padError, rumble } from './gamepads';
@@ -378,12 +379,15 @@ export class Session extends Keyboard {
     if (!r || this.choosingScreen) return;
     let answer = {};
     this.choosingScreen = true;
+    const full = !!document.fullscreenElement;
     try { answer = await this.screens.choose(id, r.cursor); } catch (e: any) {
       // (That the user closed the browser's question is their answer.)
       if (e?.name !== 'NotAllowedError') toasts.show(`The screen can’t be shared: ${e?.message || e}`, 8000, 'critical');
     } finally { this.choosingScreen = false; }
     if (!this.screenRequests.includes(r)) { this.screens.stop(id); return; } // the app gave up, or the connection was lost
     this.answerScreen(id, answer);
+    // The browser ended it for this.
+    if (full && sharesThisTab()) hintBrowserFullscreen();
   }
 
   /** Don't let an app have the screen. */

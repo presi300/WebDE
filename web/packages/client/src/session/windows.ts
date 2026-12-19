@@ -3,6 +3,7 @@
 // mobile layout, cursors, and keeping the host up to date (positions,
 // what can be seen, how windows are shown for the next tab).
 
+import { enterFullscreen } from '../fullscreen';
 import { toasts } from '../store';
 import { outputScale } from './prefs';
 import { cursors } from '../cursors';
@@ -959,9 +960,7 @@ export abstract class Windows extends Connection {
         w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized, tiled: w.tiled };
         // Let the browser go fullscreen too, if it allows it now (right
         // after a key press or click, e.g. F11 in the app).
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen?.().then(() => { this.enteredBrowserFs = true; }, () => {});
-        }
+        if (!document.fullscreenElement) enterFullscreen().then((on) => { if (on) this.enteredBrowserFs = true; });
       }
       w.fullscreen = true;
       w.x = 0; w.y = 0;
