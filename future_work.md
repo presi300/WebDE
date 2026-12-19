@@ -37,7 +37,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 4. **Streaming:** 18, then 17 (2 is done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
-5. **The shell, still open:** 16's settings.
+5. **The shell, still open:** 16's settings; 38 (wallpapers, screensaver, login page).
 6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
 
 ### Dependencies behind this order
@@ -141,6 +141,27 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
+38. Wallpapers, a screensaver and the login page (asked 2026-12-19). Needs a plan and a mockup first.
+    - Today: the wallpaper is one value for everyone (`theme.wallpaper`: a preset, a colour, an image's URL or other CSS), so choosing a preset forgets your own. There's no screensaver. The login and lock screens can't be customized.
+    - What the user asked for:
+        - Animated wallpapers drawn by the browser from shaders, never streamed. As in macOS: the wallpaper stands still while you work, moves as the screensaver when nobody is there, and slows smoothly to a stop on its last frame when you come back or log in.
+        - Customizable, and each client (browser) can turn the animation off for itself.
+        - A basic benchmark that says how heavy a shader is on this device.
+        - WebDE remembers several wallpapers.
+        - Wallpapers from the server's own files.
+        - Somewhat more customization of the login page.
+    - Proposed, to settle in the plan:
+        - One component draws a shader for the wallpaper, the screensaver and the previews in Settings. It controls the shader's clock, so stopping is easing the speed to zero; then nothing is drawn until the next time. Wallpapers that always move: an extra, later.
+        - The desktop can be used at once on coming back; the slowing down goes on behind it. The click or key that ends the screensaver doesn't reach an app.
+        - Each client: animation on, off, or automatic (by the benchmark), and the delay. A still picture with reduced motion, without WebGL, or when it's too slow.
+        - The benchmark: draws the shader for a second or two on this device, at the size of its screen, and gives a plain answer (light, fine, heavy). Automatic then lowers the resolution, then the frame rate (30 is enough), then the shader's quality. It times finished frames, as the browser draws later than it's asked to. It goes on measuring while the screensaver runs, as a device gets slower when hot or on battery.
+        - No screensaver during a video, a call or a game (apps' idle inhibitors already reach the page), nor while the user is active in a window's own tab (29). The session sends no window pictures while it covers everything.
+        - Built-in shaders: one or two to start with, light (about 5 ms a frame at 1080p on integrated graphics), good to look at wherever they stop, our own or freely licensed (Shadertoy's aren't by default).
+        - Saved wallpapers: a list in the shell's settings, with names and previews; add, remove, choose. Perhaps a different one for light and dark.
+        - From the server: chosen in a file dialog, and those the system has (`/usr/share/backgrounds`, `/run/current-system/sw/share/backgrounds`). Served only to logged-in devices, only pictures, scaled down to the screen, with small previews.
+        - The login page: its wallpaper, the clock, a greeting or the server's name. What it shows is seen by anyone who can reach WebDE, so it has a wallpaper of its own (a built-in one unless chosen), and Settings says so.
+        - From login to the desktop, the page has to keep the moving picture, or pass on where it was.
+    - Later, if wanted: videos; screensavers that are web pages, in an isolated frame; Windows' `.scr` files through an emulator in the browser (RetroTick, CC0, says it runs 3D Maze and 3D Pipes; not tried). Locking after the screensaver is separate, and the server has to enforce it.
 
 ## Basic functionality
 
@@ -165,7 +186,7 @@ After all the improvements and bug fixes:
 ## Pinned for later
 
 - Security steps C and D (WebDE-auth, then OIDC/forward-auth, NixOS auto-pairing, Docker), pinned 2026-12-09. Notes for them are under phase 2 and item 5.
-- Animations and shell effects beyond what's there now (spring physics, morphing transitions, shader or glass effects, the Dynamic-Island-style bar, the zoomable session canvas). Keep the current simple CSS transitions until then.
+- Animations and shell effects beyond what's there now (spring physics, morphing transitions, shader or glass effects other than 38's wallpapers, the Dynamic-Island-style bar, the zoomable session canvas). Keep the current simple CSS transitions until then.
 - Web login greeter (see 5).
 - Other ways of streaming than the WebSocket (WebTransport over QUIC, or WebRTC), pinned 2026-12-17 (the user's choice: not two ways of streaming to maintain for now; remote use does matter). Their gain: a lost packet only holds up what it belongs to, so sound, the cursor and other windows go on; video still needs a keyframe or intra refresh to skip a lost frame. Their cost: the WebSocket stays as the fallback (UDP is blocked on some networks, Safari only has it lately), WebTransport refuses self-signed certificates (fine with Tailscale's, 27), and QUIC takes more CPU. Look again if the TCP work (18) leaves hitches on real remote connections. *Looked at again 2026-12-17, after the TCP work and HEVC: "maybe later" (the user's choice).* What it could gain: nothing on wired, home Wi-Fi or a good Tailscale link; on a lossy mobile link at most the gap measured on the simulated train (frames 21.7 → 16.9/14.3 a second at 1/4 % loss, round trips doubled, sound stalls 11 → 17–19 a minute), mostly for sound, the cursor and other windows. If done: WebTransport (quinn + the wtransport crate, not a QUIC of our own: browsers only speak the standard), with WebDE's own framing on top (each video frame on a stream of its own, sound and the cursor on others or as datagrams), the WebSocket kept as the fallback; not WebRTC (its media tracks don't fit windows with shapes, stills and video). Self-signed certificates only by fingerprint and valid 14 days at most, so with `tailscale cert` (27). Start with a prototype: sound and the cursor over WebTransport, measured on the simulated train, before video.
 - Kiosk rework (not any time soon): a dedicated kiosk client instead of Chromium on sway (e.g. Cog/WPE WebKit straight on the screen: no browser shortcuts in the way, a local Unix socket to WebDE; but its WebCodecs/OffscreenCanvas support is less proven than Chromium's, and input would need libinput). The bigger win: stop encoding and decoding video to the same machine by showing app windows from their GPU buffers natively with the web shell on top (a small compositor plus a web view, or CEF). Only worth it if WebDE should also be a real local desktop. Until then: Chromium policies to turn off browser shortcuts, and 26.
