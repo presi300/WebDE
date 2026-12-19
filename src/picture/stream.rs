@@ -64,6 +64,9 @@ const VIDEO_STICKY: Duration = Duration::from_secs(30);
 /// goes as video at once. As a still it would hold up what comes next, for
 /// seconds if it's lossless.
 const SLOW_KBPS: f64 = 30_000.0;
+/// Pictures on their way that take the connection longer than this are
+/// backing up: more stills would only make what's seen later and later.
+const BACKED_UP: Duration = Duration::from_millis(100);
 /// There, a window is sharpened in pieces that each take the connection
 /// about this long, so something new needn't wait for all of it.
 const PIECE: Duration = Duration::from_millis(150);
@@ -159,7 +162,9 @@ pub struct WinStream {
     sharpening: Option<(u32, Instant)>,
     /// No other one before this.
     sharpen_after: Option<Instant>,
-    pub last_change: Option<Instant>,
+    last_change: Option<Instant>,
+    /// When its app could draw again, after it was held up (`hold_app`).
+    let_go: Option<Instant>,
     /// Video frames in a row that had next to nothing in them (`TINY`).
     quiet: u32,
     /// The GPU can't compare its frames.
@@ -192,6 +197,7 @@ impl Default for WinStream {
             sharpening: None,
             sharpen_after: None,
             last_change: None,
+            let_go: None,
             quiet: 0,
             incomparable: false,
             log: FrameLog::default(),
@@ -261,7 +267,9 @@ impl WinStream {
     /// The app was told to draw.
     pub fn called_back(&mut self, now: Instant, max_fps: u32) {
         self.last_callback = Some(Self::slot(self.last_callback, now, max_fps));
-        self.callbacks_pending = false;
+        if std::mem::take(&mut self.callbacks_pending) {
+            self.let_go = Some(now);
+        }
         self.callback_due = false;
         self.log.waits.end_app(now);
     }
@@ -270,6 +278,13 @@ impl WinStream {
     pub fn hold_app(&mut self, now: Instant) {
         self.callbacks_pending = true;
         self.log.waits.app.get_or_insert(now);
+    }
+
+    /// Has the window held still for `delay`? Not if its app had to: one held
+    /// up on a slow link changes nothing meanwhile, and sharpening it then
+    /// put a big lossless picture in the way of what it drew next.
+    pub fn has_settled(&self, delay: Duration, now: Instant) -> bool {
+        !self.callbacks_pending && [self.last_change, self.let_go].iter().flatten().all(|t| now.saturating_duration_since(*t) >= delay)
     }
 
     /// Tell the app to draw on as soon as its frame arrives (before it's
@@ -432,13 +447,21 @@ impl WinStream {
         let quick = match prefer {
             Prefer::Smoothness => 2,
             Prefer::Balanced => 3,
-            Prefer::Sharpness => usize::MAX, // lasting motion only
+            // Lasting motion only, unless stills can't keep up with it. (On
+            // a link they fill, ten of them froze the window for seconds.)
+            Prefer::Sharpness if net.budget_kbps() < SLOW_KBPS || self.backs_up(net) => 2,
+            Prefer::Sharpness => usize::MAX,
         };
         let lately = RECENT_MOTION.max((round_trip * RECENT_TRIPS).min(LONGEST_HISTORY));
         let recent = self.history.iter().filter(|(t, f)| now - *t <= lately && *f >= 0.25).count();
         let big = self.history.iter().filter(|(_, f)| *f >= 0.1).count();
         let total: f32 = self.history.iter().map(|(_, f)| f).sum();
         recent >= quick || (big >= 10 && total >= 2.0)
+    }
+
+    /// Does what's on its way take the connection too long (`BACKED_UP`)?
+    fn backs_up(&self, net: &Net) -> bool {
+        self.on_the_way() as f64 * 8.0 / (net.budget_kbps() * 1000.0) > BACKED_UP.as_secs_f64()
     }
 
     /// Video at half resolution: big windows on a 2× screen, when
@@ -693,6 +716,44 @@ mod tests {
             assert!(busy(prefer, ms(700)), "{prefer:?}");
             assert!(!busy(prefer, ms(10)), "on a fast one it's a slide show ({prefer:?})");
         }
+    }
+
+    #[test]
+    fn with_sharpness_a_link_that_stills_fill_gets_video_soon() {
+        let ms = Duration::from_millis;
+        // After how many big changes, 16 ms apart, it goes as video. Each
+        // is a still of 1 MB until then, and none gets through meanwhile.
+        let stills = |kbps| {
+            let (mut w, mut now) = (WinStream::default(), Instant::now());
+            let mut net = Net::new(StreamConfig { prefer: Prefer::Sharpness, ..Default::default() });
+            net.bw_kbps = kbps;
+            (1..60).find(|&seq| {
+                now += ms(16);
+                w.note_change(now, 1.0, ms(10));
+                w.sent.push_back((seq, now, 1_000_000));
+                w.busy(now, Prefer::Sharpness, Content::Unknown, &net)
+            })
+        };
+        assert_eq!(stills(15_000.0), Some(2));
+        assert_eq!(stills(50_000.0), Some(2));
+        assert_eq!(stills(2_000_000.0), Some(10), "one that carries them: lasting motion only");
+    }
+
+    #[test]
+    fn a_window_whose_app_is_held_up_hasnt_settled() {
+        let ms = Duration::from_millis;
+        let (mut w, start) = (WinStream::default(), Instant::now());
+        w.note_change(start, 1.0, ms(10));
+        assert!(!w.has_settled(ms(250), start + ms(200)));
+        assert!(w.has_settled(ms(250), start + ms(300)));
+        w.hold_app(start);
+        assert!(!w.has_settled(ms(250), start + ms(2000)), "it can't draw");
+        w.called_back(start + ms(2000), 60);
+        assert!(!w.has_settled(ms(250), start + ms(2100)), "it's about to");
+        assert!(w.has_settled(ms(250), start + ms(2300)));
+        // One that may always draw, and draws the same: it has.
+        w.called_back(start + ms(2290), 60);
+        assert!(w.has_settled(ms(250), start + ms(2300)));
     }
 
     #[test]

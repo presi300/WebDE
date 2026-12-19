@@ -120,6 +120,13 @@ impl FrameLog {
         }
     }
 
+    /// Nobody sees the window: its frame waits for nothing but that. (It
+    /// counted as waiting for the encoder, for as long as it was hidden.)
+    pub fn hidden(&mut self, now: Instant) {
+        self.waits.end_frame(now);
+        self.waits.end_app(now);
+    }
+
     /// A frame goes out.
     pub(super) fn frame(&mut self, now: Instant) {
         self.waits.end_frame(now);

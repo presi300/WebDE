@@ -135,7 +135,7 @@ fn pump_once(state: &mut State) {
         }
         let idle_lossy = !w.dirty
             && w.stream.lossy.any()
-            && w.stream.last_change.is_none_or(|t| now - t >= refine_after);
+            && w.stream.has_settled(refine_after, now);
         // Callbacks owed at the next refresh (below).
         if w.stream.callback_due {
             match w.stream.callback_slot(max_fps, now) {

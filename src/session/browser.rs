@@ -828,7 +828,9 @@ pub fn set_hidden(state: &mut State, id: u32, on: bool) {
         return;
     }
     w.hidden = on;
-    if !on {
+    if on {
+        w.stream.log.hidden(std::time::Instant::now());
+    } else {
         // Its changes since it was hidden go out now.
         w.dirty = true;
     }

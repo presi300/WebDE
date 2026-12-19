@@ -79,7 +79,7 @@ aren't affected.
 |---|---|
 | Prefer smoothness | switches to video after two quick big changes, on 2× screens sends big windows (over about 1.6 MP) at half resolution while they move, and waits a little longer before sharpening |
 | Balanced | the default |
-| Prefer sharpness | uses video only for lasting motion, at a higher bitrate, and sharpens sooner |
+| Prefer sharpness | uses video only for lasting motion (sooner where the connection can't keep up with still pictures), at a higher bitrate, and sharpens sooner |
 
 ## Resolution
 
