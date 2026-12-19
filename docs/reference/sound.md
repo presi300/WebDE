@@ -23,8 +23,10 @@ when it ends.
 
 The sink's output is streamed to the page in 10 ms chunks of 48 kHz stereo (silence is not sent) and
 played with a jitter buffer: 40 ms ahead, more (up to 500 ms) each time the connection holds sound
-up until it runs out, as a lost packet on a lossy link does, and 10 ms less after each 10 s without
-that.
+up until it runs out, as a lost packet on a lossy link does. 10 s after that it shrinks again, by
+10 ms each second: the sound skips ahead where it's quiet, and plays 1 % faster otherwise. While
+the connection keeps stalling, it waits longer before it shrinks (up to 160 s). The whole way from an
+app to the browser's speakers takes about 80 ms on a good connection.
 
 **Sound quality** (Settings → Streaming, per browser; `stream.sound`) says how it's sent:
 

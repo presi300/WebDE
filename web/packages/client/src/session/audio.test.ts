@@ -15,10 +15,10 @@ function player() {
   const out = [new Float32Array(128), new Float32Array(128)];
   let silent = 0, playing = false, runsOut = 0;
   // Play until `until` (s), with chunks arriving at the given times.
-  const run = (until: number, arrivals: number[]) => {
+  const run = (until: number, arrivals: number[], level = 1000) => {
     const queue = [...arrivals];
     while (clock.t < until) {
-      while (queue.length && queue[0] <= clock.t) { queue.shift(); p.port.onmessage({ data: new Int16Array(960).fill(1000) }); }
+      while (queue.length && queue[0] <= clock.t) { queue.shift(); p.port.onmessage({ data: new Int16Array(960).fill(level) }); }
       p.process([], [out]);
       const sounding = out[0][127] !== 0;
       if (playing && !sounding) runsOut++;
@@ -55,6 +55,35 @@ describe('sound player', () => {
     s.run(2, [...s.chunks(0, 0.5), ...s.chunks(0.8, 2)]);
     expect(s.posted).toEqual([]);
     expect(s.p.lead).toBe(0.04);
+  });
+
+  it('is soon back to a short delay after one long hiccup, without a gap', () => {
+    const s = player();
+    s.run(2, s.chunks(0, 2, [0.5, 0.97]));
+    const queued = () => s.p.n / 96000;
+    expect(queued()).toBeGreaterThan(0.4);
+    s.run(70, s.chunks(2, 70));
+    expect(queued()).toBeLessThan(0.07);
+    expect(s.runsOut()).toBe(1); // the hiccup itself
+  });
+
+  it('catches up at once where it’s quiet', () => {
+    const s = player();
+    s.run(1, s.chunks(0, 1, [0.3, 0.5]));
+    s.p.lead = 0.04;
+    s.p.lastStall = -1000;
+    s.run(3, s.chunks(1, 3), 0);
+    expect(s.p.n / 96000).toBeLessThan(0.07);
+  });
+
+  it('keeps more ahead for longer on a link that stalls again and again', () => {
+    const s = player();
+    let t = 0;
+    const every = (from: number, hold: number) => { s.run(from + 25, s.chunks(from, from + 25, [from + 1, from + 1 + hold])); t = from + 25; };
+    every(0, 0.2); every(25, 0.4); every(50, 0.5);
+    const { lead } = s.p;
+    s.run(t + 15, s.chunks(t, t + 15));
+    expect(s.p.lead).toBe(lead);
   });
 
   it('shrinks again on a calm link', () => {

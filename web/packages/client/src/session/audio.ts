@@ -21,8 +21,16 @@ const LEAST = 0.04, MOST = 0.5, SPARE = 0.2;
 // than this (s) by the next time sound is played. Sound that had ended and
 // starts again comes one 10 ms chunk at a time.
 const BACKLOG = 0.015;
-// The buffer shrinks by this much after so long without a stall.
-const SHRINK = 0.01, CALM = 10;
+// So long (s) after a stall the buffer shrinks again, by this much each
+// second. Stalls that keep coming, each within MEMORY of the last, double the
+// wait: a link that's often held up keeps its buffer, one hiccup is soon
+// forgotten.
+const CALM = 10, CALM_MOST = 160, MEMORY = 180, SHRINK = 0.01;
+// What's queued beyond the buffer is caught up with by playing this much
+// faster (too little to hear), and by skipping what's quieter than this.
+const FASTER = 0.01, QUIET = 0.002;
+// How long (s) the queue is watched to tell what it never needs.
+const WATCH = 0.5;
 class Player extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -30,8 +38,14 @@ class Player extends AudioWorkletProcessor {
     this.r = 0; this.n = 0; this.playing = false;
     this.lead = LEAST; // what's kept ahead now
     this.ranOut = -1; // when it last ran out while playing
-    this.calmSince = 0;
+    this.lastStall = -Infinity;
+    this.calm = CALM; // how long to wait after that
     this.stalls = 0;
+    this.low = Infinity; // the least queued (s) since watchedSince
+    this.watchedSince = 0;
+    this.extra = 0; // how much (s) is queued for nothing
+    this.part = 0; // how far between two frames it is, while faster
+    this.quiet = false; // what was played last
     // Int16Array (PCM) or Float32Array (decoded Opus), interleaved stereo.
     this.port.onmessage = (e) => this.push(e.data, e.data instanceof Float32Array ? 1 : 1 / 32768);
   }
@@ -51,34 +65,69 @@ class Player extends AudioWorkletProcessor {
   }
   process(_, outputs) {
     const [l, r] = outputs[0];
-    if (currentTime - this.calmSince > CALM && this.lead > LEAST) {
-      this.lead = Math.max(LEAST, this.lead - SHRINK);
-      this.calmSince = currentTime;
-    }
+    const block = l.length / RATE;
+    if (currentTime - this.lastStall > this.calm) this.lead = Math.max(LEAST, this.lead - SHRINK * block);
     if (this.ranOut >= 0 && this.n > 0) {
       if (this.n > BACKLOG * RATE * 2) {
         // Held up: keep as much more ahead from now on.
         this.lead = Math.min(MOST, this.lead + (currentTime - this.ranOut) + 0.01);
         this.stalls++;
+        // (Several at once are one hiccup.)
+        const since = currentTime - this.lastStall;
+        if (since > MEMORY) this.calm = CALM;
+        else if (since > CALM / 2) this.calm = Math.min(CALM_MOST, this.calm * 2);
+        this.lastStall = currentTime;
         this.port.postMessage({ stalls: this.stalls, lead: this.lead });
       }
       this.ranOut = -1;
-      this.calmSince = currentTime;
     }
     // Start once enough is queued, so jitter doesn't cause gaps.
     if (!this.playing && this.n >= this.lead * RATE * 2) this.playing = true;
+    this.catchUp(block);
+    let loudest = 0;
     for (let i = 0; i < l.length; i++) {
       if (this.playing && this.n >= 2) {
-        l[i] = this.buf[this.r];
-        r[i] = this.buf[(this.r + 1) % this.buf.length];
+        const cap = this.buf.length, r0 = this.r, r1 = this.n >= 4 ? (r0 + 2) % cap : r0;
+        l[i] = this.buf[r0] + (this.buf[r1] - this.buf[r0]) * this.part;
+        r[i] = this.buf[r0 + 1] + (this.buf[r1 + 1] - this.buf[r0 + 1]) * this.part;
+        loudest = Math.max(loudest, Math.abs(l[i]), Math.abs(r[i]));
         this.drop(2);
+        if (this.extra > 0) this.part += FASTER;
+        if (this.part >= 1) {
+          this.part -= 1;
+          if (this.n >= 2) this.drop(2);
+        }
       } else {
         l[i] = r[i] = 0;
         if (this.playing) this.ranOut = currentTime;
         this.playing = false;
       }
     }
+    this.quiet = loudest < QUIET;
     return true;
+  }
+  // Find what's queued for nothing, and have less of it.
+  catchUp(block) {
+    if (!this.playing) {
+      this.low = Infinity;
+      this.watchedSince = currentTime;
+      this.extra = 0;
+    }
+    this.low = Math.min(this.low, this.n / (RATE * 2));
+    if (currentTime - this.watchedSince >= WATCH) {
+      this.extra = Math.max(0, this.low - this.lead);
+      this.low = Infinity;
+      this.watchedSince = currentTime;
+    }
+    if (this.extra > 0) {
+      this.extra -= FASTER * block;
+      if (this.quiet) {
+        const skip = Math.min(Math.max(0, this.extra), block);
+        this.drop(Math.round(skip * RATE) * 2);
+        this.extra -= skip;
+      }
+    }
+    if (this.extra <= 0) this.part = 0;
   }
 }
 class Mic extends AudioWorkletProcessor {
