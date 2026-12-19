@@ -22,7 +22,7 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            and yellow; or plain, from GPU buffers) with a square of
            140x80 on it, at 330, 170 (moving-two: and another at 10, 266);
            on "start": all of it changes 30 times a second, for 1.5 s, then
-           only the squares do (two: in turn), though the app says
+           only the squares do, though the app says
            all of it did; on "stop": it draws on for 3 s, changing nothing
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
@@ -280,10 +280,10 @@ def moving(c, gpu, two):
         stopped = None
         while not stopped or time.monotonic() < stopped + 3:
             n += not stopped
-            # (In turn: what changes in one frame may count as one area.)
-            square = places[n % len(places)]
-            w.attach(squares[n % len(squares)], square)
-            w.commit(square)
+            # (Two in the same frame: they mustn't count as one area.)
+            for square in places:
+                w.attach(squares[n % len(squares)], square)
+                w.commit(square)
             # The whole of it changes at first, so it's sent as video.
             w.attach(pictures[min(n, WHOLE) % 2])
             w.commit()

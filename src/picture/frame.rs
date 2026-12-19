@@ -150,6 +150,20 @@ pub fn up_to_date(root: &WlSurface, scale: f64, canvas: &Canvas) -> bool {
         })
 }
 
+/// These parts, with those that overlap joined. (Not all of them in one: what
+/// lies between two videos would go rough with them.)
+fn apart(parts: impl Iterator<Item = R>) -> Vec<R> {
+    let mut out: Vec<R> = Vec::new();
+    for mut r in parts {
+        // (Joined, it may reach others.)
+        while let Some(i) = out.iter().position(|o| o.intersect(r).is_some()) {
+            r = r.union(out.swap_remove(i));
+        }
+        out.push(r);
+    }
+    out
+}
+
 /// Bring a window's canvas up to date (after `read_tree`). Returns the root surface's logical
 /// size and the device-pixel rectangle that changed (if any), or `None` if
 /// the root has no buffer (window not mapped).
@@ -203,20 +217,16 @@ pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: 
         let y1 = ((loc.y + r.y + r.h) as f64 * scale).ceil() as i32 + 1;
         R::new(x0, y0, x1 - x0, y1 - y0)
     };
-    let damage = entries
-        .iter()
-        .filter_map(|e| e.damage.map(|d| to_dev(e.loc, d)))
-        .reduce(R::union)
-        .and_then(|r| r.intersect(bounds));
+    let damage = apart(entries.iter().filter_map(|e| to_dev(e.loc, e.damage?).intersect(bounds)));
     let whole = vec![(0, 0, dw, dh)];
-    let Some(r) = damage else { return Some((root_logical, if behind { whole } else { Vec::new() })) };
+    let Some(r) = damage.iter().copied().reduce(R::union) else { return Some((root_logical, if behind { whole } else { Vec::new() })) };
     let img = canvas.img.as_mut().unwrap();
     if !exact || behind {
         draw(&entries, root, img, scale, r);
         if behind {
             return Some((root_logical, whole));
         }
-        return Some((root_logical, vec![(r.x as u32, r.y as u32, r.w as u32, r.h as u32)]));
+        return Some((root_logical, damage.iter().map(|r| (r.x as u32, r.y as u32, r.w as u32, r.h as u32)).collect()));
     }
     let before = extract(img, r);
     draw(&entries, root, img, scale, r);
@@ -570,5 +580,21 @@ fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, cli
             let blend = !(i == 0 && root_first);
             blit(canvas, img, v.src, (dx, dy, dw, dh), Paint { blend, alpha: v.alpha }, clip);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_parts_that_overlap_are_joined() {
+        let (a, b) = (R::new(330, 170, 140, 80), R::new(10, 266, 140, 80));
+        assert_eq!(apart([a, b].into_iter()), [a, b]);
+        assert_eq!(apart([a, b, R::new(0, 0, 640, 400)].into_iter()), [R::new(0, 0, 640, 400)]);
+        // The last one reaches both.
+        let row = [R::new(0, 0, 10, 10), R::new(20, 0, 10, 10), R::new(5, 0, 20, 10)];
+        assert_eq!(apart(row.into_iter()), [R::new(0, 0, 30, 10)]);
+        assert!(apart(std::iter::empty()).is_empty());
     }
 }
