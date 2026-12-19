@@ -173,12 +173,31 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
     ones you removed, or any picture with *Browse files*, which can upload one from this device too.
     Each browser gets it scaled down to its screen. JPEG XL needs an FFmpeg built with it.
   - *Add a link or colour*: a picture's URL, a colour, or any CSS background.
+- **Animated wallpapers** (Tides, Northern lights): drawn by the browser, so nothing is streamed. They
+  move as the [screensaver](#screensaver) and stand still while you work. **Animate the wallpaper**
+  is this browser's own choice: *Automatic* keeps them still on a device too slow for them, *On*
+  always moves them, *Off* never. Both use fewer pixels where the full size is too much. **Speed on
+  this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture
+  in a browser without WebGL.
+- **Screensaver:** when it starts, and whether it shows the time.
 - **Windows:** corner radius, the title bar buttons' side and look, title alignment, and what
   double-clicking a title bar does.
 - **Translucent panels.** Off: the whole shell is drawn solid, for browsers that draw slowly.
 - **Animations:** windows opening, closing and minimizing, menus, dialogs, the mobile shell. Off
   when the system asks for reduced motion.
 - **Clock:** 12 or 24 hours.
+
+## Screensaver
+
+After five minutes without you (Settings → Appearance → Screensaver: another time, or never), the
+shell fades away and leaves the wallpaper, with the time. An animated wallpaper starts to move. A
+key, a click, the mouse, a touch or a controller brings the desktop back, at once; the picture slows
+to a stop behind it. What ended the screensaver doesn't reach an app.
+
+It doesn't start while an app keeps the screen on (a video), records sound or uses the camera (a
+call), or fills the screen (a game), nor while you use WebDE in another tab of the same browser. The
+windows aren't streamed meanwhile; sound goes on. It doesn't lock WebDE: devices lock as set in
+[Devices & sign-in](logging-in.md).
 
 ## Fonts and cursors
 

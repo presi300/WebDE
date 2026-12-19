@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { wallpaperUrl } from '@webde/client';
-import { BUILT_IN, wallpaperCss, wallpaperName, WALLPAPERS, withCurrent, without } from './wallpapers';
+import { BUILT_IN, shaderOf, wallpaperCss, wallpaperName, WALLPAPERS, withCurrent, without } from './wallpapers';
 
 const list = [...BUILT_IN];
 
@@ -27,7 +27,8 @@ describe('the saved list', () => {
 
   test('removing the one in use goes to its neighbour', () => {
     expect(without(list, 'ocean', 'ocean').current).toBe('forest');
-    expect(without(list, 'paper', 'paper').current).toBe('slate');
+    expect(without(list, 'paper', 'paper').current).toBe('shader:tides');
+    expect(without(list, 'shader:lights', 'shader:lights').current).toBe('shader:tides');
     expect(without(list, 'aurora', 'dusk').current).toBe('aurora');
     expect(without(list, 'aurora', 'dusk').list).toHaveLength(list.length - 1);
   });
@@ -35,6 +36,13 @@ describe('the saved list', () => {
   test('the last one stays', () => {
     expect(without([list[0]], 'aurora', 'aurora')).toEqual({ list: [list[0]], current: 'aurora' });
   });
+});
+
+test('animated ones have a plain picture too', () => {
+  expect(shaderOf('shader:tides')).toBe('tides');
+  expect(wallpaperCss('shader:tides')).toContain('gradient');
+  for (const other of ['dusk', 'shader:', 'shader:unknown', 'shader:toString']) expect(shaderOf(other)).toBeNull();
+  expect(wallpaperCss('shader:unknown')).toBe(WALLPAPERS.aurora);
 });
 
 test('as CSS', () => {

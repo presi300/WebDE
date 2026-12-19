@@ -81,6 +81,21 @@ test('an area of the desktop', async ({ desktop }) => {
   expect(await pixel(page, 10, 10)).not.toEqual(GREEN);
 });
 
+test('an animated wallpaper is in it', async ({ desktop }) => {
+  const { page } = desktop;
+  await page.evaluate(() => webde.shell.update((c) => { c.theme.wallpaper = 'shader:tides'; return c; }));
+  await expect(desktop.wallpaper).toHaveCSS('background-image', 'none');
+  await desktop.bar.getByRole('button', { name: 'Take a screenshot' }).click();
+  await expect(page.getByRole('button', { name: 'Capture' })).toBeDisabled();
+  await dragPage(page, [100, 100], [300, 600]);
+  await page.keyboard.press('Enter');
+  await expect(editor(page)).toBeVisible();
+  // Red in the evening sky, blue in the near waves.
+  const sky = await pixel(page, 100, 200), water = await pixel(page, 100, 490);
+  expect(sky[0], `sky ${sky}`).toBeGreaterThan(sky[2]);
+  expect(water[2], `water ${water}`).toBeGreaterThan(water[0]);
+});
+
 test('marks, undo, cropping and saving', async ({ desktop, webde }) => {
   const { page } = desktop;
   const win = await coloured(desktop, GREEN);

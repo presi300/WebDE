@@ -3,6 +3,7 @@
 import { Swatches } from '../../kit';
 import { ACCENTS, useShell } from '../../shell/config';
 import { BUILT_IN } from '../../shell/wallpapers';
+import { animation } from './animation';
 import { setShell, shellCards, shellSelect, shellSlider, shellToggle, useLabel } from './controls';
 import { buttonsOf, ButtonsPreview, ThemePreview } from './previews';
 import type { SettingDef } from './model';
@@ -39,6 +40,7 @@ export const appearance: SettingDef[] = [
     description: 'For windows, menus and panels. Off when the system asks for reduced motion.', words: 'motion effects transitions reduce',
     ...shellToggle((c) => c.theme.animations !== false, (c, v) => { c.theme.animations = v; }),
   },
+  ...animation,
   {
     id: 'theme.buttonStyle', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Window button style', layout: 'stacked',
     description: 'How minimize, maximize and close look', words: 'titlebar controls circles traffic lights icons',

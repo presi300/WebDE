@@ -11,8 +11,12 @@ import { forwardControllers } from '../kiosk';
 import type { Session } from './Session';
 
 /** Per controller (Gamepad API index): what the session has. */
-const sent = new Map<number, { session: Session; key: string }>();
+const sent = new Map<number, { session: Session; key: string; seen: number[] }>();
 let polling = false;
+
+/** A controller's button or stick has to change by this much to count as the
+ * user's doing: sticks at rest tremble. */
+const MEANT = 0.2;
 
 const round = (v: number, k: number) => Math.round(v * k) / k;
 
@@ -37,7 +41,7 @@ function poll() {
       let e = sent.get(p.index);
       if (!e) {
         s.send({ t: 'pad_add', i: p.index, name: p.id });
-        e = { session: s, key: '' };
+        e = { session: s, key: '', seen: [] };
         sent.set(p.index, e);
       }
       const st = state(p);
@@ -45,6 +49,12 @@ function poll() {
       if (key !== e.key) {
         e.key = key;
         s.send({ t: 'pad', i: p.index, ...st });
+        const values = [...st.b, ...st.a], { seen } = e;
+        if (values.some((v, n) => Math.abs(v - (seen[n] ?? v)) > MEANT)) {
+          e.seen = values;
+          // For the shell: the user is here.
+          window.dispatchEvent(new CustomEvent('webde-controller'));
+        } else if (!seen.length) e.seen = values;
       }
     }
   }

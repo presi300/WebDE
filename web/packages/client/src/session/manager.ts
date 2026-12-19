@@ -8,7 +8,7 @@
 import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
 import type { SharedDevice } from '../sharing';
-import { Session } from './Session';
+import { coverAll, Session } from './Session';
 import { ownTab } from './ownTab';
 import { setServerSettings } from './prefs';
 import { checkProtocol } from '../protocol';
@@ -159,6 +159,13 @@ class Manager extends Emitter {
 
   private leaving(s: Session) {
     try { this.onLeave?.(s); } catch (e) { console.warn('onLeave', e); }
+  }
+
+  /** Nothing of the sessions can be seen for now (a screensaver): they
+   * needn't send their windows, as in a hidden tab. Sound goes on. */
+  setCovered(on: boolean) {
+    coverAll(on);
+    for (const s of this.sessions.values()) s.updateVisible();
   }
 
   /** Close the session in this tab; it keeps running on the server. */

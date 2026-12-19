@@ -13,6 +13,7 @@ import { Unreachable } from './components/login/Unreachable';
 import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
+import { installSaver, saver } from './components/saver/state';
 import { OwnTab } from './components/windows/OwnTab';
 import { isSharePage, SharePage } from './components/share/Share';
 import { keepStills } from './components/windows/stills';
@@ -37,6 +38,9 @@ const followTheme = () => {
 };
 followTheme();
 shell.subscribe(followTheme);
+// (Before everyone else's listeners: the key that ends the screensaver is
+// for nobody.)
+if (!isSharePage) installSaver();
 installGlobalInput();
 // The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them). In a
 // window's own tab every key is the app's.
@@ -52,7 +56,7 @@ setWindowPolicy({
   },
 });
 // For debugging from the browser console.
-(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings, sharing };
+(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings, sharing, saver };
 
 // Over plain HTTP from another device, browsers withhold video decoding
 // (WebCodecs), AudioWorklet, the microphone and the clipboard.

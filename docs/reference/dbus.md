@@ -60,7 +60,8 @@ copies files from the machine the browser runs on into the folder shown and open
 
 ### Inhibit
 
-An app keeping the screen on keeps the browser's screen on (Wake Lock).
+An app keeping the screen on keeps the browser's screen on (Wake Lock), and the
+[screensaver](../guide/desktop.md#screensaver) away.
 
 ### Notification
 

@@ -1,8 +1,9 @@
 // Wallpapers: the built-in ones, the saved list, and a wallpaper as CSS.
 //
 // A wallpaper is one string: a built-in one's id, a colour, a picture's URL
-// (on the server: wallpaperUrl in the client library) or any other CSS
-// background.
+// (on the server: wallpaperUrl in the client library), any other CSS
+// background, or `shader:` and the name of an animated one
+// (components/saver/shaders.ts).
 
 import { WALLPAPER_URL } from '@webde/client';
 
@@ -18,8 +19,25 @@ export const WALLPAPERS: Record<string, string> = {
   paper: 'linear-gradient(160deg, #f1efe9, #dcd8ce)',
 };
 
+/** The animated ones: a name, and a plain picture like it for where it isn't
+ * drawn (no WebGL, or small in a list). */
+const SHADERS: Record<string, { name: string; css: string }> = {
+  tides: { name: 'Tides', css: 'linear-gradient(180deg, #29214f 0%, #8a4a5c 28%, #eb8566 43%, #9e5c70 46%, #3f4460 68%, #09142a 100%)' },
+  lights: { name: 'Northern lights', css: 'linear-gradient(180deg, #0b0a1c 0%, #2c2466 25%, #1c7a62 52%, #0a1420 62%, #05060c 85%)' },
+};
+const SHADER = 'shader:';
+
+/** An animated wallpaper's shader; null for the others. */
+export function shaderOf(w: string): string | null {
+  const id = w.startsWith(SHADER) ? w.slice(SHADER.length) : '';
+  return Object.hasOwn(SHADERS, id) ? id : null;
+}
+
 /** The built-in ones, as the saved list starts. */
-export const BUILT_IN: readonly SavedWallpaper[] = Object.keys(WALLPAPERS).map((id) => ({ name: id[0].toUpperCase() + id.slice(1), value: id }));
+export const BUILT_IN: readonly SavedWallpaper[] = [
+  ...Object.keys(WALLPAPERS).map((id) => ({ name: id[0].toUpperCase() + id.slice(1), value: id })),
+  ...Object.entries(SHADERS).map(([id, s]) => ({ name: s.name, value: SHADER + id })),
+];
 
 /** The longest side a picture from the server is asked for at: a few steps,
  * so the browser's cache serves most screens and zoom levels again. */
@@ -35,6 +53,9 @@ function screenSize(): number {
 /** The wallpaper as a CSS background; `preview`: for a small picture of it. */
 export function wallpaperCss(w: string, preview = false): string {
   if (Object.hasOwn(WALLPAPERS, w)) return WALLPAPERS[w];
+  const shader = shaderOf(w);
+  if (shader) return SHADERS[shader].css;
+  if (w.startsWith(SHADER)) return WALLPAPERS.aurora; // (a newer WebDE's)
   if (/^(https?:|data:|\/)/.test(w)) {
     const url = w.startsWith(WALLPAPER_URL) ? `${w}&size=${preview ? PREVIEW_SIZE : screenSize()}` : w;
     return `center / cover no-repeat url("${url.replace(/"/g, '%22')}"), #111`;

@@ -266,7 +266,7 @@ Coordinates are relative to the window.
 | `fullscreen_request` | `id`, `on` | full screen, or leave it |
 | `set_position` | `id`, `x`, `y` | an X11 app moved its window |
 | `drag_window` | `id`, `drag` | the window goes with the app's drag; `drag`: the point in it the pointer holds |
-| `wake_lock` | `on` | keep the screen awake |
+| `wake_lock` | `on` | keep the screen awake (also sent to each new page) |
 
 ### Pointer, text and clipboard
 

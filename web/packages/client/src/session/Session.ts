@@ -77,6 +77,11 @@ export function returnFocusToApp(from?: Element | null) {
 }
 export const activeSession = () => active;
 
+/** The shell shows something else over everything (see
+ * `manager.setCovered`). */
+let covered = false;
+export function coverAll(on: boolean) { covered = on; }
+
 export class Session extends Keyboard {
   /** The session hosts a system tray (it has a private D-Bus bus). */
   trayAvailable = false;
@@ -193,7 +198,7 @@ export class Session extends Keyboard {
 
   /** Streamed only while shown (in front, tab visible). */
   updateVisible() {
-    const on = this.isActive && document.visibilityState === 'visible';
+    const on = this.isActive && document.visibilityState === 'visible' && !covered;
     if (on === this.visible) return;
     this.visible = on;
     this.send({ t: 'visible', on });
@@ -610,6 +615,13 @@ export class Session extends Keyboard {
       }
     }
     this.changed();
+  }
+
+  /** Something goes on here that a screensaver mustn't cover: an app asks
+   * for the screen to stay on (a video), a call or a recording, or an app
+   * fills the screen (a game). */
+  get needsScreen(): boolean {
+    return this.wakeWanted || this.cameraUsed || !!this.mixer?.recording.some((r) => !r.corked) || this.fullscreenShown;
   }
 
   /** Keep the screen on while an app asks (idle-inhibit), via Screen Wake Lock. */

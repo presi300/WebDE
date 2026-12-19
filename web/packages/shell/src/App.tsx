@@ -2,7 +2,7 @@
 // overlays (menus, dialogs, toasts).
 
 import { AuthHost } from './components/dialogs/Auth';
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge } from './shell/config';
@@ -17,11 +17,15 @@ import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
 import { shareAddress } from './components/share/Share';
 import { installed } from './shell/installed';
 import { screenshot } from './components/screenshot/state';
+import { loadBackdrop, saver } from './components/saver/state';
+import { shaderOf } from './shell/wallpapers';
 import { Notifications } from './components/Notifications';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
 
 // Seldom needed: loaded when first shown.
 const Capture = lazy(() => import('./components/screenshot/Capture'));
+// (If it doesn't load, the desktop draws a plain picture instead.)
+const Backdrop = lazy((): Promise<{ default: ComponentType }> => loadBackdrop().catch(() => ({ default: () => null })));
 
 export function App() {
   const cfg = useShell();
@@ -32,6 +36,7 @@ export function App() {
   useEmitter(shown);
   useEmitter(screenshot);
   useEmitter(installed);
+  useEmitter(saver);
   // A fullscreen app in front: bars hide (the app gets the whole screen)
   // and slide in over it when the pointer reaches their edge.
   const hide = !!shown?.fullscreenShown;
@@ -45,6 +50,7 @@ export function App() {
     <Notifications />
     <AuthHost />
     <WindowSwitcher />
+    {(shaderOf(cfg.theme.wallpaper) || saver.phase !== 'off') && <Suspense fallback={null}><Backdrop /></Suspense>}
     {shown && <OwnTabOffer key={shown.id} s={shown} />}
     {shown && screenshot.open && <Suspense fallback={null}><Capture s={shown} /></Suspense>}
   </>;

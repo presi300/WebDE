@@ -141,8 +141,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
-38. Wallpapers, a screensaver and the login screen (asked 2026-12-19). *Plan (below) and mockup (https://claude.ai/artifact/4YybrSbFAAYhwRSqYwcFJ9) made and approved 2026-12-19. Step 1 done 2026-12-19; 2 to 4 are open.*
-    - Today: there's no screensaver. The login and lock screens can't be customized.
+38. Wallpapers, a screensaver and the login screen (asked 2026-12-19). *Plan (below) and mockup (https://claude.ai/artifact/4YybrSbFAAYhwRSqYwcFJ9) made and approved 2026-12-19. Steps 1 to 3 done 2026-12-19 (2 and 3 as one, the user's idea); 4 is open.*
+    - Today: the login and lock screens can't be customized.
     - What the user asked for:
         - Animated wallpapers drawn by the browser from shaders, never streamed. As in macOS: the wallpaper stands still while you work, moves as the screensaver when nobody is there, and slows smoothly to a stop on its last frame when you come back or log in.
         - Customizable, and each client (browser) can turn the animation off for itself.
@@ -164,8 +164,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Plan, each step useful by itself:
         1. *Done 2026-12-19 (JPEG XL wallpapers, such as GNOME's, aren't shown: nixpkgs' FFmpeg is built without it).* Wallpapers, in Settings → Appearance (the user's choice, 2026-12-19: no section of their own): the saved list, adding from the server (installed ones, or the file dialog) and by link or colour. The wallpaper in use today is kept, and one of your own joins the list.
            Cursors and fonts (text size, font, cursor theme and size) move out of Appearance into a category of their own, together with folder settings once those exist (the user's choice; 16's icon theme may belong there too).
-        2. The shader component, two built-in shaders, the benchmark, and the setting for this browser (Automatic, On, Off). Loaded only when needed, so the main script stays small.
-        3. The screensaver: the delay, the clock, what keeps it away, waking, the slowing down, and no window pictures meanwhile.
+        2. *Done 2026-12-19, with 3: Tides and Northern lights.* The shader component, two built-in shaders, the benchmark, and the setting for this browser (Automatic, On, Off). Loaded only when needed, so the main script stays small.
+        3. *Done 2026-12-19.* The screensaver: the delay, the clock, what keeps it away, waking, the slowing down, and no window pictures meanwhile.
         4. The login screen: its settings, what the server gives a locked device, and going to the desktop without a reload, so the picture slows down there too.
     - Later, if wanted: videos; screensavers that are web pages, in an isolated frame; Windows' `.scr` files through an emulator in the browser (RetroTick, CC0, says it runs 3D Maze and 3D Pipes; not tried). Locking after the screensaver is separate, and the server has to enforce it.
 

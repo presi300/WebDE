@@ -84,6 +84,17 @@ const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) =>
 async function wallpaper(g: CanvasRenderingContext2D, el: HTMLElement, area: Area) {
   const box = el.getBoundingClientRect(), cs = getComputedStyle(el);
   const x = box.left - area.x, y = box.top - area.y;
+  // An animated one is behind the desktop, as big as the page.
+  const shader = document.querySelector<HTMLCanvasElement>('.backdrop-shader');
+  if (shader && cs.backgroundImage === 'none' && cs.backgroundColor === 'rgba(0, 0, 0, 0)') {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, box.width, box.height);
+    g.clip();
+    g.drawImage(shader, -area.x, -area.y, innerWidth, innerHeight);
+    g.restore();
+    return;
+  }
   g.fillStyle = cs.backgroundColor;
   g.fillRect(x, y, box.width, box.height);
   if (cs.backgroundImage === 'none') return;

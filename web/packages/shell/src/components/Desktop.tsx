@@ -16,6 +16,7 @@ import { Elsewhere, useNow } from './bar';
 import { openSettings } from './WebApps';
 import { overview } from './overview/state';
 import { screenshot } from './screenshot/state';
+import { saver } from './saver/state';
 
 /** Drag something with the pointer; `onMove` gets the offset from the start. */
 function drag(e: React.PointerEvent, onMove: (dx: number, dy: number) => void, onEnd: (moved: boolean) => void) {
@@ -40,6 +41,8 @@ function drag(e: React.PointerEvent, onMove: (dx: number, dy: number) => void, o
 export function Desktop({ bare = false }: { bare?: boolean }) {
   const cfg = useShell();
   useEmitter(manager);
+  // (An animated wallpaper is behind the desktop: saver/Backdrop.tsx.)
+  useEmitter(saver);
   const [selected, setSelected] = useState<string | null>(null);
   const area = useRef<HTMLDivElement>(null);
 
@@ -58,7 +61,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
   ];
 
   return (
-    <div ref={area} className="desktop-bg" style={{ background: wallpaperCss(cfg.theme.wallpaper) }}
+    <div ref={area} className="desktop-bg" style={{ background: saver.drawn === cfg.theme.wallpaper ? 'none' : wallpaperCss(cfg.theme.wallpaper) }}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) { setSelected(null); manager.active?.focus(null); }
       }}

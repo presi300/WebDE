@@ -88,19 +88,19 @@ test('removing: by its button or Delete; a built-in one can be added again', asy
   const wallpaper = desktop.settings.setting('theme.wallpaper'), names = wallpaper.locator('.k-card-words b');
   await wallpaper.getByRole('radio', { name: 'Dusk' }).hover();
   await wallpaper.getByRole('button', { name: 'Remove Dusk' }).click();
-  await expect(names).toHaveText(['Aurora', 'Ocean', 'Forest', 'Slate', 'Paper']);
+  await expect(names).toHaveText(['Aurora', 'Ocean', 'Forest', 'Slate', 'Paper', 'Tides', 'Northern lights']);
   await expect(wallpaper.getByRole('radio', { name: 'Aurora' }), 'the one in use stays').toBeChecked();
-  for (const next of ['Ocean', 'Forest', 'Slate', 'Paper']) {
+  for (const next of ['Ocean', 'Forest', 'Slate', 'Paper', 'Tides', 'Northern lights']) {
     await wallpaper.getByRole('radio', { checked: true }).press('Delete');
     await expect(wallpaper.getByRole('radio', { name: next })).toBeChecked();
     await expect(wallpaper.getByRole('radio', { name: next })).toBeFocused();
   }
   await page.keyboard.press('Delete');
-  await expect(names, 'the last one stays').toHaveText(['Paper']);
+  await expect(names, 'the last one stays').toHaveText(['Northern lights']);
 
   await wallpaper.getByRole('button', { name: 'Add from the server…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a wallpaper from the server' });
   await dialog.getByRole('radio', { name: 'Dusk' }).click();
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(names).toHaveText(['Paper', 'Dusk']);
+  await expect(names).toHaveText(['Northern lights', 'Dusk']);
 });

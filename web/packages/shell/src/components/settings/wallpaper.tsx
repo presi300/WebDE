@@ -8,8 +8,9 @@ import { FolderOpen, Image as ImageIcon, Link, TriangleAlert } from 'lucide-reac
 import { api, toasts, wallpaperUrl, type FileDialogReq } from '@webde/client';
 import { Button, Dialog, EmptyState, OptionCards, TextField, type CardOption } from '../../kit';
 import { useShell } from '../../shell/config';
-import { BUILT_IN, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
+import { BUILT_IN, shaderOf, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
 import { FileDialog } from '../dialogs/FileDialog';
+import { ShaderPicture } from '../saver/ShaderPicture';
 import { setShell, useLabel } from './controls';
 import { useSession } from './state';
 
@@ -21,7 +22,11 @@ const add = (w: SavedWallpaper) => setShell(({ theme }) => {
   theme.wallpaper = w.value;
 });
 
-const picture = (value: string) => <span className="set-wallpaper" style={{ background: wallpaperCss(value, true) }} />;
+const picture = (value: string) => {
+  const shader = shaderOf(value);
+  return shader ? <ShaderPicture id={shader} value={value} className="set-wallpaper" lively /> : <span className="set-wallpaper" style={{ background: wallpaperCss(value, true) }} />;
+};
+const description = (value: string) => (shaderOf(value) ? 'Animated' : undefined);
 
 export function Wallpaper() {
   const t = useShell().theme;
@@ -30,7 +35,7 @@ export function Wallpaper() {
   return (
     <div className="set-stack">
       <OptionCards value={t.wallpaper} minWidth={112} label={useLabel()}
-        options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, preview: picture(w.value) }))}
+        options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, description: description(w.value), preview: picture(w.value) }))}
         onChange={(v) => setShell((c) => { c.theme.wallpaper = v; })}
         onRemove={(v) => setShell((c) => {
           const left = without(c.theme.wallpapers, c.theme.wallpaper, v);
@@ -60,7 +65,7 @@ function FromServer({ saved, onClose, onBrowse }: { saved: SavedWallpaper[]; onC
   const there = (w: SavedWallpaper) => saved.some((s) => s.value === w.value);
   const all = installed && [...BUILT_IN, ...installed].filter((w) => !there(w));
   const options: CardOption<string>[] = (all ?? []).map((w) => ({
-    value: w.value, label: w.name,
+    value: w.value, label: w.name, description: description(w.value),
     // (Pictures load as they're scrolled to: there can be hundreds.)
     preview: BUILT_IN.includes(w) ? picture(w.value) : <img className="set-wallpaper" loading="lazy" alt="" src={`${w.value}&size=480`} />,
   }));

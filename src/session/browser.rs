@@ -73,6 +73,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             state.desk_connected(conn, tx);
             state.slow.unwatched();
             state.send_json(hello(state));
+            state.update_idle_inhibit();
             // Before the windows, which say which desktop they're on.
             if let Some(d) = &state.desks {
                 state.send_json(json!({"t": "desks", "s": d}));

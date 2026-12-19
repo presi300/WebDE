@@ -419,6 +419,11 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   with the first), choosing what to capture (`Capture.tsx`), taking the picture (`grab.ts`;
   `paint.ts` draws the shell's own parts of it), and the editor (`Editor.tsx`), its marks
   and undo as data (`marks.ts`) and how they're drawn (`draw.ts`)
+- `saver/`: the screensaver and animated wallpapers: when it starts and ends (`state.ts`, in the main
+  script; the rest loads when it's needed), what's behind the shell (`Backdrop.tsx`: one canvas for
+  the wallpaper and the screensaver, so the picture goes on from one to the other), the shaders and
+  their speed test (`shaders.ts`), how they move and with how many pixels (`motion.ts`), this
+  browser's choices (`prefs.ts`), and their small pictures (`ShaderPicture.tsx`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
   the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
@@ -426,7 +431,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
-  (`appearance.tsx` with the saved wallpapers in `wallpaper.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
+  (`appearance.tsx` with the saved wallpapers in `wallpaper.tsx` and the animated ones' and the screensaver's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
   editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices

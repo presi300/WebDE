@@ -85,7 +85,8 @@ impl State {
         self.update_idle_inhibit();
     }
 
-    fn update_idle_inhibit(&mut self) {
+    /// Also for a page that just connected.
+    pub fn update_idle_inhibit(&mut self) {
         self.extras.idle_inhibitors.retain(|s| s.is_alive());
         let on = !self.extras.idle_inhibitors.is_empty() || self.extras.portal_inhibit;
         self.extras.idle_notifier.set_is_inhibited(on);

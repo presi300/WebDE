@@ -98,6 +98,12 @@ export interface ShellConfig {
   /** 2: has the tray widget (added to older configs once). */
   version: number;
   theme: Theme;
+  saver: {
+    /** Minutes without the user until it starts; 0: never. */
+    minutes: number;
+    /** The time and the date on it. */
+    clock: boolean;
+  };
   bars: Bar[];
   pinned: Launcher[];
   desktop: {
@@ -125,6 +131,7 @@ export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; desc
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
   theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  saver: { minutes: 5, clock: true },
   bars: [
     {
       id: 'main',
@@ -193,6 +200,7 @@ function normalize(raw: unknown): ShellConfig {
   return {
     version: 5,
     theme: { ...theme, wallpapers: withCurrent(Array.isArray(theme.wallpapers) && theme.wallpapers.length ? theme.wallpapers : d.theme.wallpapers, theme.wallpaper) },
+    saver: { ...d.saver, ...(c.saver || {}) },
     bars,
     pinned: Array.isArray(c.pinned) ? c.pinned : d.pinned,
     desktop: { ...d.desktop, ...(c.desktop || {}) },
