@@ -2,10 +2,11 @@
 // microphone, and the defaults.
 
 import { useEffect, useState } from 'react';
-import { audioDevices, devicePrefs, saveDevicePrefs, type DevicePrefs } from '@webde/client';
+import { audioDevices, devicePrefs, kiosk, saveDevicePrefs, type DevicePrefs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Select, Toggle } from '../../kit';
+import { Button, Select, Toggle } from '../../kit';
 import { Mixer } from '../bar/Sound';
+import { shareAddress } from '../share/Share';
 import { serverToggle, useLabel } from './controls';
 import type { SettingDef } from './model';
 import { useSession } from './state';
@@ -57,6 +58,11 @@ const processing = (key: 'echoCancellation' | 'noiseSuppression' | 'autoGainCont
   return <Toggle value={prefs[key]} label={useLabel()} onChange={(v) => update({ [key]: v }, true)} />;
 };
 
+/** In a tab of its own: it has to stay open. */
+function ShareDevice() {
+  return <Button onClick={() => window.open(shareAddress(), 'webde-share')}>Share this device</Button>;
+}
+
 function SessionMixer() {
   return <Mixer s={useSession()} full />;
 }
@@ -86,6 +92,11 @@ export const sound: SettingDef[] = [
   {
     id: 'sound.autoGain', section: 'sound', group: 'This device', scope: 'browser', label: 'Automatic gain',
     description: 'Keeps your voice at an even volume. Turn it off for music.', words: 'mic microphone gain agc', Control: processing('autoGainControl'),
+  },
+  {
+    id: 'sound.share', section: 'sound', group: 'This device', scope: 'browser', label: 'Share with another device',
+    description: 'Use this device’s microphone and speakers in a session that’s open on another device.', words: 'meeting call remote laptop headset earbuds bluetooth',
+    when: () => !kiosk, Control: ShareDevice,
   },
   {
     id: 'session.audio', section: 'sound', group: 'Sessions', label: 'Sound in sessions',

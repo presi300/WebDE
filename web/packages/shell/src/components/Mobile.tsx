@@ -8,7 +8,7 @@ import {
   AppWindow, ChevronLeft, Circle, Mic, Monitor as MonitorIcon, Play as PlayIcon,
   Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-react';
-import { type App, type Session, type Win, audioPref, Emitter, toasts, launch as launchApp } from '@webde/client';
+import { type App, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
 import { WEB_ICONS } from './windows/Windows';
@@ -51,8 +51,8 @@ export function StatusBar({ s }: { s: Session }) {
       <span className="m-clock">{fmtTime(now)}</span>
       <span className="m-title">{focused ? focused.title : ''}</span>
       <TrayWidget s={s} vertical={false} />
-      {s.audioAvailable && <span className={cls('m-ind', !audioPref.on && 'off')} title={audioPref.on ? 'Sound on' : 'Sound off'}><Icon icon={audioPref.on ? Volume2 : VolumeX} size="sm" /></span>}
-      {s.mic.on && <span className="m-ind live" title="Microphone on"><Icon icon={Mic} size="sm" /></span>}
+      {s.audioAvailable && <span className={cls('m-ind', s.place('speakers') === 'off' && 'off')} title={s.place('speakers') !== 'off' ? 'Sound on' : 'Sound off'}><Icon icon={s.place('speakers') !== 'off' ? Volume2 : VolumeX} size="sm" /></span>}
+      {s.place('microphone') !== 'off' && <span className="m-ind live" title="Microphone on"><Icon icon={Mic} size="sm" /></span>}
       <span className={`conn ${up ? 'up' : 'down'}`} title={up ? 'Connected' : s.status} />
     </div>
   );

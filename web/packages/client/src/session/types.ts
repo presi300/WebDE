@@ -2,6 +2,7 @@
 // reports (sound levels, media players, tray items, notifications, file
 // dialogs). Types only, besides the title bar height.
 
+import type { SharedParts } from '../sharing';
 import type { StreamSettings } from '../api';
 
 export const TITLEBAR_H = 32;
@@ -141,6 +142,14 @@ export interface MixerStream extends MixerLevel {
   pid?: number | null;
   corked: boolean;
 }
+
+/** Another device whose microphone and speakers the session uses. 'lost':
+ * its connection was, and it may come back. */
+export interface SharedUse extends SharedParts { id: string; name: string; state: 'on' | 'lost' }
+
+/** Where the session's sound plays, or its microphone is: this device, none,
+ * or a shared device's id. */
+export type SoundPlace = 'here' | 'off' | (string & {});
 
 export interface MixerState {
   output: MixerLevel | null;

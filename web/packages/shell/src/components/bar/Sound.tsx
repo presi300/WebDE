@@ -1,13 +1,14 @@
 // Sound: one bar widget (and the mixer in Settings) for the session's sound
 // output and microphone, with a volume for every app playing or recording.
 
-import { type MixerLevel, type MixerStream, type MixerTarget, type Session, audioPref } from '@webde/client';
+import { type MixerLevel, type MixerStream, type MixerTarget, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Mic, MicOff, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Icon, Popover, SliderRow, usePopover } from '../../kit';
 import { AppIcon } from '../ui';
 import { openSettings } from '../WebApps';
+import { SoundDevices } from './SoundDevices';
 
 const MAX = 150;
 
@@ -39,34 +40,27 @@ function Stream({ s, x, target }: { s: Session; x: MixerStream; target: MixerTar
   );
 }
 
+/** On the bar while apps can hear a microphone, this device's or another's. */
+export function MicOn({ vertical }: { vertical: boolean }) {
+  return <span className="mic-on" aria-label="Microphone on"><Icon icon={Mic} size="sm" />{!vertical && 'Microphone on'}</span>;
+}
+
 /** The whole mixer (bar popover and Settings). */
 export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClose?: () => void }) {
   useEmitter(s);
   const m = s.mixer;
   if (!s.audioAvailable) return <p className="k-weak">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p>;
-  const canMic = !!navigator.mediaDevices && window.isSecureContext;
   return (
     <div className={`mixer${full ? ' full' : ''}`}>
-      <div className="mix-head">
-        <span className="mix-title">Sound</span>
-        <label className="mix-switch" title="Play the session's sound on this device (muting here doesn't change what other devices hear)">
-          <span>Play here</span>
-          <button type="button" role="switch" aria-checked={audioPref.on} className={`toggle${audioPref.on ? ' on' : ''}`} onClick={() => s.toggleAudio()}><span /></button>
-        </label>
-      </div>
+      <SoundDevices s={s} />
+      <div className="mix-head"><span className="mix-title">Sound</span></div>
       {m?.output && <Level level={m.output} label="All apps" onChange={(c) => s.setVolume('sink', c)} />}
       <div className="mix-list">
         {m?.apps.length ? m.apps.map((x) => <Stream key={x.id} s={s} x={x} target="sink_input" />)
           : <div className="mix-empty k-weak">No app is playing sound.</div>}
       </div>
 
-      <div className="mix-head">
-        <span className="mix-title">Microphone</span>
-        <label className="mix-switch" title={canMic ? 'Let apps hear this device\'s microphone' : 'The microphone needs a secure page (HTTPS)'}>
-          <span>{s.mic.on ? <b className="mix-live">Live</b> : 'Share'}</span>
-          <button type="button" role="switch" aria-checked={s.mic.on} disabled={!canMic} className={`toggle${s.mic.on ? ' on' : ''}`} onClick={() => s.toggleMic()}><span /></button>
-        </label>
-      </div>
+      <div className="mix-head"><span className="mix-title">Microphone</span></div>
       {m?.input && <Level level={m.input} label="All apps" mic onChange={(c) => s.setVolume('source', c)} />}
       <div className="mix-list">
         {m?.recording.length ? m.recording.map((x) => <Stream key={x.id} s={s} x={x} target="source_output" />)
@@ -78,18 +72,19 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
 }
 
 /** Bar widget: speaker showing the level; scroll to change it, middle
- * click to mute; a red dot while the microphone is shared. */
-export function SoundWidget({ s }: { s: Session | null }) {
+ * click to mute; says when the microphone is on. */
+export function SoundWidget({ s, vertical }: { s: Session | null; vertical: boolean }) {
   useEmitter(s);
   const [anchor, toggle, close] = usePopover();
   if (!s?.audioAvailable) return null;
   const out = s.mixer?.output;
-  const muted = !audioPref.on || !!out?.mute;
-  const title = !audioPref.on ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
+  const silent = s.place('speakers') === 'off', mic = s.place('microphone') !== 'off';
+  const muted = silent || !!out?.mute;
+  const title = silent ? 'Sound: not playing on this device' : out ? `Sound: ${out.mute ? 'muted' : `${Math.round(out.volume)}%`}` : 'Sound';
   return (
     <>
-      <button className={`bar-btn icon sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
-        title={`${title}${s.mic.on ? ' · microphone shared' : ''}\nScroll to change the volume, middle-click to mute`}
+      <button className={`bar-btn${mic && !vertical ? '' : ' icon'} sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
+        title={`${title}${mic ? ' · Microphone on' : ''}\nScroll to change the volume, middle-click to mute`}
         onClick={toggle}
         onAuxClick={(e) => { if (e.button === 1 && out) { e.preventDefault(); s.setVolume('sink', { mute: !out.mute }); } }}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -99,7 +94,7 @@ export function SoundWidget({ s }: { s: Session | null }) {
           if (v !== out.volume || out.mute) s.setVolume('sink', { volume: v, ...(out.mute ? { mute: false } : {}) });
         }}>
         <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={18} />
-        {s.mic.on && <span className="mic-dot" />}
+        {mic && <MicOn vertical={vertical} />}
       </button>
       {anchor && <Popover anchor={anchor} onClose={close} className="sound-popover" label="Sound"><Mixer s={s} onClose={close} /></Popover>}
     </>

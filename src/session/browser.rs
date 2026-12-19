@@ -22,9 +22,10 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
+use crate::session::shared;
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
-use crate::web::WebEvent;
+use crate::web::{Page, WebEvent};
 
 /// Height of the web-drawn title bar (must match TITLEBAR_H in session/types.ts).
 pub const TITLEBAR_H: i32 = 32;
@@ -49,7 +50,11 @@ pub fn surface_at(root: &WlSurface, x: f64, y: f64) -> Option<(WlSurface, Point<
 
 pub fn handle(state: &mut State, ev: WebEvent) {
     match ev {
-        WebEvent::Connected(conn, tx, Some(window)) => {
+        WebEvent::Connected(conn, tx, Page::Shared(device)) => {
+            tracing::info!("a shared device connected ({conn})");
+            shared::connected(state, conn, tx, device);
+        }
+        WebEvent::Connected(conn, tx, Page::Window(window)) => {
             tracing::info!("browser connected ({conn}), for window {window}");
             if state.own_tab_connected(window, conn, tx)
                 && let Some(who) = state.who(conn) {
@@ -60,7 +65,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 state.queue_pump();
             }
         }
-        WebEvent::Connected(conn, tx, None) => {
+        WebEvent::Connected(conn, tx, Page::Desktop) => {
             tracing::info!("browser connected ({conn})");
             if state.audio_to.is_some_and(|c| state.desk.is(c)) {
                 stop_sound(state);
@@ -84,6 +89,9 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             // again below, layers with their places).
             state.work_area_sent = None;
             state.arrange_layers();
+            if let Some(d) = &state.shared {
+                state.send_json(d.state_now());
+            }
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::Refresh);
             }
@@ -99,6 +107,9 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
         }
         WebEvent::Closed(conn) => {
+            if shared::closed(state, conn) {
+                return;
+            }
             let Some(who) = state.who(conn) else { return };
             tracing::info!("browser disconnected ({conn})");
             if state.audio_to == Some(conn) {
@@ -120,15 +131,17 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
         }
         WebEvent::Binary(conn, data) => {
-            if state.who(conn).is_none() {
+            if shared::binary(state, conn, &data) || state.who(conn).is_none() {
                 return;
             }
             match data.first() {
                 // u8 kind=1 | PNG: an image on the browser's clipboard.
                 Some(1) => state.set_clipboard_from_browser(None, Some(data[1..].to_vec())),
                 // u8 kind=2 | s16le mono 48 kHz: microphone audio.
+                // (Not while a shared device's is used: they'd be mixed up.)
                 Some(2) => {
-                    if let Some(a) = state.audio.as_mut() {
+                    if !shared_mic(state)
+                        && let Some(a) = state.audio.as_mut() {
                         a.mic_data(&data[1..]);
                     }
                 }
@@ -146,6 +159,9 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
         }
         WebEvent::Text(conn, text) => {
+            if shared::text(state, conn, &text) {
+                return;
+            }
             let Some(who) = state.who(conn) else { return }; // stale connection
             match serde_json::from_str::<In>(&text) {
                 Ok(msg) => handle_msg(state, who, msg),
@@ -665,13 +681,11 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
             state.audio_to = conn.filter(|_| on);
             state.audio_opus = opus;
-            sound_format(state);
-            if let Some(a) = state.audio.as_mut() {
-                if on { a.start_capture() } else { a.stop_capture() }
-            }
+            route_sound(state);
         }
         In::MicOff => {
-            if let Some(a) = state.audio.as_mut() {
+            if !shared_mic(state)
+                && let Some(a) = state.audio.as_mut() {
                 a.mic_stop();
             }
         }
@@ -805,7 +819,9 @@ pub fn set_hidden(state: &mut State, id: u32, on: bool) {
 /// Captured app sound for the browser, a message ready to send: `u8 4 |
 /// s16le stereo PCM` or `u8 8 | u8 flags | Opus packet`.
 pub fn send_audio(state: &mut State, msg: Vec<u8>) {
-    if let Some(who) = state.audio_to.and_then(|c| state.who(c)) {
+    if let Some(d) = state.shared.as_ref().filter(|d| d.plays()) {
+        d.play(msg);
+    } else if let Some(who) = state.audio_to.and_then(|c| state.who(c)) {
         state.viewer(who).send_binary(msg);
     }
 }
@@ -813,8 +829,14 @@ pub fn send_audio(state: &mut State, msg: Vec<u8>) {
 /// How sound goes to this browser: Opus at the bitrate its settings ask
 /// for, if it decodes Opus; PCM otherwise.
 pub fn sound_format(state: &mut State) {
-    let who = state.audio_to.and_then(|c| state.who(c)).unwrap_or_default();
-    let kbps = if state.audio_opus { state.viewer(who).net.prefs.sound.opus_kbps() } else { None };
+    let kbps = if let Some(d) = state.shared.as_ref().filter(|d| d.plays()) {
+        d.opus_kbps()
+    } else if state.audio_opus {
+        let who = state.audio_to.and_then(|c| state.who(c)).unwrap_or_default();
+        state.viewer(who).net.prefs.sound.opus_kbps()
+    } else {
+        None
+    };
     if let Some(a) = &state.audio {
         a.set_opus(kbps);
     }
@@ -825,9 +847,24 @@ fn stop_sound(state: &mut State) {
     state.audio_to = None;
     // Uncompressed until the next one says it decodes Opus.
     state.audio_opus = false;
-    sound_format(state);
-    if let Some(a) = state.audio.as_mut() {
-        a.stop_capture();
+    if !shared_mic(state)
+        && let Some(a) = state.audio.as_mut() {
         a.mic_stop();
+    }
+    route_sound(state);
+}
+
+/// Whether the microphone is a shared device's.
+fn shared_mic(state: &State) -> bool {
+    state.shared.as_ref().is_some_and(|d| d.speaks())
+}
+
+/// Capture the sound while something plays it (a shared device before the
+/// page), in the form that one wants.
+pub fn route_sound(state: &mut State) {
+    sound_format(state);
+    let wanted = state.audio_to.is_some() || state.shared.as_ref().is_some_and(|d| d.plays());
+    if let Some(a) = state.audio.as_mut() {
+        if wanted { a.start_capture() } else { a.stop_capture() }
     }
 }

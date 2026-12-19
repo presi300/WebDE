@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy } from '@webde/client';
+import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { installed, keepShellFiles } from './shell/installed';
@@ -14,6 +14,7 @@ import { LockScreen, LoginScreen } from './components/login/Devices';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
 import { OwnTab } from './components/windows/OwnTab';
+import { isSharePage, SharePage } from './components/share/Share';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
 import './kit';
@@ -39,7 +40,7 @@ shell.subscribe(followTheme);
 installGlobalInput();
 // The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them). In a
 // window's own tab every key is the app's.
-if (!ownTab) installShortcuts();
+if (!ownTab && !isSharePage) installShortcuts();
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,
@@ -51,7 +52,7 @@ setWindowPolicy({
   },
 });
 // For debugging from the browser console.
-(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings };
+(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings, sharing };
 
 // Over plain HTTP from another device, browsers withhold video decoding
 // (WebCodecs), AudioWorklet, the microphone and the clipboard.
@@ -73,7 +74,11 @@ else api.me().then((me) => {
       // running as a service.
       api.config().then((c) => { screenshot.realScreen = !!c.kiosk; }, () => {});
     }
-    start();
+    if (isSharePage) {
+      shell.load();
+      manager.loadDefaults();
+      root.render(<StrictMode><SharePage name={me.device.name} /></StrictMode>);
+    } else start();
   }
 }, (e) => {
   if (e instanceof LoginNeeded) root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />);

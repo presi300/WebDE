@@ -40,6 +40,8 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app sound is
   compressed (Opus). Apps that use PipeWire directly and *record* audio get the sink's monitor
   instead of the microphone (PipeWire has one target variable for both); PulseAudio apps are fine.
+- With [another device's speakers](meetings.md), that device plays all of the session's sound, not one
+  app's.
 
 ## Clipboard, drag and drop
 

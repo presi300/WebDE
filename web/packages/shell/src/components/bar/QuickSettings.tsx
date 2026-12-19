@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   Activity, BellOff, Camera, ClipboardPaste, Keyboard, Maximize, Mic, MicOff, Minimize, Power, Settings as SettingsIcon, Volume2, VolumeX,
 } from 'lucide-react';
-import { audioPref, manager, streamPrefs, toasts, type Quality, type Session } from '@webde/client';
+import { manager, streamPrefs, toasts, type Quality, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, IconButton, Popover, SliderRow, Tabs, ToggleTile, usePopover, type LucideIcon } from '../../kit';
 import { logOut } from '../../shell/logout';
@@ -16,7 +16,7 @@ import { ConnDot, connection } from './Status';
 import type { ModuleProps } from './modules';
 import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
-import { Mixer, SpeakerIcon } from './Sound';
+import { MicOn, Mixer, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
 import { screenshot } from '../screenshot/state';
 import { openMonitor, openSettings } from '../WebApps';
@@ -67,8 +67,8 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
       </div>
       <SlowNotice s={s} />
       <div className={phone ? 'm-tiles' : 'quick-tiles'}>
-        {tile(audioPref.on, audioPref.on ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
-        {tile(s.mic.on, s.mic.on ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || !navigator.mediaDevices)}
+        {tile(s.place('speakers') !== 'off', s.place('speakers') !== 'off' ? Volume2 : VolumeX, 'Sound', () => s.toggleAudio(), !s.audioAvailable)}
+        {tile(s.place('microphone') !== 'off', s.place('microphone') !== 'off' ? Mic : MicOff, 'Microphone', () => s.toggleMic(), !s.audioAvailable || (!navigator.mediaDevices && s.place('microphone') === 'off'))}
         {tile(quiet.on, BellOff, 'Do not disturb', () => quiet.set(!quiet.on))}
         {tile(fs, fs ? Minimize : Maximize, 'Full screen', () => {
           if (fs) document.exitFullscreen().catch(() => {});
@@ -107,19 +107,20 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
 
 /** Bar widget: the connection and the sound at a glance; opens the panel.
  * Scroll on it to change the volume. */
-export function QuickModule({ s }: ModuleProps) {
+export function QuickModule({ s, vertical }: ModuleProps) {
   useEmitter(s);
   useEmitter(quiet);
   const [anchor, toggle, close] = usePopover();
   const [text] = connection(s);
   const slow = slowNow(s);
   const out = s?.audioAvailable ? s.mixer?.output : undefined;
-  const muted = !audioPref.on || !!out?.mute;
-  const sound = !s?.audioAvailable ? '' : !audioPref.on ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
+  const silent = s?.place('speakers') === 'off', mic = !!s && s.place('microphone') !== 'off';
+  const muted = silent || !!out?.mute;
+  const sound = !s?.audioAvailable ? '' : silent ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
-        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s?.mic.on ? ' · microphone shared' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
+        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${mic ? ' · Microphone on' : ''}${quiet.on ? ' · Do not disturb' : ''}`}
         onWheel={(e) => {
           if (!s || !out) return;
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));
@@ -127,7 +128,7 @@ export function QuickModule({ s }: ModuleProps) {
         }}>
         <ConnDot s={s} />
         {s?.audioAvailable && <SpeakerIcon level={out?.volume ?? 100} muted={muted} size={17} />}
-        {s?.mic.on && <Mic size={15} aria-label="Microphone shared" className="quick-mic" />}
+        {mic && <MicOn vertical={vertical} />}
         {quiet.on && <BellOff size={15} aria-label="Do not disturb" />}
       </button>
       {anchor && s && <Popover anchor={anchor} onClose={close} className="quick-popover" label="Quick settings"><QuickPanel s={s} close={close} /></Popover>}

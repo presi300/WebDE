@@ -1,5 +1,7 @@
 // The server's JSON API (see src/server/api/).
 
+import type { SharedDevice, SharedParts } from './sharing';
+
 export interface SessionInfo {
   id: string;
   name: string;
@@ -465,7 +467,9 @@ export const api = {
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
-  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string }>('GET', 'sessions'),
+  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[] }>('GET', 'sessions'),
+  /** Use a shared device's microphone and speakers in a session (neither: stop). */
+  useSharedDevice: (id: string, session: string, parts: SharedParts) => call('POST', `shared-devices/${id}/use`, { session, ...parts }),
   /** What each session uses now, by id (it reads every process: ask only while it's shown). */
   sessionUsage: () => call<{ usage: Record<string, SessionUsage> }>('GET', 'sessions/usage'),
   createSession: (name?: string, mobile = false) => call<SessionInfo>('POST', 'sessions', { ...(name ? { name } : {}), ...(mobile ? { mobile } : {}) }),

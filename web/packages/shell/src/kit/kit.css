@@ -25,7 +25,8 @@
 }
 .k-btn.k-sm { height: var(--control-h-sm); min-width: var(--control-h-sm); padding: 0 var(--space-3); font-size: var(--text-sm); }
 .k-btn.k-btn-icon { padding: 0; }
-.k-btn-label { overflow: hidden; text-overflow: ellipsis; }
+/* (The button's line height of 1 would cut off the tails of g and y.) */
+.k-btn-label { overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .k-btn:focus-visible { box-shadow: var(--focus-ring); }
 .k-btn:disabled { opacity: 0.45; cursor: var(--cur-default, default); }
 

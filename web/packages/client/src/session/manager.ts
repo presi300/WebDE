@@ -7,6 +7,7 @@
 
 import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
+import type { SharedDevice } from '../sharing';
 import { Session } from './Session';
 import { ownTab } from './ownTab';
 import { setServerSettings } from './prefs';
@@ -34,6 +35,8 @@ class Manager extends Emitter {
   /** Program names of apps that run once per user (the server's
    * `session.single_instance_apps`). */
   singleInstance = new Set<string>();
+  /** Other devices that share their microphone and speakers. */
+  sharedDevices: SharedDevice[] = [];
   loaded = false;
   /** Which start of the server the list is from (it changes each time the
    * server starts). */
@@ -101,6 +104,7 @@ class Manager extends Emitter {
       this.restorable = r.restorable || [];
       this.build = r.build;
       this.hostApps = r.host_apps || [];
+      this.sharedDevices = (r.shared_devices || []).filter((d) => !d.this_device);
       this.singleInstance = new Set(r.single_instance_apps || []);
       // Keep names in step (renamed in another tab).
       for (const info of this.list) {

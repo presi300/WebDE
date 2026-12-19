@@ -8,6 +8,7 @@
 //!   unix socket, where the session's compositor speaks the desktop
 //!   protocol. (`/` connects to the oldest session, creating one if there
 //!   is none.)
+//! - WebSocket `/share`: a page that shares its device (sharing.rs).
 //!
 //! The server holds no desktop state: sessions keep running when it exits,
 //! and it finds them again when it restarts.
@@ -21,6 +22,7 @@
 //! - parse.rs: reading requests, queries, cookies and origins (fuzzed);
 //! - login.rs: `/login`, `/handoff`, the login service's calls, passwords;
 //! - proxy.rs: a tab's WebSocket to its session;
+//! - sharing.rs: devices that share their microphone and speakers;
 //! - tls.rs: HTTPS, and which certificate a name gets;
 //! - tailscale.rs: Tailscale's name, certificate, and who's connecting;
 //! - vpn.rs: VPN connections through NetworkManager;
@@ -70,6 +72,7 @@ pub mod monitor;
 pub(crate) mod parse;
 pub mod polkit;
 mod proxy;
+pub mod sharing;
 
 use self::http::*;
 use self::shell::ShellFiles;
@@ -124,6 +127,8 @@ struct Server {
     /// Open session connections per device, to cut them off when the
     /// device is logged out.
     conns: Mutex<HashMap<String, Vec<(u64, Conn)>>>,
+    /// Devices sharing their microphone and speakers.
+    sharing: sharing::Sharing,
 }
 
 pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
@@ -177,7 +182,9 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let password = crate::login::password::Password::open(&config_dir);
+    let start_id = sessions::new_id();
     let server = Arc::new(Server {
+        sharing: sharing::Sharing::new(start_id.clone()),
         password,
         unlock_failures: Mutex::default(),
         access,
@@ -199,7 +206,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         auth: crate::server::polkit::Auth::start(dir_for_auth),
         traffic: Default::default(),
         started: Instant::now(),
-        start_id: sessions::new_id(),
+        start_id,
     });
 
     if login_session().is_none() {
@@ -419,6 +426,9 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
             consume(&mut stream, req.head_len)?;
             return respond(&mut stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
         };
+        if req.path == "/share" {
+            return sharing::serve(server, stream, &req, &device);
+        }
         return connect_session(server, stream, &req, &device, peer);
     }
     consume(&mut stream, req.head_len)?;

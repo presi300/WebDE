@@ -36,6 +36,39 @@ a game that goes full screen there gets that size. While X11 windows have own ta
 the last one is X11's primary monitor: many games look at no other. X11 apps all share one scale,
 the desktop's. The screen goes 10 s after its tab does.
 
+### A device that shares its sound
+
+A device can lend its microphone and speakers to a session that's open on another one
+([how it works](sound.md#from-another-device)). Its page has two connections. Names in the code:
+`src/server/sharing.rs`, `src/session/shared.rs` and `web/packages/client/src/sharing.ts`.
+
+**With the server**, `/share`, for as long as it shares. JSON only:
+
+| From | Message | Fields | Meaning |
+|---|---|---|---|
+| page | `offer` | `name`, `microphone`, `speakers`, `using` | what it shares; again when that changes. `using`: the use it knows of (`session`, `by`, `server`, `microphone`, `speakers`), so that one survives a restart of the server |
+| page | `bye` |  | it stopped sharing |
+| page | `pong` |  | the answer to `ping` |
+| server | `use` | `id`, `session`, `name`, `by`, `microphone`, `speakers`, `server` | a session uses it: the device's own ID, the session and its name, the device it was chosen on, what's used, and which start of the server this is |
+| server | `unused` |  | not any more |
+| server | `replaced` |  | another tab of the same browser shares now |
+| server | `ping` |  | every 5 s. 16 s without a word, and either side takes the connection for lost |
+
+**With the session**, `/s/<session>?share=<id>`, while it's used. The server lets only the device
+itself in, and only to the session that uses it (403 otherwise). It isn't a viewer: it gets no
+windows, and nothing else it sends counts.
+
+| From | Message | Fields | Meaning |
+|---|---|---|---|
+| page | `device` | `name`, `microphone`, `speakers`, `opus`, `sound` | what's used of it; `opus` and `sound` as in `audio` and `stream` |
+| page | `bye` |  | it isn't used any more |
+| page | `pong` |  | the answer to `ping` |
+| page | binary 2 |  | the [microphone](#clipboard-image-microphone-and-files) |
+| session | `ping` |  | every second; after 5 s without a word the device is lost |
+| session | binary 4, 8 |  | the [sound](#sound) |
+
+The desktop's page hears of it in [`shared`](#sound-and-media).
+
 ## Browser to session
 
 ### The page
@@ -255,6 +288,7 @@ Coordinates are relative to the window.
 | Message | Fields | Meaning |
 |---|---|---|
 | `mixer` | `output`, `input`, `apps`, `recording` | the session's volume and mute, and the app streams playing (`apps`) and recording: `id`, name, title, icon, pid, volume, mute, corked |
+| `shared` | `state`, `id`, `name`, `microphone`, `speakers` | another device's microphone or speakers are used (`on`), it can't be reached (`lost`: the sound plays here again, the microphone is off), or it isn't used any more (`off`) |
 | `media` | `players` | the players, the one to show first: `id`, `app`, `desktop`, `status`, `title`, `artist`, `album`, `track`, `art`, `length`, `position`, `rate`, and what it can do (`can_play`, `can_pause`, `can_next`, `can_prev`, `can_seek`) |
 
 ### Controllers

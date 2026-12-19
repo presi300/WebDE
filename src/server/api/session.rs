@@ -49,6 +49,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 })
                 .collect();
             drop(previews);
+            let ids: Vec<String> = list.iter().filter_map(|s| s["id"].as_str().map(String::from)).collect();
+            let shared = server.sharing.list(&server.dir, &ids, &device.id);
             // Saved layouts of sessions not running (layout.rs).
             let live: Vec<&str> = list.iter().filter_map(|s| s["id"].as_str()).collect();
             let restorable: Vec<Value> = crate::session::layout::saved()
@@ -56,7 +58,19 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .filter(|l| !live.contains(&l.id.as_str()))
                 .map(|l| json!({"id": l.id, "name": l.name, "saved": l.saved, "mobile": l.mobile, "apps": l.apps.iter().map(|a| &a.name).collect::<Vec<_>>()}))
                 .collect();
-            json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id}))
+            json_response(stream, "200 OK", &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id, "shared_devices": shared}))
+        }
+        // Use a shared device's microphone and speakers in a session, or stop.
+        ("POST", ["shared-devices", id, "use"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let session = args["session"].as_str().unwrap_or_default();
+            if sessions::get(&server.dir, session).is_none() {
+                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+            }
+            match server.sharing.choose(&server.dir, id, session, sharing::Parts::from(&args), &device.name) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => json_response(stream, "409 Conflict", &json!({"error": e})),
+            }
         }
         // Asked every few seconds while a Sessions list is open: it reads
         // every process, so it isn't part of GET sessions (asked by every tab).

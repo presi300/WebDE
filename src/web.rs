@@ -23,11 +23,19 @@ use tungstenite::{Message, Utf8Bytes};
 /// `/api/ping` and each session's `hello`.
 pub const PROTOCOL: u32 = 1;
 
+/// What a page that connects is for.
+pub enum Page {
+    Desktop,
+    /// A window's own tab (`?window=<id>`).
+    Window(u32),
+    /// A device sharing its microphone and speakers (`?share=<its id>`): the
+    /// server let through only one the session was given.
+    Shared(String),
+}
+
 /// Events sent from the WebSocket threads to the compositor.
 pub enum WebEvent {
-    /// A page, and the window it's for if it's that window's own tab
-    /// (`?window=<id>`) and not the desktop's.
-    Connected(u64, mpsc::Sender<Message>, Option<u32>),
+    Connected(u64, mpsc::Sender<Message>, Page),
     Text(u64, String),
     Binary(u64, Vec<u8>),
     Closed(u64),
@@ -69,13 +77,18 @@ pub fn origin_ok(origin: Option<&str>, host: Option<&str>) -> bool {
 fn handle_connection(stream: UnixStream, id: u64, tx: LoopSender<WebEvent>) -> Result<(), Box<dyn std::error::Error>> {
     let control = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let is_control = control.clone();
-    let window = std::sync::Arc::new(AtomicU64::new(0));
-    let asked = window.clone();
+    let page = std::sync::Arc::new(std::sync::Mutex::new(Page::Desktop));
+    let asked = page.clone();
     let check_origin = move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
         is_control.store(req.uri().path() == CONTROL_PATH, Ordering::Relaxed);
-        let id = crate::server::parse::raw_param(req.uri().query().unwrap_or_default(), "window").and_then(|w| w.parse().ok());
-        // (Windows are numbered from 1.)
-        asked.store(id.unwrap_or(0), Ordering::Relaxed);
+        let query = req.uri().query().unwrap_or_default();
+        let window = crate::server::parse::raw_param(query, "window").and_then(|w| w.parse().ok());
+        *asked.lock().unwrap() = match (crate::server::parse::param(query, "share"), window) {
+            (Some(device), _) => Page::Shared(device),
+            // (Windows are numbered from 1.)
+            (None, Some(w)) if w != 0 => Page::Window(w),
+            _ => Page::Desktop,
+        };
         let origin = req.headers().get("origin").and_then(|o| o.to_str().ok());
         let host = req.headers().get("host").and_then(|h| h.to_str().ok());
         if origin_ok(origin, host) {
@@ -97,22 +110,22 @@ fn handle_connection(stream: UnixStream, id: u64, tx: LoopSender<WebEvent>) -> R
             }
         }
     }
-    let window = u32::try_from(window.load(Ordering::Relaxed)).ok().filter(|w| *w != 0);
-    run_socket(ws.into_inner(), id, window, tx)
+    let page = std::mem::replace(&mut *page.lock().unwrap(), Page::Desktop);
+    run_socket(ws.into_inner(), id, page, tx)
 }
 
 /// Pump an accepted WebSocket: a writer thread sends what the compositor
 /// (and the encoder threads) queue, this thread reads input. Both block,
 /// so nothing waits on the other (a big frame being written doesn't delay
 /// input, and there's no polling).
-fn run_socket(stream: UnixStream, id: u64, window: Option<u32>, tx: LoopSender<WebEvent>) -> Result<(), Box<dyn std::error::Error>> {
+fn run_socket(stream: UnixStream, id: u64, page: Page, tx: LoopSender<WebEvent>) -> Result<(), Box<dyn std::error::Error>> {
     use tungstenite::protocol::{Role, WebSocket};
     let write_half = stream.try_clone()?;
     let mut reader = WebSocket::from_raw_socket(stream, Role::Server, None);
     let mut writer = WebSocket::from_raw_socket(write_half, Role::Server, None);
 
     let (out_tx, out_rx) = mpsc::channel::<Message>();
-    tx.send(WebEvent::Connected(id, out_tx, window))?;
+    tx.send(WebEvent::Connected(id, out_tx, page))?;
     let writer_thread = thread::spawn(move || {
         // Ends when the compositor drops the sender (replaced by a newer
         // connection, or this one closed) or the socket fails.

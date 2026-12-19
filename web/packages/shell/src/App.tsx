@@ -6,14 +6,15 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell, type Edge } from './shell/config';
-import { applyTheme, MessageCard } from './kit';
+import { applyTheme, Button, MessageCard } from './kit';
 import { Bar, SessionList } from './components/bar';
 import { Desktop } from './components/Desktop';
 import { SessionDesktop } from './components/windows/SessionDesktop';
 import { OwnTabOffer } from './components/windows/OwnTab';
 import { WindowSwitcher } from './components/windows/WindowSwitcher';
-import { Layers } from 'lucide-react';
+import { Laptop, Layers } from 'lucide-react';
 import { ContextMenuHost, DialogHost, Toasts } from './components/ui';
+import { shareAddress } from './components/share/Share';
 import { installed } from './shell/installed';
 import { screenshot } from './components/screenshot/state';
 import { Notifications } from './components/Notifications';
@@ -117,6 +118,7 @@ function SessionPicker() {
     <MessageCard icon={Layers} title="Choose a session" soft className="picker">
       <p>Sessions keep running on the server while no tab shows them. Open one here, or start a new one.</p>
       <SessionList big />
+      <Button variant="plain" icon={Laptop} className="picker-share" title="Its microphone and speakers, for a session on another device" onClick={() => { location.href = shareAddress(); }}>Share this device</Button>
     </MessageCard>
   );
 }

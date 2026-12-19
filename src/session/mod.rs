@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod procs;
 pub mod pump;
 pub mod restart;
+pub mod shared;
 pub mod slow;
 pub mod state;
 pub mod viewers;
@@ -310,6 +311,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         restore: None,
         audio_to: None,
         audio_opus: false,
+        shared: None,
         notifications: Vec::new(),
         desks: None,
         bus: None,
@@ -417,7 +419,7 @@ pub fn start_audio(state: &mut State) -> bool {
         state.mixer = Some(mixer::Mixer::start(audio.sink.clone(), audio.mic_source.clone(), tx, lost));
     }
     state.audio = Some(audio);
-    browser::sound_format(state);
+    browser::route_sound(state);
     true
 }
 

@@ -72,7 +72,7 @@ on its icon.
 ## Quick settings
 
 In the default bar, in place of Sound and Status: the connection's dot, the speaker, and marks for a
-shared microphone and Do not disturb; scroll on it to change the volume. Click it for one panel: the
+microphone that's on and Do not disturb; scroll on it to change the volume. Click it for one panel: the
 connection and its numbers; **Paste to apps**, the system monitor, Settings and **Log out** (when
 WebDE is the login's desktop); tiles for this browser's sound, the microphone, **Do not disturb**
 and full screen (and the on-screen keyboard on touch screens); the session's volume; this browser's
@@ -105,14 +105,15 @@ the page go to the player in front as well.
 
 The speaker in the taskbar, Settings → Sound and the quick settings show the same controls:
 
-- whether this browser plays the sound (browsers need a click first);
+- where the sound plays and which microphone apps hear: **This device** (browsers need a click
+  first), [another device](meetings.md) that shares its own, or **Off**;
 - the session's volume, and a volume and mute for **every app playing**;
-- the microphone: whether it's shared, its level, and each app recording.
+- the microphone's level, and each app recording.
 
- Scroll on the speaker to change the volume, middle-click to mute; a red dot shows the microphone is
- shared. Volumes are the session's (every device connected hears the same mix); which speakers and
- microphone of the device, and the microphone's echo cancellation, noise suppression and automatic
- level, are per browser.
+Scroll on the speaker to change the volume, middle-click to mute; **Microphone on** next to it shows
+that apps can hear one. Volumes are the session's (every device connected hears the same mix); which
+speakers and microphone of the device, and the microphone's echo cancellation, noise suppression and
+automatic level, are per browser.
 
 How the sound gets to the browser: [Sound](../reference/sound.md).
 

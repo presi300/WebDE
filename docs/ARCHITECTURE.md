@@ -240,6 +240,7 @@ In `src/server/`:
 | `parse.rs` | parsing requests, queries, cookies, host names and origins (standard library only; fuzzed) |
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
+| `sharing.rs` | devices that share their microphone and speakers (`/share`), and which session uses each |
 | `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
@@ -262,6 +263,7 @@ In `src/session/`:
 | `browser.rs` | acting on what the page sends: input, window-manager messages, settings |
 | `messages.rs` | those messages, as they arrive (`In`) |
 | `viewers.rs` | who sees what: the desktop's tab, and windows in tabs of their own |
+| `shared.rs` | another device's microphone and speakers, used in this session |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
 | `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
@@ -367,6 +369,7 @@ In `packages/client/src/`:
 | `look.ts`, `prompts.ts` | what the shell supplies: its look (for apps), its dialogs |
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `session/ownTab.ts` | a window's own browser tab: its address, going to it |
+| `sharing.ts` | sharing this device's microphone and speakers with a session open elsewhere |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |
@@ -386,8 +389,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   icons, options and views): the launcher (`AppMenu.tsx`; its categories, search,
   Frequent row and keys in `launcher.ts`), the task manager
   (`TaskManager.tsx`; apps and their windows grouped in `apps.tsx`), the quick settings
-  (`QuickSettings.tsx`), the status menu (`Status.tsx`), sound and media (`Sound.tsx`,
-  `Media.tsx`), sessions, tray and running apps, clock and calendar
+  (`QuickSettings.tsx`), the status menu (`Status.tsx`), sound and media (`Sound.tsx`;
+  `SoundDevices.tsx`: whose speakers and microphone; `Media.tsx`), sessions, tray and running apps, clock and calendar
 - `windows/`: one session's windows (`SessionDesktop.tsx`), their frames and popups
   (`Windows.tsx`), the window switcher (`WindowSwitcher.tsx`), a window's own browser tab and the offer of one
   (`OwnTab.tsx`), virtual desktops
@@ -401,6 +404,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   and undo as data (`marks.ts`) and how they're drawn (`draw.ts`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts)
+- `share/`: the page that shares this device (`/?share`), without a session in it
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists

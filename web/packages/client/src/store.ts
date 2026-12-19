@@ -21,14 +21,17 @@ export class Emitter {
 
 export type ToastTone = 'neutral' | 'ok' | 'warning' | 'critical';
 
+/** What can be done about a message: a button on it. */
+export interface ToastAction { label: string; run: () => void }
+
 /** Short messages at the bottom of the screen. `tone` 'critical' is for
  * what went wrong. */
 export const toasts = new (class extends Emitter {
-  items: { id: number; text: string; tone: ToastTone }[] = [];
+  items: { id: number; text: string; tone: ToastTone; action?: ToastAction }[] = [];
   private next = 1;
-  show(text: string, ms = 2500, tone: ToastTone = 'neutral') {
+  show(text: string, ms = 2500, tone: ToastTone = 'neutral', action?: ToastAction) {
     const id = this.next++;
-    this.items = [...this.items.filter((t) => t.text !== text), { id, text, tone }].slice(-4);
+    this.items = [...this.items.filter((t) => t.text !== text), { id, text, tone, action }].slice(-4);
     this.changed();
     setTimeout(() => {
       this.items = this.items.filter((t) => t.id !== id);

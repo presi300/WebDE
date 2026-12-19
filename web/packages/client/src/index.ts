@@ -49,6 +49,9 @@ export { canDecodeHevc } from './codecs';
 export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs } from './session/audio';
 export { EVDEV } from './session/evdev';
 
+// This device's microphone and speakers, for a session on another device.
+export { sharing, type SharedDevice, type SharedParts } from './sharing';
+
 // What the shell supplies: its look (for apps), its dialogs.
 export { look, type Look } from './look';
 export { setPrompts, type Prompts, type Choice } from './prompts';
@@ -61,6 +64,6 @@ export { kiosk, forwardControllers } from './kiosk';
 export { ownTab } from './session/ownTab';
 
 // Plumbing: change notifiers, toasts, errors, settings trees.
-export { Emitter, toasts, type ToastTone } from './store';
+export { Emitter, toasts, type ToastAction, type ToastTone } from './store';
 export { installErrorReporting, reportError } from './log';
 export { atPath, diff, equal, getPath, merge } from './tree';

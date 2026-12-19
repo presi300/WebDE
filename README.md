@@ -21,6 +21,8 @@ the apps themselves run on the host, with its GPU.
   controllers, mouse capture and rumble work.
 - **Sound and microphone**, **clipboard** both ways, **drag and drop** of files from the
   device you're browsing on, and **file dialogs** that can upload from it.
+- **Meetings**: use your laptop's microphone, speakers or earbuds in the session on your desktop
+  computer.
 - **Several desktops ("sessions")** that keep running when you close the tab, and come
   back where you left them from any device.
 - **A phone mode**: on a phone, WebDE behaves like one (full-screen apps, home screen,
@@ -121,7 +123,7 @@ the app menu; its search finds any setting):
 | you're on a Mac | **Displays & input → Command key** (Ctrl, Mac-style, is the default) |
 | keys or the mouse misbehave | the **key tester** and **mouse capture test** in Displays & input (under Advanced) |
 | you want to see what's using the CPU or network, or end an app that hangs | the **System monitor** (Apps menu, or click the connection status): Processes, Performance and Sessions, like Task Manager |
-| an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers and microphone |
+| an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers and microphone, or [another device's](docs/guide/meetings.md) |
 | you use the machine's own screen (the login session) | **Displays & input → This screen**: mouse acceleration, keyboard, resolution and scale, shortcuts |
 | WebDE was updated | **System → Restart WebDE** (your apps keep running) |
 
@@ -143,7 +145,7 @@ you open it to your network:
 
 | Problem | What to do |
 |---|---|
-| No sound from another device | Use **https://**, not http://, click once in the page, and check **Play here** under the taskbar's speaker |
+| No sound from another device | Use **https://**, not http://, click once in the page, and check that **Speakers** is on **This device** under the taskbar's speaker |
 | Certificate warning every time | Accept it once per device, or install `~/.config/webde/tls/cert.pem` as trusted |
 | Password prompts appear on the host's own screen | Use the login screen's WebDE session (NixOS) or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |

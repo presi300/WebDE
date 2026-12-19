@@ -22,6 +22,8 @@
 // A layer that needs something from a later one declares it abstract.
 // Types are in types.ts; page helpers (the keysink…) in page.ts.
 
+import { api } from '../api';
+import type { SharedParts } from '../sharing';
 import { toasts } from '../store';
 import { syncMediaSession } from './media';
 import { audioPref, audioRunning } from './audio';
@@ -33,7 +35,7 @@ import { Keyboard } from './keyboard';
 import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
 import { TITLEBAR_H, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget,
-  type RunningApp, type TrayItem, type TrayMenuItem } from './types';
+  type RunningApp, type SharedUse, type SoundPlace, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
 export { animationsOn, isTyping } from './page';
@@ -47,6 +49,9 @@ const TRAY_MENU_TIMEOUT = 4000;
 const APPS_POLL = 2000;
 /** How long a notification shows when its app leaves it to us. */
 const NOTIFICATION_TIME = 6000;
+/** A choice of a shared device shows at once; if the device hasn't
+ * connected this long after, what's really used shows again. */
+const SHARED_WAIT = 5000;
 /** Cursor size when the theme doesn't say. */
 const DEFAULT_CURSOR_SIZE = 24;
 
@@ -87,6 +92,11 @@ export class Session extends Keyboard {
   mediaAt = 0;
   /** Volumes of the session's sound output, microphone and app streams. */
   mixer: MixerState | null = null;
+  /** Another device's microphone and speakers, used by this session. */
+  shared: SharedUse | null = null;
+  /** What was chosen of one, until the session says it's so. */
+  private asked: ({ id: string } & SharedParts) | null = null;
+  private askedTimer = 0;
   /** Running apps, while someone is looking (see watchApps). */
   apps: RunningApp[] | null = null;
   private appsWatchers = 0;
@@ -178,6 +188,7 @@ export class Session extends Keyboard {
         if (this.appsWatchers) this.send({ t: 'list_apps' });
         this.sendAppearance();
         this.mic.stop();
+        this.shared = null;
         if (this.isActive) this.startAudio();
         break;
       case 'replaced': this.status = 'replaced'; break;
@@ -266,6 +277,7 @@ export class Session extends Keyboard {
       case 'pad_error': padError(m.error); break;
       case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { session: this.id, cmd: m.cmd, code: m.code, secs: m.secs } })); break;
       case 'mixer': this.mixer = { output: m.output, input: m.input, apps: m.apps || [], recording: m.recording || [] }; this.changed(); break;
+      case 'shared': this.onShared(m); break;
       case 'media': this.media = m.players; this.mediaAt = performance.now(); this.changed(); syncMediaSession(); break;
       case 'tray_menu': this.trayMenuWaiters.get(m.id)?.(m.items); this.trayMenuWaiters.delete(m.id); break;
       case 'apps_running': this.apps = m.apps; this.changed(); break;
@@ -355,7 +367,9 @@ export class Session extends Keyboard {
     if (!audioRunning()) this.startAudio();
   }
 
+  /** The session's sound on or off, on whichever device plays it. */
   async toggleAudio() {
+    if (this.place('speakers') !== 'off' && this.sharedNow()?.speakers) return this.setPlace('speakers', 'off');
     audioPref.on = !audioPref.on;
     if (audioPref.on) await this.startAudio();
     else this.send({ t: 'audio', on: false });
@@ -386,7 +400,69 @@ export class Session extends Keyboard {
     this.changed();
   }
 
+  /** Whose microphone and speakers the session uses. */
+  place(part: keyof SharedParts): SoundPlace {
+    const d = this.sharedNow();
+    if (d?.[part]) return d.id;
+    return (part === 'microphone' ? this.mic.on : audioPref.on) ? 'here' : 'off';
+  }
+
+  /** The shared device used now, or chosen just now. */
+  private sharedNow() {
+    return this.asked ?? (this.shared?.state === 'on' ? this.shared : null);
+  }
+
+  /** Choose whose microphone or speakers to use. */
+  async setPlace(part: keyof SharedParts, place: SoundPlace) {
+    if (place === this.place(part)) return;
+    // Lost, and maybe coming back: what it's to go on with then.
+    const now = this.sharedNow() ?? this.shared;
+    if (place !== 'here' && place !== 'off') {
+      const kept = now?.id === place ? now : null;
+      await this.useShared(place, { microphone: !!kept?.microphone, speakers: !!kept?.speakers, [part]: true });
+      return;
+    }
+    if (now?.[part]) await this.useShared(now.id, { microphone: now.microphone, speakers: now.speakers, [part]: false });
+    if (part === 'microphone') {
+      if (this.mic.on !== (place === 'here')) await this.toggleMic();
+    } else if (audioPref.on !== (place === 'here')) await this.toggleAudio();
+  }
+
+  /** Use a shared device's microphone and speakers (neither: stop using it). */
+  async useShared(id: string, parts: SharedParts) {
+    this.asked = { id, ...parts };
+    clearTimeout(this.askedTimer);
+    this.askedTimer = window.setTimeout(() => { this.asked = null; this.changed(); }, SHARED_WAIT);
+    this.changed();
+    try {
+      await api.useSharedDevice(id, this.id, parts);
+    } catch (e: any) {
+      this.asked = null;
+      toasts.show(String(e?.message || e), 5000, 'critical');
+      this.changed();
+    }
+  }
+
+  private onShared(m: { state: 'on' | 'lost' | 'off' } & Omit<SharedUse, 'state'>) {
+    const before = this.shared, asked = this.asked;
+    const { id, name, microphone, speakers, state } = m;
+    this.shared = state === 'off' ? null : { id, name, microphone, speakers, state };
+    // (Not on the way to what was chosen, as when changing devices.)
+    if (!asked || state !== 'on' || (asked.id === id && asked.microphone === microphone && asked.speakers === speakers)) this.asked = state === 'off' && asked && asked.id !== id ? asked : null;
+    if (state === 'on') {
+      // Its microphone instead of this one's: both would be mixed up.
+      if (microphone && this.mic.on) this.mic.stop();
+      if (before?.state === 'lost') toasts.show(`${name} is connected again.`, 4000, 'ok');
+    } else if (before?.state === 'on' && !asked) {
+      const lost = [...(speakers ? [audioPref.on ? 'Sound plays on this device again.' : 'Sound is off.'] : []), ...(microphone ? ['The microphone is off.'] : [])].join(' ');
+      const own = microphone && navigator.mediaDevices ? { label: 'Use this device’s microphone', run: () => { this.setPlace('microphone', 'here'); } } : undefined;
+      toasts.show(`${state === 'lost' ? `Lost the connection to ${name}.` : `${name} stopped sharing.`} ${lost}`, 15000, 'warning', own);
+    }
+    this.changed();
+  }
+
   async toggleMic() {
+    if (this.sharedNow()?.microphone) return this.setPlace('microphone', 'off');
     if (this.mic.on) {
       this.mic.stop();
       this.send({ t: 'mic_off' });

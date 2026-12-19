@@ -89,7 +89,7 @@ class WebSocket:
             if opcode == TEXT:
                 message = json.loads(data)
                 if message.get("t") == "ping":
-                    self.send({"t": "pong", "n": message["n"]})
+                    self.send({"t": "pong", "n": message.get("n")})
                     continue
                 return message
             if opcode == BINARY:

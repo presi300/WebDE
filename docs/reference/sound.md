@@ -37,6 +37,22 @@ that.
 Opus is encoded with FFmpeg's libopus and decoded by the browser with WebCodecs, which needs a
 secure page. Without it, or when a browser's decoder keeps failing, the sound comes uncompressed.
 
+## From another device
+
+A device's page (`/?share`) can offer its microphone and speakers to the sessions open on other
+devices ([how to use it](../guide/meetings.md)).
+
+- The page tells the server what it offers. When a session uses it, the page connects to that
+  session itself, for sound only: the session's sound goes there instead of to the desktop's page,
+  and its microphone feeds the session's.
+- A device is used by one session at a time, and a session uses one device. The speakers and the
+  microphone can be chosen apart, but together the device's browser can cancel the echo.
+- Only a device that offers can be used, and only what it offers. Its browser records nothing until
+  a session uses the microphone.
+- After 5 s without an answer the session plays on the desktop's page again, and the microphone
+  stays off: nobody's room should be heard because a laptop went away. The device gets its place back
+  if it returns within a minute.
+
 ## Volumes
 
 The volumes are the session's. A thread follows `pactl subscribe` and lists the streams on the

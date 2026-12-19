@@ -214,6 +214,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .monitor dd { margin: 0; }
 
 .k-message.picker { width: 460px; }
+.picker-share { align-self: flex-start; }
 .session-notice { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; pointer-events: none !important; z-index: 95000; }
 .notice-pill { display: flex; align-items: center; gap: var(--space-2); padding: 7px 16px; border-radius: 999px; box-shadow: var(--shadow-sm); }
 
@@ -565,7 +566,7 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .speaker-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .speaker-icon .fill { fill: currentColor; stroke: none; }
 .sound-btn { position: relative; }
-.sound-btn .mic-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--panel-bg, rgba(0, 0, 0, .4)); }
+.mic-on { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--critical) 16%, transparent); color: var(--critical); }
 .sound-popover { width: 330px; padding: 12px; }
 .mixer { display: flex; flex-direction: column; gap: 6px; }
 .mixer.full { max-width: 560px; margin-bottom: 10px; }
@@ -573,8 +574,13 @@ a, .clickable { cursor: var(--cur-pointer, pointer); }
 .mix-head + .k-slider-row { margin-bottom: 2px; }
 .mixer .mix-head:not(:first-child) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hover-strong); }
 .mix-title { font-weight: 600; }
-.mix-switch { display: flex; align-items: center; gap: 8px; font-size: .92em; cursor: pointer; }
-.mix-live { color: #e5484d; }
+.sound-devices { display: flex; flex-direction: column; gap: var(--space-2); }
+.sound-device { display: flex; align-items: center; gap: var(--space-2); }
+.sound-device > .k-icon { color: var(--text-weak); }
+.sound-device .k-select { width: 180px; margin-left: auto; }
+.share-offer { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--accent-weak); }
+.share-offer-text { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.share-offer-text small { color: var(--text-weak); }
 .mix-list { display: flex; flex-direction: column; gap: 4px; padding-left: 4px; }
 .mix-list .k-slider-row { padding: 4px 4px 2px; }
 .mix-idle { opacity: .65; }

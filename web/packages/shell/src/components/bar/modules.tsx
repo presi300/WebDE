@@ -78,7 +78,7 @@ export const MODULES: Record<BarWidgetType, BarModule> = {
   quick: { name: 'Quick settings', description: 'Sound, microphone, Do not disturb, streaming quality, sessions and log out in one panel (scroll to change the volume)',
     icon: SlidersHorizontal, View: QuickModule },
   sound: { name: 'Sound', description: 'Volume of the session and of each app, and the microphone (scroll to change the volume)', icon: Volume2,
-    View: ({ s }) => <SoundWidget s={s} /> },
+    View: ({ s, vertical }) => <SoundWidget s={s} vertical={vertical} /> },
   status: { name: 'Status', description: 'The connection, with stream statistics, clipboard sync and links to settings', icon: Gauge,
     options: { stats: { label: 'Statistics in the bar', default: false } }, View: StatusModule },
   sessions: { name: 'Sessions', description: 'Switch, create and move sessions', icon: Layers, View: SessionsModule },

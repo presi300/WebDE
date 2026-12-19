@@ -159,6 +159,8 @@ pub struct State {
     pub audio_to: Option<u64>,
     /// The browser decodes Opus (it said so with `audio`).
     pub audio_opus: bool,
+    /// Another device's microphone and speakers, used here.
+    pub shared: Option<crate::session::shared::Shared>,
     /// Apps' notifications still open (oldest first), for viewers that
     /// come later: the page's notification list.
     pub notifications: Vec<serde_json::Value>,

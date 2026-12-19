@@ -48,6 +48,19 @@ pub(super) fn viewers(server: &Server, id: &str, me: &str) -> Value {
     Value::Array(out)
 }
 
+/// A number for a new connection.
+pub(super) fn next_conn() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A device's connection ended.
+pub(super) fn forget_conn(server: &Server, device: &str, conn: u64) {
+    if let Some(list) = server.conns.lock().unwrap().get_mut(device) {
+        list.retain(|(c, _)| *c != conn);
+    }
+}
+
 /// Proxy a tab's WebSocket to its session.
 pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: &crate::login::access::Device, peer: Option<std::net::IpAddr>) -> Result<(), Box<dyn std::error::Error>> {
     let mut stream = stream;
@@ -66,18 +79,31 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     };
     let Some(id) = id else {
         consume(&mut stream, req.head_len)?;
+        // A shared device's session ended: it's free again.
+        if param(&req.query, "share").is_some() {
+            server.sharing.release(&server.dir, &device.id);
+        }
         return respond(&mut stream, "404 Not Found", "text/plain", b"no such session", &[]);
     };
+    // A device's microphone and speakers for the session, only where it was
+    // chosen. (The session trusts the id in the address.)
+    let share = param(&req.query, "share");
+    if share.as_ref().is_some_and(|d| *d != device.id || !server.sharing.allows(d, &id)) {
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "403 Forbidden", "text/plain", b"not shared with this session", &[]);
+    }
     let unix = std::os::unix::net::UnixStream::connect(sessions::sock_path(&server.dir, &id))?;
     // A hidden tab can be quiet for hours: from here on, keepalive (TCP)
     // and the relay (TLS) notice a tab that's gone.
     stream.set_read_timeout(None)?;
     stream.set_write_timeout(None)?;
     stream.set_nodelay();
-    static NEXT_CONN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let conn_id = NEXT_CONN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let viewer = Viewer { conn: conn_id, device: device.id.clone(), peer, since: crate::login::access::now() };
-    server.attached.lock().unwrap().entry(id.clone()).or_default().push(viewer);
+    let conn_id = next_conn();
+    // (A shared device doesn't show the session.)
+    if share.is_none() {
+        let viewer = Viewer { conn: conn_id, device: device.id.clone(), peer, since: crate::login::access::now() };
+        server.attached.lock().unwrap().entry(id.clone()).or_default().push(viewer);
+    }
     server.conns.lock().unwrap().entry(device.id.clone()).or_default().push((conn_id, stream.try_clone()?));
     let (mut from_tab, mut to_tab) = (stream.try_clone()?, stream);
     let (mut from_session, mut to_session) = (unix.try_clone()?, unix);
@@ -92,9 +118,7 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     let _ = pipe(&mut from_session, &mut to_tab, &traffic.down);
     let _ = to_tab.shutdown(std::net::Shutdown::Both);
     let _ = up.join();
-    if let Some(list) = server.conns.lock().unwrap().get_mut(&device.id) {
-        list.retain(|(c, _)| *c != conn_id);
-    }
+    forget_conn(server, &device.id, conn_id);
     let mut attached = server.attached.lock().unwrap();
     if let Some(list) = attached.get_mut(&id) {
         list.retain(|v| v.conn != conn_id);

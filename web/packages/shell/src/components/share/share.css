@@ -1,0 +1,15 @@
+/* Sharing this device (Share.tsx). */
+.share-page { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: var(--space-4); }
+.share-card { display: flex; flex-direction: column; gap: var(--space-4); width: min(520px, 100%); padding: var(--space-5); }
+.share-card h1 { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--text-xl); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.share-card p { margin: var(--space-1) 0 0; color: var(--text-weak); }
+.share-name { display: flex; align-items: center; gap: var(--space-3); }
+.share-name .k-field { flex: 1; }
+.share-part { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) 0; }
+.share-part + .share-part { border-top: 1px solid var(--border); }
+.share-part-text { flex: 1; display: flex; flex-direction: column; min-width: 120px; }
+.share-part-text small { color: var(--text-weak); }
+.share-part-text small.live { color: var(--critical); }
+.share-part .k-select { width: 190px; }
+.share-part .k-toggle { margin-left: auto; }
+.share-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }

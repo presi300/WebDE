@@ -201,6 +201,8 @@ To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to
 | Apps' global shortcuts (GlobalShortcuts portal) | `session.appShortcuts`, `shortcutRequests`, `appShortcutsDone`, `setAppShortcut`, `forgetAppShortcuts`; the library catches the keys; `fromXdgTrigger` for an app's suggested keys | `components/dialogs/AppShortcuts.tsx` |
 | Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/windows/WindowSwitcher.tsx` |
 | Sound: volumes, apps, microphone | `session.mixer`, `setVolume`, `audioDevices` | `components/bar/Sound.tsx` |
+| Whose speakers and microphone: this device's, another's, or off | `session.place`, `setPlace`, `useShared`, `shared`; `manager.sharedDevices` | `components/bar/SoundDevices.tsx` |
+| Sharing this device's with a session elsewhere | `sharing` (`start`, `stop`, `set`, `state`, `use`; an emitter), on a page that attaches no session | `components/share/Share.tsx` |
 | Media players | `session.media`, `mediaAction` | `components/bar/Media.tsx` |
 | Tray icons and their menus | `session.tray`, `trayActivate`, `trayMenu` | `components/bar/Tray.tsx` |
 | Connection and stream numbers | `session.status`, `stats`, `net` | `components/bar/Status.tsx` |
