@@ -13,6 +13,7 @@ Work for whenever I have more Claude tokens. Finished points are moved to [done_
 Keep these in mind while working on improvements. They need to be fixed ASAP, but in a way that doesn't result in duplicated work (e.g. no need to fix a UI bug right before rewriting that UI, as the rewrite may fix the bug or reintroduce it later). Fixing bugs has higher priority than the improvements.
 
 4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
+22. *Low priority (not noticed in real use).* X11 apps: a key pressed right after switching to an X11 window that has its own tab can get lost when the machine is busy. Probably the key reaches Xwayland before its keyboard focus has moved there (not looked into). Seen only as the test `test_own_tabs.py::test_the_keyboard_is_where_the_user_is[x11]` failing about 3 times in 12 under load; a failure of that test alone doesn't mean a change broke something.
 More will be added as I use WebDE more.
 
 *Notes:*
