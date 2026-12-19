@@ -105,6 +105,7 @@ The desktop's page hears of it in [`shared`](#sound-media-and-camera).
 | `ack` | `id`, `seq`, `held` | frame `seq` is shown. `held`: ms the browser kept it before (decoding) |
 | `keyframe` | `id` | the video decoder needs one |
 | `shown` | `drawn`, `refreshes`, `skipped`, `bunched` | once a second while video plays: pictures drawn, the screen's refreshes, pictures skipped (replaced before any refresh) and how many of those had come bunched up. Only to sessions whose `net` has `slow` |
+| `start` | `id`, `rested`, `came`, `drawn`, `refreshes`, `slowest` | a window moved again after at least 5 s at rest (`rested`, in s; null: it's new on this page). Its first 6 seconds, a number for each: pictures that came, that were drawn, refreshes of the screen, and the longest from coming to drawn (ms). Only goes to the log |
 | `pong` | `n` | the answer to `ping`, with its `n` |
 
 ### Pointer, touch and pen

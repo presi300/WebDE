@@ -117,6 +117,8 @@ pub enum In {
     Ack { id: u32, #[serde(default)] seq: u32, #[serde(default)] held: f64 },
     /// Once a second while video plays: which of its frames were seen.
     Shown(crate::session::slow::Shown),
+    /// How a window that moved again after a rest was shown at first.
+    Start(crate::session::slow::Start),
     /// The browser's video decoder for a window needs a keyframe.
     Keyframe { id: u32 },
     /// The page shows this session (or not: another session is in front,

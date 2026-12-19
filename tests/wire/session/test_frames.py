@@ -120,6 +120,13 @@ def test_frames_the_browser_never_shows_are_noticed(page):
         assert (slow["sure"], slow["ago"]) == (sure, 0), slow
 
 
+def test_how_a_window_starts_to_move_is_logged(session, page):
+    """The page says how it showed a window's first seconds after a rest."""
+    page.send({"t": "start", "id": 7, "rested": 40, "came": [60] * 6, "drawn": [60] * 6, "refreshes": [5, 4, 60, 60, 60, 60], "slowest": [9] * 6})
+    told = "window 7 moves, after 40 s at rest; in its first seconds [60, 60, 60, 60, 60, 60] pictures came"
+    page.until(lambda: told in session.log() and "[5, 4, 60, 60, 60, 60] refreshes" in session.log(), 5, "the line in the log")
+
+
 # What is drawn of the "moving" app's square: the tiles it is on (src/picture/lossy.rs).
 SQUARE = (320, 160, 160, 96)
 

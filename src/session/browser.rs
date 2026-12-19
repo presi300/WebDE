@@ -638,6 +638,7 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
         }
         In::Shown(shown) => state.slow.shown(shown),
+        In::Start(start) => tracing::debug!("{start}"),
         In::Pong { n } => state.viewer_mut(who).net.on_pong(n, std::time::Instant::now()),
         In::Ack { id, seq, held } => {
             let held = std::time::Duration::from_secs_f64((held / 1000.0).clamp(0.0, 10.0));

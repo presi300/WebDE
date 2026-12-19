@@ -173,6 +173,29 @@ pub struct Shown {
     pub bunched: u32,
 }
 
+/// How the page showed a window that moved again after a rest, in each of its
+/// first seconds (the page's `starts.ts`). Only for the log: video is
+/// acknowledged when it arrives, so nothing else says how it looked.
+#[derive(Debug, Deserialize)]
+pub struct Start {
+    id: u32,
+    /// Seconds; None: it's new on this page.
+    rested: Option<u32>,
+    came: [u32; 6],
+    drawn: [u32; 6],
+    refreshes: [u32; 6],
+    /// The longest from a picture's coming to its drawing, in ms.
+    slowest: [u32; 6],
+}
+
+impl std::fmt::Display for Start {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let Start { id, rested, came, drawn, refreshes, slowest } = self;
+        let rested = rested.map_or("new".into(), |s| format!("after {s} s at rest"));
+        write!(f, "window {id} moves, {rested}; in its first seconds {came:?} pictures came, {drawn:?} were drawn, {refreshes:?} refreshes of the screen; slowest to draw {slowest:?} ms")
+    }
+}
+
 impl Shown {
     fn trouble(&self) -> Option<Trouble> {
         if self.refreshes == 0 || self.skipped < SKIPPED || (self.skipped as f64) < self.drawn as f64 * SKIPPED_SHARE {

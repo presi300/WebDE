@@ -18,6 +18,7 @@
 
 import { AVC, HEV, decodes } from './codecs';
 import { createEnlarger } from './enlarge.js';
+import { watchStarts } from './starts';
 
 const HEADER = 37;
 const MIME = { 1: 'image/png', 2: 'image/webp', 3: 'image/jpeg' };
@@ -465,6 +466,7 @@ function drawVideo(w, { frame, meta, arrived }) {
   }
   if (w.fills) w.moving++;
   noteDraw(w, arrived);
+  starts.drew(w.id, arrived);
   drawn(w, meta?.geometry);
   const r = w.pending.shift();
   if (r) r();
@@ -538,7 +540,8 @@ function onFrame(buf) {
   // The geometry sent just before this frame belongs to it.
   let geometry = null;
   if (w.geometry) { geometry = w.geometry; w.geometry = null; clearTimeout(w.geoTimer); }
-  const f = { bw, bh, codec, key, x, y, fw, fh, data, seq, geometry, moves: w.moves };
+  if (!more) starts.came(id);
+  const f = { bw, bh, codec, key, x, y, fw, fh, data, seq, geometry, moves: w.moves, arrived };
   // A frame's still regions are shown together, once all have come and
   // been decoded: drawn one by one, a scrolling window showed its top at
   // the new position and its bottom at the old one (tearing).
@@ -596,6 +599,7 @@ async function drawStill(id, w, f, parts, decoded) {
   }
   // (Once it's known for a game, a moment's rest changes nothing.)
   if (w.moving < MOVING) w.moving = 0;
+  starts.drew(id, f.arrived);
   drawn(w, f.geometry);
 }
 
@@ -648,6 +652,10 @@ const shown = { drawn: 0, refreshes: 0, skipped: 0, bunched: 0 };
 const WARM_UP = 2000; // ms a video's first pictures (and the decoder) get to settle
 let watching = 0, lastDraw = 0, between = 0; // watching: since when
 let lastRefresh = 0;
+const starts = watchStarts(
+  (start) => send(JSON.stringify({ t: 'start', ...start })),
+  (then) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(then); },
+);
 function noteDraw(w, arrived) {
   const now = performance.now(), apart = arrived - w.lastIn;
   if (apart < 200) between = between ? between * 0.95 + apart * 0.05 : apart;
@@ -691,6 +699,7 @@ setInterval(() => {
   const quiet = ws?.readyState === WebSocket.OPEN ? Math.round(performance.now() - heard) : 0;
   post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null, quiet });
   if (quiet > SILENT_DROP) drop();
+  starts.tick();
   stats.frames = stats.bytes = stats.video = stats.hevc = 0;
   shown.drawn = shown.refreshes = shown.skipped = shown.bunched = 0;
 }, 1000);
@@ -722,7 +731,7 @@ self.onmessage = (e) => {
       sharp = m.on;
       for (const w of wins.values()) enlarge(w);
       break;
-    case 'drop': resetWin(m.id); wins.delete(m.id); missed.delete(m.id); break;
+    case 'drop': resetWin(m.id); starts.gone(m.id); wins.delete(m.id); missed.delete(m.id); break;
     case 'drain': {
       // Resolves when the socket's send buffer is small again (uploads).
       const check = () => {

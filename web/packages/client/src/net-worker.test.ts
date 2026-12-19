@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import SOURCE from './net-worker.js?raw';
 import { AVC, HEV, decodes } from './codecs';
+import { watchStarts } from './starts';
 
 const REFRESH = 1000 / 60, SECONDS = 10;
 
@@ -14,7 +15,7 @@ function worker(scope: Record<string, unknown>, ...names: string[]) {
   const all = {
     self: { postMessage() {} }, WebSocket: { OPEN: 1 },
     setInterval() {}, setTimeout: () => 0, clearTimeout() {},
-    VideoDecoder: undefined, createEnlarger: () => null, AVC, HEV, decodes,
+    VideoDecoder: undefined, createEnlarger: () => null, AVC, HEV, decodes, watchStarts,
     ...scope,
   };
   return new Function(...Object.keys(all), `${SOURCE.replace(/^import .*$/gm, '')}; return { ${names} };`)(...Object.values(all));

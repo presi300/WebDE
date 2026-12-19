@@ -153,6 +153,9 @@ If there's one, it reads how busy the CPU and GPU are and names one cause. The p
 Settings → Streaming (`web/packages/shell/src/components/Slowdown.tsx`); the log has it with
 its numbers.
 
+A window that moves again after a rest gets a line of its own in the log (at `debug`): how the
+page showed each of its first seconds (`web/packages/client/src/starts.ts`).
+
 ## Life of a key press
 
 1. The page keeps keyboard focus on a hidden textarea, the keysink
