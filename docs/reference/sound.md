@@ -12,8 +12,9 @@ when it ends.
 - Apps launched from WebDE play into the sink (`PULSE_SINK`) and record from the
   microphone (`PULSE_SOURCE`), which the browser's microphone feeds.
 - Apps that pick a device themselves (the sound server's default: cpal, some players and games) or
-  use PipeWire directly (mpv, SDL 3) skip those variables; their new streams are moved to the session's devices as they appear (a move by
-  hand later on stays).
+  use PipeWire directly (mpv, SDL 3) skip those variables. Their new streams are moved to the
+  session's devices as they appear, and looked at again for a moment, as the sound server may undo a
+  move that early. (A move by hand later on stays.)
 - The devices start unmuted (the sound server would otherwise bring back a mute from another
   session), they don't become the server's default speaker or microphone, and WebDE's own streams
   stay on them (its capture never records the server's speakers).

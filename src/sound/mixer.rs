@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
@@ -21,6 +21,10 @@ const RECONNECT_AFTER: Duration = Duration::from_secs(2);
 /// Changes come in bursts (a slider being dragged, a stream starting):
 /// gather them until none comes for this long, then report once.
 const BURST: Duration = Duration::from_millis(30);
+/// A new stream that had to be moved is looked at again after this long, at
+/// most this many times.
+const LOOK_AGAIN: Duration = Duration::from_millis(300);
+const LOOKS: u32 = 8;
 
 /// What the page asks for.
 #[derive(Debug, serde::Deserialize)]
@@ -129,33 +133,35 @@ fn snapshot(sink: &str, source: &str) -> Json {
 /// Apps of this session that name a device themselves (the server's
 /// default: cpal, some games and players do) skip `PULSE_SINK`, so their
 /// sound would come out of this machine's speakers instead of the
-/// browser. Such a stream is moved to the session's device once, when it
-/// appears (a later move by hand stays).
-fn adopt(kind: &str, id: u32, sink: &str, source: &str) {
+/// browser. Such a stream is moved to the session's device when it appears
+/// (a later move by hand stays). Says whether to look again: the sound
+/// server may still be connecting it, and refuse the move or undo it.
+fn adopt(kind: &str, id: u32, sink: &str, source: &str) -> bool {
     let (list_kind, dev_key, ours, env_key) = match kind {
         "sink-input" => ("sink-inputs", "sink", sink, "PULSE_SINK"),
         _ => ("source-outputs", "source", source, "PULSE_SOURCE"),
     };
     let devices = list(if kind == "sink-input" { "sinks" } else { "sources" });
-    let Some(our_index) = devices.iter().find(|d| d["name"] == ours).and_then(|d| d["index"].as_u64()) else { return };
+    let Some(our_index) = devices.iter().find(|d| d["name"] == ours).and_then(|d| d["index"].as_u64()) else { return true };
     let streams = list(list_kind);
-    let Some(st) = streams.iter().find(|x| x["index"].as_u64() == Some(id as u64)) else { return };
+    let Some(st) = streams.iter().find(|x| x["index"].as_u64() == Some(id as u64)) else { return false };
     if st[dev_key].as_u64() == Some(our_index) {
-        return;
+        return false;
     }
-    let Some(pid) = pid_of(st) else { return };
+    let Some(pid) = pid_of(st) else { return true };
     // Ours if the app was started in this session (it inherited the
     // variable WebDE sets for it).
-    let Ok(env) = std::fs::read(format!("/proc/{pid}/environ")) else { return };
+    let Ok(env) = std::fs::read(format!("/proc/{pid}/environ")) else { return false };
     let wanted = format!("{env_key}={ours}");
     if !env.split(|&b| b == 0).any(|v| v == wanted.as_bytes()) {
-        return;
+        return false;
     }
     let name = st["properties"]["application.name"].as_str().unwrap_or("an app");
     match pactl(&[&format!("move-{kind}"), &id.to_string(), ours]) {
         Some(_) => tracing::info!("mixer: {name} chose another device; moved its stream to {ours}"),
         None => tracing::warn!("mixer: moving {name}'s stream {id} to {ours} failed"),
     }
+    true
 }
 
 /// The process a stream is of. One of an app that uses PipeWire directly
@@ -237,6 +243,8 @@ impl Mixer {
 
         std::thread::spawn(move || {
             let mut last = String::new();
+            // New streams to look at again: when, which, and how often still.
+            let mut later: Vec<(Instant, &'static str, u32, u32)> = Vec::new();
             let mut gone = false;
             let mut send = |force: bool, last: &mut String| {
                 let snap = snapshot(&sink, &source);
@@ -255,13 +263,29 @@ impl Mixer {
             };
             send(true, &mut last);
             loop {
-                let Ok(cmd) = rx.recv() else { return };
+                let next = later.iter().map(|l| l.0).min();
+                let cmd = match next.map(|at| rx.recv_timeout(at.saturating_duration_since(Instant::now()))) {
+                    None => rx.recv().ok(),
+                    Some(Err(RecvTimeoutError::Timeout)) => Some(Cmd::Changed),
+                    Some(got) => got.ok(),
+                };
+                let Some(cmd) = cmd else { return };
                 let mut force = false;
-                let apply_cmd = |cmd: Cmd, force: &mut bool| match cmd {
+                let now = Instant::now();
+                for (_, kind, id, left) in later.extract_if(.., |l| l.0 <= now).collect::<Vec<_>>() {
+                    if adopt(kind, id, &sink, &source) && left > 0 {
+                        later.push((Instant::now() + LOOK_AGAIN, kind, id, left - 1));
+                    }
+                }
+                let mut apply_cmd = |cmd: Cmd, force: &mut bool| match cmd {
                     Cmd::Refresh => *force = true,
                     Cmd::Set(s) => apply(&s, &sink, &source),
                     Cmd::Changed => {}
-                    Cmd::New(kind, id) => adopt(kind, id, &sink, &source),
+                    Cmd::New(kind, id) => {
+                        if adopt(kind, id, &sink, &source) {
+                            later.push((Instant::now() + LOOK_AGAIN, kind, id, LOOKS));
+                        }
+                    }
                 };
                 apply_cmd(cmd, &mut force);
                 // Bursts (a slider being dragged, a stream starting): handle
