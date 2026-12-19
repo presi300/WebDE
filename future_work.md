@@ -145,7 +145,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - *Screen sharing comes from the client's browser, over the camera's route: the whole desktop as it looks there, or the client's own screen. Single windows straight from the session (exact, cheap, but needs a chooser, and hidden windows must keep drawing) later, if text is too soft.*
     - *Order: microphone and speakers, camera, screen sharing.*
     - *Tried 2026-12-19, in a PipeWire, D-Bus and Wayland display of their own (xdg-desktop-portal 1.22.1, PipeWire 1.6, 1280×720 at 30 fps; a camera is a `Video/Source` node with `media.role=Camera`). Shared screen (a ScreenCast backend giving a node's id): Chromium 158 and Firefox 161 take it as they come. Camera: both only with a setting: Chromium `--enable-features=WebRtcPipeWireCamera`, Firefox `media.webrtc.camera.allow-pipewire`. Without it they see no camera. Our portal backend also needs Access (the question whether apps may use the camera).*
-    - *Not tried: Electron apps (Discord), Zoom, Flatpaks, real meeting sites, pictures in GPU memory. v4l2loopback (a kernel module) would be the camera for apps that don't know PipeWire's.*
+    - *Not tried: Electron apps (Discord), Zoom, Flatpaks, real meeting sites, pictures in GPU memory. Decided 2026-12-19 (the user): no kernel modules (v4l2loopback), they're outside the project's scope. An app that doesn't support PipeWire cameras has no camera in WebDE.*
 
 ## Basic functionality
 
