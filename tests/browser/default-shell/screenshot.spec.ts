@@ -211,6 +211,7 @@ test('a delay, and changing your mind', async ({ desktop }) => {
   const { page } = desktop;
   await coloured(desktop, GREEN);
   await page.keyboard.press('PrintScreen');
+  await expect(capture(page)).toBeVisible(); // (it loads the first time)
   await page.keyboard.press('Escape');
   await expect(capture(page)).toBeHidden();
 
