@@ -45,6 +45,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Kbd | new | launcher, menus, hints |
 | StatusDot | new | bar, sessions, status menu, devices |
 | TextField, TextArea, SearchField | keep | everywhere |
+| CodeField | built | shaders of one's own |
 | Select | keep | settings |
 | Toggle | keep | settings, menus |
 | Slider | keep | settings, sound |
@@ -120,6 +121,8 @@ options: readonly {
    * a wallpaper's image, a sample of text. */
   preview?: ReactNode;
   disabled?: boolean;
+  /** It can be changed (onEdit). */
+  editable?: boolean;
 }[];
 columns?: number;
 /** Without columns: as many as fit, this wide or more. */
@@ -128,12 +131,31 @@ minWidth?: number;
 look?: 'card' | 'compact';
 /** Each can be taken away, but for the last: a button on the card (pointed at), or Delete. */
 onRemove?: (v: T) => void;
+/** For the options that are editable: a pencil on the card, or F2. */
+onEdit?: (v: T) => void;
 ```
 
 The selected card gets the accent ring and a check. Keys stay as they are (radiogroup,
 arrows), and skip disabled cards. One OptionCards is one setting. Two settings are never
 shown as choices of one (see DESIGN.md). In Settings, `shellCards` (`settings/controls.tsx`)
 makes one for a shell setting, with pictures made from the settings as they are.
+
+### CodeField
+
+*Built, in `kit/code.tsx`.* Code, with line numbers and colours. A plain textarea under it all, so
+typing, undo and screen readers work as in any other.
+
+```ts
+{ value: string; onChange: (code: string) => void; label: string;
+  /** The code in pieces ({text, kind}); joined, they have to be the code again. */
+  colours: (code: string) => CodeToken[];
+  errorLine?: number; invalid?: boolean; describedBy?: string; autoFocus?: boolean;
+  /** focus(), showLine(n): select it and scroll to it. */
+  ref?: Ref<CodeFieldHandle> }
+```
+
+The colours are tokens (`--code-keyword` and so on), for dark and light. The language's own
+pieces come from outside (`saver/glsl.ts`).
 
 ### Swatches
 

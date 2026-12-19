@@ -520,6 +520,12 @@ export const api = {
   apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
   /** The wallpapers installed on the server (`wallpaperUrl` shows one). */
   wallpapers: () => call<{ name: string; path: string }[]>('GET', 'wallpapers'),
+  /** The user's own shaders on the server: text files the page writes and
+   * draws. `addShader` gives the new one's file. */
+  shaders: () => call<{ name: string; file: string }[]>('GET', 'shaders'),
+  shader: (file: string) => call<{ code: string }>('GET', `shaders/${encodeURIComponent(file)}`).then((r) => r.code),
+  addShader: (name: string, code: string) => call<{ file: string }>('POST', 'shaders', { name, code }).then((r) => r.file),
+  saveShader: (file: string, code: string) => call('PUT', `shaders/${encodeURIComponent(file)}`, { code }),
   /** Rejects, with the reason, when the file isn't a picture `wallpaperUrl`
    * can show. */
   checkWallpaper: async (path: string) => {

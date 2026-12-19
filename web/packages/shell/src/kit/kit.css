@@ -83,6 +83,7 @@
   position: absolute; top: var(--space-3); right: var(--space-3); opacity: 0;
   background: var(--surface-solid); color: var(--text); transition: opacity var(--ease);
 }
+.k-btn.k-card-remove.k-card-edit { right: calc(var(--space-3) + var(--control-h-sm) + var(--space-1)); }
 .k-card-slot:hover .k-card-remove, .k-card-slot:focus-within .k-card-remove { opacity: 1; }
 @media (hover: none) { .k-card-remove { opacity: 1; } }
 .k-cards.k-compact .k-card { padding: var(--space-2) var(--space-3); }
@@ -192,6 +193,33 @@
   cursor: var(--cur-pointer, pointer);
 }
 .k-field-clear:hover { background: var(--hover); color: var(--text); }
+/* Code: the box scrolls; the textarea lies exactly over the coloured text. */
+.k-code {
+  display: flex; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-sunken);
+  font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.5; touch-action: pan-x pan-y; tab-size: 2;
+}
+.k-code:focus-within { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
+.k-code.k-invalid { border-color: var(--critical); }
+.k-code.k-invalid:focus-within { box-shadow: 0 0 0 1px var(--critical); }
+.k-code-lines {
+  position: sticky; left: 0; z-index: 1; flex: none; align-self: flex-start; display: flex; flex-direction: column; min-height: 100%;
+  padding: var(--space-2); background: var(--surface-solid); color: var(--text-weak); text-align: right; font-variant-numeric: tabular-nums;
+}
+.k-code-lines span { padding: 0 var(--space-1); border-radius: 3px; }
+.k-code-lines .k-on { background: var(--critical); color: var(--surface-solid); }
+.k-code-text { position: relative; flex: 1 0 auto; align-self: flex-start; min-height: 100%; }
+.k-code pre, .k-code textarea { margin: 0; padding: var(--space-2); font: inherit; line-height: inherit; letter-spacing: normal; white-space: pre; tab-size: inherit; }
+.k-code textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; resize: none; overflow: hidden; background: transparent;
+  color: transparent; caret-color: var(--text); user-select: text; -webkit-user-select: text;
+}
+.k-code textarea::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); color: transparent; }
+.k-code-comment { color: var(--text-weak); font-style: italic; }
+.k-code-keyword { color: var(--code-keyword); }
+.k-code-type { color: var(--code-type); }
+.k-code-number { color: var(--code-number); }
+.k-code-call { color: var(--code-call); }
+.k-code-name { color: var(--code-name); }
 .k-textarea { height: auto; width: 100%; }
 .k-textarea textarea {
   flex: 1; min-width: 0; padding: var(--space-2) var(--space-3); border: 0; outline: none; resize: vertical;

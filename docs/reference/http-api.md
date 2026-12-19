@@ -25,7 +25,7 @@ service's calls (`/api/pair`, `/api/auth/drop`) and the server's own pages (`/lo
 | Answer | When |
 |---|---|
 | `401 {error: "login", local, services: [{name, url, instance}], origins}` | no login. `services`: where to log in; `origins`: addresses to hand off from |
-| `401 {error: "locked" \| "setup"}` | a locked device, or any before there's a password: for everything but `me`, `unlock` and `password`; a locked one may also ask for `login-screen`, and for that screen's picture from `wallpaper` |
+| `401 {error: "locked" \| "setup"}` | a locked device, or any before there's a password: for everything but `me`, `unlock` and `password`; a locked one may also ask for `login-screen`, and for that screen's picture from `wallpaper` or its shader from `shaders/<file>` |
 
 ## Without a login
 
@@ -171,6 +171,18 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 | `GET /api/cursor/<theme>/<size>/<css name>` | one cursor: `{png, x, y}` |
 | `GET /api/wallpapers` | the wallpapers installed on the server: `name`, `path` |
 | `GET /api/wallpaper?path=<path>&size=<pixels>` | a picture on the server, its longest side `size` at most (64 to 3840, the default): the file itself when it's small enough, SVG or AVIF, otherwise a JPEG. 404 for anything that isn't a picture |
+
+## Shaders
+
+The user's own animated wallpapers, as text files in `~/.local/share/webde/shaders/` (`$XDG_DATA_HOME`):
+`.glsl` or `.frag`, 256 KB at most. The server only keeps them; the browser draws them.
+
+| Request | What it does |
+|---|---|
+| `GET /api/shaders` | those there are: `name`, `file` |
+| `POST /api/shaders` | `{name, code}`: a new one, in a file named after it, with a number if there is one: `{file}` |
+| `GET /api/shaders/<file>` | `{code}`; 404 when there's none |
+| `PUT /api/shaders/<file>` | `{code}`: change one that's there (400 otherwise) |
 
 ## Files and screenshots
 

@@ -1,13 +1,20 @@
-// The built-in animated wallpapers: WebGL shaders, drawn by this browser.
+// Animated wallpapers: WebGL shaders, drawn by this browser. The built-in
+// ones are here; the user's own come from the server (sources.ts).
 //
 // Each is a function of the place on the screen (u: 0 to 1), its
 // proportions (asp) and the time (t), and has to look good at any time, as
 // it can stop at any. They're WebDE's own.
 
+import { ownFile } from '../../shell/wallpapers';
+import { wrap } from './glsl';
+import { sources } from './sources';
+
 /** A frame isn't drawn at more than this many pixels per CSS pixel. */
 const MAX_DPR = 2;
 /** The time a picture of one is taken at. */
-const PICTURE_TIME = 24;
+export const PICTURE_TIME = 24;
+/** What shaders that ask are told, a second. */
+const FRAME_RATE = 30;
 
 const NOISE = `
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -64,19 +71,34 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`;
 
-interface Program { program: WebGLProgram; size: WebGLUniformLocation | null; time: WebGLUniformLocation | null }
+/** A shader's inputs: those of the built-in ones, and what they're called on
+ * shadertoy.com. */
+const UNIFORMS = ['u_size', 'u_time', 'iResolution', 'iTime', 'iFrameRate', 'iTimeDelta', 'iFrame', 'iDate'] as const;
+interface Program { program: WebGLProgram; at: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> }
+/** Programs kept by one Painter: typing in the editor makes many. */
+const MAX_PROGRAMS = 12;
+
+/** The browser's graphics stopped (a driver that was held up starts again). */
+export class GraphicsLost extends Error {}
+/** A shader with a mistake in it: the compiler's log. */
+export class ShaderMistake extends Error {}
 
 /** Draws shaders into a canvas. Throws where the browser can't (no WebGL). */
 export class Painter {
   private gl: WebGLRenderingContext;
+  private newer: boolean;
   private programs = new Map<string, Program>();
 
   constructor(readonly canvas: HTMLCanvasElement) {
     // (Kept after drawing: a still picture stays there, and screenshots
     // copy it.)
-    const gl = canvas.getContext('webgl', { antialias: false, depth: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
-    if (!gl) throw new Error('no WebGL');
+    const options: WebGLContextAttributes = { antialias: false, depth: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' };
+    // (The user's own shaders need WebGL 2; the built-in ones don't.)
+    const gl2 = canvas.getContext('webgl2', options) as WebGL2RenderingContext | null;
+    const gl = gl2 ?? canvas.getContext('webgl', options) as WebGLRenderingContext | null;
+    if (!gl) throw new Error('This browser can’t draw animations (it has no WebGL).');
     this.gl = gl;
+    this.newer = !!gl2;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     // One triangle over everything.
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -85,38 +107,66 @@ export class Painter {
   }
 
   private make(id: string): Program {
-    const { gl } = this, program = gl.createProgram()!;
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'],
-      [gl.FRAGMENT_SHADER, fragment(SCENES[id])],
-    ] as const) {
+    const { gl } = this, own = ownFile(id) !== null;
+    if (own && !this.newer) throw new Error('This browser can’t draw shaders of your own (it has no WebGL 2).');
+    const code = own ? sources.get(id)?.code : SCENES[id];
+    if (code === undefined) throw new Error(`no shader ${id}`);
+    const program = gl.createProgram()!;
+    const shader = (type: number, source: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, source);
       gl.compileShader(s);
       gl.attachShader(program, s);
-    }
+      return s;
+    };
+    const parts = [
+      shader(gl.VERTEX_SHADER, own ? '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}' : 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'),
+      shader(gl.FRAGMENT_SHADER, own ? wrap(code) : fragment(code)),
+    ];
     gl.bindAttribLocation(program, 0, 'a');
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`shader ${id}: ${gl.getProgramInfoLog(program)}`);
-    const made = { program, size: gl.getUniformLocation(program, 'u_size'), time: gl.getUniformLocation(program, 'u_time') };
-    this.programs.set(id, made);
+    const works = gl.getProgramParameter(program, gl.LINK_STATUS), log = works ? '' : gl.getShaderInfoLog(parts[1]) || gl.getProgramInfoLog(program) || '';
+    for (const s of parts) gl.deleteShader(s); // (once the program goes, too)
+    this.checkLost();
+    if (!works) { gl.deleteProgram(program); throw new ShaderMistake(log); }
+    const made: Program = { program, at: Object.fromEntries(UNIFORMS.map((u) => [u, gl.getUniformLocation(program, u)])) as Program['at'] };
+    const [oldest] = this.programs;
+    if (oldest && this.programs.size >= MAX_PROGRAMS) { gl.deleteProgram(oldest[1].program); this.programs.delete(oldest[0]); }
+    this.programs.set(sources.key(id), made);
     return made;
   }
 
+  private checkLost() { if (this.gl.isContextLost()) throw new GraphicsLost('the browser’s graphics stopped'); }
+
+  /** Compile it, if it isn't yet. Throws a ShaderMistake with the log. */
+  prepare(id: string): Program { return this.programs.get(sources.key(id)) ?? this.make(id); }
+
   draw(id: string, time: number, w: number, h: number) {
-    const { gl, canvas } = this;
+    const { gl, canvas } = this, { program, at } = this.prepare(id);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-    const p = this.programs.get(id) ?? this.make(id);
     gl.viewport(0, 0, w, h);
-    gl.useProgram(p.program);
-    gl.uniform2f(p.size, w, h);
-    gl.uniform1f(p.time, time);
+    gl.useProgram(program);
+    // (Those a shader doesn't have are null: nothing happens.)
+    gl.uniform2f(at.u_size, w, h);
+    gl.uniform1f(at.u_time, time);
+    gl.uniform3f(at.iResolution, w, h, 1);
+    gl.uniform1f(at.iTime, time);
+    gl.uniform1f(at.iTimeDelta, 1 / FRAME_RATE);
+    gl.uniform1f(at.iFrameRate, FRAME_RATE);
+    gl.uniform1i(at.iFrame, Math.round(time * FRAME_RATE));
+    if (at.iDate) {
+      const d = new Date();
+      gl.uniform4f(at.iDate, d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   /** Wait until what was drawn is finished: reading a pixel back does. */
-  finish() { this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+  finish() {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+    this.checkLost();
+  }
 
   /** Give the graphics memory back now (the browser would in its own time). */
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
@@ -135,8 +185,10 @@ const TEST_FRAMES = 24, TEST_TIME = 500;
 /** Expected to take longer than this, a full frame isn't tried, in ms: the
  * page would stand still to prove it. */
 const HOPELESS = 120;
-/** The first guess is made with a frame this much narrower and lower. */
-const GUESS = 4;
+/** The first guess is made with frames this much narrower and lower: two
+ * sizes, as part of a frame's time doesn't depend on its size (a guess from
+ * one small frame alone is far too high). */
+const TINY = 8, SMALL = 4;
 
 /** How long a full-size frame of `id` takes on this device, in ms: of
  * finished frames, as the browser draws later than it's asked to. */
@@ -149,11 +201,17 @@ export async function measure(id: string): Promise<number> {
       painter.finish();
       return performance.now() - start;
     };
-    const [w, h] = fullSize(), small = [Math.ceil(w / GUESS), Math.ceil(h / GUESS)] as const;
-    // (The first ones also prepare the shader.)
-    once(...small, 1);
-    once(...small, 2);
-    const guess = Math.min(once(...small, 3), once(...small, 4), once(...small, 5)) * GUESS * GUESS;
+    const [w, h] = fullSize();
+    const at = (by: number) => {
+      const size = [Math.ceil(w / by), Math.ceil(h / by)] as const;
+      once(...size, 1); // (the first ones also prepare the shader)
+      once(...size, 2);
+      return Math.min(once(...size, 3), once(...size, 4), once(...size, 5));
+    };
+    const tiny = at(TINY);
+    // (So slow that the rest doesn't matter.)
+    if (tiny > HOPELESS) return tiny * TINY * TINY;
+    const guess = tiny + Math.max(0, at(SMALL) - tiny) * (1 - 1 / TINY ** 2) / (1 / SMALL ** 2 - 1 / TINY ** 2);
     if (guess > HOPELESS) return guess;
     once(w, h, 3);
     const took: number[] = [], until = performance.now() + TEST_TIME;

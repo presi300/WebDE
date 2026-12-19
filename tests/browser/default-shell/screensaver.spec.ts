@@ -2,6 +2,7 @@
 // coming back, and the picture moving and coming to rest.
 
 import type { Page } from '@playwright/test';
+import { difference, picture } from '../support/backdrop.ts';
 import { Desktop } from '../support/desktop.ts';
 import { expect, test } from '../support/test.ts';
 
@@ -64,18 +65,6 @@ test('starts by itself, unless an app keeps the screen on', async ({ desktop, pa
 });
 
 test.describe('animated wallpapers', () => {
-  /** The picture behind the desktop, made small. */
-  const picture = (page: Page) => page.locator('.backdrop-shader').evaluate((c: HTMLCanvasElement) => {
-    const small = Object.assign(document.createElement('canvas'), { width: 64, height: 40 }), g = small.getContext('2d')!;
-    g.drawImage(c, 0, 0, 64, 40);
-    return g.getImageData(0, 0, 64, 40).data.join();
-  });
-  /** How far apart two are, on average (of 255). */
-  const difference = (a: string, b: string) => {
-    const [x, y] = [a, b].map((s) => s.split(',').map(Number));
-    return x.reduce((sum, v, i) => sum + Math.abs(v - y[i]), 0) / x.length;
-  };
-
   test.beforeEach(async ({ desktop }) => {
     await desktop.openSettings('appearance');
     await desktop.settings.card('theme.wallpaper', 'shader:tides').click();

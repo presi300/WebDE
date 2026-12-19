@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::login::access::{Kind, State};
+use crate::server::shaders;
 
 /// Page errors logged per `CLIENT_LOG_WINDOW`, from all tabs (a loop of
 /// errors would otherwise fill the log).
@@ -138,12 +139,21 @@ fn login_look(server: &Server) -> Value {
     look
 }
 
-/// The file the login screen's wallpaper is, if it's a picture on the server.
-fn login_picture(server: &Server) -> Option<PathBuf> {
+/// The login screen's wallpaper, as the shell's settings have it.
+fn login_wallpaper(server: &Server) -> Option<String> {
     let look = login_look(server);
     let own = look["login"]["wallpaper"].as_str().filter(|w| !w.is_empty());
-    let query = own.or(look["theme"]["wallpaper"].as_str())?.strip_prefix("/api/wallpaper?")?;
-    param(query, "path").map(PathBuf::from)
+    own.or(look["theme"]["wallpaper"].as_str()).map(String::from)
+}
+
+/// The file it is, if it's a picture on the server.
+fn login_picture(server: &Server) -> Option<PathBuf> {
+    param(login_wallpaper(server)?.strip_prefix("/api/wallpaper?")?, "path").map(PathBuf::from)
+}
+
+/// The shader's file, if it's one of yours.
+fn login_shader(server: &Server) -> Option<String> {
+    login_wallpaper(server)?.strip_prefix("shader:file/").map(String::from)
 }
 
 pub(super) fn apps_cached() -> Vec<icons::App> {
@@ -184,6 +194,35 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             match crate::server::wallpapers::picture(&path, size) {
                 Ok((mime, data)) => respond(stream, "200 OK", mime, &data, &[("Cache-Control", WALLPAPER_CACHE), ("Content-Security-Policy", WALLPAPER_CSP)]),
                 Err(e) => json_response(stream, "404 Not Found", &json!({"error": e})),
+            }
+        }
+        // Your own shaders, as animated wallpapers.
+        ("GET", ["shaders"]) => json_response(stream, "200 OK", &shaders::list()),
+        ("POST", ["shaders"]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let Some(code) = args["code"].as_str() else { return bad(stream, "expected a name and code".into()) };
+            match shaders::add(args["name"].as_str().unwrap_or(""), code) {
+                Ok(file) => json_response(stream, "200 OK", &json!({"file": file})),
+                Err(e) => bad(stream, e),
+            }
+        }
+        ("GET", ["shaders", file]) => {
+            let file = percent_decode(file);
+            // A locked device: the login screen's only.
+            if ctx.state != State::Ok && login_shader(server).as_ref() != Some(&file) {
+                return json_response(stream, "401 Unauthorized", &json!({"error": ctx.state}));
+            }
+            match shaders::read(&file) {
+                Ok(code) => json_response(stream, "200 OK", &json!({"code": code})),
+                Err(e) => json_response(stream, "404 Not Found", &json!({"error": e})),
+            }
+        }
+        ("PUT", ["shaders", file]) => {
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let Some(code) = args["code"].as_str() else { return bad(stream, "expected code".into()) };
+            match shaders::save(&percent_decode(file), code) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => bad(stream, e),
             }
         }
         // End the login WebDE is the desktop of (everything in it closes).

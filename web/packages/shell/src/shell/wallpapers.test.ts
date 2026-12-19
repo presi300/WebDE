@@ -41,7 +41,9 @@ describe('the saved list', () => {
 test('animated ones have a plain picture too', () => {
   expect(shaderOf('shader:tides')).toBe('tides');
   expect(wallpaperCss('shader:tides')).toContain('gradient');
-  for (const other of ['dusk', 'shader:', 'shader:unknown', 'shader:toString']) expect(shaderOf(other)).toBeNull();
+  expect(shaderOf('shader:file/My waves.glsl')).toBe('file/My waves.glsl');
+  expect(wallpaperName('shader:file/My waves.glsl')).toBe('My waves');
+  for (const other of ['dusk', 'shader:', 'shader:unknown', 'shader:toString', 'shader:file/']) expect(shaderOf(other)).toBeNull();
   expect(wallpaperCss('shader:unknown')).toBe(WALLPAPERS.aurora);
 });
 

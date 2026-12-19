@@ -63,6 +63,7 @@ pub mod hostapps;
 mod http;
 pub mod kiosk;
 pub mod listen;
+mod shaders;
 mod shell;
 pub mod tailscale;
 pub mod tls;
@@ -439,11 +440,13 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
     };
     // Locked, or no password yet: only what it takes to unlock or set one.
-    // (And, locked, how the login screen looks: the wallpaper's route checks
-    // that it's that one.)
+    // (And, locked, how the login screen looks: the wallpapers' and shaders'
+    // routes check that it's that one.)
     let open = match state {
         crate::login::access::State::Ok => true,
-        crate::login::access::State::Locked => matches!(api.as_str(), "me" | "unlock" | "password" | "login-screen" | "wallpaper"),
+        crate::login::access::State::Locked => {
+            matches!(api.as_str(), "me" | "unlock" | "password" | "login-screen" | "wallpaper") || (req.method == "GET" && api.starts_with("shaders/"))
+        }
         _ => matches!(api.as_str(), "me" | "unlock" | "password"),
     };
     if !open {

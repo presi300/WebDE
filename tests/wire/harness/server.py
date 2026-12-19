@@ -92,6 +92,8 @@ class WebDE:
             "WEBDE_CONFIG": f"{folder}/config/config.toml",
             "WEBDE_DEFAULTS": f"{folder}/config/defaults.toml",
             "WEBDE_LOG_DIR": f"{folder}/logs",
+            # (WebDE keeps shaders there: not in the user's.)
+            "XDG_DATA_HOME": f"{folder}/share",
             "WEBDE__SESSION__SCREENSHOT_DIR": f"{folder}/screenshots",
             "WEBDE_LOG": "debug",
             "WEBDE_TLS": "true",

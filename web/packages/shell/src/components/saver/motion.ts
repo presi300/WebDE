@@ -50,6 +50,19 @@ export function startLevel(ms: number): number | null {
   return ms * LEVELS[LEVELS.length - 1] ** 2 <= TOO_SLOW ? LEVELS.length - 1 : null;
 }
 
+/** A single frame at most takes about this long, in ms: longer ones hold up
+ * the page, and the whole screen on some devices. */
+const ONE_FRAME = 60;
+/** Nor are there ever fewer pixels than this share of the width and height. */
+const COARSEST = 0.05;
+
+/** The size to draw one resting picture at. */
+export const restSize = (ms: number) => (ms <= ONE_FRAME ? 1 : Math.max(COARSEST, Math.sqrt(ONE_FRAME / ms)));
+
+/** Whether it can't move at all here, even when it's asked to: it would hold
+ * up everything else. */
+export const hopeless = (ms: number) => ms * LEVELS[LEVELS.length - 1] ** 2 > 2 * ONE_FRAME;
+
 /** Frames are looked at for this long at a time, in ms. */
 const WINDOW = 2000;
 /** The page's frames come this far apart when the device can't keep up, in ms. */

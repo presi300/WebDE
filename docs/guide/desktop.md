@@ -173,6 +173,7 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
     ones you removed, or any picture with *Browse files*, which can upload one from this device too.
     Each browser gets it scaled down to its screen. JPEG XL needs an FFmpeg built with it.
   - *Add a link or colour*: a picture's URL, a colour, or any CSS background.
+  - *Add a shader*: an animated one of your own ([below](#shaders-of-your-own)).
 - **Animated wallpapers** (Tides, Northern lights): drawn by the browser, so nothing is streamed. They
   move as the [screensaver](#screensaver), on the [login screen](#login-screen) and while you choose a
   session, and stand still while you work. **Animate the wallpaper**
@@ -188,6 +189,28 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
 - **Animations:** windows opening, closing and minimizing, menus, dialogs, the mobile shell. Off
   when the system asks for reduced motion.
 - **Clock:** 12 or 24 hours.
+
+## Shaders of your own
+
+Settings → Appearance → Wallpaper → *Add a shader…* takes a shader written as on
+[shadertoy.com](https://www.shadertoy.com): GLSL code with a `mainImage` function. Paste it or open a
+file. It's compiled as you type: a mistake is shown with its line, otherwise you see it move, and how
+heavy it is on this device. The pencil on its card (or F2) changes it later.
+
+- **What works:** shaders that are complete by themselves, with `iTime`, `iResolution`, `iTimeDelta`,
+  `iFrameRate`, `iFrame` and `iDate` (`iMouse` is always 0). Those that need a picture, sound or another
+  shader (`iChannel0` and so on), or make sound, are refused. The browser needs WebGL 2.
+- **Stands still:** wherever it stops, or at a moment you choose: after moving, it slows down and fades to
+  that picture.
+- **The files** are in `~/.local/share/webde/shaders/`, one `.glsl` or `.frag` each. You can also edit
+  them there (reload the page to see it), or put some in and choose them in *Add from the server*. Removing
+  a card keeps the file.
+- **Heavy ones:** a shader can't read anything or reach the network, but it can keep a graphics card
+  busy. Each browser tests one with small pictures before it draws it, uses fewer pixels for slow ones, and
+  doesn't move those that are hopeless there. If one stops the browser's graphics, that browser shows a plain
+  picture from then on; *Test again* under *Speed on this device* gives it another try.
+- **Licences:** code from shadertoy.com keeps its author's, by default one that doesn't allow
+  commercial use.
 
 ## Screensaver
 
@@ -208,7 +231,7 @@ wallpaper or another of the saved ones, the time, a greeting and the password. S
 → Login screen changes them, for all devices, and shows a preview. The desktop appears without a
 reload, and an animated wallpaper slows to a stop behind it.
 
-Until it's unlocked, a device gets from the server only how this screen looks and its picture. A
+Until it's unlocked, a device gets from the server only how this screen looks and its picture or shader. A
 device that isn't paired gets nothing of it: it shows the plain pairing screen.
 
 ## Fonts and cursors

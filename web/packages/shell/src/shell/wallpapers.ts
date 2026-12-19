@@ -3,7 +3,8 @@
 // A wallpaper is one string: a built-in one's id, a colour, a picture's URL
 // (on the server: wallpaperUrl in the client library), any other CSS
 // background, or `shader:` and the name of an animated one
-// (components/saver/shaders.ts).
+// (components/saver/shaders.ts): a built-in one's, or `file/` and the file of
+// one of the user's own on the server.
 
 import { WALLPAPER_URL } from '@webde/client';
 
@@ -26,11 +27,19 @@ const SHADERS: Record<string, { name: string; css: string }> = {
   lights: { name: 'Northern lights', css: 'linear-gradient(180deg, #0b0a1c 0%, #2c2466 25%, #1c7a62 52%, #0a1420 62%, #05060c 85%)' },
 };
 const SHADER = 'shader:';
+const OWN = 'file/';
+/** Until one of the user's own is drawn, or where it can't be. */
+const OWN_CSS = 'linear-gradient(160deg, #23262e, #14161c)';
+
+/** One of the user's own shaders as a wallpaper. */
+export const ownShader = (file: string) => SHADER + OWN + file;
+/** The file of a shader (`shaderOf`) that's the user's own; null: built in. */
+export const ownFile = (id: string): string | null => (id.startsWith(OWN) ? id.slice(OWN.length) : null);
 
 /** An animated wallpaper's shader; null for the others. */
 export function shaderOf(w: string): string | null {
   const id = w.startsWith(SHADER) ? w.slice(SHADER.length) : '';
-  return Object.hasOwn(SHADERS, id) ? id : null;
+  return Object.hasOwn(SHADERS, id) || ownFile(id) ? id : null;
 }
 
 /** The built-in ones, as the saved list starts. */
@@ -54,7 +63,7 @@ function screenSize(): number {
 export function wallpaperCss(w: string, preview = false): string {
   if (Object.hasOwn(WALLPAPERS, w)) return WALLPAPERS[w];
   const shader = shaderOf(w);
-  if (shader) return SHADERS[shader].css;
+  if (shader) return ownFile(shader) ? OWN_CSS : SHADERS[shader].css;
   if (w.startsWith(SHADER)) return WALLPAPERS.aurora; // (a newer WebDE's)
   if (/^(https?:|data:|\/)/.test(w)) {
     const url = w.startsWith(WALLPAPER_URL) ? `${w}&size=${preview ? PREVIEW_SIZE : screenSize()}` : w;
@@ -66,6 +75,8 @@ export function wallpaperCss(w: string, preview = false): string {
 /** What to call a wallpaper of one's own: its file's name, or the colour. */
 export function wallpaperName(value: string): string {
   if (value.startsWith('data:')) return 'Picture';
+  const own = ownFile(shaderOf(value) ?? '');
+  if (own) return own.replace(/\.\w+$/, '');
   if (/^(https?:|\/)/.test(value)) {
     try {
       const url = new URL(value, 'http://server');

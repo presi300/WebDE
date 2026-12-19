@@ -43,6 +43,8 @@ export class WebDE {
       WEBDE_CONFIG: `${folder}/config/config.toml`,
       WEBDE_DEFAULTS: `${folder}/config/defaults.toml`,
       WEBDE_LOG_DIR: `${folder}/logs`,
+      // (WebDE keeps shaders there: not in the user's.)
+      XDG_DATA_HOME: `${folder}/share`,
       WEBDE__SESSION__SCREENSHOT_DIR: `${folder}/screenshots`,
       WEBDE_LOG: 'debug',
       WEBDE_TLS: 'true',

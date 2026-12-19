@@ -176,3 +176,17 @@ def test_a_locked_device_gets_the_login_screens_look_and_no_more(own_webde, tmp_
     for path in ["/api/login-screen", url(other)]:
         reply = webde.get(path, headers=REMOTE)
         assert (reply.status, reply.body["error"]) == (401, "login"), "a device that isn't paired gets none of it"
+
+
+def test_a_locked_device_gets_only_the_login_screens_shader(own_webde):
+    webde = own_webde
+    for name in ["Mine", "Other"]:
+        assert webde.post("/api/shaders", {"name": name, "code": name}, cookie=webde.owner).status == 200
+    webde.request("PUT", "/api/shell", {"theme": {"wallpaper": "shader:file/Mine.glsl"}}, cookie=webde.owner)
+    phone = pair(webde, "Phone")
+    change_password(webde, PASSWORD, NEW_PASSWORD)  # which locks it
+    asked = {"cookie": phone, "headers": REMOTE}
+    assert webde.get("/api/shaders/Mine.glsl", **asked).body == {"code": "Mine"}
+    for method, path in [("GET", "/api/shaders/Other.glsl"), ("GET", "/api/shaders"), ("PUT", "/api/shaders/Mine.glsl")]:
+        reply = webde.request(method, path, {"code": "x"} if method == "PUT" else None, **asked)
+        assert (reply.status, reply.body.get("error")) == (401, "locked"), (method, path)

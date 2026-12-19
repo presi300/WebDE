@@ -6,9 +6,10 @@ import { useLayoutEffect, useState } from 'react';
 import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Mic, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
+import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
   Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
@@ -30,6 +31,7 @@ const MENU: MenuItem[] = [
 ];
 
 const TODAY = new Date();
+const CODE = '// A sky.\nvoid mainImage(out vec4 c, in vec2 p) {\n  float y = p.y / iResolution.y;\n  c = vec4(mix(vec3(0.9, 0.5, 0.4), vec3(0.1, 0.1, 0.3), y), 1.0);\n}';
 
 /** Folders for the gallery's path field. */
 const TREE: Record<string, string[]> = {
@@ -46,6 +48,7 @@ const WIDGET_ICONS = { menu: LayoutGrid, tasks: AppWindow, spacer: MoveHorizonta
 export function Gallery() {
   const [dark, setDark] = useState(true);
   const [accent, setAccent] = useState(ACCENTS[0].color);
+  const [code, setCode] = useState(CODE);
   const [walls, setWalls] = useState([...BUILT_IN]);
   const [wall, setWall] = useState('aurora');
   const [radius, setRadius] = useState(DEFAULT_THEME.radius);
@@ -141,6 +144,8 @@ export function Gallery() {
               <TextField value="Wrong" invalid onChange={() => {}} />
               <TextField value="" placeholder="With an icon" icon={FolderOpen} onChange={() => {}} />
               <SearchField value={search} onChange={setSearch} placeholder="Search settings" />
+              <CodeField label="Code" value={code} onChange={setCode} colours={colours} className="gallery-code" />
+              <CodeField label="Code with a mistake" value={code} onChange={setCode} colours={colours} errorLine={3} invalid className="gallery-code" />
               <TextArea label="Commands" value={'foot\nfirefox'} rows={2} onCommit={() => {}} />
               <div className="gallery-row">
                 <Select label="Quality" value={choice} onChange={setChoice} options={[['auto', 'Automatic'], ['lossless', 'Lossless'], ['low', 'Low bandwidth']]} />
@@ -257,8 +262,8 @@ export function Gallery() {
                   </Miniature>
                 ) }))} />
               <OptionCards label="Wallpaper (removable)" value={wall} onChange={setWall} minWidth={112}
-                options={walls.map((w) => ({ value: w.value, label: w.name, preview: <span className="gallery-wallpaper" style={{ background: wallpaperCss(w.value) }} /> }))}
-                onRemove={(v) => { const left = without(walls, wall, v); setWalls(left.list); setWall(left.current); }} />
+                options={walls.map((w) => ({ value: w.value, label: w.name, editable: w.value === 'dusk', preview: <span className="gallery-wallpaper" style={{ background: wallpaperCss(w.value) }} /> }))}
+                onEdit={() => {}} onRemove={(v) => { const left = without(walls, wall, v); setWalls(left.list); setWall(left.current); }} />
               <OptionCards label="Quality" value={choice} onChange={setChoice}
                 options={[{ value: 'auto', label: 'Automatic', description: 'Lossless when the connection allows.', icon: Monitor },
                   { value: 'lossless', label: 'Lossless', description: 'Every pixel exact.', icon: Check },

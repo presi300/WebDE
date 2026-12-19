@@ -37,7 +37,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 4. **Streaming:** 18, then 17 (2 is done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
-5. **The shell, still open:** 16's settings; 39 (custom shaders).
+5. **The shell, still open:** 16's settings.
 6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
 
 ### Dependencies behind this order
@@ -141,17 +141,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
-
-39. Custom shaders as wallpapers (asked 2026-12-19, after 38). *Plan below; mockup https://claude.ai/artifact/K1wbqcLb79VoSCwme4UJrs, not approved yet.*
-    - Today: only the two built-in animated wallpapers.
-    - Format: as on shadertoy.com, one `mainImage` function per shader, with `iTime`, `iResolution` and the other plain inputs. Needs WebGL 2 (the built-in ones use 1). Only complete, single ones: those that use `iChannel…` (pictures, sound, several passes) or make sound are refused, with the reason.
-    - Adding: "Add a shader…" beside the other two ways. Paste the code or open a file; it's compiled as you type, with the error's line, a moving preview and the speed on this device. A card of one's own can be edited.
-    - Where it stands still: wherever it stops, or at a moment chosen with a slider (it slows down, then fades to that picture), as many aren't made to look good at any moment.
-    - Kept as files in `~/.local/share/webde/shaders/`, so they can also be dropped in or edited there; the saved list, shared by all devices, refers to them. The page gets them from the server. A locked device gets only the one its login screen uses.
-    - Safety: a shader can't read anything or reach the network, but a heavy one can freeze the browser or reset the graphics driver, and it's on every device. So the speed test starts with small frames and never tries a hopeless one at full size, before anything else draws it; and a browser whose graphics crashed on a shader remembers that (written down before it's first drawn, taken back after) and shows a plain picture instead.
-    - Found with the mockup: a speed guessed from one small frame is far too high for light shaders, as part of a frame's time doesn't depend on its size (8.6 ms was guessed as 832). Two sizes and their difference give the right one. The built-in test (`measure` in `saver/shaders.ts`) guesses from one size too: check it.
-    - Licences: Shadertoy's default is non-commercial. People can use those themselves; WebDE ships none.
-    - Later, if wanted: settings per shader (colours, speed), several passes, textures.
 
 ## Basic functionality
 

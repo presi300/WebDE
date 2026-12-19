@@ -7,11 +7,13 @@ import { Button, Select, Tabs, TextField } from '../../kit';
 import { useShell } from '../../shell/config';
 import { shaderOf, withCurrent } from '../../shell/wallpapers';
 import { loginScreen } from '../login/state';
-import { weight, startLevel } from '../saver/motion';
 import { animationPrefs, reducedMotion, type Animate } from '../saver/prefs';
+import { ShaderMistake } from '../saver/shaders';
+import { sources } from '../saver/sources';
 import { saver } from '../saver/state';
 import { setShell, shellToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
+import { comesOfIt, frameTime, heaviness } from './speed';
 
 const ANIMATE: Options<Animate> = [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']];
 
@@ -20,35 +22,33 @@ function AnimateHere() {
   return <Tabs label={useLabel()} value={animationPrefs.animate} options={ANIMATE.map(([value, label]) => ({ value, label }))} onChange={(v) => animationPrefs.set(v)} />;
 }
 
-const ms = (v: number) => (v < 1 ? 'under 1 ms' : `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`);
-
 /** What the test found for the wallpaper in use, and what comes of it. */
 function Speed() {
   useEmitter(animationPrefs);
   const t = useShell().theme, id = shaderOf(t.wallpaper);
-  const [state, setState] = useState<'' | 'testing' | 'impossible'>('');
+  const [state, setState] = useState('');
   if (!id) return <span className="k-weak">The wallpaper in use isn’t animated.</span>;
   const name = t.wallpapers.find((w) => w.value === t.wallpaper)?.name ?? id, took = animationPrefs.speed(id);
+  const unsafe = animationPrefs.isUnsafe(id);
   const result = () => {
     if (state === 'testing') return 'Testing…';
-    if (state === 'impossible') return 'This browser can’t draw animations (it has no WebGL). It shows a still picture.';
+    if (unsafe) return `${name} stopped this browser’s graphics, so a plain picture takes its place here.`;
+    if (state) return state;
     if (reducedMotion()) return 'Your system asks for less motion, so it stays still.';
     if (took === undefined) return 'Not tested yet. Automatic tests it the first time it’s to move.';
-    const level = startLevel(took), { animate } = animationPrefs;
-    return `${name} is ${weight(took)} here: ${ms(took)} a frame. ${
-      animate === 'off' ? 'Animation is off.'
-        : level === null ? (animate === 'auto' ? 'That’s too slow, so it stays still.' : 'It may stutter.')
-          : level > 0 ? 'It’s drawn with fewer pixels to keep it smooth.' : 'It runs at full quality.'}`;
+    return `${name} is ${heaviness(took)} here: ${frameTime(took)}. ${comesOfIt(took, animationPrefs.animate)}`;
   };
   const test = () => {
     setState('testing');
+    if (unsafe) animationPrefs.trust(id);
     // (Once that shows: the test keeps the page busy.)
-    setTimeout(() => animationPrefs.measure(id).then(() => setState(''), () => setState('impossible')), 50);
+    setTimeout(() => sources.load(id).then(() => animationPrefs.measure(id)).then(() => setState(''), (e) => setState(
+      e instanceof ShaderMistake ? `${name} has a mistake in it, so a plain picture takes its place. Edit it to see where.` : `${name} can’t be drawn here: ${e.message || e}`)), 50);
   };
   return (
     <div className="set-speed">
       <span className="k-weak" role="status">{result()}</span>
-      <Button disabled={state === 'testing'} onClick={test}>{took === undefined ? 'Test' : 'Test again'}</Button>
+      <Button disabled={state === 'testing'} onClick={test}>{took === undefined && !unsafe ? 'Test' : 'Test again'}</Button>
     </div>
   );
 }

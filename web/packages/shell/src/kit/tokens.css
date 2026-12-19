@@ -75,6 +75,12 @@
   --critical: #ff5c5c;
   --ok: #3ccf8e;
   --warning: #ffb547;
+  /* Code (kit/code.tsx). */
+  --code-keyword: #c9a8ff;
+  --code-type: #7fd3e6;
+  --code-number: #f3b982;
+  --code-call: #a3b6ff;
+  --code-name: #8fdcab;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
   --blur: blur(18px) saturate(1.3);
@@ -116,6 +122,11 @@
   --critical: #d23434;
   --ok: #17935c;
   --warning: #a86400;
+  --code-keyword: #7432b4;
+  --code-type: #0a6579;
+  --code-number: #964600;
+  --code-call: #3a4fb5;
+  --code-name: #1b6b3d;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.12);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.22);
   --window-bg: #f0f0f3;
