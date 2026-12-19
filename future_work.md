@@ -162,7 +162,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - The login screen: its wallpaper (the desktop's, or another of the saved ones), the clock, a greeting. Only paired devices get it, so the server gives its settings and picture to those alone, also while they're locked; nothing else of the shell's settings. The pairing screen gets no wallpaper, no shader and no setting.
         - From login to the desktop, the page has to keep the moving picture, or pass on where it was.
     - Plan, each step useful by itself:
-        1. Wallpapers: a section of their own in Settings, the saved list, adding from the server (installed ones, or the file dialog) and by link or colour. The wallpaper in use today is kept, and one of your own joins the list.
+        1. Wallpapers, in Settings → Appearance (the user's choice, 2026-12-19: no section of their own): the saved list, adding from the server (installed ones, or the file dialog) and by link or colour. The wallpaper in use today is kept, and one of your own joins the list.
+           Cursors and fonts (text size, font, cursor theme and size) move out of Appearance into a category of their own, together with folder settings once those exist (the user's choice; 16's icon theme may belong there too).
         2. The shader component, two built-in shaders, the benchmark, and the setting for this browser (Automatic, On, Off). Loaded only when needed, so the main script stays small.
         3. The screensaver: the delay, the clock, what keeps it away, waking, the slowing down, and no window pictures meanwhile.
         4. The login screen: its settings, what the server gives a locked device, and going to the desktop without a reload, so the picture slows down there too.
