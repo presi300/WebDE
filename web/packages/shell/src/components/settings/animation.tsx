@@ -84,7 +84,7 @@ function Greeting() {
 export const animation: SettingDef[] = [
   {
     id: 'wallpaper.animate', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Animate the wallpaper',
-    description: 'It moves as the screensaver and on the login screen, and stands still while you work. Automatic keeps it still on devices too slow for it.',
+    description: 'It moves as the screensaver, on the login screen and while you choose a session, and stands still while you work. Automatic keeps it still on devices too slow for it.',
     words: 'motion shader live performance battery gpu', choices: ANIMATE.map(([, l]) => l), Control: AnimateHere,
   },
   {

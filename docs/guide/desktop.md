@@ -174,7 +174,8 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
     Each browser gets it scaled down to its screen. JPEG XL needs an FFmpeg built with it.
   - *Add a link or colour*: a picture's URL, a colour, or any CSS background.
 - **Animated wallpapers** (Tides, Northern lights): drawn by the browser, so nothing is streamed. They
-  move as the [screensaver](#screensaver) and on the [login screen](#login-screen), and stand still while you work. **Animate the wallpaper**
+  move as the [screensaver](#screensaver), on the [login screen](#login-screen) and while you choose a
+  session, and stand still while you work. **Animate the wallpaper**
   is this browser's own choice: *Automatic* keeps them still on a device too slow for them, *On*
   always moves them, *Off* never. Both use fewer pixels where the full size is too much. **Speed on
   this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture

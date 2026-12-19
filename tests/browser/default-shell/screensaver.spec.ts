@@ -2,6 +2,7 @@
 // coming back, and the picture moving and coming to rest.
 
 import type { Page } from '@playwright/test';
+import { Desktop } from '../support/desktop.ts';
 import { expect, test } from '../support/test.ts';
 
 const start = (page: Page) => page.evaluate(() => webde.saver.start());
@@ -101,6 +102,24 @@ test.describe('animated wallpapers', () => {
     await desktop.reload();
     await expect(desktop.wallpaper).toHaveCSS('background-image', 'none');
     expect(difference(await picture(page), rest), 'the same after a reload').toBeLessThan(0.1);
+  });
+
+  test('moves while a session is to be chosen, and rests once it is', async ({ desktop, page, webde: server }) => {
+    await desktop.settings.setting('wallpaper.animate').getByText('On', { exact: true }).click();
+    await expect.poll(() => server.read('config/shell.json')).toContain('shader:tides');
+    const tab = await page.context().newPage();
+    await tab.goto(server.url);
+    const other = new Desktop(tab, server);
+    await expect(other.picker).toBeVisible();
+    await expect(other.wallpaper).toHaveCSS('background-image', 'none');
+    const first = await picture(tab);
+    await expect.poll(async () => difference(await picture(tab), first), { timeout: 20_000 }).toBeGreaterThan(0.5);
+    await other.newSession();
+    await expect.poll(async () => {
+      const now = await picture(tab);
+      await tab.waitForTimeout(500);
+      return now === await picture(tab);
+    }, { timeout: 20_000 }).toBe(true);
   });
 
   test('turned off here, it stands still', async ({ desktop, page }) => {

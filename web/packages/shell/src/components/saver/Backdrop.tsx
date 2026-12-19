@@ -8,6 +8,7 @@
 
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell } from '../../shell/config';
 import { shaderOf, wallpaperCss } from '../../shell/wallpapers';
@@ -23,11 +24,14 @@ export default function Backdrop() {
   const cfg = useShell();
   useEmitter(saver);
   useEmitter(loginScreen);
+  useEmitter(manager);
+  // Nobody's working yet: a session is still to be chosen (App.tsx).
+  const choosing = manager.loaded && !manager.active;
   const wallpaper = wallpaperNow(cfg), id = shaderOf(wallpaper), away = saver.phase !== 'off';
   return createPortal(
     <div className="backdrop" aria-hidden>
       {(away || loginScreen.phase !== 'off') && saver.drawn !== wallpaper && <div className="backdrop-picture" style={{ background: wallpaperCss(wallpaper) }} />}
-      {id && <Shader id={id} value={wallpaper} moving={saver.phase === 'on' || loginScreen.phase === 'on'} />}
+      {id && <Shader id={id} value={wallpaper} moving={saver.phase === 'on' || loginScreen.phase === 'on' || choosing} />}
       {away && cfg.saver.clock && <div className="saver-time"><BigTime /></div>}
     </div>,
     document.body,
