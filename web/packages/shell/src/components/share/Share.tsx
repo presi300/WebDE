@@ -9,7 +9,7 @@ import { useEmitter } from '@webde/client/react';
 import { applyTheme, Button, cls, Icon, Select, StatusDot, TextField, Toggle, type LucideIcon } from '../../kit';
 import { useShell } from '../../shell/config';
 import { Toasts } from '../ui';
-import { wallpaperCss } from '../Desktop';
+import { wallpaperCss } from '../../shell/wallpapers';
 import './share.css';
 
 /** Where the page is. */

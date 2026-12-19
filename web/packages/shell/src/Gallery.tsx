@@ -5,6 +5,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Mic, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
+import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import './gallery.css';
 import {
   accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
@@ -45,6 +46,8 @@ const WIDGET_ICONS = { menu: LayoutGrid, tasks: AppWindow, spacer: MoveHorizonta
 export function Gallery() {
   const [dark, setDark] = useState(true);
   const [accent, setAccent] = useState(ACCENTS[0].color);
+  const [walls, setWalls] = useState([...BUILT_IN]);
+  const [wall, setWall] = useState('aurora');
   const [radius, setRadius] = useState(DEFAULT_THEME.radius);
   const [chips, setChips] = useState({ seconds: true, date: false });
   const [text, setText] = useState('Hello');
@@ -253,6 +256,9 @@ export function Gallery() {
                     <TitleBar title="Files" icon={<Icon icon={FolderOpen} size={14} />} focused buttons={{ style: btnStyle, placement: v }} />
                   </Miniature>
                 ) }))} />
+              <OptionCards label="Wallpaper (removable)" value={wall} onChange={setWall} minWidth={112}
+                options={walls.map((w) => ({ value: w.value, label: w.name, preview: <span className="gallery-wallpaper" style={{ background: wallpaperCss(w.value) }} /> }))}
+                onRemove={(v) => { const left = without(walls, wall, v); setWalls(left.list); setWall(left.current); }} />
               <OptionCards label="Quality" value={choice} onChange={setChoice}
                 options={[{ value: 'auto', label: 'Automatic', description: 'Lossless when the connection allows.', icon: Monitor },
                   { value: 'lossless', label: 'Lossless', description: 'Every pixel exact.', icon: Check },

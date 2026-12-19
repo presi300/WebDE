@@ -53,7 +53,7 @@ Rules:
 
 ## Type
 
-- **One family**, set by Appearance → Font; the scale is the `--text-*` tokens, from the
+- **One family**, set by Fonts & cursors → Font; the scale is the `--text-*` tokens, from the
   person's base size. Don't hard-code a family or a pixel size.
 - **Two weights**: `--weight-normal` and `--weight-strong`. Hierarchy comes from size and
   weight, not colour or capitals.

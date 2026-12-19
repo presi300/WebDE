@@ -166,16 +166,25 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
 
 - **Theme:** dark or light, and an accent colour. Apps follow both (the
   [Settings portal](../reference/dbus.md#settings)).
-- **Wallpaper:** presets, a colour or an image URL.
+- **Wallpaper:** a list of saved ones to choose from, the same in every browser; a card's ✕ (or
+  Delete) removes one. Add more with:
+  - *Add from the server*: the pictures installed there (the `backgrounds` and `wallpapers` folders of
+    the data dirs, such as `/usr/share/backgrounds` and `~/.local/share/backgrounds`), the built-in
+    ones you removed, or any picture with *Browse files*, which can upload one from this device too.
+    Each browser gets it scaled down to its screen. JPEG XL needs an FFmpeg built with it.
+  - *Add a link or colour*: a picture's URL, a colour, or any CSS background.
 - **Windows:** corner radius, the title bar buttons' side and look, title alignment, and what
   double-clicking a title bar does.
-- **Text:** size and font.
 - **Translucent panels.** Off: the whole shell is drawn solid, for browsers that draw slowly.
 - **Animations:** windows opening, closing and minimizing, menus, dialogs, the mobile shell. Off
   when the system asks for reduced motion.
+- **Clock:** 12 or 24 hours.
+
+## Fonts and cursors
+
+- **Text:** size and font.
 - **Cursor theme and size:** the shell's cursors and apps' named ones are drawn from the theme; new
   apps get `XCURSOR_THEME`/`XCURSOR_SIZE` and the Settings portal.
-- **Clock:** 12 or 24 hours.
 
 ## Touch screens
 

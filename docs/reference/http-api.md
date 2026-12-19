@@ -160,7 +160,7 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 - `served`: the names that reach WebDE with Tailscale's certificate
 - `user`: WebDE's user
 
-## Apps, icons and cursors
+## Apps, icons, cursors and wallpapers
 
 | Request | What it does |
 |---|---|
@@ -168,6 +168,8 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 | `GET /api/icon/<name or app id>` | an icon |
 | `GET /api/cursor-themes` | the cursor themes |
 | `GET /api/cursor/<theme>/<size>/<css name>` | one cursor: `{png, x, y}` |
+| `GET /api/wallpapers` | the wallpapers installed on the server: `name`, `path` |
+| `GET /api/wallpaper?path=<path>&size=<pixels>` | a picture on the server, its longest side `size` at most (64 to 3840, the default): the file itself when it's small enough, SVG or AVIF, otherwise a JPEG. 404 for anything that isn't a picture |
 
 ## Files and screenshots
 

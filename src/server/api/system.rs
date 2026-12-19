@@ -11,6 +11,11 @@ const CLIENT_LOG_MAX: u32 = 30;
 const CLIENT_LOG_WINDOW: Duration = Duration::from_secs(60);
 /// The installed apps list is rebuilt at most this often.
 const APPS_CACHE: Duration = Duration::from_secs(30);
+/// The browser keeps a wallpaper this long, so previews and the desktop
+/// don't load again all the time; a file that changed shows after that.
+const WALLPAPER_CACHE: &str = "private, max-age=3600";
+/// An SVG opened by itself is a page of WebDE's: it may run and load nothing.
+const WALLPAPER_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
 /// Log out and restart wait this long first, so the answer reaches the page.
 const ANSWER_FIRST: Duration = Duration::from_millis(300);
 /// A long poll for login service changes answers after this at the latest
@@ -126,6 +131,16 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 json_response(stream, "404 Not Found", &json!({"error": "no such cursor"}))
             } else {
                 json_response(stream, "200 OK", &v)
+            }
+        }
+        ("GET", ["wallpapers"]) => json_response(stream, "200 OK", &crate::server::wallpapers::installed()),
+        // Any picture on the server: the file dialog chooses among all files.
+        ("GET", ["wallpaper"]) => {
+            let path = PathBuf::from(param(&req.query, "path").unwrap_or_default());
+            let size = param(&req.query, "size").and_then(|s| s.parse().ok()).unwrap_or(u32::MAX);
+            match crate::server::wallpapers::picture(&path, size) {
+                Ok((mime, data)) => respond(stream, "200 OK", mime, &data, &[("Cache-Control", WALLPAPER_CACHE), ("Content-Security-Policy", WALLPAPER_CSP)]),
+                Err(e) => json_response(stream, "404 Not Found", &json!({"error": e})),
             }
         }
         // End the login WebDE is the desktop of (everything in it closes).

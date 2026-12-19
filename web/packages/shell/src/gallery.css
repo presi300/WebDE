@@ -26,6 +26,7 @@
 .gallery-layout-foot { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); font-size: var(--text-sm); }
 
 .gallery-choosers { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-5); align-items: start; }
+.gallery-wallpaper { display: block; width: 100%; height: 56px; }
 .gallery-mini { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--window-bg); color: var(--text); }
 .gallery-mini-body { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
 .gallery-titlebars .k-titlebar { border-radius: var(--radius-sm); }

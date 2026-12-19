@@ -249,6 +249,7 @@ In `src/server/`:
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
+| `wallpapers.rs` | the wallpapers installed on the server, and any picture scaled down for the page |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
 | `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
 
@@ -395,7 +396,7 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
+| `shell/` | the shell's saved layout and look (`config.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
 | `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
@@ -425,7 +426,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `login/`: devices, and the login and lock screens (`Devices.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
-  (`appearance.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
+  (`appearance.tsx` with the saved wallpapers in `wallpaper.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
   editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices

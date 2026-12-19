@@ -13,8 +13,8 @@ pub struct Icon {
     pub data: Vec<u8>,
 }
 
-/// Directories that may contain `applications/` and `icons/`.
-fn data_dirs() -> &'static [PathBuf] {
+/// Directories that may contain `applications/`, `icons/` and wallpapers.
+pub(crate) fn data_dirs() -> &'static [PathBuf] {
     static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     DIRS.get_or_init(|| {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();

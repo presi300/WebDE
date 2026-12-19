@@ -13,7 +13,7 @@ import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
 import { dur, kib } from '../monitor/data';
 import { relayName } from '../Slowdown';
-import { wallpaperCss } from '../Desktop';
+import { wallpaperCss } from '../../shell/wallpapers';
 import { useShell } from '../../shell/config';
 import type { ModuleProps } from './modules';
 

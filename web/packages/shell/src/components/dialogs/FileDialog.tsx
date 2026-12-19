@@ -1,7 +1,8 @@
 // File dialogs apps ask for (the FileChooser portal): open, save, or pick a
 // folder, among the session's files. The search finds names in the folder
 // shown and in the folders below it. "Upload from this device" puts files
-// from the browser's machine in the folder shown and picks them.
+// from the browser's machine in the folder shown and picks them. The shell
+// uses it too, with a request of its own (`onDone`).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -88,7 +89,9 @@ const when = (t: number) => {
 /** Waiting this long after the last key before searching. */
 const SEARCH_DELAY_MS = 250;
 
-function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
+/** `onDone`: the shell's own request, answered here (null: cancelled), not
+ * to an app. */
+export function FileDialog({ s, d, onDone }: { s: Session; d: FileDialogReq; onDone?: (paths: string[] | null) => void }) {
   const save = d.mode !== 'open';
   const pickDir = d.directory || d.mode === 'save_files';
   const [dir, setDir] = useState(d.folder || d.home || '/');
@@ -163,7 +166,7 @@ function FileDialog({ s, d }: { s: Session; d: FileDialogReq }) {
     }), [entries, found, searching, test, pickDir]);
   useEffect(() => { scrollToShow(listRef.current, listRef.current?.querySelector('.fd-entry.selected')); }, [sel]);
 
-  const finish = (paths: string[] | null) => s.fileDialogDone(d.id, paths, choices, d.filters.length ? filter : null);
+  const finish = (paths: string[] | null) => (onDone ? onDone(paths) : s.fileDialogDone(d.id, paths, choices, d.filters.length ? filter : null));
   const full = (e: Entry) => join(dir, e.path);
   const byPath = (p: string) => shown.find((e) => e.path === p);
 

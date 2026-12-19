@@ -15,7 +15,7 @@
 
 // The server's JSON API.
 export {
-  api, iconUrl, LoginNeeded, PasswordError, previewUrl, sendPreview,
+  api, iconUrl, LoginNeeded, PasswordError, previewUrl, sendPreview, WALLPAPER_URL, wallpaperUrl,
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type TailscaleStatus, type VpnInfo, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,

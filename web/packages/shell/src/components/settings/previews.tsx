@@ -4,7 +4,7 @@
 import { Folder, LayoutGrid } from 'lucide-react';
 import { Button, cls, Icon, Miniature, TitleBar, Toggle, type WindowButtons } from '../../kit';
 import type { Theme } from '../../shell/config';
-import { wallpaperCss } from '../Desktop';
+import { wallpaperCss } from '../../shell/wallpapers';
 
 export const buttonsOf = (t: Theme): WindowButtons => ({ style: t.buttonStyle, placement: t.buttons });
 
@@ -12,7 +12,7 @@ export const buttonsOf = (t: Theme): WindowButtons => ({ style: t.buttonStyle, p
 export function ThemePreview({ mode, theme }: { mode: Theme['mode']; theme: Theme }) {
   return (
     <Miniature width={320} height={150} fit label={`The ${mode} theme`}>
-      <div className={cls('set-mini-desk', mode === 'light' ? 'k-light' : 'k-dark')} style={{ background: wallpaperCss(theme.wallpaper) }}>
+      <div className={cls('set-mini-desk', mode === 'light' ? 'k-light' : 'k-dark')} style={{ background: wallpaperCss(theme.wallpaper, true) }}>
         <div className="set-mini-window">
           <TitleBar title="Files" icon={<Icon icon={Folder} size={14} />} focused buttons={buttonsOf(theme)} />
           <div className="set-mini-body">

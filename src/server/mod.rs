@@ -73,6 +73,7 @@ pub(crate) mod parse;
 pub mod polkit;
 mod proxy;
 pub mod sharing;
+mod wallpapers;
 
 use self::http::*;
 use self::shell::ShellFiles;

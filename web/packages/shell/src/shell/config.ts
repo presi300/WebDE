@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { api, diff, equal, merge, reportError, toasts } from '@webde/client';
+import { BUILT_IN, withCurrent, type SavedWallpaper } from './wallpapers';
 
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
 
@@ -55,8 +56,10 @@ export interface DesktopWidget {
 export interface Theme {
   mode: 'dark' | 'light';
   accent: string;
-  /** CSS background: a preset name, a color, or an image URL. */
+  /** The one in use (see wallpapers.ts), always one of the list's. */
   wallpaper: string;
+  /** The saved ones, to choose from. */
+  wallpapers: SavedWallpaper[];
   radius: number;
   /** Which end of the title bar the window buttons are at. */
   buttons: 'right' | 'left';
@@ -107,15 +110,6 @@ export interface ShellConfig {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export const WALLPAPERS: Record<string, string> = {
-  aurora: 'radial-gradient(circle at 20% 25%, #3a2d6b 0, transparent 45%), radial-gradient(circle at 80% 70%, #1d4d63 0, transparent 50%), #16161d',
-  dusk: 'linear-gradient(160deg, #2b1a3d 0%, #5b2a4a 45%, #c76b4b 100%)',
-  ocean: 'radial-gradient(ellipse at 30% 110%, #0f6e8c 0, transparent 60%), linear-gradient(180deg, #071a2b, #0b2f45)',
-  forest: 'radial-gradient(circle at 70% 20%, #3f6b3a 0, transparent 45%), linear-gradient(200deg, #0f1f14, #1d3524)',
-  slate: 'linear-gradient(135deg, #23262e, #343946)',
-  paper: 'linear-gradient(160deg, #f1efe9, #dcd8ce)',
-};
-
 /** The accent colours offered, with their names. */
 export const ACCENTS: readonly { color: string; name: string }[] = [
   { color: '#8ca0ff', name: 'Periwinkle' }, { color: '#5ec4ff', name: 'Sky' }, { color: '#4fd1a5', name: 'Mint' }, { color: '#f2c94c', name: 'Yellow' },
@@ -130,7 +124,7 @@ export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; desc
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   bars: [
     {
       id: 'main',
@@ -195,9 +189,10 @@ function normalize(raw: unknown): ShellConfig {
       b.widgets = b.widgets.filter((w, i) => i === at || ((w.type as string) !== 'audio' && (w.type as string) !== 'mic'));
     }
   }
+  const theme = { ...d.theme, ...(c.theme || {}) };
   return {
     version: 5,
-    theme: { ...d.theme, ...(c.theme || {}) },
+    theme: { ...theme, wallpapers: withCurrent(Array.isArray(theme.wallpapers) && theme.wallpapers.length ? theme.wallpapers : d.theme.wallpapers, theme.wallpaper) },
     bars,
     pinned: Array.isArray(c.pinned) ? c.pinned : d.pinned,
     desktop: { ...d.desktop, ...(c.desktop || {}) },
@@ -233,6 +228,9 @@ class ShellStore {
     try {
       const { defaults, user } = await api.shell();
       this.defaults = merge(structuredClone(DEFAULT_CONFIG), keepCircles(defaults));
+      // (The system's own wallpaper is in the list it starts with.)
+      const { theme } = this.defaults;
+      theme.wallpapers = withCurrent(theme.wallpapers, theme.wallpaper);
       // (A copy: upgrading an old layout edits its lists in place.)
       const config = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
       // Older versions stored every setting, which would hide the

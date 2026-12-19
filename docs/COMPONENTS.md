@@ -126,6 +126,8 @@ columns?: number;
 minWidth?: number;
 /** 'card' (default): the picture (or icon) over the words. 'compact': icon and words in a row. */
 look?: 'card' | 'compact';
+/** Each can be taken away, but for the last: a button on the card (pointed at), or Delete. */
+onRemove?: (v: T) => void;
 ```
 
 The selected card gets the accent ring and a check. Keys stay as they are (radiogroup,

@@ -13,7 +13,7 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  /* Type: one scale, from the base size (Appearance → Text size). */
+  /* Type: one scale, from the base size (Fonts & cursors → Text size). */
   --font-size: 13px;
   --text-xs: calc(var(--font-size) * 0.85);
   --text-sm: calc(var(--font-size) * 0.92);

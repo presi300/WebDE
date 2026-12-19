@@ -2,7 +2,7 @@
 
 import { expect, test } from '../support/test.ts';
 
-const SECTIONS = ['Appearance', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & sign-in', 'Remote access', 'System', 'About'];
+const SECTIONS = ['Appearance', 'Fonts & cursors', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & sign-in', 'Remote access', 'System', 'About'];
 
 test.beforeEach(({ desktop }) => desktop.openSettings());
 

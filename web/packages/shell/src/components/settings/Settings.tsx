@@ -4,7 +4,7 @@
 // use (its own chunk).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Type, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { ActionBar, Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
@@ -12,6 +12,7 @@ import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';
 import { desktop } from './desktop';
+import { fonts } from './fonts';
 import { input } from './input';
 import { shortcutSettings } from './shortcuts';
 import { streaming, STREAMING_GROUPS } from './streaming';
@@ -24,6 +25,7 @@ import './settings.css';
 
 export const SECTIONS: SectionDef[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette, words: 'look theme style' },
+  { id: 'fonts', label: 'Fonts & cursors', icon: Type, words: 'text pointer mouse' },
   { id: 'desktop', label: 'Desktop & bars', icon: PanelBottom, words: 'panel taskbar' },
   { id: 'sound', label: 'Sound', icon: Volume2, words: 'audio volume' },
   {
@@ -47,7 +49,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
 ];
 
-export const SETTINGS: SettingDef[] = [...appearance, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...remote];
+export const SETTINGS: SettingDef[] = [...appearance, ...fonts, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...remote];
 
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
   browser: ['this browser', 'Kept by this browser only'],

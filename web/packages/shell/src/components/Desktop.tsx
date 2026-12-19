@@ -8,19 +8,14 @@ import {
 import { slowNow, slowShort } from './Slowdown';
 import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { DESKTOP_WIDGET_INFO, WALLPAPERS, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
+import { DESKTOP_WIDGET_INFO, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
+import { wallpaperCss } from '../shell/wallpapers';
 import { Tile } from '../kit';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere, useNow } from './bar';
 import { openSettings } from './WebApps';
 import { overview } from './overview/state';
 import { screenshot } from './screenshot/state';
-
-export function wallpaperCss(w: string): string {
-  if (WALLPAPERS[w]) return WALLPAPERS[w];
-  if (/^(https?:|data:|\/)/.test(w)) return `center / cover no-repeat url("${w.replace(/"/g, '%22')}"), #111`;
-  return w || WALLPAPERS.aurora;
-}
 
 /** Drag something with the pointer; `onMove` gets the offset from the start. */
 function drag(e: React.PointerEvent, onMove: (dx: number, dy: number) => void, onEnd: (moved: boolean) => void) {

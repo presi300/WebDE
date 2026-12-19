@@ -3,8 +3,8 @@
 // main script doesn't carry them (Settings does).
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
-import { cls, Icon, type LucideIcon } from './Button';
+import { Check, X } from 'lucide-react';
+import { cls, Icon, IconButton, type LucideIcon } from './Button';
 
 export interface CardOption<T extends string> {
   value: T;
@@ -20,17 +20,21 @@ export interface CardOption<T extends string> {
 /** One of a few choices, as cards (a radio group): 'card' puts each one's
  * picture (or its icon) over its name and a line about it; 'compact' its
  * icon and words in a row. The chosen one has the accent's ring and a
- * check. The arrows move between them, past disabled ones. */
-export function OptionCards<T extends string>({ value, options, onChange, label, columns, minWidth, look = 'card' }: {
+ * check. The arrows move between them, past disabled ones. With `onRemove`
+ * each can be taken away, but for the last: a button on it, or Delete. */
+export function OptionCards<T extends string>({ value, options, onChange, onRemove, label, columns, minWidth, look = 'card' }: {
   value: T;
   options: readonly CardOption<T>[];
   onChange: (v: T) => void;
+  onRemove?: (v: T) => void;
   label: string;
   /** Cards side by side (otherwise as many as fit, `minWidth` wide or more). */
   columns?: number;
   minWidth?: number;
   look?: 'card' | 'compact';
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  const focus = (v: T) => group.current?.querySelector<HTMLElement>(`[data-value="${CSS.escape(v)}"]`)?.focus();
   const open = options.filter((o) => !o.disabled);
   const move = (e: KeyboardEvent, by: number) => {
     e.preventDefault();
@@ -38,33 +42,47 @@ export function OptionCards<T extends string>({ value, options, onChange, label,
     const i = open.findIndex((o) => o.value === value);
     const next = open[i < 0 ? 0 : (i + by + open.length) % open.length];
     onChange(next.value);
-    (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
+    focus(next.value);
+  };
+  const removable = !!onRemove && options.length > 1;
+  const remove = (v: T) => {
+    // The keyboard goes to the next card, or the one before the last.
+    const i = open.findIndex((o) => o.value === v), next = open[i + 1] ?? open[i - 1];
+    if (next) focus(next.value);
+    onRemove?.(v);
   };
   const chosen = open.some((o) => o.value === value);
   const grid = columns ? `repeat(${columns}, minmax(0, 1fr))` : minWidth ? `repeat(auto-fill, minmax(${minWidth}px, 1fr))` : undefined;
   return (
-    <div className={cls('k-cards', look === 'compact' && 'k-compact')} role="radiogroup" aria-label={label} style={grid ? { gridTemplateColumns: grid } : undefined}>
+    <div ref={group} className={cls('k-cards', look === 'compact' && 'k-compact')} role="radiogroup" aria-label={label} style={grid ? { gridTemplateColumns: grid } : undefined}>
       {options.map((o) => {
         const on = o.value === value;
-        return (
+        const card = (
           <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={on} disabled={o.disabled}
-            tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
+            aria-keyshortcuts={removable ? 'Delete' : undefined} tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
             className={cls('k-card', on && 'k-on', o.preview !== undefined && 'k-has-preview')} onClick={() => onChange(o.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
               else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
+              else if (e.key === 'Delete' && removable) { e.preventDefault(); remove(o.value); }
             }}>
             {o.preview !== undefined && <span className="k-card-preview">{o.preview}</span>}
             <span className="k-card-head">
               {o.icon && o.preview === undefined && <Icon icon={o.icon} size={look === 'compact' ? 'md' : 'sm'} />}
               <span className="k-card-words">
-                <b>{o.label}</b>
+                <b title={o.preview !== undefined ? o.label : undefined}>{o.label}</b>
                 {o.description && <span className="k-card-text">{o.description}</span>}
               </span>
               <span className="k-card-check">{on && <Icon icon={Check} size="sm" />}</span>
             </span>
           </button>
         );
+        return onRemove ? (
+          <div key={o.value} className="k-card-slot">
+            {card}
+            {removable && <IconButton icon={X} size="sm" label={`Remove ${o.label}`} className="k-card-remove" tabIndex={-1} onClick={() => remove(o.value)} />}
+          </div>
+        ) : card;
       })}
     </div>
   );

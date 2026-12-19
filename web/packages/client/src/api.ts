@@ -514,7 +514,22 @@ export const api = {
   /** Your changes to a shell's settings: only what differs from the defaults. */
   saveShell: (changes: Record<string, unknown>, id?: string) => call('PUT', shellPath(id), changes),
   apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
+  /** The wallpapers installed on the server (`wallpaperUrl` shows one). */
+  wallpapers: () => call<{ name: string; path: string }[]>('GET', 'wallpapers'),
+  /** Rejects, with the reason, when the file isn't a picture `wallpaperUrl`
+   * can show. */
+  checkWallpaper: async (path: string) => {
+    const res = await fetch(`${wallpaperUrl(path)}&size=64`);
+    if (!res.ok) await answer<never>(res);
+  },
 };
+
+/** How `wallpaperUrl`s start. */
+export const WALLPAPER_URL = '/api/wallpaper?path=';
+
+/** URL of a picture on the server, for a wallpaper: at most 4K; add
+ * `&size=<pixels>` for a smaller one (its longest side). */
+export const wallpaperUrl = (path: string) => WALLPAPER_URL + encodeURIComponent(path);
 
 /** URL of an icon by theme name or app id. */
 export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}`;
