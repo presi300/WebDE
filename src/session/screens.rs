@@ -8,9 +8,11 @@
 //! (it was reloaded, or is another browser).
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::channel;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 
 use crate::feed::{Event, Feed};
 use crate::services::portal;
@@ -22,6 +24,10 @@ const MAX_SIDE: u32 = 1920;
 const MAX_AREA: u32 = 1920 * 1080;
 const MIN_SIDE: u32 = 16;
 const FPS: u32 = 30;
+/// An app that closes it this soon was only choosing, and may come back for
+/// this long.
+const SOON: Duration = Duration::from_secs(10);
+const KEEP: Duration = Duration::from_secs(15);
 
 pub struct Screen {
     feed: Feed,
@@ -30,9 +36,30 @@ pub struct Screen {
     screen: bool,
     /// The app has it: pictures are wanted.
     used: bool,
+    /// PipeWire's id for it, and when the app got it.
+    given: Option<(u32, Instant)>,
+    kept: Kept,
+}
+
+/// Electron asks for a screen twice: to let the user choose, and (after
+/// closing that one) to capture what they chose. So one that's closed soon
+/// waits a little for its app, without sending pictures.
+#[derive(Clone, Copy, PartialEq)]
+enum Kept {
+    No,
+    Since(Instant),
+    /// The app came back, and that's once enough.
+    Was,
 }
 
 pub type Screens = BTreeMap<u32, Screen>;
+
+impl Screen {
+    /// What the portal tells the app.
+    fn reply(&self) -> Json {
+        self.given.map_or(Json::Null, |(node, _)| json!({"node": node, "w": self.size.0, "h": self.size.1, "screen": self.screen}))
+    }
+}
 
 fn size_ok((w, h): (u32, u32)) -> bool {
     w % 2 == 0 && h % 2 == 0 && w.min(h) >= MIN_SIDE && w.max(h) <= MAX_SIDE && w * h <= MAX_AREA
@@ -59,7 +86,7 @@ pub fn shared(state: &mut State, id: u32, size: Option<(u32, u32)>, screen: bool
     };
     let failed = match Feed::screen(&name, "WebDE screen", size, FPS, events) {
         Ok(feed) => {
-            state.screens.insert(id, Screen { feed, size, screen, used: false });
+            state.screens.insert(id, Screen { feed, size, screen, used: false, given: None, kept: Kept::No });
             let listening = state.loop_handle.insert_source(rx, move |ev, _, state| {
                 if let channel::Event::Msg(e) = ev {
                     heard(state, id, e);
@@ -82,7 +109,8 @@ fn heard(state: &mut State, id: u32, e: Event) {
     let Some(s) = state.screens.get_mut(&id) else { return };
     match e {
         Event::Ready(node) => {
-            let reply = json!({"node": node, "w": s.size.0, "h": s.size.1, "screen": s.screen});
+            s.given = Some((node, Instant::now()));
+            let reply = s.reply();
             answer(state, id, reply);
         }
         Event::Used(on) => {
@@ -114,6 +142,36 @@ pub fn stop(state: &mut State, id: u32) {
 pub fn ended(state: &mut State, id: u32) {
     if state.screens.remove(&id).is_some() {
         tell_page(state);
+    }
+}
+
+/// The app closed it, but may come back.
+pub fn left(state: &mut State, id: u32) {
+    let Some(s) = state.screens.get_mut(&id) else { return };
+    if s.kept != Kept::No || !s.given.is_some_and(|(_, at)| at.elapsed() < SOON) {
+        return ended(state, id);
+    }
+    let kept = Kept::Since(Instant::now());
+    s.kept = kept;
+    let timer = state.loop_handle.insert_source(Timer::from_duration(KEEP), move |_, _, state| {
+        if state.screens.get(&id).is_some_and(|s| s.kept == kept) {
+            ended(state, id);
+        }
+        TimeoutAction::Drop
+    });
+    if timer.is_err() {
+        ended(state, id);
+    }
+}
+
+/// It's back: what it gets, if that's still there.
+pub fn again(state: &mut State, id: u32) -> Json {
+    match state.screens.get_mut(&id) {
+        Some(s) if matches!(s.kept, Kept::Since(_)) => {
+            s.kept = Kept::Was;
+            s.reply()
+        }
+        _ => Json::Null,
     }
 }
 

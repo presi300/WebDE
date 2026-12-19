@@ -373,6 +373,8 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         match ev {
             channel::Event::Msg(portal::Event::Inhibit(on)) => state.set_portal_inhibit(on),
             channel::Event::Msg(portal::Event::ScreenEnded(id)) => screens::ended(state, id),
+            channel::Event::Msg(portal::Event::ScreenLeft(id)) => screens::left(state, id),
+            channel::Event::Msg(portal::Event::ScreenAgain(id, slot)) => slot.put(screens::again(state, id)),
             channel::Event::Closed => {}
         }
     })?;

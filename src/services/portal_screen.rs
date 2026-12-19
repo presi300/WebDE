@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use zbus::object_server::{ObjectServer, SignalEmitter};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
 use crate::logging::OrLog;
 use crate::server::polkit::{Slot, Wait};
@@ -28,12 +28,23 @@ const DONE: u32 = 0;
 const CANCELLED: u32 = 1;
 const FAILED: u32 = 2;
 
+/// Its persist mode: until the app ends.
+const WHILE_IT_RUNS: u32 = 1;
+/// Whose restore data it is, and its form: the share's id.
+const RESTORE_VENDOR: &str = "WebDE";
+const RESTORE_VERSION: u32 = 1;
+
 type Results = HashMap<String, OwnedValue>;
 
 /// An app's wish to share the screen.
 #[derive(Default)]
 pub(super) struct ScreenSession {
     hide_cursor: bool,
+    /// It would like to come back to what the user chose, without another
+    /// question.
+    persist: bool,
+    /// It did before, and that's this share.
+    again: Option<u32>,
     /// What's shared, once it is (its id in src/session/screens.rs).
     share: Option<u32>,
 }
@@ -63,6 +74,8 @@ impl ScreenCast {
         let mut g = self.ctx.shared.lock().unwrap();
         let Some(s) = g.screens.get_mut(&session_handle) else { return (FAILED, Results::new()) };
         s.hide_cursor = opt::<u32>(&options, "cursor_mode") == Some(CURSOR_HIDDEN);
+        s.persist = opt::<u32>(&options, "persist_mode").is_some_and(|m| m != 0);
+        s.again = opt::<Structure>(&options, "restore_data").and_then(|d| restored(&d));
         (DONE, Results::new())
     }
 
@@ -75,6 +88,15 @@ impl ScreenCast {
         _parent_window: String,
         _options: HashMap<String, OwnedValue>,
     ) -> (u32, Results) {
+        let again = self.ctx.shared.lock().unwrap().screens.get(&session_handle).and_then(|s| s.again);
+        if let Some(id) = again {
+            let slot = Arc::new(Slot::new());
+            let _ = self.ctx.events.send(Event::ScreenAgain(id, slot.clone()));
+            let reply = Wait(slot).await;
+            if !reply.is_null() {
+                return self.given(&session_handle, id, &reply);
+            }
+        }
         let slot = Arc::new(Slot::new());
         let (id, msg) = {
             let mut g = self.ctx.shared.lock().unwrap();
@@ -89,24 +111,7 @@ impl ScreenCast {
         let _ = self.ctx.to_page.send(msg);
         let reply = Wait(slot).await;
         let _ = server.remove::<Request, _>(&handle).await;
-        let number = |k: &str| reply[k].as_u64().map(|n| n as u32);
-        let (Some(node), Some(w), Some(h)) = (number("node"), number("w"), number("h")) else { return (CANCELLED, Results::new()) };
-        {
-            let mut g = self.ctx.shared.lock().unwrap();
-            let Some(s) = g.screens.get_mut(&session_handle) else {
-                // The app went while the browser asked.
-                let _ = self.ctx.events.send(Event::ScreenEnded(id));
-                return (FAILED, Results::new());
-            };
-            s.share = Some(id);
-        }
-        let kind = if reply["screen"].as_bool() == Some(true) { MONITOR } else { WINDOW };
-        let props: HashMap<&str, Value> = HashMap::from([("source_type", Value::U32(kind)), ("size", Value::from((w as i32, h as i32)))]);
-        let mut results = Results::new();
-        if let Ok(v) = OwnedValue::try_from(Value::from(vec![(node, props)])) {
-            results.insert("streams".into(), v);
-        }
-        (DONE, results)
+        self.given(&session_handle, id, &reply)
     }
 
     #[zbus(property)]
@@ -119,11 +124,53 @@ impl ScreenCast {
         CURSOR_HIDDEN | CURSOR_DRAWN
     }
 
-    /// 5: the streams' sizes and types. (Never restored from before: the
-    /// browser asks each time.)
+    /// 5: the streams' sizes and types, and restoring.
     #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
         5
+    }
+}
+
+impl ScreenCast {
+    /// The answer to an app that gets share `id` (`reply`: ScreenDone's).
+    fn given(&self, session: &OwnedObjectPath, id: u32, reply: &Json) -> (u32, Results) {
+        let number = |k: &str| reply[k].as_u64().map(|n| n as u32);
+        let (Some(node), Some(w), Some(h)) = (number("node"), number("w"), number("h")) else { return (CANCELLED, Results::new()) };
+        let persist;
+        {
+            let mut g = self.ctx.shared.lock().unwrap();
+            let Some(s) = g.screens.get_mut(session) else {
+                // The app went while the browser asked.
+                let _ = self.ctx.events.send(Event::ScreenEnded(id));
+                return (FAILED, Results::new());
+            };
+            s.share = Some(id);
+            persist = s.persist;
+        }
+        let kind = if reply["screen"].as_bool() == Some(true) { MONITOR } else { WINDOW };
+        let props: HashMap<&str, Value> = HashMap::from([("source_type", Value::U32(kind)), ("size", Value::from((w as i32, h as i32)))]);
+        let mut results = Results::new();
+        if let Ok(v) = OwnedValue::try_from(Value::from(vec![(node, props)])) {
+            results.insert("streams".into(), v);
+        }
+        // For as long as the app runs at most: `ScreenAgain` says whether
+        // there's anything left to come back to.
+        if persist && let Ok(v) = OwnedValue::try_from(Value::from((RESTORE_VENDOR, RESTORE_VERSION, Value::U32(id)))) {
+            results.insert("restore_data".into(), v);
+            results.insert("persist_mode".into(), WHILE_IT_RUNS.into());
+        }
+        (DONE, results)
+    }
+}
+
+/// The share in restore data of ours.
+fn restored(data: &Structure) -> Option<u32> {
+    match data.fields() {
+        [Value::Str(vendor), Value::U32(RESTORE_VERSION), Value::Value(id)] if vendor.as_str() == RESTORE_VENDOR => match **id {
+            Value::U32(id) => Some(id),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -151,9 +198,9 @@ impl CastSession {
     async fn close(&self, #[zbus(object_server)] server: &ObjectServer, #[zbus(header)] hdr: zbus::message::Header<'_>) {
         let Some(path) = hdr.path() else { return };
         let path = OwnedObjectPath::from(path.to_owned());
-        let share = self.ctx.shared.lock().unwrap().screens.remove(&path).and_then(|s| s.share);
-        if let Some(id) = share {
-            let _ = self.ctx.events.send(Event::ScreenEnded(id));
+        let session = self.ctx.shared.lock().unwrap().screens.remove(&path);
+        if let Some((id, persist)) = session.and_then(|s| Some((s.share?, s.persist))) {
+            let _ = self.ctx.events.send(if persist { Event::ScreenLeft(id) } else { Event::ScreenEnded(id) });
         }
         let _ = server.remove::<CastSession, _>(&path).await;
     }

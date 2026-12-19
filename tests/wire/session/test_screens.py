@@ -30,11 +30,11 @@ def page(new_webde, pipewire):
 class App:
     """tests/apps/screencast.py, and what it got."""
 
-    def __init__(self, page):
+    def __init__(self, page, how=""):
         self.page = page
         self.file = f"{page.folder}/screen"
         since = page.mark()
-        page.spawn(f"timeout 60 python3 {TEST_APPS}/screencast.py org.test.Meeting {self.file}")
+        page.spawn(f"timeout 60 python3 {TEST_APPS}/screencast.py org.test.Meeting {self.file} {how}")
         self.id = page.expect(message("screen_request", app="org.test.Meeting", cursor=True), 10, "the app's question", since)["id"]
 
     def said(self):
@@ -100,6 +100,21 @@ def test_the_app_stops_it(page):
     since = page.mark()
     open(f"{app.file}.stop", "w").close()
     page.expect(message("screens", list=[]), 10, "the page to hear", since)
+
+
+def test_an_app_that_chooses_first_asks_once(page):
+    """As Electron: one session to choose, the next to capture."""
+    since = page.mark()
+    app = App(page, "again")
+    app.share()
+    page.send(encoded(app, "red"))
+    page.until(lambda: near(app.pixel(320, 200), RED), 10, "the picture")
+    assert [line.split()[0] for line in app.said()] == ["chosen", "shared"]
+    assert sum(map(message("screen_request"), page.seen[since:])) == 1
+    # It came back once: when it closes this one, that's the end.
+    since = page.mark()
+    open(f"{app.file}.stop", "w").close()
+    page.expect(message("screens", list=[]), 5, "the page to hear", since)
 
 
 def test_the_user_does_not_want_to(page):

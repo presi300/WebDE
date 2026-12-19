@@ -1,9 +1,11 @@
-"""An app that shares the screen: `screencast.py APP_ID FILE`.
+"""An app that shares the screen: `screencast.py APP_ID FILE [again]`.
 
 Asks WebDE's portal backend as the ScreenCast portal does. What happens is
 written to FILE.log, a line each: "refused", or "shared NODE WIDTH HEIGHT
 TYPE", then "closed" when the user stops it. The pictures (BGRx) go to FILE.
-It stops sharing when there's a FILE.stop.
+It stops sharing when there's a FILE.stop. With `again`, it does as Electron:
+it closes the first session once the user has chosen, and opens another with
+what it got to restore it.
 """
 
 import asyncio
@@ -13,7 +15,7 @@ import sys
 from dbus_next import Message, MessageType, Variant
 from dbus_next.aio import MessageBus
 
-APP, FILE = sys.argv[1:]
+APP, FILE, *AGAIN = sys.argv[1:]
 HANDLE = "/org/freedesktop/portal/desktop/request/test/screen"
 SESSION = "/org/freedesktop/portal/desktop/session/test/screen"
 
@@ -36,9 +38,21 @@ async def main():
     bus.add_message_handler(lambda m: closed.set() if m.member == "Closed" and m.path == SESSION else None)
     await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus", interface="org.freedesktop.DBus",
                            member="AddMatch", signature="s", body=["type='signal',interface='org.freedesktop.impl.portal.Session'"]))
-    assert (await call("CreateSession", "oosa{sv}", [HANDLE, SESSION, APP, {}]))[0] == 0
-    assert (await call("SelectSources", "oosa{sv}", [HANDLE, SESSION, APP, {"types": Variant("u", 3), "cursor_mode": Variant("u", 2)}]))[0] == 0
-    answer, results = await call("Start", "oossa{sv}", [HANDLE, SESSION, APP, "", {}])
+
+    async def start(**options):
+        assert (await call("CreateSession", "oosa{sv}", [HANDLE, SESSION, APP, {}]))[0] == 0
+        options = {"types": Variant("u", 3), "cursor_mode": Variant("u", 2), **options}
+        assert (await call("SelectSources", "oosa{sv}", [HANDLE, SESSION, APP, options]))[0] == 0
+        return await call("Start", "oossa{sv}", [HANDLE, SESSION, APP, "", {}])
+
+    if AGAIN:
+        answer, results = await start(persist_mode=Variant("u", 1))
+        assert answer == 0 and results["persist_mode"].value == 1
+        await call("Close", path=SESSION, interface="org.freedesktop.impl.portal.Session")
+        say("chosen")
+        answer, results = await start(persist_mode=Variant("u", 1), restore_data=results["restore_data"])
+    else:
+        answer, results = await start()
     if answer:
         return say("refused")
     (node, props), = results["streams"].value

@@ -273,6 +273,11 @@ pub enum Event {
     Inhibit(bool),
     /// An app stopped using the screen it got.
     ScreenEnded(u32),
+    /// The same, of one that may come back to it.
+    ScreenLeft(u32),
+    /// It's back: the answer is ScreenDone's, `null` if the user has to be
+    /// asked again.
+    ScreenAgain(u32, Arc<Slot<Json>>),
 }
 
 struct Notif {

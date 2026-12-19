@@ -97,7 +97,14 @@ host's desktop as well.
 
 (ScreenCast, version 5.) The page asks the user, and the browser what to share: see
 [how it works](camera.md#screen-sharing). Sources are a screen or a window (a browser tab counts as
-one), as the browser offers them, whatever the app asked for; the cursor is drawn in or left out. The
-choice isn't kept (no `restore_data`). When the user stops, the portal session is closed.
+one), as the browser offers them, whatever the app asked for; the cursor is drawn in or left out. When
+the user stops, the portal session is closed.
+
+Electron apps open two sessions for one share: one to let the user choose, which they close, and one
+to capture. So that they ask once, an app that wants its choice remembered (`persist_mode`) gets
+`restore_data`. If it closes the first session within 10 s, what was chosen waits 15 s for it to come
+back, without sending pictures. Anything later asks again, also after the app restarts: a browser only
+lets a page capture what the user just chose. An app with several captures (OBS with more than one
+source) asks for each.
 
 Remote control (RemoteDesktop) and the Screenshot portal aren't offered.
