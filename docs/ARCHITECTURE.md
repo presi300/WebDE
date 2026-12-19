@@ -250,7 +250,7 @@ In `src/server/`:
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
 | `wallpapers.rs` | the wallpapers installed on the server, and any picture scaled down for the page |
-| `shaders.rs` | the user's own animated wallpapers: shaders, as text files |
+| `shaders.rs` | the user's own animated wallpapers: shaders, with the files and pictures they're made of |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
 | `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
 
@@ -424,7 +424,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   script; the rest loads when it's needed), what's behind the shell (`Backdrop.tsx`: one canvas for
   the wallpaper, the screensaver and the login screen, so the picture goes on from one to the other;
   `BackdropHost.tsx` loads it), the time on it (`BigTime.tsx`), the shaders and
-  their speed test (`shaders.ts`), the user's own (`sources.ts`: their code from the server;
+  their speed test (`shaders.ts`), the user's own (`sources.ts`: their code from the server; `files.ts`: their files put together, and the order of their passes;
   `glsl.ts`: what's wrong with it, and its colours in the editor), how they move and with how many pixels (`motion.ts`), this
   browser's choices, and which shaders it can't draw (`prefs.ts`), and their small pictures (`ShaderPicture.tsx`)
 - `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global

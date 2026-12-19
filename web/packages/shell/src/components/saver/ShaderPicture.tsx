@@ -6,7 +6,7 @@ import { useEmitter } from '@webde/client/react';
 import { wallpaperCss } from '../../shell/wallpapers';
 import { weight } from './motion';
 import { animationPrefs, reducedMotion } from './prefs';
-import { drawPicture, PICTURE_TIME } from './shaders';
+import { drawPicture, drawStill, PICTURE_TIME } from './shaders';
 import { sources } from './sources';
 
 const WIDTH = 320, HEIGHT = 180;
@@ -19,10 +19,10 @@ export function ShaderPicture({ id, value, className, lively }: { id: string; va
   const unsafe = animationPrefs.isUnsafe(id);
   const key = sources.key(id), rest = sources.get(id)?.rest ?? PICTURE_TIME;
   useEffect(() => {
-    if (animationPrefs.usable(id)) { setDrawn(drawPicture(ref.current!, id, rest)); return; }
+    if (animationPrefs.usable(id) && !sources.grows(id)) { setDrawn(drawPicture(ref.current!, id, rest)); return; }
     let here = true;
     setDrawn(false);
-    animationPrefs.ready(id).then(() => { if (here) setDrawn(drawPicture(ref.current!, id, sources.get(id)?.rest)); }, () => {});
+    animationPrefs.ready(id).then(() => (here ? drawStill(ref.current!, id, sources.get(id)?.rest) : false)).then((ok) => { if (here) setDrawn(ok); }, () => {});
     return () => { here = false; };
   }, [id, key, rest, unsafe]);
   useEffect(() => {

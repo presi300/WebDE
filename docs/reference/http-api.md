@@ -25,7 +25,7 @@ service's calls (`/api/pair`, `/api/auth/drop`) and the server's own pages (`/lo
 | Answer | When |
 |---|---|
 | `401 {error: "login", local, services: [{name, url, instance}], origins}` | no login. `services`: where to log in; `origins`: addresses to hand off from |
-| `401 {error: "locked" \| "setup"}` | a locked device, or any before there's a password: for everything but `me`, `unlock` and `password`; a locked one may also ask for `login-screen`, and for that screen's picture from `wallpaper` or its shader from `shaders/<file>` |
+| `401 {error: "locked" \| "setup"}` | a locked device, or any before there's a password: for everything but `me`, `unlock` and `password`; a locked one may also ask for `login-screen`, and for that screen's picture from `wallpaper` or its shader (with its pictures) from `shaders/<file>` |
 
 ## Without a login
 
@@ -174,15 +174,18 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 
 ## Shaders
 
-The user's own animated wallpapers, as text files in `~/.local/share/webde/shaders/` (`$XDG_DATA_HOME`):
-`.glsl` or `.frag`, 256 KB at most. The server only keeps them; the browser draws them.
+The user's own animated wallpapers, as files in `~/.local/share/webde/shaders/` (`$XDG_DATA_HOME`):
+`.glsl`, `.frag`, `.fs` or `.h`, 256 KB each at most, and pictures (`.png`, `.jpg`, `.jpeg`, `.webp`). The
+server only keeps them; the browser draws them. `<file>` is a path under that folder.
 
 | Request | What it does |
 |---|---|
-| `GET /api/shaders` | those there are: `name`, `file` |
-| `POST /api/shaders` | `{name, code}`: a new one, in a file named after it, with a number if there is one: `{file}` |
-| `GET /api/shaders/<file>` | `{code}`; 404 when there's none |
-| `PUT /api/shaders/<file>` | `{code}`: change one that's there (400 otherwise) |
+| `GET /api/shaders` | those there are, also one folder down: `name`, `file`. Not files that are only parts of others |
+| `POST /api/shaders` | `{name, code, parts, pictures}`: a new one: `{file}`. It's named after it, with a number if there is one. `parts` (optional): its other files, `{file: code}`, as seen from it; `pictures: true`: some follow. With either it gets a folder of its own |
+| `GET /api/shaders/<file>` | `{code, parts, pictures}`: with the files it takes in (`#include`, `#iChannel0`), and where its pictures are; 404 when there's none |
+| `GET /api/shaders/<picture>` | the picture; a JPEG instead when it's big |
+| `PUT /api/shaders/<file>` | `{code, parts}`: change one that's there, and the `parts` given (400 otherwise) |
+| `PUT /api/shaders/<picture>` | the body is the picture; its folder has to be there |
 
 ## Files and screenshots
 

@@ -192,19 +192,52 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
 
 ## Shaders of your own
 
-Settings → Appearance → Wallpaper → *Add a shader…* takes a shader written as on
-[shadertoy.com](https://www.shadertoy.com): GLSL code with a `mainImage` function. Paste it or open a
-file. It's compiled as you type: a mistake is shown with its line, otherwise you see it move, and how
-heavy it is on this device. The pencil on its card (or F2) changes it later.
+Settings → Appearance → Wallpaper → *Add a shader…* takes shaders in GLSL, the language of
+[shadertoy.com](https://www.shadertoy.com) and [The Book of Shaders](https://thebookofshaders.com).
+Paste one or open its files. It's compiled as you type: a mistake is shown with its line, otherwise you
+see it move, and how heavy it is on this device. The pencil on its card (or F2) changes it later.
 
-- **What works:** shaders that are complete by themselves, with `iTime`, `iResolution`, `iTimeDelta`,
-  `iFrameRate`, `iFrame` and `iDate` (`iMouse` is always 0). Those that need a picture, sound or another
-  shader (`iChannel0` and so on), or make sound, are refused. The browser needs WebGL 2.
+- **Two kinds work:** with a `mainImage` function, as on shadertoy.com (`iTime`, `iResolution`,
+  `iTimeDelta`, `iFrameRate`, `iFrame`, `iDate`), or with a `main` function and the uniforms of The Book of
+  Shaders (`u_time`, `u_resolution`) or GLSL Sandbox (`time`, `resolution`). The mouse is always at 0.
+  Shaders that make sound are refused, and nothing gives them sound, video, a camera or the keyboard. The
+  browser needs WebGL 2.
 - **Stands still:** wherever it stops, or at a moment you choose: after moving, it slows down and fades to
   that picture.
-- **The files** are in `~/.local/share/webde/shaders/`, one `.glsl` or `.frag` each. You can also edit
-  them there (reload the page to see it), or put some in and choose them in *Add from the server*. Removing
-  a card keeps the file.
+- **The files** are in `~/.local/share/webde/shaders/`, one `.glsl` or `.frag` each, or a folder for one
+  made of several. You can also edit them there (reload the page to see it), or put some in and choose
+  them in *Add from the server*. Removing a card keeps the files.
+
+### Shaders in several files
+
+`#include "noise.glsl"` takes in another file. It's looked for next to the file that asks, next to the
+shader, and from the top of the shaders' folder, so a library such as [LYGIA](https://lygia.xyz) can be
+put there once for all. *Open files…* opens all of a shader's files together.
+
+### Pictures and passes
+
+Where a shader reads `iChannel0` to `iChannel3`, choose under **Inputs** what they are: a picture from this
+device, another pass (a shader whose picture this one reads; shadertoy.com calls them buffers), or its own
+last frame. It's written into the code as VS Code's Shader Toy extension has it:
+
+```glsl
+#iChannel0 "noise.png"
+#iChannel0::WrapMode "Clamp"     // or Repeat (a picture's default), Mirror
+#iChannel0::MagFilter "Nearest"  // or Linear (the default)
+#iChannel1 "bufferA.glsl"
+#iChannel2 "self"
+```
+
+To bring one over from shadertoy.com: save each of its tabs as a file (`Image.glsl`, `Buffer A.glsl`,
+`Common.glsl`), open them together, and choose each one's inputs as they are there. Pictures from other
+sites aren't loaded: save them first.
+
+Passes are drawn with a bit more pixels than 1080p has at most. A shader that reads its own last frame, such
+as smoke or water, can't jump to a moment: it runs there from its start, up to 15 seconds long, and after a
+reload it stands still at its 24th second, unless you chose another.
+
+### Heavy shaders and licences
+
 - **Heavy ones:** a shader can't read anything or reach the network, but it can keep a graphics card
   busy. Each browser tests one with small pictures before it draws it, uses fewer pixels for slow ones, and
   doesn't move those that are hopeless there. If one stops the browser's graphics, that browser shows a plain

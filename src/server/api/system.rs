@@ -156,6 +156,15 @@ fn login_shader(server: &Server) -> Option<String> {
     login_wallpaper(server)?.strip_prefix("shader:file/").map(String::from)
 }
 
+/// A shader sent by the page: everything it sent, the code, and the other
+/// files (`parts`, which can be left out).
+fn shader_args(body: &[u8]) -> Option<(Value, String, shaders::Parts)> {
+    let args: Value = serde_json::from_slice(body).ok()?;
+    let code = args["code"].as_str()?.to_string();
+    let parts = if args["parts"].is_null() { Default::default() } else { serde_json::from_value(args["parts"].clone()).ok()? };
+    Some((args, code, parts))
+}
+
 pub(super) fn apps_cached() -> Vec<icons::App> {
     static CACHE: Mutex<Option<(Instant, Vec<icons::App>)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap();
@@ -199,28 +208,39 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // Your own shaders, as animated wallpapers.
         ("GET", ["shaders"]) => json_response(stream, "200 OK", &shaders::list()),
         ("POST", ["shaders"]) => {
-            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-            let Some(code) = args["code"].as_str() else { return bad(stream, "expected a name and code".into()) };
-            match shaders::add(args["name"].as_str().unwrap_or(""), code) {
+            let Some((args, code, parts)) = shader_args(body) else { return bad(stream, "expected a name, code and parts".into()) };
+            match shaders::add(args["name"].as_str().unwrap_or(""), &code, &parts, args["pictures"] == true) {
                 Ok(file) => json_response(stream, "200 OK", &json!({"file": file})),
                 Err(e) => bad(stream, e),
             }
         }
-        ("GET", ["shaders", file]) => {
-            let file = percent_decode(file);
-            // A locked device: the login screen's only.
-            if ctx.state != State::Ok && login_shader(server).as_ref() != Some(&file) {
+        ("GET", ["shaders", file @ ..]) => {
+            let file = percent_decode(&file.join("/"));
+            // A locked device: the login screen's only, and its pictures.
+            let login = |s: String| s == file || shaders::is_picture(&file) && shaders::read(&s).is_ok_and(|(_, _, pictures)| pictures.contains(&file));
+            if ctx.state != State::Ok && !login_shader(server).is_some_and(login) {
                 return json_response(stream, "401 Unauthorized", &json!({"error": ctx.state}));
             }
+            if let Some(path) = shaders::picture(&file) {
+                return match crate::server::wallpapers::picture(&path, u32::MAX) {
+                    Ok((mime, data)) => respond(stream, "200 OK", mime, &data, &[("Cache-Control", "no-cache"), ("Content-Security-Policy", WALLPAPER_CSP)]),
+                    Err(e) => json_response(stream, "404 Not Found", &json!({"error": e})),
+                };
+            }
             match shaders::read(&file) {
-                Ok(code) => json_response(stream, "200 OK", &json!({"code": code})),
+                Ok((code, parts, pictures)) => json_response(stream, "200 OK", &json!({"code": code, "parts": parts, "pictures": pictures})),
                 Err(e) => json_response(stream, "404 Not Found", &json!({"error": e})),
             }
         }
-        ("PUT", ["shaders", file]) => {
-            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-            let Some(code) = args["code"].as_str() else { return bad(stream, "expected code".into()) };
-            match shaders::save(&percent_decode(file), code) {
+        ("PUT", ["shaders", file @ ..]) if shaders::is_picture(&percent_decode(&file.join("/"))) => {
+            match shaders::save_picture(&percent_decode(&file.join("/")), body) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => bad(stream, e),
+            }
+        }
+        ("PUT", ["shaders", file @ ..]) => {
+            let Some((_, code, parts)) = shader_args(body) else { return bad(stream, "expected code and parts".into()) };
+            match shaders::save(&percent_decode(&file.join("/")), &code, &parts) {
                 Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
                 Err(e) => bad(stream, e),
             }

@@ -16,7 +16,7 @@ import { loginScreen, wallpaperNow } from '../login/state';
 import { BigTime } from './BigTime';
 import { hopeless, KeepsUp, LEVELS, restSize, ShaderClock, startLevel } from './motion';
 import { animationPrefs, reducedMotion } from './prefs';
-import { fullSize, Painter } from './shaders';
+import { fullSize, Painter, PICTURE_TIME } from './shaders';
 import { sources } from './sources';
 import { saver } from './state';
 import './saver.css';
@@ -97,7 +97,7 @@ class Player {
   private open = () => {
     // Without WebGL the wallpaper's plain picture stays.
     try { this.painter = new Painter(this.canvas); } catch { this.painter = null; }
-    if (this.id) this.draw(true);
+    if (this.id) this.still();
   };
   private lost = (e: Event) => {
     e.preventDefault(); // (so that it comes back)
@@ -111,13 +111,32 @@ class Player {
     [this.id, this.value] = [id, value];
     const go = () => {
       if (this.id !== id) return;
-      if (!this.frame) this.clock.time = sources.get(id)?.rest ?? this.rested();
-      this.draw(!this.frame);
+      if (this.frame) this.draw(false);
+      else {
+        // (One that grows would take as long to get where it was as it took then.)
+        this.clock.time = sources.get(id)?.rest ?? (sources.grows(id) ? PICTURE_TIME : this.rested());
+        this.still();
+      }
       if (this.wanted) this.move(true);
     };
     // One of the user's own is fetched and tried first (or not drawn at all).
     if (animationPrefs.usable(id)) go();
     else animationPrefs.ready(id).then(go, (e) => console.warn(`wallpaper ${id}:`, e));
+  }
+
+  /** Draw it standing still. `done`: once it's there. */
+  private still(done?: () => void) {
+    const { id } = this, show = () => {
+      if (this.id === id && !this.frame) this.draw(true);
+      done?.();
+    };
+    if (!sources.grows(id) || !this.painter || !animationPrefs.usable(id)) { show(); return; }
+    this.painter.runUp(id, this.clock.time, ...this.size(restSize(animationPrefs.speed(id) ?? 0)), () => this.id === id && !this.frame).then(show, (e) => { console.warn(e); done?.(); });
+  }
+
+  private size(k: number): [number, number] {
+    const [w, h] = fullSize(this.id);
+    return [Math.ceil(w * k), Math.ceil(h * k)];
   }
 
   /** Get going, if it's to move on this device, or come to rest. */
@@ -158,27 +177,27 @@ class Player {
       this.draw(true);
       localStorage.setItem(REST_KEY, String(this.clock.time));
     } else {
-      this.fadeOut();
+      const fade = this.freeze();
       this.clock.time = rest;
-      this.draw(true);
+      this.still(fade);
     }
   };
 
-  /** What's drawn now, fading away over what's drawn next. */
-  private fadeOut() {
+  /** Keep what's drawn now over what's drawn next, until it's told to fade. */
+  private freeze(): () => void {
     const { canvas } = this, last = document.createElement('canvas');
     [last.width, last.height, last.className] = [canvas.width, canvas.height, 'backdrop-last'];
     last.getContext('2d')?.drawImage(canvas, 0, 0);
     canvas.after(last);
-    last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease-in-out' }).finished.then(() => last.remove(), () => last.remove());
+    return () => { last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease-in-out' }).finished.then(() => last.remove(), () => last.remove()); };
   }
 
   /** `rest`: it stays like this, so it's worth all its pixels. */
   private draw(rest: boolean) {
     if (!this.painter || !this.id || !animationPrefs.usable(this.id)) return;
-    const k = rest ? restSize(animationPrefs.speed(this.id) ?? 0) : LEVELS[this.level], [w, h] = fullSize();
+    const k = rest ? restSize(animationPrefs.speed(this.id) ?? 0) : LEVELS[this.level];
     try {
-      this.painter.draw(this.id, this.clock.time, Math.ceil(w * k), Math.ceil(h * k));
+      this.painter.draw(this.id, this.clock.time, ...this.size(k));
     } catch (e) {
       console.warn(e);
       this.painter = null;

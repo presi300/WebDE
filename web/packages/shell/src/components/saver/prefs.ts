@@ -55,7 +55,7 @@ class AnimationPrefs extends Emitter {
   /** How long a frame of `id` takes at the screen's size now, in ms;
    * undefined: not measured. */
   speed(id: string): number | undefined {
-    const s = this.speeds[sources.key(id)], [w, h] = fullSize();
+    const s = this.speeds[sources.key(id)], [w, h] = fullSize(id);
     return s && s.pixels > 0 ? s.ms * w * h / s.pixels : undefined;
   }
 
@@ -64,7 +64,7 @@ class AnimationPrefs extends Emitter {
     const key = sources.key(id);
     let run = this.running.get(key);
     if (!run) {
-      const [w, h] = fullSize();
+      const [w, h] = fullSize(id);
       run = (ownFile(id) ? this.carefully(key, () => measure(id)) : measure(id)).then((ms) => {
         delete this.speeds[key]; // (so that it's the newest)
         this.speeds[key] = { ms, pixels: w * h };

@@ -427,6 +427,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }));
 }
 
+const shaderPath = (file: string) => `shaders/${file.split('/').map(encodeURIComponent).join('/')}`;
+
 /** The JSON the server answered, or its error. */
 async function answer<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
@@ -521,11 +523,21 @@ export const api = {
   /** The wallpapers installed on the server (`wallpaperUrl` shows one). */
   wallpapers: () => call<{ name: string; path: string }[]>('GET', 'wallpapers'),
   /** The user's own shaders on the server: text files the page writes and
-   * draws. `addShader` gives the new one's file. */
+   * draws. `shader` comes with the other files it's made of, by where they
+   * are, and says which pictures it draws with. For `addShader` the parts are
+   * seen from the new one; it gives its file. (`pictures`: some follow, so it
+   * gets a folder.) */
   shaders: () => call<{ name: string; file: string }[]>('GET', 'shaders'),
-  shader: (file: string) => call<{ code: string }>('GET', `shaders/${encodeURIComponent(file)}`).then((r) => r.code),
-  addShader: (name: string, code: string) => call<{ file: string }>('POST', 'shaders', { name, code }).then((r) => r.file),
-  saveShader: (file: string, code: string) => call('PUT', `shaders/${encodeURIComponent(file)}`, { code }),
+  shader: (file: string) => call<{ code: string; parts: Record<string, string>; pictures: string[] }>('GET', shaderPath(file)),
+  addShader: (name: string, code: string, parts: Record<string, string> = {}, pictures = false) => call<{ file: string }>('POST', 'shaders', { name, code, parts, pictures }).then((r) => r.file),
+  saveShader: (file: string, code: string, parts: Record<string, string> = {}) => call('PUT', shaderPath(file), { code, parts }),
+  shaderPicture: async (file: string): Promise<Blob> => {
+    const res = await fetch(`/api/${shaderPath(file)}`, { headers: { 'X-WebDE': '1' } });
+    return res.ok ? res.blob() : answer<Blob>(res);
+  },
+  saveShaderPicture: async (file: string, picture: Blob) => {
+    await answer(await fetch(`/api/${shaderPath(file)}`, { method: 'PUT', headers: { 'X-WebDE': '1', 'Content-Type': 'application/octet-stream' }, body: picture }));
+  },
   /** Rejects, with the reason, when the file isn't a picture `wallpaperUrl`
    * can show. */
   checkWallpaper: async (path: string) => {

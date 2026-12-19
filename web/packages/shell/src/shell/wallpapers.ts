@@ -76,7 +76,7 @@ export function wallpaperCss(w: string, preview = false): string {
 export function wallpaperName(value: string): string {
   if (value.startsWith('data:')) return 'Picture';
   const own = ownFile(shaderOf(value) ?? '');
-  if (own) return own.replace(/\.\w+$/, '');
+  if (own) return own.split('/').pop()!.replace(/\.\w+$/, '');
   if (/^(https?:|\/)/.test(value)) {
     try {
       const url = new URL(value, 'http://server');

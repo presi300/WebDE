@@ -5,6 +5,7 @@ import urllib.parse
 
 import pytest
 
+from harness.pictures import png
 from harness.server import PASSWORD
 from harness.wait import until
 
@@ -180,13 +181,22 @@ def test_a_locked_device_gets_the_login_screens_look_and_no_more(own_webde, tmp_
 
 def test_a_locked_device_gets_only_the_login_screens_shader(own_webde):
     webde = own_webde
+    raw = {"Content-Type": "application/octet-stream"}
     for name in ["Mine", "Other"]:
         assert webde.post("/api/shaders", {"name": name, "code": name}, cookie=webde.owner).status == 200
+    code = '#iChannel0 "mine.png"'
+    assert webde.post("/api/shaders", {"name": "Drawn", "code": code, "pictures": True}, cookie=webde.owner).status == 200
+    for picture in ["mine.png", "other.png"]:
+        assert webde.request("PUT", f"/api/shaders/Drawn/{picture}", png(8, 8), cookie=webde.owner, headers=raw).status == 200
     webde.request("PUT", "/api/shell", {"theme": {"wallpaper": "shader:file/Mine.glsl"}}, cookie=webde.owner)
     phone = pair(webde, "Phone")
     change_password(webde, PASSWORD, NEW_PASSWORD)  # which locks it
     asked = {"cookie": phone, "headers": REMOTE}
-    assert webde.get("/api/shaders/Mine.glsl", **asked).body == {"code": "Mine"}
+    assert webde.get("/api/shaders/Mine.glsl", **asked).body == {"code": "Mine", "parts": {}, "pictures": []}
     for method, path in [("GET", "/api/shaders/Other.glsl"), ("GET", "/api/shaders"), ("PUT", "/api/shaders/Mine.glsl")]:
         reply = webde.request(method, path, {"code": "x"} if method == "PUT" else None, **asked)
         assert (reply.status, reply.body.get("error")) == (401, "locked"), (method, path)
+
+    webde.request("PUT", "/api/shell", {"theme": {"wallpaper": "shader:file/Drawn/Drawn.glsl"}}, cookie=webde.owner)
+    assert webde.get("/api/shaders/Drawn/mine.png", **asked).status == 200, "a picture it draws with"
+    assert webde.get("/api/shaders/Drawn/other.png", **asked).status == 401
