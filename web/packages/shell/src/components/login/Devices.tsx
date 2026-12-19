@@ -1,9 +1,10 @@
-// Logged-in browsers: Settings → Devices & sign-in, and the screen a browser that
-// isn't logged in sees instead of the desktop.
+// Logged-in browsers: Settings → Devices & sign-in, and the screens for
+// choosing the first password and for a browser that isn't paired. (One that
+// is, but locked: Login.tsx.)
 
 import { useEffect, useState } from 'react';
 import { relayName } from '../Slowdown';
-import { Copy, KeyRound, Link, LockKeyhole, LogIn, Plus, RotateCw } from 'lucide-react';
+import { Copy, KeyRound, Link, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Badge, Button, MessageCard, Panel, Select, TextField } from '../../kit';
@@ -262,68 +263,22 @@ function PasswordSection({ source, onChange }: { source: PasswordSource; onChang
   );
 }
 
-/** Instead of the desktop on a paired device that locked, or before
- *  there's a password. */
-export function LockScreen({ me }: { me: Me }) {
-  const [pw, setPw] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [retryAt, setRetryAt] = useState(me.retry_at);
-  const [now, setNow] = useState(Date.now() / 1000);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const wait = Math.max(0, Math.ceil(retryAt - now));
-  const unlock = async () => {
-    if (!pw || wait > 0) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api.unlock(pw);
-      location.reload();
-      return;
-    } catch (e) {
-      if (e instanceof PasswordError) {
-        if (e.unpaired) {
-          location.reload();
-          return;
-        }
-        if (e.retryAt) setRetryAt(e.retryAt);
-        setError(e.message + (e.left !== undefined ? ` ${e.left} ${e.left === 1 ? 'try' : 'tries'} left before this device is logged out.` : ''));
-      } else setError(errorText(e));
-    }
-    setPw('');
-    setBusy(false);
-  };
-  if (me.state === 'setup') {
-    return (
-      <MessageCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
-        <p>
-          It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and the other paired devices when they lock
-          (after going unused, or the kiosk left idle). New devices still need a one-time link.
-        </p>
-        <NewPassword
-          min={me.min_password}
-          button="Set password"
-          onSubmit={async (p) => {
-            await api.setPassword(p);
-            location.reload();
-          }}
-        />
-      </MessageCard>
-    );
-  }
-  const kiosk = me.device.kind === 'kiosk';
+/** Instead of the desktop, before there's a password. */
+export function SetupScreen({ me }: { me: Me }) {
   return (
-    <MessageCard icon={LockKeyhole} tone="accent" title={kiosk ? 'WebDE is locked' : 'Unlock this device'} className="login-card">
-      <p>{kiosk ? 'Enter the WebDE password to unlock.' : `“${me.device.name}” is paired, but locked. Enter the WebDE password to unlock it.`}</p>
-      <form className="password-row" onSubmit={(e) => { e.preventDefault(); unlock(); }}>
-        <TextField type="password" className="set-grow" autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password"
-          value={pw} invalid={!!error} onChange={setPw} />
-        <Button type="submit" variant="primary" disabled={busy || !pw || wait > 0}>Unlock</Button>
-      </form>
-      {wait > 0 ? <p className="k-error">Too many wrong passwords. Try again in {wait} s.</p> : error && <p className="k-error">{error}</p>}
+    <MessageCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
+      <p>
+        It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and the other paired devices when they lock
+        (after going unused, or the kiosk left idle). New devices still need a one-time link.
+      </p>
+      <NewPassword
+        min={me.min_password}
+        button="Set password"
+        onSubmit={async (p) => {
+          await api.setPassword(p);
+          location.reload();
+        }}
+      />
     </MessageCard>
   );
 }
@@ -466,8 +421,9 @@ function CodeLogin({ primary }: { primary: boolean }) {
   );
 }
 
-/** Shown instead of the desktop until this browser logs in. */
-export function LoginScreen({ local, services = [], origins = [] }: { local: boolean; services?: LoginOption[]; origins?: string[] }) {
+/** Shown instead of the desktop until this browser logs in: it isn't
+ * paired. Plain on purpose, and nothing of the settings is told to it. */
+export function PairingScreen({ local, services = [], origins = [] }: { local: boolean; services?: LoginOption[]; origins?: string[] }) {
   // The login service sends the browser back here with a ticket.
   const href = (s: LoginOption) =>
     `${s.url}/login?webde=${encodeURIComponent(s.instance)}&return=${encodeURIComponent(location.origin)}`;

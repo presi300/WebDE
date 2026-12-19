@@ -36,7 +36,8 @@ In order, as the example's `start()` does them:
      login services are handled by the server's own pages; a shell just says so.
    - `state` is `'setup'` (no password yet) or `'locked'`: show a password screen, call
      `api.setPassword(p)` or `api.unlock(p)` (`PasswordError` has a message to show), then
-     reload.
+     reload (or go on: the default shell does after `unlock`). A locked device can't read the
+     shell's settings; `api.loginScreen()` gives it the default shell's look for this screen.
    - `state` is `'ok'`: go on.
 3. **`installGlobalInput()`**: page-wide keyboard, paste, controllers and media keys go to
    the session in front.

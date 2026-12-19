@@ -439,7 +439,14 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
     };
     // Locked, or no password yet: only what it takes to unlock or set one.
-    if state != crate::login::access::State::Ok && !matches!(api.as_str(), "me" | "unlock" | "password") {
+    // (And, locked, how the login screen looks: the wallpaper's route checks
+    // that it's that one.)
+    let open = match state {
+        crate::login::access::State::Ok => true,
+        crate::login::access::State::Locked => matches!(api.as_str(), "me" | "unlock" | "password" | "login-screen" | "wallpaper"),
+        _ => matches!(api.as_str(), "me" | "unlock" | "password"),
+    };
+    if !open {
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
     }
     let ctx = Ctx { local, peer, state, config, status, lock };

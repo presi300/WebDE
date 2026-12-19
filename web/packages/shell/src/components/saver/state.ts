@@ -4,7 +4,7 @@
 // It covers nothing up: the shell fades out, and the wallpaper, which is
 // behind everything (Backdrop.tsx), is all that's left. It locks nothing.
 
-import { Emitter, manager, ownTab } from '@webde/client';
+import { Emitter, manager } from '@webde/client';
 import { shell } from '../../shell/config';
 
 /** The shell's fading, in ms (saver-on and saver-leaving in styles.css). */
@@ -85,8 +85,13 @@ class Saver extends Emitter {
 
   seen() { this.last = Date.now(); }
 
-  /** Start it once nobody has been here for as long as Settings says. */
+  private watching = false;
+  /** Start it once nobody has been here for as long as Settings says. Only
+   * for a page that has a wallpaper: the desktop and the login screen. */
   watch() {
+    if (this.watching) return;
+    this.watching = true;
+    this.seen();
     let timer = 0;
     const check = () => {
       clearTimeout(timer);
@@ -168,5 +173,4 @@ export function installSaver() {
   window.addEventListener('webde-controller', () => { here(); saver.wake(); });
   window.addEventListener('blur', () => keys.clear());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { here(); saver.wake(); } });
-  if (!ownTab) saver.watch();
 }

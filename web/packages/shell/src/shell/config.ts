@@ -104,6 +104,15 @@ export interface ShellConfig {
     /** The time and the date on it. */
     clock: boolean;
   };
+  /** The login screen, of paired devices that are locked. */
+  login: {
+    /** '': the desktop's; otherwise one of the saved ones. */
+    wallpaper: string;
+    /** The time and the date on it. */
+    clock: boolean;
+    /** Above the password ('': none). */
+    greeting: string;
+  };
   bars: Bar[];
   pinned: Launcher[];
   desktop: {
@@ -132,6 +141,7 @@ export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
   theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   saver: { minutes: 5, clock: true },
+  login: { wallpaper: '', clock: true, greeting: 'Good to see you again' },
   bars: [
     {
       id: 'main',
@@ -201,6 +211,7 @@ function normalize(raw: unknown): ShellConfig {
     version: 5,
     theme: { ...theme, wallpapers: withCurrent(Array.isArray(theme.wallpapers) && theme.wallpapers.length ? theme.wallpapers : d.theme.wallpapers, theme.wallpaper) },
     saver: { ...d.saver, ...(c.saver || {}) },
+    login: { ...d.login, ...(c.login || {}) },
     bars,
     pinned: Array.isArray(c.pinned) ? c.pinned : d.pinned,
     desktop: { ...d.desktop, ...(c.desktop || {}) },
@@ -247,6 +258,21 @@ class ShellStore {
       this.set(config, save);
     } catch (e) {
       reportError('shell settings (loading)', e);
+    }
+  }
+
+  /** How the login screen looks, for a device that's still locked: the
+   * server tells it only that. The rest, and all of it without an answer,
+   * is as this browser last had it. */
+  async loadLogin() {
+    try {
+      const { accent, animations, clock, fontFamily, fontSize, mode, radius, wallpaper } = DEFAULT_CONFIG.theme;
+      const builtIn = { theme: { accent, animations, clock, fontFamily, fontSize, mode, radius, wallpaper }, login: DEFAULT_CONFIG.login };
+      // (Not kept: it isn't all of the settings.)
+      this.config = normalize(merge(this.config, merge(structuredClone(builtIn), await api.loginScreen())));
+      for (const fn of [...this.listeners]) fn();
+    } catch (e) {
+      reportError('login screen settings', e);
     }
   }
 

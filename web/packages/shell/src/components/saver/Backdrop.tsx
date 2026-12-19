@@ -1,17 +1,18 @@
 // What's behind everything: the animated wallpaper, when one is in use, and
-// during the screensaver any wallpaper, with the time. (Pictures and colours
+// during the screensaver and the login screen any wallpaper. (Pictures and colours
 // are otherwise the desktop's own background, Desktop.tsx.)
 //
-// One canvas draws the shader for both, so the picture just goes on from one
+// One canvas draws the shader for all of them, so the picture just goes on from one
 // to the other: on coming back it slows to a stop behind the desktop, which
 // can be used already.
 
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useEmitter } from '@webde/client/react';
-import { timeFormat, useShell } from '../../shell/config';
+import { useShell } from '../../shell/config';
 import { shaderOf, wallpaperCss } from '../../shell/wallpapers';
-import { useNow } from '../bar';
+import { loginScreen, wallpaperNow } from '../login/state';
+import { BigTime } from './BigTime';
 import { KeepsUp, LEVELS, ShaderClock, startLevel } from './motion';
 import { animationPrefs, reducedMotion } from './prefs';
 import { fullSize, Painter } from './shaders';
@@ -21,25 +22,15 @@ import './saver.css';
 export default function Backdrop() {
   const cfg = useShell();
   useEmitter(saver);
-  const { wallpaper } = cfg.theme, id = shaderOf(wallpaper), away = saver.phase !== 'off';
+  useEmitter(loginScreen);
+  const wallpaper = wallpaperNow(cfg), id = shaderOf(wallpaper), away = saver.phase !== 'off';
   return createPortal(
     <div className="backdrop" aria-hidden>
-      {away && saver.drawn !== wallpaper && <div className="backdrop-picture" style={{ background: wallpaperCss(wallpaper) }} />}
-      {id && <Shader id={id} value={wallpaper} moving={saver.phase === 'on'} />}
-      {away && cfg.saver.clock && <Time />}
+      {(away || loginScreen.phase !== 'off') && saver.drawn !== wallpaper && <div className="backdrop-picture" style={{ background: wallpaperCss(wallpaper) }} />}
+      {id && <Shader id={id} value={wallpaper} moving={saver.phase === 'on' || loginScreen.phase === 'on'} />}
+      {away && cfg.saver.clock && <div className="saver-time"><BigTime /></div>}
     </div>,
     document.body,
-  );
-}
-
-function Time() {
-  const now = useNow(1000);
-  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...timeFormat(useShell().theme) });
-  return (
-    <div className="saver-time">
-      <time>{time}</time>
-      <span>{now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</span>
-    </div>
   );
 }
 

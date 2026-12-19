@@ -133,3 +133,46 @@ def test_handing_the_login_to_another_address(webde):
     assert reply.status == 303 and link.startswith(f"https://{there}/login?t="), f"a link to the other address: {link}"
     cookie = webde.log_in(link, host=there)
     assert webde.login_state(cookie, host=there) == "ok"
+
+
+def test_a_locked_device_gets_the_login_screens_look_and_no_more(own_webde, tmp_path):
+    webde = own_webde
+    svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'/>"
+    mine, other = tmp_path / "my picture.svg", tmp_path / "other.svg"
+    mine.write_text(svg)
+    other.write_text(svg)
+
+    def url(path):
+        return f"/api/wallpaper?path={urllib.parse.quote(str(path), safe='')}"
+
+    def save(settings):
+        assert webde.request("PUT", "/api/shell", settings, cookie=webde.owner).status == 200
+
+    settings = {
+        "theme": {"wallpaper": url(mine), "wallpapers": [{"name": "Private", "value": url(other)}], "accent": "#ff6b9a"},
+        "pinned": [{"id": "p", "name": "Private", "cmd": "private", "icon": ""}],
+        "login": {"greeting": "Hello"},
+    }
+    save(settings)
+    phone = pair(webde, "Phone")
+    change_password(webde, PASSWORD, NEW_PASSWORD)  # which locks it
+    asked = {"cookie": phone, "headers": REMOTE}
+
+    look = webde.get("/api/login-screen", **asked)
+    assert look.status == 200, look
+    # (The light mode is the system's, from the harness's defaults file.)
+    assert look.body == {"theme": {"mode": "light", "wallpaper": url(mine), "accent": "#ff6b9a"}, "login": {"greeting": "Hello"}}
+    assert webde.get(url(mine) + "&size=1920", **asked).status == 200, "its picture"
+    for refused in [url(other), "/api/wallpaper", "/api/wallpapers", "/api/shell"]:
+        reply = webde.get(refused, **asked)
+        assert (reply.status, reply.body.get("error")) == (401, "locked"), refused
+
+    # A wallpaper of its own: the desktop's isn't told any more.
+    save(settings | {"login": {"wallpaper": url(other)}})
+    assert webde.get("/api/login-screen", **asked).body == {"theme": {"mode": "light", "accent": "#ff6b9a"}, "login": {"wallpaper": url(other)}}
+    assert webde.get(url(other), **asked).status == 200
+    assert webde.get(url(mine), **asked).status == 401
+
+    for path in ["/api/login-screen", url(other)]:
+        reply = webde.get(path, headers=REMOTE)
+        assert (reply.status, reply.body["error"]) == (401, "login"), "a device that isn't paired gets none of it"

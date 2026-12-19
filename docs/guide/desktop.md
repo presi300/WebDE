@@ -174,12 +174,13 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
     Each browser gets it scaled down to its screen. JPEG XL needs an FFmpeg built with it.
   - *Add a link or colour*: a picture's URL, a colour, or any CSS background.
 - **Animated wallpapers** (Tides, Northern lights): drawn by the browser, so nothing is streamed. They
-  move as the [screensaver](#screensaver) and stand still while you work. **Animate the wallpaper**
+  move as the [screensaver](#screensaver) and on the [login screen](#login-screen), and stand still while you work. **Animate the wallpaper**
   is this browser's own choice: *Automatic* keeps them still on a device too slow for them, *On*
   always moves them, *Off* never. Both use fewer pixels where the full size is too much. **Speed on
   this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture
   in a browser without WebGL.
 - **Screensaver:** when it starts, and whether it shows the time.
+- **Login screen:** its wallpaper, the time and the greeting ([below](#login-screen)).
 - **Windows:** corner radius, the title bar buttons' side and look, title alignment, and what
   double-clicking a title bar does.
 - **Translucent panels.** Off: the whole shell is drawn solid, for browsers that draw slowly.
@@ -198,6 +199,16 @@ It doesn't start while an app keeps the screen on (a video), records sound or us
 call), or fills the screen (a game), nor while you use WebDE in another tab of the same browser. The
 windows aren't streamed meanwhile; sound goes on. It doesn't lock WebDE: devices lock as set in
 [Devices & sign-in](logging-in.md).
+
+## Login screen
+
+A paired device that's [locked](logging-in.md#the-password) shows the login screen: the desktop's
+wallpaper or another of the saved ones, the time, a greeting and the password. Settings → Appearance
+→ Login screen changes them, for all devices, and shows a preview. The desktop appears without a
+reload, and an animated wallpaper slows to a stop behind it.
+
+Until it's unlocked, a device gets from the server only how this screen looks and its picture. A
+device that isn't paired gets nothing of it: it shows the plain pairing screen.
 
 ## Fonts and cursors
 

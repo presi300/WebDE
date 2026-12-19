@@ -1,18 +1,21 @@
-// Entry point of the page: browser-wide input handling, then the login or
-// lock screen, or the desktop once logged in.
+// Entry point of the page: browser-wide input handling, then the pairing or
+// login screen, or the desktop once logged in.
 
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing } from '@webde/client';
+import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { installed, keepShellFiles } from './shell/installed';
 import { Unreachable } from './components/login/Unreachable';
-import { LockScreen, LoginScreen } from './components/login/Devices';
+import { PairingScreen, SetupScreen } from './components/login/Devices';
+import { LoginHost } from './components/login/Login';
+import { loginScreen } from './components/login/state';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
+import { BackdropHost } from './components/saver/BackdropHost';
 import { installSaver, saver } from './components/saver/state';
 import { OwnTab } from './components/windows/OwnTab';
 import { isSharePage, SharePage } from './components/share/Share';
@@ -70,26 +73,52 @@ if (!window.isSecureContext) {
 const root = createRoot(document.getElementById('root')!);
 if (location.hash === '#gallery') import('./Gallery').then(({ Gallery }) => root.render(<Gallery />));
 else api.me().then((me) => {
-  if (me.state !== 'ok') root.render(<LockScreen me={me} />);
-  else {
-    if (me.device.kind === 'kiosk') {
-      reportKioskInput();
-      // Only if this WebDE runs the kiosk's sway: not one that was already
-      // running as a service.
-      api.config().then((c) => { screenshot.realScreen = !!c.kiosk; }, () => {});
-    }
-    if (isSharePage) {
-      shell.load();
-      manager.loadDefaults();
-      root.render(<StrictMode><SharePage name={me.device.name} /></StrictMode>);
-    } else start();
-  }
+  if (me.state === 'ok') { shell.load(); open(me); }
+  else if (me.state === 'setup') root.render(<SetupScreen me={me} />);
+  else logIn(me);
 }, (e) => {
-  if (e instanceof LoginNeeded) root.render(<LoginScreen local={e.local} services={e.services} origins={e.origins} />);
+  if (e instanceof LoginNeeded) root.render(<PairingScreen local={e.local} services={e.services} origins={e.origins} />);
   // (fetch's own error: no answer at all.)
   else if (e instanceof TypeError) root.render(<Unreachable />);
-  else start();
+  else { shell.load(); start(); }
 });
+
+/** A page with a desktop (not the one that shares this device). */
+const desktop = !ownTab && !isSharePage;
+
+/** The login screen, then what's behind it, without a reload: the picture
+ * goes on from one to the other. */
+async function logIn(me: Me) {
+  await shell.loadLogin();
+  loginScreen.show();
+  if (desktop) saver.watch();
+  const onUnlocked = async () => {
+    // (The settings first: the desktop would show with the old ones.)
+    await shell.load();
+    open(me);
+    loginScreen.leave();
+  };
+  show(null, <LoginHost me={me} onUnlocked={onUnlocked} />);
+}
+
+/** Draw `what`; behind it the wallpaper, and the login screen over it. */
+function show(what: ReactNode, login = <LoginHost />) {
+  root.render(<StrictMode>{what}{login}<BackdropHost desktop={desktop && what !== null} /></StrictMode>);
+}
+
+/** The desktop, a window's own tab or the page that shares this device. */
+function open(me: Me) {
+  if (me.device.kind === 'kiosk') {
+    reportKioskInput();
+    // Only if this WebDE runs the kiosk's sway: not one that was already
+    // running as a service.
+    api.config().then((c) => { screenshot.realScreen = !!c.kiosk; }, () => {});
+  }
+  if (isSharePage) {
+    manager.loadDefaults();
+    show(<SharePage name={me.device.name} />);
+  } else start();
+}
 
 /** The kiosk locks when left idle: tell WebDE about input now and then. */
 function reportKioskInput() {
@@ -106,12 +135,10 @@ function reportKioskInput() {
 }
 
 function start() {
-  shell.load();
   manager.init();
-  if (!ownTab) keepStills();
-  root.render(
-    <StrictMode>
-      {ownTab ? <OwnTab /> : <App />}
-    </StrictMode>,
-  );
+  if (!ownTab) {
+    keepStills();
+    saver.watch();
+  }
+  show(ownTab ? <OwnTab /> : <App />);
 }

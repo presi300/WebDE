@@ -513,6 +513,10 @@ export const api = {
   shell: (id?: string) => call<{ defaults: Record<string, unknown>; user: Record<string, unknown> }>('GET', shellPath(id)),
   /** Your changes to a shell's settings: only what differs from the defaults. */
   saveShell: (changes: Record<string, unknown>, id?: string) => call('PUT', shellPath(id), changes),
+  /** What a locked device may know of the default shell's settings, for its
+   * login screen: `login`, and some of `theme`. Only what's set: not the
+   * shell's built-in defaults. */
+  loginScreen: () => call<Record<string, unknown>>('GET', 'login-screen'),
   apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
   /** The wallpapers installed on the server (`wallpaperUrl` shows one). */
   wallpapers: () => call<{ name: string; path: string }[]>('GET', 'wallpapers'),

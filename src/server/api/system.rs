@@ -3,7 +3,7 @@
 //! logging out.
 
 use super::*;
-use crate::login::access::Kind;
+use crate::login::access::{Kind, State};
 
 /// Page errors logged per `CLIENT_LOG_WINDOW`, from all tabs (a loop of
 /// errors would otherwise fill the log).
@@ -107,6 +107,45 @@ fn shell_path(server: &Server, id: Option<&str>) -> PathBuf {
     })
 }
 
+/// What of the default shell's settings a locked device gets, for its login
+/// screen: `login`, and these of `theme`. Nothing else: it hasn't given the
+/// password.
+const LOGIN_THEME: [&str; 8] = ["accent", "animations", "clock", "fontFamily", "fontSize", "mode", "radius", "wallpaper"];
+
+/// The login screen's look, from the default shell's settings (the system's
+/// and yours; the page has the built-in defaults).
+fn login_look(server: &Server) -> Value {
+    let mut all = Layers::load_system(&server.cli).map(|l| l.shell_defaults(None)).unwrap_or_else(|_| json!({}));
+    let user = std::fs::read(shell_path(server, None)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    if let Some(user) = user.filter(Value::is_object) {
+        settings::merge(&mut all, &user);
+    }
+    let mut look = json!({"theme": {}, "login": {}});
+    for key in LOGIN_THEME {
+        if let Some(v) = settings::get(&all, "theme").and_then(|t| t.get(key)) {
+            look["theme"][key] = v.clone();
+        }
+    }
+    if let Some(login) = all.get("login").filter(|l| l.is_object()) {
+        look["login"] = login.clone();
+    }
+    // One of its own: then the desktop's is nobody's business.
+    if look["login"]["wallpaper"].as_str().is_some_and(|w| !w.is_empty())
+        && let Some(theme) = look["theme"].as_object_mut()
+    {
+        theme.remove("wallpaper");
+    }
+    look
+}
+
+/// The file the login screen's wallpaper is, if it's a picture on the server.
+fn login_picture(server: &Server) -> Option<PathBuf> {
+    let look = login_look(server);
+    let own = look["login"]["wallpaper"].as_str().filter(|w| !w.is_empty());
+    let query = own.or(look["theme"]["wallpaper"].as_str())?.strip_prefix("/api/wallpaper?")?;
+    param(query, "path").map(PathBuf::from)
+}
+
 pub(super) fn apps_cached() -> Vec<icons::App> {
     static CACHE: Mutex<Option<(Instant, Vec<icons::App>)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap();
@@ -137,6 +176,10 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // Any picture on the server: the file dialog chooses among all files.
         ("GET", ["wallpaper"]) => {
             let path = PathBuf::from(param(&req.query, "path").unwrap_or_default());
+            // A locked device: the login screen's only.
+            if ctx.state != State::Ok && login_picture(server).as_ref() != Some(&path) {
+                return json_response(stream, "401 Unauthorized", &json!({"error": ctx.state}));
+            }
             let size = param(&req.query, "size").and_then(|s| s.parse().ok()).unwrap_or(u32::MAX);
             match crate::server::wallpapers::picture(&path, size) {
                 Ok((mime, data)) => respond(stream, "200 OK", mime, &data, &[("Cache-Control", WALLPAPER_CACHE), ("Content-Security-Policy", WALLPAPER_CSP)]),
@@ -292,6 +335,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e})),
             }
         }
+        // How the login screen looks (a locked device may ask, too).
+        ("GET", ["login-screen"]) => json_response(stream, "200 OK", &login_look(server)),
         // A shell's system defaults, and your changes (shell.json for the
         // default shell, shell-<id>.json for others). The page has the
         // built-in defaults, merges the three and saves only what differs.
