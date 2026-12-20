@@ -11,12 +11,12 @@ import { createPortal } from 'react-dom';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { useShell } from '../../shell/config';
-import { shaderOf, wallpaperCss } from '../../shell/wallpapers';
+import { shaderOf, speedOf, wallpaperCss } from '../../shell/wallpapers';
 import { loginScreen, wallpaperNow } from '../login/state';
 import { BigTime } from './BigTime';
-import { hopeless, KeepsUp, LEVELS, restSize, ShaderClock, startLevel } from './motion';
+import { framesDue, FRAME_RATE, hopeless, KeepsUp, LEVELS, restSize, ShaderClock, startLevel } from './motion';
 import { animationPrefs, reducedMotion } from './prefs';
-import { fullSize, Painter, PICTURE_TIME } from './shaders';
+import { fullSize, Painter, paceOf, PICTURE_TIME } from './shaders';
 import { sources } from './sources';
 import { saver } from './state';
 import './saver.css';
@@ -32,14 +32,14 @@ export default function Backdrop() {
   return createPortal(
     <div className="backdrop" aria-hidden>
       {(away || loginScreen.phase !== 'off') && saver.drawn !== wallpaper && <div className="backdrop-picture" style={{ background: wallpaperCss(wallpaper) }} />}
-      {id && <Shader id={id} value={wallpaper} moving={saver.phase === 'on' || loginScreen.phase === 'on' || choosing} />}
+      {id && <Shader id={id} value={wallpaper} speed={speedOf(cfg.theme.wallpapers, wallpaper)} moving={saver.phase === 'on' || saver.peeking || loginScreen.phase === 'on' || choosing} />}
       {away && cfg.saver.clock && <div className="saver-time"><BigTime /></div>}
     </div>,
     document.body,
   );
 }
 
-function Shader({ id, value, moving }: { id: string; value: string; moving: boolean }) {
+function Shader({ id, value, speed, moving }: { id: string; value: string; speed: number; moving: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<Player | null>(null);
   useEmitter(saver);
@@ -50,6 +50,7 @@ function Shader({ id, value, moving }: { id: string; value: string; moving: bool
     return () => p.stop();
   }, []);
   useEffect(() => player.current?.show(id, value), [id, value, sources.key(id), sources.get(id)?.rest, animationPrefs.isUnsafe(id)]);
+  useEffect(() => player.current?.pace(paceOf(id) * speed), [id, speed]);
   useEffect(() => { player.current?.move(moving); }, [moving]);
   // (Until this one can be drawn, the last one's picture is still on it.)
   return <canvas ref={canvas} className="backdrop-shader" style={{ visibility: saver.drawn === value ? 'visible' : 'hidden' }} />;
@@ -78,6 +79,8 @@ class Player {
   private frame = 0;
   private at = 0;
   private drawnAt = 0;
+  /** The time of the last frame of one that goes on from frame to frame. */
+  private reached = 0;
   private keepsUp = new KeepsUp();
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -106,6 +109,8 @@ class Player {
     if (this.frame) animationPrefs.stopped(this.id);
   };
   private resized = () => { if (!this.frame) this.draw(true); };
+
+  pace(pace: number) { this.clock.pace = pace; }
 
   show(id: string, value: string) {
     [this.id, this.value] = [id, value];
@@ -156,6 +161,7 @@ class Player {
     this.keepsUp = new KeepsUp();
     if (this.frame) return;
     this.at = performance.now();
+    this.reached = this.clock.time;
     this.frame = requestAnimationFrame(this.tick);
   }
 
@@ -168,7 +174,8 @@ class Player {
       else if (animationPrefs.animate === 'auto') this.wanted = false;
     }
     if (this.clock.step(dt / 1000, this.wanted) && this.painter) {
-      if (now - this.drawnAt >= FRAME) { this.drawnAt = now; this.draw(false); }
+      if (sources.grows(this.id)) this.goOn();
+      else if (now - this.drawnAt >= FRAME) { this.drawnAt = now; this.draw(false); }
       this.frame = requestAnimationFrame(this.tick);
       return;
     }
@@ -183,6 +190,16 @@ class Player {
     }
   };
 
+  /** The next frames of one that goes on from its last: by its own time, so
+   * that those that count frames get slower and faster, too. */
+  private goOn() {
+    const n = framesDue(this.clock.time - this.reached);
+    if (!n) return;
+    for (let i = 1; i <= n; i++) this.draw(false, this.reached + i / FRAME_RATE);
+    // (What it can't catch up with is left out.)
+    this.reached = Math.max(this.reached + n / FRAME_RATE, this.clock.time - 1 / FRAME_RATE);
+  }
+
   /** Keep what's drawn now over what's drawn next, until it's told to fade. */
   private freeze(): () => void {
     const { canvas } = this, last = document.createElement('canvas');
@@ -193,11 +210,11 @@ class Player {
   }
 
   /** `rest`: it stays like this, so it's worth all its pixels. */
-  private draw(rest: boolean) {
+  private draw(rest: boolean, time = this.clock.time) {
     if (!this.painter || !this.id || !animationPrefs.usable(this.id)) return;
     const k = rest ? restSize(animationPrefs.speed(this.id) ?? 0) : LEVELS[this.level];
     try {
-      this.painter.draw(this.id, this.clock.time, ...this.size(k));
+      this.painter.draw(this.id, time, ...this.size(k));
     } catch (e) {
       console.warn(e);
       this.painter = null;

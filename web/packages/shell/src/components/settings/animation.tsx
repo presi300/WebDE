@@ -3,9 +3,9 @@
 
 import { useState } from 'react';
 import { useEmitter } from '@webde/client/react';
-import { Button, Select, Tabs, TextField } from '../../kit';
+import { Button, Select, Slider, Tabs, TextField } from '../../kit';
 import { useShell } from '../../shell/config';
-import { shaderOf, withCurrent } from '../../shell/wallpapers';
+import { shaderOf, SPEEDS, speedOf, withCurrent } from '../../shell/wallpapers';
 import { loginScreen } from '../login/state';
 import { animationPrefs, reducedMotion, type Animate } from '../saver/prefs';
 import { ShaderMistake } from '../saver/shaders';
@@ -20,6 +20,19 @@ const ANIMATE: Options<Animate> = [['auto', 'Automatic'], ['on', 'On'], ['off', 
 function AnimateHere() {
   useEmitter(animationPrefs);
   return <Tabs label={useLabel()} value={animationPrefs.animate} options={ANIMATE.map(([value, label]) => ({ value, label }))} onChange={(v) => animationPrefs.set(v)} />;
+}
+
+/** How fast the wallpaper in use moves. It does for a moment when that's
+ * changed, to see it. */
+function Pace() {
+  const t = useShell().theme, label = useLabel();
+  if (!shaderOf(t.wallpaper)) return <span className="k-weak">The wallpaper in use isn’t animated.</span>;
+  return (
+    <Slider value={speedOf(t.wallpapers, t.wallpaper)} min={SPEEDS.min} max={SPEEDS.max} step={0.1} label={label} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => {
+      setShell(({ theme }) => { theme.wallpapers = theme.wallpapers.map((w) => (w.value === theme.wallpaper ? { ...w, speed: v === 1 ? undefined : v } : w)); });
+      saver.peek();
+    }} />
+  );
 }
 
 /** What the test found for the wallpaper in use, and what comes of it. */
@@ -86,6 +99,11 @@ export const animation: SettingDef[] = [
     id: 'wallpaper.animate', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Animate the wallpaper',
     description: 'It moves as the screensaver, on the login screen and while you choose a session, and stands still while you work. Automatic keeps it still on devices too slow for it.',
     words: 'motion shader live performance battery gpu', choices: ANIMATE.map(([, l]) => l), Control: AnimateHere,
+  },
+  {
+    id: 'wallpaper.pace', section: 'appearance', group: 'Animated wallpapers', scope: 'shell', label: 'How fast it moves',
+    description: 'The wallpaper in use, on all your devices; each keeps its own. 1× is as it was made.',
+    words: 'speed slow down slower faster animation motion', Control: Pace,
   },
   {
     id: 'wallpaper.speed', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Speed on this device', layout: 'stacked',

@@ -136,6 +136,12 @@ fn login_look(server: &Server) -> Value {
     {
         theme.remove("wallpaper");
     }
+    // How fast an animated one moves is kept in the list of them: that one's.
+    let shown = [&look["login"]["wallpaper"], &look["theme"]["wallpaper"]].into_iter().find_map(|w| w.as_str().filter(|w| !w.is_empty())).map(String::from);
+    let list = settings::get(&all, "theme").and_then(|t| t.get("wallpapers")?.as_array());
+    if let Some(one) = list.into_iter().flatten().find(|w| shown.is_some() && w["value"].as_str() == shown.as_deref() && w["speed"].is_number()) {
+        look["theme"]["wallpapers"] = json!([{"name": "", "value": one["value"], "speed": one["speed"]}]);
+    }
     look
 }
 

@@ -8,7 +8,7 @@ import { CodeXml, FolderOpen, Image as ImageIcon, Link, TriangleAlert } from 'lu
 import { api, toasts, wallpaperUrl, type FileDialogReq } from '@webde/client';
 import { Button, Dialog, EmptyState, OptionCards, TextField, type CardOption } from '../../kit';
 import { useShell } from '../../shell/config';
-import { BUILT_IN, ownFile, ownShader, shaderOf, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
+import { BUILT_IN, ownFile, ownShader, shaderOf, speedOf, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
 import { FileDialog } from '../dialogs/FileDialog';
 import { openShader } from '../WebApps';
 import { ShaderPicture } from '../saver/ShaderPicture';
@@ -23,9 +23,9 @@ const add = (w: SavedWallpaper) => setShell(({ theme }) => {
   theme.wallpaper = w.value;
 });
 
-const picture = (value: string) => {
+const picture = (value: string, speed?: number) => {
   const shader = shaderOf(value);
-  return shader ? <ShaderPicture id={shader} value={value} className="set-wallpaper" lively /> : <span className="set-wallpaper" style={{ background: wallpaperCss(value, true) }} />;
+  return shader ? <ShaderPicture id={shader} value={value} className="set-wallpaper" lively speed={speed} /> : <span className="set-wallpaper" style={{ background: wallpaperCss(value, true) }} />;
 };
 const isOwn = (value: string) => ownFile(shaderOf(value) ?? '') !== null;
 const description = (value: string) => (isOwn(value) ? 'Your shader' : shaderOf(value) ? 'Animated' : undefined);
@@ -37,7 +37,7 @@ export function Wallpaper() {
   return (
     <div className="set-stack">
       <OptionCards value={t.wallpaper} minWidth={112} label={useLabel()}
-        options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, description: description(w.value), preview: picture(w.value), editable: isOwn(w.value) }))}
+        options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, description: description(w.value), preview: picture(w.value, speedOf(t.wallpapers, w.value)), editable: isOwn(w.value) }))}
         onEdit={(v) => openShader(t.wallpapers.find((w) => w.value === v))}
         onChange={(v) => setShell((c) => { c.theme.wallpaper = v; })}
         onRemove={(v) => setShell((c) => {

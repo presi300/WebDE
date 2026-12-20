@@ -6,12 +6,12 @@ import { useEmitter } from '@webde/client/react';
 import { wallpaperCss } from '../../shell/wallpapers';
 import { weight } from './motion';
 import { animationPrefs, reducedMotion } from './prefs';
-import { drawPicture, drawStill, PICTURE_TIME } from './shaders';
+import { drawPicture, drawStill, paceOf, PICTURE_TIME } from './shaders';
 import { sources } from './sources';
 
 const WIDTH = 320, HEIGHT = 180;
 
-export function ShaderPicture({ id, value, className, lively }: { id: string; value: string; className?: string; lively?: boolean }) {
+export function ShaderPicture({ id, value, className, lively, speed = 1 }: { id: string; value: string; className?: string; lively?: boolean; speed?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [drawn, setDrawn] = useState(true);
   useEmitter(sources);
@@ -30,7 +30,7 @@ export function ShaderPicture({ id, value, className, lively }: { id: string; va
     if (!canvas || !card) return;
     let frame = 0, time = rest, at = 0;
     const tick = (now: number) => {
-      time += Math.min(0.1, (now - at) / 1000) * 1.5;
+      time += Math.min(0.1, (now - at) / 1000) * paceOf(id) * speed;
       at = now;
       drawPicture(canvas, id, time);
       frame = requestAnimationFrame(tick);
@@ -45,7 +45,7 @@ export function ShaderPicture({ id, value, className, lively }: { id: string; va
     card.addEventListener('pointerenter', enter);
     card.addEventListener('pointerleave', leave);
     return () => { leave(); card.removeEventListener('pointerenter', enter); card.removeEventListener('pointerleave', leave); };
-  }, [id, lively, rest]);
+  }, [id, lively, rest, speed]);
   // (Its plain stand-in shows where the browser can't draw it.)
   return <canvas ref={ref} width={WIDTH} height={HEIGHT} className={className} style={drawn ? undefined : { background: wallpaperCss(value) }} />;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { wallpaperUrl } from '@webde/client';
-import { BUILT_IN, shaderOf, wallpaperCss, wallpaperName, WALLPAPERS, withCurrent, without } from './wallpapers';
+import { BUILT_IN, shaderOf, speedOf, wallpaperCss, wallpaperName, WALLPAPERS, withCurrent, without } from './wallpapers';
 
 const list = [...BUILT_IN];
 
@@ -54,4 +54,9 @@ test('as CSS', () => {
   expect(wallpaperCss('teal')).toBe('teal');
   expect(wallpaperCss('https://example.org/a"b.png')).toContain('url("https://example.org/a%22b.png")');
   expect(wallpaperCss(wallpaperUrl('/a b.png'), true)).toContain('url("/api/wallpaper?path=%2Fa%20b.png&size=480")');
+});
+
+test('how fast one moves', () => {
+  const list = [{ name: 'a', value: 'a', speed: 0.5 }, { name: 'b', value: 'b' }, { name: 'c', value: 'c', speed: 99 }, { name: 'd', value: 'd', speed: -1 }];
+  expect(['a', 'b', 'c', 'd', 'gone'].map((v) => speedOf(list, v))).toEqual([0.5, 1, 2, 1, 1]);
 });

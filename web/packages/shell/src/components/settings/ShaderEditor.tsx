@@ -65,7 +65,7 @@ async function freeName(file: string, taken: (file: string) => Promise<boolean> 
 
 /** Use a new one, or give one that's there its name. */
 const keep = (w: SavedWallpaper, isNew: boolean) => setShell(({ theme }) => {
-  if (theme.wallpapers.some((x) => x.value === w.value)) theme.wallpapers = theme.wallpapers.map((x) => (x.value === w.value ? w : x));
+  if (theme.wallpapers.some((x) => x.value === w.value)) theme.wallpapers = theme.wallpapers.map((x) => (x.value === w.value ? { ...x, ...w } : x));
   else theme.wallpapers = [...theme.wallpapers, w];
   if (isNew) theme.wallpaper = w.value;
 });

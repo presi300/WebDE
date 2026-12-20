@@ -178,7 +178,10 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
   move as the [screensaver](#screensaver), on the [login screen](#login-screen) and while you choose a
   session, and stand still while you work. **Animate the wallpaper**
   is this browser's own choice: *Automatic* keeps them still on a device too slow for them, *On*
-  always moves them, *Off* never. Both use fewer pixels where the full size is too much. **Speed on
+  always moves them, *Off* never. Both use fewer pixels where the full size is too much. **How fast it moves**
+  is kept for each wallpaper, on all your devices, from a tenth of its usual speed to twice that; the
+  wallpaper moves for a few seconds to show it. (Shaders that go on from their own last frame get choppy
+  when they're very slow.) **Speed on
   this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture
   in a browser without WebGL.
 - **Screensaver:** when it starts, and whether it shows the time.

@@ -8,14 +8,17 @@
 import { ownFile } from '../../shell/wallpapers';
 import type { Channel, Plan } from './files';
 import { firstMistake, INPUTS, notGiven, program as complete, refusal, type Input, type Problem } from './glsl';
+import { FRAME_RATE } from './motion';
 import { sources } from './sources';
 
 /** A frame isn't drawn at more than this many pixels per CSS pixel. */
 const MAX_DPR = 2;
 /** The time a picture of one is taken at. */
 export const PICTURE_TIME = 24;
-/** What shaders that ask are told, a second. */
-const FRAME_RATE = 30;
+/** The built-in ones' time runs this much faster than the clock; the user's
+ * own go as they were made to. */
+const BUILT_IN_PACE = 1.5;
+export const paceOf = (id: string) => (ownFile(id) === null ? BUILT_IN_PACE : 1);
 
 const NOISE = `
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}

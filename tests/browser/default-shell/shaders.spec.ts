@@ -338,3 +338,32 @@ test.describe('the editor is a window', () => {
     await expect(dialog(page), 'nothing to lose').toBeHidden();
   });
 });
+
+test('how fast it moves is kept for each', async ({ desktop, page, webde: server }) => {
+  await added(desktop, page);
+  const pace = desktop.settings.setting('wallpaper.pace').getByRole('slider');
+  const before = await red(page);
+  await pace.fill('0.1');
+  // (It moves to show the change. The red's back at 0 every ten seconds.)
+  await expect.poll(async () => Math.abs(await red(page) - before), { timeout: 10_000 }).toBeGreaterThan(1);
+  await expect.poll(() => JSON.parse(server.read('config/shell.json') ?? '').theme.wallpapers.find((w: { value: string }) => w.value === VALUE).speed).toBe(0.1);
+  await expect.poll(() => page.evaluate(() => (webde.saver as unknown as { peeking: boolean }).peeking), { timeout: 10_000 }).toBe(false);
+
+  await desktop.settings.setting('wallpaper.animate').getByText('On', { exact: true }).click();
+  const moved = async () => {
+    const from = await red(page);
+    await page.evaluate(() => webde.saver.start());
+    await page.waitForTimeout(3000);
+    const by = (await red(page) - from + 256) % 256;
+    await page.mouse.click(5, 400);
+    return by;
+  };
+  expect(await moved(), 'slowly').toBeLessThan(15);
+  await desktop.settings.card('theme.wallpaper', 'dusk').click();
+  await expect(desktop.settings.setting('wallpaper.pace')).toContainText('isn’t animated');
+  await desktop.settings.card('theme.wallpaper', VALUE).click();
+  await expect(pace).toHaveValue('0.1');
+  await pace.fill('1');
+  await expect.poll(() => page.evaluate(() => (webde.saver as unknown as { peeking: boolean }).peeking), { timeout: 10_000 }).toBe(false);
+  expect(await moved(), 'as it was made').toBeGreaterThan(25);
+});

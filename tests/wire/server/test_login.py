@@ -174,6 +174,12 @@ def test_a_locked_device_gets_the_login_screens_look_and_no_more(own_webde, tmp_
     assert webde.get(url(other), **asked).status == 200
     assert webde.get(url(mine), **asked).status == 401
 
+    # An animated one's speed, without its name.
+    tides = {"value": "shader:tides", "speed": 0.5}
+    save({"theme": {"wallpaper": "shader:tides", "wallpapers": [{"name": "Private"} | tides, {"name": "Other", "value": "dusk", "speed": 2}]}})
+    assert webde.get("/api/login-screen", **asked).body["theme"]["wallpapers"] == [{"name": ""} | tides]
+    save(settings | {"login": {"wallpaper": url(other)}})
+
     for path in ["/api/login-screen", url(other)]:
         reply = webde.get(path, headers=REMOTE)
         assert (reply.status, reply.body["error"]) == (401, "login"), "a device that isn't paired gets none of it"

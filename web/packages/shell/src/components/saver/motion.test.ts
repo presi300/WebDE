@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { KeepsUp, LEVELS, ShaderClock, startLevel, weight } from './motion';
+import { framesDue, KeepsUp, LEVELS, ShaderClock, startLevel, weight } from './motion';
 
 const run = (c: ShaderClock, seconds: number, moving: boolean) => {
   let going = true;
@@ -46,4 +46,13 @@ test('notices a device that doesn’t keep up, not a tab that was hidden', () =>
   expect(said(fast, 17)).toBe(false);
   expect(said(fast, 34)).toBe(false);
   expect(said(fast, 5000)).toBe(false);
+});
+
+test('slower and faster', () => {
+  const slow = new ShaderClock(0), usual = new ShaderClock(0);
+  slow.pace = 0.5;
+  run(slow, 8, true);
+  run(usual, 8, true);
+  expect(slow.time / usual.time).toBeCloseTo(0.5);
+  expect([0.01, 1 / 30 - 0.002, 1 / 30, 2 / 30, 5].map(framesDue)).toEqual([0, 1, 1, 2, 3]);
 });

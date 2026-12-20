@@ -25,6 +25,9 @@ const WHEEL_PAUSE = 300;
 /** Other tabs hear that the user is here at most this often, in ms. */
 const TELL_EVERY = 5000;
 
+/** The wallpaper moves for this long to show how fast it is, in ms. */
+const PEEK = 4000;
+
 /** What it shows, and the wallpaper's shader. */
 export const loadBackdrop = () => import('./Backdrop');
 
@@ -34,6 +37,9 @@ class Saver extends Emitter {
   /** The shader that's drawn behind the desktop now (a wallpaper's value):
    * until then its place has a plain picture. */
   drawn: string | null = null;
+  /** The wallpaper moves behind the desktop, to see how that looks. */
+  peeking = false;
+  private peekTimer = 0;
   /** When the user last did something, here or in another tab. */
   private last = Date.now();
   private since = 0;
@@ -42,6 +48,14 @@ class Saver extends Emitter {
   setDrawn(value: string | null) {
     if (value === this.drawn) return;
     this.drawn = value;
+    this.changed();
+  }
+
+  peek() {
+    clearTimeout(this.peekTimer);
+    this.peekTimer = window.setTimeout(() => { this.peeking = false; this.changed(); }, PEEK);
+    if (this.peeking) return;
+    this.peeking = true;
     this.changed();
   }
 

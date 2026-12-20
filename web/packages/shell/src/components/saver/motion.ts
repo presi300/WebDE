@@ -6,8 +6,6 @@ const SPEEDS_UP = 1.1;
 const SLOWS_DOWN = 0.75;
 /** Slower than this is standing still. */
 const STILL = 0.004;
-/** The shader's time runs this much faster than the clock. */
-const PACE = 1.5;
 /** A gap between frames counts as this much at most, in seconds (the tab was
  * hidden, the computer asleep). */
 const MAX_GAP = 0.1;
@@ -16,6 +14,8 @@ const MAX_GAP = 0.1;
  * whatever picture it has reached. */
 export class ShaderClock {
   speed = 0;
+  /** How much faster than the clock on the wall it runs, once it's going. */
+  pace = 1;
   constructor(public time: number) {}
 
   /** `dt` seconds later. Whether it's (still) moving. */
@@ -24,10 +24,21 @@ export class ShaderClock {
     const d = Math.min(MAX_GAP, Math.max(0, dt));
     this.speed += (target - this.speed) * (1 - Math.exp(-d / (moving ? SPEEDS_UP : SLOWS_DOWN)));
     if (!moving && this.speed < STILL) this.speed = 0;
-    this.time += d * this.speed * PACE;
+    this.time += d * this.speed * this.pace;
     return moving || this.speed > 0;
   }
 }
+
+/** Shaders that go on from their last frame are made for this many frames a
+ * second of their time: some count frames instead of looking at the clock. */
+export const FRAME_RATE = 30;
+/** More frames than this at once only make a slow device slower. */
+const MAX_AT_ONCE = 3;
+
+/** How many frames one of those is to draw, once `seconds` of its time have
+ * gone by since the last: none yet when it's slowed down, several when it's
+ * fast. */
+export const framesDue = (seconds: number) => Math.min(MAX_AT_ONCE, Math.floor(seconds * FRAME_RATE + 0.1)); // (screens aren't exact)
 
 /** How a frame's time at the screen's full size feels, in ms. */
 const LIGHT = 4, FINE = 12;

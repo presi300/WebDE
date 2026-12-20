@@ -9,7 +9,21 @@
 import { WALLPAPER_URL } from '@webde/client';
 
 /** One in the saved list (Settings → Appearance). */
-export interface SavedWallpaper { name: string; value: string }
+export interface SavedWallpaper {
+  name: string;
+  value: string;
+  /** An animated one: how fast it moves (1, the default: as it was made). */
+  speed?: number;
+}
+
+/** The slowest and the fastest an animated one can be set to. */
+export const SPEEDS = { min: 0.1, max: 2 };
+
+/** How fast a wallpaper of the list moves. */
+export function speedOf(list: readonly SavedWallpaper[], value: string): number {
+  const speed = Number(list.find((w) => w.value === value)?.speed ?? 1);
+  return speed > 0 ? Math.min(SPEEDS.max, Math.max(SPEEDS.min, speed)) : 1;
+}
 
 export const WALLPAPERS: Record<string, string> = {
   aurora: 'radial-gradient(circle at 20% 25%, #3a2d6b 0, transparent 45%), radial-gradient(circle at 80% 70%, #1d4d63 0, transparent 50%), #16161d',
