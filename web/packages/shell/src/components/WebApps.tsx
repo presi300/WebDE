@@ -1,12 +1,14 @@
-// Shell apps shown in windows: Settings, the system monitor and the
-// screenshot editor (each loaded on first use).
+// Shell apps shown in windows: Settings, the system monitor, and the
+// editors for screenshots and shaders (each loaded on first use).
 
 import { lazy, Suspense } from 'react';
 import { manager, toasts, type Session, type Win } from '@webde/client';
+import type { SavedWallpaper } from '../shell/wallpapers';
 
 const Settings = lazy(() => import('./settings/Settings'));
 const Monitor = lazy(() => import('./monitor/Monitor'));
 const ScreenshotEditor = lazy(() => import('./screenshot/Editor'));
+const ShaderEditor = lazy(() => import('./settings/ShaderEditor'));
 
 /** Open Settings in the session in front: at a section, or at one
  * setting (by its id in the settings list; its section is found). */
@@ -26,11 +28,22 @@ export function openMonitor() {
   s.openWeb('monitor', 'System Monitor', { w: 980, h: 660 });
 }
 
+/** Open the editor for a shader (a wallpaper): a new one, or `edit`. Each has
+ * a window of its own, brought forward if it's open. */
+export function openShader(edit?: SavedWallpaper) {
+  const s = manager.active;
+  if (!s) { toasts.show('Open a session first.'); return; }
+  const open = [...s.wins.values()].find((w) => w.web?.app === 'shader' && (w.web.props?.edit as SavedWallpaper | undefined)?.value === edit?.value);
+  if (open) s.focus(open.id);
+  else s.openWeb('shader', edit ? `Edit ${edit.name}` : 'Add a shader', { w: 920, h: 640 }, edit && { edit }, { another: true });
+}
+
 export function WebApp({ s, w }: { s: Session; w: Win }) {
   switch (w.web?.app) {
     case 'settings': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Settings s={s} w={w} /></Suspense>;
     case 'monitor': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Monitor /></Suspense>;
     case 'screenshot': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><ScreenshotEditor s={s} w={w} /></Suspense>;
+    case 'shader': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><ShaderEditor s={s} w={w} /></Suspense>;
     default: return null;
   }
 }

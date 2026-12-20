@@ -2,7 +2,7 @@
 // shell windows like Settings), plus popups and X11 menus.
 
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
-import {
+import { CodeXml,
   Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
@@ -68,7 +68,7 @@ export function LayerSurface({ s, w }: { s: Session; w: Win }) {
 }
 
 /** Icons of the shell's own windows. */
-export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon, screenshot: CameraIcon };
+export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon, screenshot: CameraIcon, shader: CodeXml };
 
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];

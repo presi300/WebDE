@@ -202,27 +202,3 @@
 .rs-networks > p { margin: 0 0 var(--space-2); }
 /* Connect and Disconnect take the same room, so the toggles line up. */
 .rs-vpn .set-actions .k-btn:first-child { min-width: 8.5em; justify-content: center; }
-
-/* Adding a shader (ShaderDialog.tsx). */
-.k-dialog.shader-dialog { max-width: 880px; }
-.shader-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: var(--space-5); }
-.shader-column { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.shader-label { display: flex; flex-direction: column; gap: 6px; font-weight: var(--weight-strong); }
-.shader-label > * { font-weight: var(--weight-normal); }
-.shader-label > span[aria-hidden] { font-weight: inherit; }
-.shader-label .k-select, .shader-label .k-field { width: 100%; }
-.shader-dialog .k-code { height: min(330px, 45vh); }
-.shader-says { margin: 0; min-height: 2.8em; overflow-wrap: anywhere; }
-.shader-line { padding: 0; border: 0; background: none; color: inherit; font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
-.shader-line:hover:not(:disabled) { background: none; }
-.shader-speed { font-size: var(--text-sm); }
-.shader-view { position: relative; overflow: hidden; border-radius: var(--radius-sm); background: #0b0b10; }
-.shader-view canvas { display: block; width: 100%; aspect-ratio: 16 / 9; transition: opacity var(--ease); }
-.shader-view.old canvas { opacity: 0.25; }
-.shader-view button, .shader-view button:hover:not(:disabled) { position: absolute; right: var(--space-2); bottom: var(--space-2); background: rgba(10, 10, 16, 0.8); color: #fff; font-size: var(--text-sm); }
-@media (max-width: 700px) {
-  .shader-columns { grid-template-columns: minmax(0, 1fr); }
-  .shader-dialog .k-code { height: 34vh; }
-}
-.shader-input { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
-.shader-input code { font-size: var(--text-sm); }

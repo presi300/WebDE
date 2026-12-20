@@ -2,7 +2,7 @@
 // more: installed on the server, any picture in its files (or uploaded from
 // this device, with the file dialog), by link or colour, or as a shader.
 
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CodeXml, FolderOpen, Image as ImageIcon, Link, TriangleAlert } from 'lucide-react';
 import { api, toasts, wallpaperUrl, type FileDialogReq } from '@webde/client';
@@ -10,12 +10,10 @@ import { Button, Dialog, EmptyState, OptionCards, TextField, type CardOption } f
 import { useShell } from '../../shell/config';
 import { BUILT_IN, ownFile, ownShader, shaderOf, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
 import { FileDialog } from '../dialogs/FileDialog';
+import { openShader } from '../WebApps';
 import { ShaderPicture } from '../saver/ShaderPicture';
 import { setShell, useLabel } from './controls';
 import { useSession } from './state';
-
-// Seldom needed: loaded when it's first opened.
-const ShaderDialog = lazy(() => import('./ShaderDialog'));
 
 const PICTURES = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg', 'gif', 'bmp', 'tif', 'tiff', 'jxl'].map((e) => `*.${e}`);
 
@@ -34,13 +32,13 @@ const description = (value: string) => (isOwn(value) ? 'Your shader' : shaderOf(
 
 export function Wallpaper() {
   const t = useShell().theme;
-  const [adding, setAdding] = useState<'server' | 'file' | 'link' | 'shader' | SavedWallpaper | null>(null);
+  const [adding, setAdding] = useState<'server' | 'file' | 'link' | null>(null);
   const close = () => setAdding(null);
   return (
     <div className="set-stack">
       <OptionCards value={t.wallpaper} minWidth={112} label={useLabel()}
         options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, description: description(w.value), preview: picture(w.value), editable: isOwn(w.value) }))}
-        onEdit={(v) => setAdding(t.wallpapers.find((w) => w.value === v) ?? null)}
+        onEdit={(v) => openShader(t.wallpapers.find((w) => w.value === v))}
         onChange={(v) => setShell((c) => { c.theme.wallpaper = v; })}
         onRemove={(v) => setShell((c) => {
           const left = without(c.theme.wallpapers, c.theme.wallpaper, v);
@@ -50,20 +48,11 @@ export function Wallpaper() {
       <div className="set-actions">
         <Button icon={ImageIcon} onClick={() => setAdding('server')}>Add from the server…</Button>
         <Button icon={Link} onClick={() => setAdding('link')}>Add a link or colour…</Button>
-        <Button icon={CodeXml} onClick={() => setAdding('shader')}>Add a shader…</Button>
+        <Button icon={CodeXml} onClick={() => openShader()}>Add a shader…</Button>
       </div>
       {adding === 'server' && <FromServer saved={t.wallpapers} onClose={close} onBrowse={() => setAdding('file')} />}
       {adding === 'file' && <FromFile onClose={close} />}
       {adding === 'link' && <FromLink onClose={close} />}
-      {adding === 'shader' && <Suspense fallback={null}><ShaderDialog onClose={close} onDone={(w) => { add(w); close(); }} /></Suspense>}
-      {adding && typeof adding === 'object' && (
-        <Suspense fallback={null}>
-          <ShaderDialog edit={adding} onClose={close} onDone={(w) => {
-            setShell(({ theme }) => { theme.wallpapers = theme.wallpapers.map((x) => (x.value === w.value ? w : x)); });
-            close();
-          }} />
-        </Suspense>
-      )}
     </div>
   );
 }

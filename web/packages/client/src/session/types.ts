@@ -98,6 +98,9 @@ export interface Win {
   surface?: Surface;
   /** Web window: which shell app it shows. */
   web?: { app: string; props?: Record<string, unknown> };
+  /** A shell window with unsaved work: asked before it's closed. False: not
+   * now (it asks the user, and closes itself). */
+  mayClose?: () => boolean;
   /** Bumped to ring the bell (shake). */
   bell: number;
   /** Mobile: the size last asked for to fill the screen (fillScreen). */

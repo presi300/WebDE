@@ -1,10 +1,11 @@
-// Settings → Appearance → Wallpaper → Add a shader…: the code of one, what's
-// wrong with it, what it draws with (other files, pictures), how it looks, and
-// how heavy it is on this device. Loaded when it's first opened.
+// The editor for a shader, opened from Settings → Appearance → Wallpaper: the
+// code of one, what's wrong with it, what it draws with (other files,
+// pictures), how it looks, and how heavy it is on this device. A window, so
+// that code can be copied over from others. Loaded when it's first opened.
 
 import { useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
-import { api } from '@webde/client';
+import { api, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, CodeField, Dialog, Select, Slider, TextField, type CodeFieldHandle } from '../../kit';
 import { ownFile, ownShader, shaderOf, type SavedWallpaper } from '../../shell/wallpapers';
@@ -14,7 +15,9 @@ import { hopeless, restSize, weight } from '../saver/motion';
 import { animationPrefs, reducedMotion } from '../saver/prefs';
 import { Painter, PICTURE_TIME, ShaderMistake } from '../saver/shaders';
 import { readPicture, sources, sourceText, type Picture } from '../saver/sources';
+import { setShell } from './controls';
 import { comesOfIt, frameTime, heaviness } from './speed';
+import './shader.css';
 
 /** What's being written, among the sources (no file can be called this).
  * Each change has its own: the last one may still be in its speed test. */
@@ -60,8 +63,16 @@ async function freeName(file: string, taken: (file: string) => Promise<boolean> 
   }
 }
 
-/** `edit`: one that's saved; without: a new one. */
-export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWallpaper; onClose: () => void; onDone: (w: SavedWallpaper) => void }) {
+/** Use a new one, or give one that's there its name. */
+const keep = (w: SavedWallpaper, isNew: boolean) => setShell(({ theme }) => {
+  if (theme.wallpapers.some((x) => x.value === w.value)) theme.wallpapers = theme.wallpapers.map((x) => (x.value === w.value ? w : x));
+  else theme.wallpapers = [...theme.wallpapers, w];
+  if (isNew) theme.wallpaper = w.value;
+});
+
+/** The window's `edit`: one that's saved; without: a new one. */
+export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
+  const edit = w.web!.props?.edit as SavedWallpaper | undefined;
   const [name, setName] = useState(edit?.name ?? '');
   const [files, setFiles] = useState(NONE);
   /** The one in the editor; '': the shader itself. */
@@ -82,7 +93,7 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
   const id = edit && shaderOf(edit.value);
   const folder = id ? folderOf(ownFile(id)!) : '', main = id ? baseName(ownFile(id)!) : '';
   /** As they're on the server: what differs is saved. */
-  const saved = useRef(NONE);
+  const saved = useRef(NONE), savedRest = useRef<number | undefined>(undefined);
   /** What it draws with that's on the server but not its own (a library): not
    * to be changed here. By where it is; null: it isn't there. */
   const shared = useRef(new Map<string, string | Picture | null>());
@@ -102,7 +113,7 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
         return isOwn(file);
       }));
       setFiles(saved.current = { code: s.code, parts: of(s.parts), pictures: of(s.pictures) });
-      setRest(s.rest);
+      setRest(savedRest.current = s.rest);
       if (s.rest !== undefined) { clock.current = s.rest; setPlaying(false); }
     }, (e) => setProblem({ text: `Couldn’t read it: ${e.message || e}` }));
   }, [id]);
@@ -194,7 +205,7 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
   useEffect(() => () => { asked.current++; }, [works, playing]);
   useEffect(() => {
     if (ms === undefined) return;
-    if (!playing || !moves) { drawAt(); return; }
+    if (!playing || !moves || w.minimized) { drawAt(); return; }
     let frame = 0, at = performance.now();
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
@@ -205,7 +216,23 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [ok, works, playing, moves]);
+  }, [ok, works, playing, moves, w.minimized]);
+
+  // Closed by any way there is, it asks first when there's something to lose.
+  const [asking, setAsking] = useState(false);
+  const done = useRef(false);
+  const unsaved = files !== saved.current || (!!edit && (name !== edit.name || rest !== savedRest.current));
+  useEffect(() => {
+    w.mayClose = () => {
+      if (!unsaved || done.current) return true;
+      setAsking(true);
+      return false;
+    };
+    const leave = (e: BeforeUnloadEvent) => { if (unsaved && !done.current) e.preventDefault(); };
+    window.addEventListener('beforeunload', leave);
+    return () => { w.mayClose = undefined; window.removeEventListener('beforeunload', leave); };
+  }, [w, unsaved]);
+  const close = () => { done.current = true; s.close(w); };
 
   const moment = (t: number) => { setPlaying(false); setRest(t); clock.current = t; drawAt(); };
 
@@ -288,7 +315,8 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
       for (const [f, p] of pictures) await api.saveShaderPicture(id ? f : folderOf(at) + f, p.blob);
       const value = ownShader(at);
       await sources.load(shaderOf(value)!, true);
-      onDone({ name: called, value });
+      keep({ name: called, value }, !id);
+      close();
     } catch (e: any) {
       setProblem({ text: `Couldn’t save it: ${e.message || e}` });
       setSaving(false);
@@ -308,17 +336,11 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
   const missing = problem && 'places' in problem ? (problem.places as string[]).find((p) => isOwn(p) && /\.(?:glsl|frag|fs|h)$/i.test(p)) : undefined;
 
   return (
-    <Dialog title={edit ? 'Edit the shader' : 'Add a shader'} size="lg" className="shader-dialog" onClose={onClose} actions={<>
-      <Button icon={FileUp} variant="plain" onClick={() => { choosing.current = null; input.current?.click(); }}>Open files…</Button>
-      <input ref={input} type="file" multiple accept=".glsl,.frag,.fs,.h,.txt,.png,.jpg,.jpeg,.webp" hidden onChange={(e) => { open([...e.target.files ?? []]); e.target.value = ''; }} />
-      <span className="set-grow" />
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!ok || saving} onClick={save}>{edit ? 'Save' : 'Add'}</Button>
-    </>}>
+    <div className="shader-editor">
       <div className="shader-columns">
         <div className="shader-column">
           <label className="shader-label">Name<TextField value={name} maxLength={40} onChange={setName} /></label>
-          <div className="shader-label">
+          <div className="shader-label shader-code">
             <span aria-hidden>Code</span>
             {others.length > 0 && <Select value={shown} label="File" options={[['', 'The shader itself'], ...others.map((f): [string, string] => [f, short(f)])]} onChange={setShown} />}
             <CodeField key={shown} ref={field} autoFocus label="Code" describedBy="shader-says" value={text} colours={colours}
@@ -370,7 +392,21 @@ export default function ShaderDialog({ edit, onClose, onDone }: { edit?: SavedWa
           </div>
         </div>
       </div>
-    </Dialog>
+      <footer className="shader-foot">
+        <Button icon={FileUp} variant="plain" onClick={() => { choosing.current = null; input.current?.click(); }}>Open files…</Button>
+        <input ref={input} type="file" multiple accept=".glsl,.frag,.fs,.h,.txt,.png,.jpg,.jpeg,.webp" hidden onChange={(e) => { open([...e.target.files ?? []]); e.target.value = ''; }} />
+        <Button onClick={() => s.close(w)}>Cancel</Button>
+        <Button variant="primary" disabled={!ok || saving} onClick={save}>{edit ? 'Save' : 'Add'}</Button>
+      </footer>
+      {asking && (
+        <Dialog title={edit ? 'Discard your changes?' : 'Discard this shader?'} size="sm" onClose={() => setAsking(false)} actions={<>
+          <Button onClick={() => setAsking(false)}>Keep editing</Button>
+          <Button variant="danger" onClick={close}>Discard</Button>
+        </>}>
+          <p className="k-weak">{edit ? 'They haven’t been saved.' : 'It hasn’t been added yet.'}</p>
+        </Dialog>
+      )}
+    </div>
   );
 }
 

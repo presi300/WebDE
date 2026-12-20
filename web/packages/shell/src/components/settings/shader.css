@@ -1,0 +1,32 @@
+/* The editor for a shader, a window (ShaderEditor.tsx). */
+
+.shader-editor { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; color: var(--text); }
+.shader-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: var(--space-5); padding: var(--space-4) var(--space-5); overflow: auto; }
+.shader-column { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; min-height: 0; }
+.shader-label { display: flex; flex-direction: column; gap: 6px; font-weight: var(--weight-strong); }
+.shader-label > * { font-weight: var(--weight-normal); }
+.shader-label > span[aria-hidden] { font-weight: inherit; }
+.shader-label .k-select, .shader-label .k-field { width: 100%; }
+/* The code has the room that's left. */
+.shader-code { flex: 1; min-height: 220px; }
+.shader-code .k-code { flex: 1; min-height: 0; }
+.shader-says { margin: 0; min-height: 2.8em; overflow-wrap: anywhere; }
+.shader-line { padding: 0; border: 0; background: none; color: inherit; font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
+.shader-line:hover:not(:disabled) { background: none; }
+.shader-speed { font-size: var(--text-sm); }
+.shader-view { position: relative; flex: none; overflow: hidden; border-radius: var(--radius-sm); background: #0b0b10; }
+.shader-view canvas { display: block; width: 100%; aspect-ratio: 16 / 9; transition: opacity var(--ease); }
+.shader-view.old canvas { opacity: 0.25; }
+.shader-view button, .shader-view button:hover:not(:disabled) { position: absolute; right: var(--space-2); bottom: var(--space-2); background: rgba(10, 10, 16, 0.8); color: #fff; font-size: var(--text-sm); }
+.shader-input { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.shader-input code { font-size: var(--text-sm); }
+.shader-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--border); }
+.shader-foot > :nth-child(1) { margin-right: auto; }
+
+/* A narrow window, a phone: the code first, then how it looks. */
+@container (max-width: 700px) {
+  .shader-columns { grid-template-columns: minmax(0, 1fr); align-content: start; padding: var(--space-4); }
+  .shader-column { min-height: auto; }
+  .shader-code { flex: none; }
+  .shader-code .k-code { flex: none; height: 260px; }
+}

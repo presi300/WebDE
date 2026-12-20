@@ -414,8 +414,10 @@ export abstract class Windows extends Connection {
   }
 
   close(w: Win) {
-    if (w.kind === 'web') this.destroyWin(w.id);
-    else this.send({ t: 'close', id: w.id });
+    if (w.kind === 'web') {
+      if (w.mayClose?.() === false) this.focus(w.id); // (it asks there)
+      else this.destroyWin(w.id);
+    } else this.send({ t: 'close', id: w.id });
   }
 
   protected destroyWin(id: number) {

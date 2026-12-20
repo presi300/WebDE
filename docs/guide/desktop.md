@@ -195,7 +195,9 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
 Settings → Appearance → Wallpaper → *Add a shader…* takes shaders in GLSL, the language of
 [shadertoy.com](https://www.shadertoy.com) and [The Book of Shaders](https://thebookofshaders.com).
 Paste one or open its files. It's compiled as you type: a mistake is shown with its line, otherwise you
-see it move, and how heavy it is on this device. The pencil on its card (or F2) changes it later.
+see it move, and how heavy it is on this device. The editor is a window like any other, so code can be copied over from a
+browser next to it; closed with something unsaved, it asks first. The pencil on its card (or F2) changes a
+shader later.
 
 - **Two kinds work:** with a `mainImage` function, as on shadertoy.com (`iTime`, `iResolution`,
   `iTimeDelta`, `iFrameRate`, `iFrame`, `iDate`), or with a `main` function and the uniforms of The Book of

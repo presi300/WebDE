@@ -335,4 +335,5 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Fixed on the way: the speed test guessed from one small frame, which is far too high where part of a frame's time doesn't depend on its size (8.6 ms guessed as 832). It now uses two sizes, for the built-in ones too; speeds measured before are measured again.*
     - *Licences: Shadertoy's default is non-commercial. People can use those themselves; WebDE ships none.*
     - *Added the same day (the user's wish): shaders with a `main` function (The Book of Shaders, GLSL Sandbox); shaders in several files (`#include`); pictures and several passes as iChannel0–3, also a shader's own last frame, written as VS Code's Shader Toy extension has them. Ones that read their last frame run up to their resting moment from the start (15 s at most).*
+    - *2026-12-20: its editor is a window instead of a dialog, which closed when clicked past (the user's report); it asks before unsaved work is lost.*
     - *Later, if wanted: settings per shader (colours, speed), ISF, the mouse, opening a shader by its shadertoy.com address.*

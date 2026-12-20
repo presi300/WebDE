@@ -16,7 +16,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 }`;
 const VALUE = 'shader:file/Getting red.glsl';
 
-const dialog = (page: Page) => page.getByRole('dialog', { name: /shader/ });
+const dialog = (page: Page) => page.locator('.shader-editor');
 const code = (page: Page) => dialog(page).getByRole('textbox', { name: 'Code' });
 const says = (page: Page) => dialog(page).locator('#shader-says');
 const button = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true });
@@ -233,6 +233,7 @@ test.describe('in several files', () => {
     await code(page).fill('#include "shared/half.glsl"\nvec3 warm() { return vec3(HALF); }');
     await expect(says(page)).toContainText('There’s no file “shared/half.glsl”.');
     await button(page, 'Cancel').click();
+    await page.getByRole('dialog', { name: /Discard/ }).getByRole('button', { name: 'Discard' }).click();
     mkdirSync(`${server.folder}/share/webde/shaders/shared`, { recursive: true });
     writeFileSync(`${server.folder}/share/webde/shaders/shared/half.glsl`, '#define HALF 0.4');
     await add(desktop, page, MAIN.replace('lib/colours', 'shared/half').replace('warm()', 'vec3(HALF)'));
@@ -304,5 +305,36 @@ test.describe('with inputs', () => {
     await pick(page, 0).selectOption('Buffer A.glsl');
     await use(desktop, page);
     await about(page, [153, 153, 0]);
+  });
+});
+
+test.describe('the editor is a window', () => {
+  const asks = (page: Page) => page.getByRole('dialog', { name: /Discard/ });
+
+  test('other windows can be used next to it, and the code stays', async ({ desktop, page }) => {
+    await add(desktop, page);
+    await page.mouse.click(5, 400); // the desktop, past the window
+    await expect(code(page)).toHaveValue(CODE);
+    await page.evaluate(() => webde.openSettings('appearance'));
+    await desktop.settings.card('theme.wallpaper', 'dusk').click();
+    await desktop.settings.setting('theme.wallpaper').getByRole('button', { name: 'Add a shader…' }).click();
+    await expect(dialog(page), 'the same one again').toHaveCount(1);
+    await expect(code(page)).toHaveValue(CODE);
+  });
+
+  test('closed with unsaved work, it asks', async ({ desktop, page }) => {
+    const close = () => page.locator('.window', { has: dialog(page) }).getByRole('button', { name: 'Close' }).first().click();
+    await add(desktop, page);
+    await close();
+    await asks(page).getByRole('button', { name: 'Keep editing' }).click();
+    await expect(code(page)).toHaveValue(CODE);
+    await button(page, 'Cancel').click();
+    await asks(page).getByRole('button', { name: 'Discard' }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    await desktop.settings.setting('theme.wallpaper').getByRole('button', { name: 'Add a shader…' }).click();
+    await expect(code(page)).toHaveValue('');
+    await close();
+    await expect(dialog(page), 'nothing to lose').toBeHidden();
   });
 });
