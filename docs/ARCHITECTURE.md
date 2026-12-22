@@ -236,6 +236,7 @@ In `src/server/`:
 |---|---|
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
 | `http.rs` | connections, request heads and bodies, responses and their headers |
+| `link.rs` | how TCP fares on each tab's connection (what's sent again, round trips), for the log |
 | `listen.rs` | where it listens: `listen`, and the network interfaces chosen in `networks`, followed as they come and go |
 | `tls.rs` | HTTPS: the certificates, chosen by the name the browser asks for, and the TLS relay |
 | `vpn.rs` | VPN connections through NetworkManager (`nmcli`): listed, connected, removed, WireGuard files imported |

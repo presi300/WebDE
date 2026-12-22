@@ -100,7 +100,9 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     stream.set_nodelay();
     let conn_id = next_conn();
     // (A shared device doesn't show the session.)
+    let mut watch = None;
     if share.is_none() {
+        watch = link::watch(stream.tcp(), &id, conn_id);
         let viewer = Viewer { conn: conn_id, device: device.id.clone(), peer, since: crate::login::access::now() };
         server.attached.lock().unwrap().entry(id.clone()).or_default().push(viewer);
     }
@@ -116,6 +118,8 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
         let _ = to_session.shutdown(std::net::Shutdown::Both);
     });
     let _ = pipe(&mut from_session, &mut to_tab, &traffic.down);
+    // (Before it's shut down: the counters are still there.)
+    drop(watch);
     let _ = to_tab.shutdown(std::net::Shutdown::Both);
     let _ = up.join();
     forget_conn(server, &device.id, conn_id);

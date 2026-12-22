@@ -33,6 +33,16 @@ When something slows a session down, its log names the cause with the numbers be
 Settings → Streaming shows the last one. How busy the GPU is comes from its driver
 (`gpu_busy_percent`: AMD's has it); without it, the answer says "probably".
 
+When the cause is the connection, `server.log` says what kind of trouble it had. At `debug` there's a
+line for every second a tab's connection was busy (`session <id>, connection 3: 512 kB arrived, 3 of
+400 packets sent again (0.75%); round trip up to 140 ms (best 40), …`); at `info`, the sum when the
+tab disconnects. Compare the times with the session log's `slow` lines:
+
+- Packets sent again: the link loses some, and everything behind one waits for it.
+- A round trip far above the best, with nothing sent again: data queues up on a slow link, or the
+  link answers unevenly (mobile data).
+- Both in the same second: most likely a queue that overflowed, not a link that loses packets.
+
 Errors in the page (uncaught errors, frames that failed to draw) are logged in `server.log` as
 `webde::client`, a few a minute at most. At `debug`, WebDE also logs how many files it has open
 every 30 s, and warns at any level when it nears the limit.

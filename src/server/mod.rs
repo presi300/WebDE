@@ -61,6 +61,7 @@ mod api;
 pub mod cursors;
 pub mod hostapps;
 mod http;
+mod link;
 pub mod kiosk;
 pub mod listen;
 mod shaders;
@@ -328,9 +329,9 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
     match (&server.tls, n == 1 && first[0] == 0x16) {
         (Some(config), true) => {
             let (outer, inner) = std::os::unix::net::UnixStream::pair()?;
-            let server2 = server.clone();
+            let (server2, tcp) = (server.clone(), Arc::new(stream.try_clone()?));
             let handler = thread::spawn(move || {
-                if let Err(e) = handle(&server2, Conn::Unix(inner), true, peer, to_loopback) {
+                if let Err(e) = handle(&server2, Conn::Tls(inner, tcp), true, peer, to_loopback) {
                     tracing::debug!("connection ended: {e}");
                 }
             });

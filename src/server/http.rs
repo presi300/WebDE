@@ -13,17 +13,18 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) const MAX_BODY: usize = 4 << 20;
 
-/// A browser connection: TCP, or (for HTTPS) the plain side of a TLS relay.
+/// A browser connection: TCP, or (for HTTPS) the plain side of a TLS relay,
+/// with the TCP connection behind it (only to ask about: the relay uses it).
 pub(super) enum Conn {
     Tcp(TcpStream),
-    Unix(std::os::unix::net::UnixStream),
+    Tls(std::os::unix::net::UnixStream, Arc<TcpStream>),
 }
 
 impl Conn {
     pub(super) fn peek(&self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
             Conn::Tcp(s) => s.peek(buf),
-            Conn::Unix(s) => {
+            Conn::Tls(s, _) => {
                 use std::os::fd::AsRawFd;
                 // SAFETY: recv into a buffer we own; MSG_PEEK leaves the data queued.
                 let n = unsafe { libc::recv(s.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), libc::MSG_PEEK) };
@@ -34,25 +35,32 @@ impl Conn {
     pub(super) fn try_clone(&self) -> std::io::Result<Conn> {
         Ok(match self {
             Conn::Tcp(s) => Conn::Tcp(s.try_clone()?),
-            Conn::Unix(s) => Conn::Unix(s.try_clone()?),
+            Conn::Tls(s, tcp) => Conn::Tls(s.try_clone()?, tcp.clone()),
         })
     }
     pub(super) fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()> {
         match self {
             Conn::Tcp(s) => s.shutdown(how),
-            Conn::Unix(s) => s.shutdown(how),
+            Conn::Tls(s, _) => s.shutdown(how),
         }
     }
     pub(super) fn set_read_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
         match self {
             Conn::Tcp(s) => s.set_read_timeout(t),
-            Conn::Unix(s) => s.set_read_timeout(t),
+            Conn::Tls(s, _) => s.set_read_timeout(t),
         }
     }
     pub(super) fn set_write_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
         match self {
             Conn::Tcp(s) => s.set_write_timeout(t),
-            Conn::Unix(s) => s.set_write_timeout(t),
+            Conn::Tls(s, _) => s.set_write_timeout(t),
+        }
+    }
+    /// The TCP connection to the browser.
+    pub(super) fn tcp(&self) -> &TcpStream {
+        match self {
+            Conn::Tcp(s) => s,
+            Conn::Tls(_, tcp) => tcp,
         }
     }
     pub(super) fn set_nodelay(&self) {
@@ -66,7 +74,7 @@ impl Read for Conn {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
             Conn::Tcp(s) => s.read(buf),
-            Conn::Unix(s) => s.read(buf),
+            Conn::Tls(s, _) => s.read(buf),
         }
     }
 }
@@ -75,13 +83,13 @@ impl Write for Conn {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         match self {
             Conn::Tcp(s) => s.write(buf),
-            Conn::Unix(s) => s.write(buf),
+            Conn::Tls(s, _) => s.write(buf),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
         match self {
             Conn::Tcp(s) => s.flush(),
-            Conn::Unix(s) => s.flush(),
+            Conn::Tls(s, _) => s.flush(),
         }
     }
 }
