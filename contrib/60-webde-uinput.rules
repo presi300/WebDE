@@ -1,0 +1,3 @@
+# Lets WebDE make virtual game controllers: whoever is logged in at the machine, and the members
+# of `input` (for WebDE as a service). See docs/guide/controllers.md.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", TAG+="uaccess", OPTIONS+="static_node=uinput"

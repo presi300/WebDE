@@ -1,0 +1,13 @@
+#!/bin/sh
+# After installing the package: the service and the controllers' udev rule are known without a
+# restart. It doesn't start WebDE: whose desktop it is, is for the user to say (webde@USER).
+set -e
+if [ "$1" = configure ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+    fi
+    if [ -d /run/udev ] && command -v udevadm >/dev/null; then
+        udevadm control --reload || true
+        udevadm trigger --name-match=uinput || true
+    fi
+fi
