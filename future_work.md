@@ -114,6 +114,14 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Kiosk:
         - Configure networking
 17. Add a "game overlay" that allows the user to configure streaming settings while running a game, without having to go to the settings. The overlay settings should only apply when a game is running, and the same (game-specific) settings should also be available in the Settings app.
+    - *Plan and mockup made 2026-12-22, waiting for approval: https://claude.ai/artifact/DwpjX1EjgEoesXXSgQgxw4*
+    - **What it holds:** the live figures and what slows the game down; quality, frame rate, resolution, sharp upscaling, codec and bandwidth limit, each "the same as everything else" until changed. One set for all games, videos and full-screen windows, kept by each browser.
+    - **Opening it:** Super+G (changeable, like the shell's other shortcuts), the window's menu, the small bar of a window's own tab, and the navigation bar on phones. Escape, the shortcut or a click on the game closes it.
+    - **While it's open:** it sits at the side and doesn't dim the game, so a change can be judged at once. The mouse and keyboard are its own, the game runs on (it isn't paused), and controllers still go to the game.
+    - **Resolution for games** makes only the video smaller (the encoder can already scale), and the browser enlarges it. The general Resolution changes the screen apps see, which would make games change mode. It's a share of what the general one leaves.
+    - **Extra, not asked for:** keep the figures on screen while playing.
+    - **Steps:** 1. the settings per game window in the session (they replace the general ones where src/session/pump.rs, src/wayland/timing.rs and src/picture/stream.rs use them); 2. a "Games, videos and full screen" group in Settings → Streaming (`games_quality` moves there); 3. the overlay and its ways in; 4. the figures on screen.
+    - Later, if wanted: opening and using it with a controller; settings per game.
 18. Look into further performance optimizations, especially for clients not on the local network... The desktop experience on those when I tried it was quite poor and there is probably a bit of room for improvement.
     - *Slow links: done 2026-12-16, see done_work.md. Still open:*
         - *Half see-through text (a terminal with a see-through background): its shape changes with every line, so it's still sent as lossless stills. It would need the transparency as a video of its own.*
