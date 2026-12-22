@@ -38,7 +38,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 4. **Streaming:** 18, then 17 (2 is done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
 5. **The shell, still open:** 16's settings.
-6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); the extra apps last.
+6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); 40 (the MCP server), which needs nothing else here first; the extra apps last.
 
 ### Dependencies behind this order
 
@@ -141,6 +141,15 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours): no release since 0.7.0 (2025-06), so a pinned commit or the next release. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
+40. An MCP server (added 2026-12-22): an AI assistant (Claude Code, for one) can see and use a desktop in WebDE. *Not planned in detail yet: a plan, and a mockup of its settings and the sign in the bar, before building.*
+    - **What it can do:** list, start and end sessions; list, launch, focus and close windows; get a picture of a window; click, scroll, type and press keys; read and set the clipboard.
+    - **How it connects:** `/mcp` on WebDE's own server (HTTP), so it works on the same machine and over a VPN (27). Claude.ai's connectors need a public HTTPS address and OAuth: later, with security steps C and D (pinned).
+    - **Who may:** off by default. Each assistant has a token of its own, listed in Devices & sign-in and revoked there. While one is at work, the bar says so and has a Stop button.
+    - **Where:** in a session of its own by default, because a session has one pointer and one keyboard focus, and it would fight the user for them. The user can open that session to watch or take over. Letting it into one of the user's sessions is a permission of its own.
+    - **What's there already:** the session takes input per window, `spawn`, `close`, `configure` and the clipboard (docs/reference/wire-protocol.md), says which windows there are, and can read a window's pixels back from the GPU (src/picture/gpu.rs).
+    - **What's missing:** a request for a window's picture as a PNG; a kind of connection that isn't a page; and, the largest part, who decides the windows' sizes and stacking in a session nobody has open (the page does that now).
+    - **To say plainly in its settings:** its session isn't a sandbox (apps run as the user, with their files), and a web page or document it reads can try to talk it into something.
+    - Not this item: an assistant built into the shell (WebDE as an MCP *client*), a larger project of its own.
 
 ## Basic functionality
 
