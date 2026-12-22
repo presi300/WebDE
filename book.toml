@@ -1,0 +1,19 @@
+# The documentation as a website (docs/RELEASING.md): `mdbook serve` shows it while you write.
+[book]
+title = "WebDE"
+description = "A Linux desktop you use from a web browser"
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+# A page in SUMMARY.md that doesn't exist is a mistake, not one to make.
+create-missing = false
+
+[preprocessor.links-out]
+command = "python3 contrib/book-links.py"
+
+[output.html]
+# On GitHub, .github/workflows/docs.yml sets these two to the repository's own.
+git-repository-url = "https://github.com/you/webde"
+site-url = "/webde/"

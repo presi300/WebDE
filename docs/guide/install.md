@@ -1,7 +1,8 @@
 # Installing WebDE
 
-Installing WebDE on NixOS or from the Nix flake, the login-screen session and the kiosk, the NixOS
-module's options, and running from source.
+Installing WebDE on NixOS, from the Nix flake or on Debian and Ubuntu, the login-screen session and
+the kiosk, the NixOS module's options, and running from source. In a container:
+[WebDE in Docker](docker.md).
 
 ## With Nix
 
@@ -134,6 +135,37 @@ after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps a
 login environment (the service runs `webde` from a login shell). Settings changed in the web UI are
 saved to `~/.config/webde`, on top of `settings`; `listen` and `tls` are always set by the module,
 so they're fixed there.
+
+## On Debian and Ubuntu
+
+Each release has a `.deb` for **Debian 13** and one for **Ubuntu 26.04**, for 64-bit PCs (amd64). Each
+only works on its own distribution. Download yours from the release's page, then:
+
+```sh
+sudo apt install ./webde-0.1.0-debian13-amd64.deb
+webde                                # prints a login link; open it in a browser here
+```
+
+To have it run at boot, for the user `you`, without anyone logging in:
+
+```sh
+sudo systemctl enable --now webde@you
+webde --login-link                   # as that user
+```
+
+It listens on this machine only. `sudo systemctl edit webde@you` changes that, or any other
+[option](options.md), as an environment variable:
+
+```ini
+[Service]
+Environment=WEBDE_LISTEN=0.0.0.0:8080
+```
+
+- **Game controllers** reach games for whoever is logged in at the machine. For the service, add its
+  user to the group: `sudo usermod -aG input you` (which also lets that user's programs read the
+  machine's keyboards), then restart it.
+- **WebDE on the login screen**, and the kiosk, only come with Nix for now.
+- **Updates:** install the next release's `.deb` the same way. Nothing updates it by itself.
 
 ## From source
 

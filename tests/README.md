@@ -1,7 +1,9 @@
 # Tests
 
 `nix develop -c ./tests/all.sh` runs everything: the build, clippy, the unit tests, the
-typecheck and the tests below. Run it before calling work done.
+typecheck and the tests below. Run it before calling work done. With names it runs only those
+(`./tests/all.sh docs clippy`); CI runs them all for each push
+([RELEASING.md](../docs/RELEASING.md)).
 
 | Where | What it tests | How |
 | --- | --- | --- |
@@ -15,6 +17,9 @@ Everything here runs inside `nix develop`, which has the programs and test apps.
 **None of it touches a WebDE you're running.** Each test starts its own, on a spare port,
 with temporary folders, and ends what it started (found by a marker in the environment of
 its processes). Nothing changes your sound volumes, settings or files.
+
+On a machine without a sound server, or that nobody is logged in to, put `./tests/as-login.sh` before the command: it gives it a sound server, a D-Bus session
+bus and a runtime folder.
 
 ## Unit tests
 

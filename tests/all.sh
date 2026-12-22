@@ -1,17 +1,24 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
-# the docs' paths, the release build without warnings, the page's size budget, clippy, the
-# unit tests, the web client's typecheck and unit tests, then the wire tests (tests/wire) and
+# the docs' paths, the website, CI's workflows, the release build without
+# warnings, the page's size budget, clippy, the unit tests, the web client's typecheck and unit tests, then the wire tests (tests/wire) and
 # the browser tests (tests/browser), each with WebDEs of its own on spare
 # ports (tests/README.md). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
-# It runs everything and lists what failed at the end.
+# It runs everything and lists what failed at the end. With names, only those
+# checks (CI runs them in groups, side by side):
+#   nix develop -c ./tests/all.sh docs clippy
+# WIRE_JOBS and BROWSER_JOBS: how many of those tests at a time.
 cd "$(dirname "$0")/.."
 failed=""
+only=" $* "
+known=" "
 
 run() {
     name=$1
     shift
+    known="$known$name "
+    case $only in "  " | *" $name "*) ;; *) return ;; esac
     echo "== $name"
     if "$@"; then
         echo "   $name: ok"
@@ -43,16 +50,24 @@ bundle() {
     [ "$size" -le "$BUNDLE_BUDGET" ]
 }
 
+# The website, all but its look: the pages, and the links out of docs/.
+book() { mdbook build 2>&1 | { ! grep -E 'WARN|ERROR'; } && [ -f target/book/index.html ]; }
+
 run docs python3 tests/docs.py
+run book book
+run workflows actionlint
 run build build
 run bundle bundle
 run clippy cargo clippy --workspace --all-targets --quiet -- -D warnings
 run unit cargo test --workspace --quiet
 run typecheck sh -c 'cd web && npm run typecheck --silent'
 run web-unit sh -c 'cd web && npm test --silent'
-run wire ./tests/wire.sh -n 6
-run browser ./tests/browser.sh
+run wire ./tests/wire.sh -n "${WIRE_JOBS:-6}"
+run browser ./tests/browser.sh --workers "${BROWSER_JOBS:-4}"
 
+for name in "$@"; do
+    case $known in *" $name "*) ;; *) echo "no check is called $name (there are:$known)"; failed="$failed $name" ;; esac
+done
 if [ -n "$failed" ]; then
     echo "FAILED:$failed"
     exit 1

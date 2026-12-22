@@ -64,6 +64,21 @@ and WebDE starts as you, full-screen on that machine, and other devices can conn
 the same time. Want it running at boot instead, with no one logging in, or headless? See
 [the NixOS options](docs/guide/install.md#options-of-the-nixos-module).
 
+### Debian 13 and Ubuntu 26.04
+
+Download the `.deb` for yours from the latest release, then:
+
+```sh
+sudo apt install ./webde-*.deb
+webde                         # then open the login link it prints
+```
+
+[More about it](docs/guide/install.md#on-debian-and-ubuntu), such as running it at boot.
+
+### Docker
+
+A desktop in a container, with its own apps: [WebDE in Docker](docs/guide/docker.md).
+
 ### Any Linux with Nix
 
 ```sh

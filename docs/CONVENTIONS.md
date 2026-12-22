@@ -177,7 +177,7 @@ How to run and write them: [tests/README.md](../tests/README.md).
 
 - **One topic per page,** in one of three places: `docs/guide/` for setting up and using WebDE,
   `docs/reference/` for how it behaves in detail, `docs/` itself for changing it or building on
-  it. A new page gets a line in [the index](README.md).
+  it. A new page gets a line in [the index](README.md) and in `docs/SUMMARY.md`, the website's table of contents.
 - **Say it once,** in the page it belongs to, and link there from elsewhere.
 - **Headings are what people search for:** the thing's name, in a few words. A heading, not a
   bold line, for anything someone may look up or link to. Each page starts with a sentence or
@@ -193,7 +193,9 @@ How to run and write them: [tests/README.md](../tests/README.md).
    - `cargo build --release` with no warnings, and `cargo clippy --workspace --all-targets`
      clean;
    - `cargo test --workspace`;
-   - the docs' paths and links work, and every page is in the index (`tests/docs.py`);
+   - the docs' paths and links work, every page is in the index (`tests/docs.py`), and the
+     website builds;
+   - CI's workflows are sound (`actionlint`);
    - `cd web && npm run typecheck` and `npm test` (the page's unit tests);
    - the wire tests and the browser tests (`tests/wire.sh`, `tests/browser.sh`; each runs
      alone too).

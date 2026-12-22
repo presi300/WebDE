@@ -1,0 +1,87 @@
+# Every check of tests/all.sh, in groups side by side, and the Nix package. docs/RELEASING.md
+# explains all the workflows.
+name: Checks
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call: # by release.yml
+    secrets:
+      CACHIX_AUTH_TOKEN:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Code
+            checks: docs book workflows build bundle clippy unit typecheck web-unit
+          - name: Wire tests
+            checks: wire
+          - name: Browser tests
+            checks: browser
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the machine
+        run: |
+          # Room for the dev shell and the build: tools of the machine's that we don't use.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          # Sandboxes and networks of the tests' own (Ubuntu forbids them by default).
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # The dependencies, compiled. (WebDE itself is always built anew.)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+      - name: Run ${{ matrix.checks }}
+        env:
+          CHECKS: ${{ matrix.checks }}
+          WIRE_JOBS: 4
+          BROWSER_JOBS: 2
+        run: |
+          # shellcheck disable=SC2086 # a word per check
+          nix develop .#ci -c ./tests/as-login.sh ./tests/all.sh $CHECKS
+      - name: Keep what failed tests left
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-${{ matrix.name }}
+          path: |
+            /tmp/webde-*/logs
+            tests/browser/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  nix:
+    name: Nix package and NixOS module
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # Uploads what's built below, so that nobody else has to build it. Without the variable (a
+      # fork, or not set up yet) it's only built.
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        if: vars.CACHIX_CACHE != ''
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          authToken: ${{ github.event_name != 'pull_request' && secrets.CACHIX_AUTH_TOKEN || '' }}
+      - run: nix build -L .#webde .#webde-server .#webde-shell
+      # In a virtual machine (needs KVM, which these machines have).
+      - run: nix build -L .#checks.x86_64-linux.session-mode
