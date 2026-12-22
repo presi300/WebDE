@@ -6,17 +6,16 @@ import { useEffect, useState } from 'react';
 import { AudioWaveform, Music, Volume1, Wifi } from 'lucide-react';
 import {
   canDecodeHevc, canDecodeOpus, clampResolution, getPath, ownResolution, streamPrefs,
-  type Prefer, type Resize, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
+  type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, OptionCards, Select, Slider, Stats, Tabs, TextField, Toggle, type LucideIcon } from '../../kit';
+import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
 import { SlowLine, uneven } from '../Slowdown';
 import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
-import { GAMES_QUALITY, QUALITY } from './streamChoices';
-
-const DEFAULT_STREAM: StreamSettings = { quality: 'auto', games_quality: 'same', video: 'auto', codec: 'auto', max_fps: 60, max_kbps: 0, prefer: 'balanced', resize: 'auto', sharp_upscaling: true, sound: 'high' };
+import { CODEC, DEFAULT_STREAM, FPS, GAMES_QUALITY, KBPS, kbpsLabel, nearest, QUALITY } from './streamChoices';
+import { GAME_SETTINGS, ResetGames, ResetGameSetting, type GameSetting } from '../games/rows';
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
   { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
@@ -27,24 +26,13 @@ export const SOUND: readonly { value: Sound; label: string; description: string;
 const VIDEO: readonly { value: VideoEncoder; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'Hardware' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
 ];
-const CODEC: readonly { value: VideoCodec; label: string }[] = [
-  { value: 'auto', label: 'Automatic' }, { value: 'h264', label: 'H.264' }, { value: 'hevc', label: 'HEVC' },
-];
 const PREFER: readonly { value: Prefer; label: string }[] = [
   { value: 'smoothness', label: 'Smoothness' }, { value: 'balanced', label: 'Balanced' }, { value: 'sharpness', label: 'Sharpness' },
 ];
 const RESIZE: readonly { value: Resize; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'live', label: 'Live' }, { value: 'pause', label: 'When paused' }, { value: 'release', label: 'On release' },
 ];
-/** Frame rate stops. */
-const FPS = [15, 24, 30, 45, 60, 90, 120, 144];
-/** Bandwidth stops in kbit/s; 0 (no limit) last. */
-const KBPS = [1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000, 0];
-
 const pairs = <T extends string>(o: readonly { value: T; label: string }[]): Options<T> => o.map((x) => [x.value, x.label] as const);
-const kbpsLabel = (v: number) => (v === 0 ? 'No limit' : v >= 1000 ? `${v / 1000} Mbit/s` : `${v} kbit/s`);
-const nearest = (stops: number[], v: number) => stops.reduce((best, s, i) => (Math.abs(s - v) < Math.abs(stops[best] - v) ? i : best), 0);
-
 /** This browser's streaming choices (over the server's defaults). */
 const own = streamPrefs;
 
@@ -86,11 +74,6 @@ function Live() {
 function QualityCards() {
   const eff = useStream();
   return <OptionCards value={eff.quality} options={QUALITY} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ quality: v })} />;
-}
-
-function GamesQualitySelect() {
-  const eff = useStream();
-  return <Select value={eff.games_quality ?? 'same'} options={pairs(GAMES_QUALITY)} label={useLabel()} onChange={(v) => own.update({ games_quality: v })} />;
 }
 
 /** How sound is sent. Browsers that can't decode Opus get it
@@ -149,11 +132,6 @@ function Resolution() {
   );
 }
 
-function SharpUpscaling() {
-  const eff = useStream();
-  return <Toggle value={eff.sharp_upscaling ?? true} label={useLabel()} onChange={(v) => own.update({ sharp_upscaling: v })} />;
-}
-
 function Fps() {
   const eff = useStream();
   const [i, setI] = useState(nearest(FPS, eff.max_fps));
@@ -194,16 +172,24 @@ function DefaultResolution() {
 }
 
 const HERE = 'This browser';
+const GAMES = 'Games, videos and full screen';
 const DEFAULTS = 'Defaults for other browsers';
 
 export const STREAMING_GROUPS = {
   [HERE]: 'How windows and sound are sent to this browser. Changes apply at once to every session in this tab.',
+  [GAMES]: 'Used instead of the settings above for games, videos and full-screen windows in this browser.',
   [DEFAULTS]: 'What each browser starts with, until it chooses for itself.',
 };
 
 const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
-const SHARP_HINT = 'Gives full-screen games and videos crisper edges when they have fewer pixels than this screen (AMD FSR 1, on this device’s GPU). It doesn’t change the resolution a game runs at. Most Windows games arrive at full size, so it only helps them while Resolution is below 100 %.';
 const RESIZE_HINT = 'Automatic is live on the server and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
+
+/** One of the games' settings here, with its way back. */
+const gameSetting = (g: GameSetting): SettingDef => ({
+  id: g.key === 'quality' ? 'stream.own.games_quality' : g.key === 'sharp_upscaling' ? 'stream.own.sharp_upscaling' : `stream.games.${g.key}`,
+  section: 'streaming', group: GAMES, scope: 'browser', label: g.label, description: g.description, words: `games gaming full screen ${g.words}`, choices: g.choices,
+  Control: () => <span className="set-game"><ResetGameSetting of={g} /><g.Control /></span>,
+});
 
 export const streaming: SettingDef[] = [
   {
@@ -216,18 +202,9 @@ export const streaming: SettingDef[] = [
     words: 'image compression lossless lossy sharp blurry bitrate', choices: QUALITY.map((q) => q.label), Control: QualityCards,
   },
   {
-    id: 'stream.own.games_quality', section: 'streaming', group: HERE, scope: 'browser', label: 'Games and full screen',
-    description: 'Quality of games, videos and full-screen windows.', words: 'gaming video movie bitrate compression',
-    choices: GAMES_QUALITY.map((q) => q.label), Control: GamesQualitySelect,
-  },
-  {
     id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
     description: 'The share of this screen’s pixels windows are sent at. Lower is lighter to send, and softer. To make a game run faster, lower the resolution in the game itself.',
     words: 'hidpi retina scale pixels dpi render resolution performance games', Control: Resolution,
-  },
-  {
-    id: 'stream.own.sharp_upscaling', section: 'streaming', group: HERE, scope: 'browser', label: 'Sharp upscaling',
-    description: SHARP_HINT, words: 'fsr fidelityfx upscale enlarge sharpen games video resolution blurry', Control: SharpUpscaling,
   },
   {
     id: 'stream.own.max_fps', section: 'streaming', group: HERE, scope: 'browser', label: 'Maximum frame rate', description: 'Per window.',
@@ -263,6 +240,11 @@ export const streaming: SettingDef[] = [
   {
     id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'This browser’s streaming settings',
     description: 'Use the server’s defaults again.', words: 'reset defaults', Control: UseDefaults,
+  },
+  ...GAME_SETTINGS.map(gameSetting),
+  {
+    id: 'stream.games.reset', section: 'streaming', group: GAMES, scope: 'browser', label: 'Games as everything else',
+    description: 'Undo what’s changed for games above.', words: 'reset defaults games', Control: ResetGames,
   },
   {
     id: 'stream.quality', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Quality', words: 'default compression',

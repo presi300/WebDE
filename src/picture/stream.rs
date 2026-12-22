@@ -631,7 +631,7 @@ impl WinStream {
     /// most; ordinary windows move by scrolling, which some GPUs' HEVC
     /// encoders follow worse than H.264 (see config.rs, `VideoCodec`).
     pub fn hevc(net: &Net, game: bool) -> bool {
-        let wanted = match net.prefs.codec {
+        let wanted = match net.codec(game) {
             VideoCodec::H264 => false,
             VideoCodec::Hevc => true,
             VideoCodec::Auto => game,
@@ -659,9 +659,10 @@ impl WinStream {
         let want = (w * h) as f64 * fps.min(60) as f64 * bpp / 1000.0;
         // Leave room: other windows, sound, and a margin for the link's ups
         // and downs (more for windows that come in bursts).
-        let mut kbps = want.min(net.budget_kbps() * if game { 0.75 } else { 0.5 });
-        if net.prefs.max_kbps > 0 {
-            kbps = kbps.min(net.prefs.max_kbps as f64 * 0.8);
+        let mut kbps = want.min(net.budget_for(game) * if game { 0.75 } else { 0.5 });
+        let cap = net.max_kbps(game);
+        if cap > 0 {
+            kbps = kbps.min(cap as f64 * 0.8);
         }
         kbps.clamp(500.0, MAX_VIDEO_KBPS) as u32
     }
@@ -696,6 +697,27 @@ mod tests {
         assert_eq!(mbit(&net, true), 30);
         net.prefs.max_kbps = 10_000;
         assert_eq!(mbit(&net, true), 7);
+        // Nor than its cap, which games can have one of, or none.
+        net.games.max_kbps = Some(20_000);
+        assert_eq!((mbit(&net, true), mbit(&net, false)), (15, 5));
+        net.games.max_kbps = Some(0);
+        assert_eq!((mbit(&net, true), mbit(&net, false)), (30, 5));
+    }
+
+    #[test]
+    fn games_go_by_their_own_settings_where_they_have_them() {
+        let mut net = Net::new(StreamConfig::default());
+        net.caps.hevc = true;
+        let used = |net: &Net, game| (net.max_fps(game), WinStream::hevc(net, game));
+        assert_eq!((used(&net, false), used(&net, true)), ((60, false), (60, true)));
+        net.games = crate::config::Games { max_fps: Some(120), codec: Some(VideoCodec::H264), ..Default::default() };
+        assert_eq!((used(&net, false), used(&net, true)), ((60, false), (120, false)));
+        assert!(net.in_flight(true) >= net.in_flight(false), "more of them fit in a round trip");
+        // The page's share is held to what still makes a picture.
+        for (asked, used) in [(None, 1.0), (Some(0.5), 0.5), (Some(0.0), 0.25), (Some(3.0), 1.0), (Some(f64::NAN), 1.0)] {
+            net.games.resolution = asked;
+            assert_eq!(net.full_screen_share(), used, "{asked:?}");
+        }
     }
 
     #[test]

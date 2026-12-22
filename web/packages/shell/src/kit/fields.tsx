@@ -152,7 +152,7 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
     <span className="k-slider">
-      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} disabled={disabled}
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={format?.(value)} disabled={disabled}
         style={{ '--k-fill': `${fill}%` } as React.CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
         onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}

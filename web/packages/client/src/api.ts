@@ -166,6 +166,18 @@ export interface StreamSettings {
   sound: Sound;
 }
 
+/** What a browser sets for games, videos and full-screen windows alone; what
+ * isn't there is as for everything else. (Their quality is
+ * `StreamSettings.games_quality`.) */
+export interface GamesStream {
+  max_fps?: number;
+  /** The share of its pixels a full-screen window is sent with, 0.25 to 1;
+   * the page enlarges it. What the game draws stays as it is. */
+  resolution?: Resolution;
+  codec?: VideoCodec;
+  max_kbps?: number;
+}
+
 export type Sound = 'uncompressed' | 'high' | 'standard' | 'low';
 
 /** A share of the screen's pixels, 0.25 to 1. */

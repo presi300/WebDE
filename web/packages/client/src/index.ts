@@ -19,7 +19,7 @@ export {
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type TailscaleStatus, type VpnInfo, type KioskInfo, type KioskPointer,
   type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
-  type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type SessionViewer, type GamesQuality, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
+  type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type SessionViewer, type GamesQuality, type GamesStream, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
 } from './api';
 
 // Which build of WebDE runs.
@@ -46,6 +46,7 @@ export { isMac, keyPrefs, type CmdKey } from './session/keys';
 export { addShortcuts, parseShortcuts, runsCommands, shortcutsFile, type ShortcutsFile } from './session/shortcutFile';
 export { canBeAppShortcut, comboOf, fromXdgTrigger, keyCodes, keyNames, shortcuts, type Binding, type Mod, type ShellAction, type ShortcutContext, type Step } from './session/shortcuts';
 export { canDecodeHevc } from './codecs';
+export { effectiveStreamPrefs, serverSettings } from './session/prefs';
 export { audioDevices, audioPref, canDecodeOpus, canPickOutput, devicePrefs, saveDevicePrefs, type DevicePrefs, type Devices } from './session/audio';
 export { canSendCamera } from './session/camera';
 export { canShareScreen } from './session/screens';

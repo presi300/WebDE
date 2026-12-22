@@ -416,6 +416,20 @@ pub enum GamesQuality {
     Low,
 }
 
+/// What a browser sets for games, videos and full-screen windows alone;
+/// None: as for everything else. (Their quality is in `Stream`: the server
+/// has a default for it, these are only ever a browser's own.)
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Games {
+    pub max_fps: Option<u32>,
+    /// The share of the pixels `Stream::resolution` leaves that a
+    /// full-screen window is sent with. What its app draws stays as it is.
+    pub resolution: Option<f64>,
+    pub codec: Option<VideoCodec>,
+    pub max_kbps: Option<u32>,
+}
+
 impl Stream {
     /// The quality of a window; `game`: it's full screen, or says it shows
     /// a game or a video.

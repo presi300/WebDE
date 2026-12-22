@@ -129,6 +129,13 @@ impl Win {
         }
     }
 
+    /// Whether the window shows a game or a video: it's full screen, or says
+    /// so.
+    pub fn is_game(&self) -> bool {
+        use crate::wayland::timing::{Content, content_of};
+        self.is_fullscreen() || content_of(&self.wl) == Content::Motion
+    }
+
     pub fn x11(&self) -> Option<&X11Surface> {
         match &self.kind {
             WinKind::X11(x) => Some(x),
@@ -471,7 +478,8 @@ impl State {
 
     /// Send a window's frame callbacks, noting when.
     pub fn release_callbacks(&mut self, id: u32, now: std::time::Instant) {
-        let max_fps = self.viewer(self.who_sees(id)).net.prefs.max_fps;
+        let game = self.win(id).is_some_and(Win::is_game);
+        let max_fps = self.viewer(self.who_sees(id)).net.max_fps(game);
         if let Some(w) = self.win_mut(id) {
             w.stream.called_back(now, max_fps);
         }
@@ -685,7 +693,8 @@ impl CompositorHandler for State {
         if let Some(id) = self.win_for_surface(surface)
             && let view = self.viewer(self.who_sees(id))
             && view.out().is_some() {
-            let (max_fps, in_flight, now) = (view.net.prefs.max_fps, view.net.in_flight(), std::time::Instant::now());
+            let game = self.win(id).is_some_and(Win::is_game);
+            let (max_fps, in_flight, now) = (view.net.max_fps(game), view.net.in_flight(game), std::time::Instant::now());
             if self.win(id).is_some_and(|w| w.mapped && !w.hidden && w.stream.early_callback(max_fps, in_flight, now)) {
                 self.release_callbacks(id, now);
             }

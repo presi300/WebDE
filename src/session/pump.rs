@@ -34,12 +34,6 @@ impl Composed {
     }
 }
 
-/// Whether the window shows a game or a video: it's full screen, or says so.
-fn is_game(w: &Win) -> bool {
-    use crate::wayland::timing::{Content, content_of};
-    w.is_fullscreen() || content_of(&w.wl) == Content::Motion
-}
-
 /// Parts of a window to be sent exactly.
 fn exactly(net: &Net, parts: impl IntoIterator<Item = (pixels::R, pixels::Image)>) -> Vec<Region> {
     let codec = if net.budget_kbps() >= 150_000.0 || !net.caps.webp { Codec::Png } else { Codec::Webp };
@@ -97,8 +91,10 @@ fn pump_once(state: &mut State) {
         // released) but aren't composed or sent.
         let out = view.out();
         let screen_scale = view.scale;
-        let max_fps = view.net.prefs.max_fps;
-        let max_in_flight = view.net.in_flight();
+        let game = state.win(id).is_some_and(Win::is_game);
+        let max_fps = view.net.max_fps(game);
+        let max_in_flight = view.net.in_flight(game);
+        let share = view.net.full_screen_share();
         let refine_after = WinStream::refine_delay(&view.net.prefs, &view.net);
         let Some(w) = state.win_mut(id) else { continue };
         let root = w.wl.clone();
@@ -147,7 +143,7 @@ fn pump_once(state: &mut State) {
         if !(w.dirty || idle_lossy) {
             continue;
         }
-        let scale = if w.is_fullscreen() { frame::own_scale(&w.wl, screen_scale) } else { screen_scale };
+        let scale = if w.is_fullscreen() { frame::own_scale(&w.wl, screen_scale * share) } else { screen_scale };
         // A commit that changes nothing on screen: it isn't a frame and
         // takes no slot (Mesa's Vulkan sends one after each frame, to wait
         // for it with fifo; waiting a refresh for each halved the rate).
@@ -170,7 +166,7 @@ fn pump_once(state: &mut State) {
             // A game isn't held up by the connection: its frames meanwhile
             // aren't sent (the newest is, once it can be), but it runs on at
             // its speed. Held, it stuttered by itself on Wi-Fi.
-            if what == WaitsFor::Browser && is_game(w) {
+            if what == WaitsFor::Browser && game {
                 if let Some(t) = w.stream.callback_slot(max_fps, now) {
                     wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t)));
                 } else {
@@ -188,7 +184,6 @@ fn pump_once(state: &mut State) {
         let (net, enc_done, start) = (&viewer(&state.desk, &state.own_tabs, who).net, state.enc_done.clone(), state.start);
         let w = state.windows.iter_mut().find(|w| w.id == id).unwrap();
         let fullscreen = w.is_fullscreen();
-        let game = is_game(w);
         let mut taken = None;
         // What changed, if that's less than what's composed again.
         let mut less = None;
@@ -427,7 +422,8 @@ pub fn frame_encoded(state: &mut State, d: crate::picture::encoder::Done) {
 
 /// Owed frame callbacks go out once the window may send again.
 pub(super) fn release_window(state: &mut State, id: u32) {
-    let max_in_flight = state.viewer(state.who_sees(id)).net.in_flight();
+    let game = state.win(id).is_some_and(Win::is_game);
+    let max_in_flight = state.viewer(state.who_sees(id)).net.in_flight(game);
     let Some(w) = state.win_mut(id) else { return };
     if w.hidden {
         return; // paced in pump_frames

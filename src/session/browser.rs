@@ -683,9 +683,19 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             tracing::info!("browser decodes: h264 {}, hevc {}, webp {}, shapes {}, parts {}", caps.h264, caps.hevc, caps.webp, caps.shape, caps.parts);
             state.viewer_mut(who).net.caps = caps;
         }
-        In::Stream(prefs) => {
-            tracing::info!("streaming settings: {prefs:?}");
-            state.viewer_mut(who).net.prefs = prefs;
+        In::Stream { games, prefs } => {
+            tracing::info!("streaming settings: {prefs:?}, {games:?}");
+            let net = &mut state.viewer_mut(who).net;
+            // A game that holds still is sent again at its new size.
+            let again = games.resolution != net.games.resolution;
+            net.prefs = prefs;
+            net.games = games;
+            if again {
+                for id in state.seen_by(who) {
+                    state.win_mut(id).unwrap().dirty = true;
+                }
+                state.queue_pump();
+            }
             sound_format(state);
         }
         In::Spawn { cmd } => spawn_app(state, &cmd),

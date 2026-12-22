@@ -127,6 +127,22 @@ test('games and full screen can have a quality of their own', async ({ desktop: 
   await expect.poll(used).toMatchObject({ quality: 'auto', games_quality: 'high' });
 });
 
+test('what games are streamed with is as everything else until changed', async ({ desktop: { page, settings } }) => {
+  const used = () => page.evaluate(() => (webde.manager.active!.net as any)?.games);
+  const fps = settings.setting('stream.games.max_fps'), codec = settings.setting('stream.games.codec');
+  await expect(fps.getByRole('slider')).toHaveAttribute('aria-valuetext', '60 fps');
+  await expect(fps.getByRole('button', { name: 'Reset' })).toBeHidden();
+  await fps.getByRole('slider').press('ArrowRight');
+  await codec.getByRole('tab', { name: 'H.264' }).click();
+  await expect.poll(used).toMatchObject({ max_fps: 90, codec: 'h264', max_kbps: null, resolution: null });
+  expect(await page.evaluate(() => webde.manager.active!.net?.prefs?.max_fps), 'everything else').toBe(60);
+
+  await fps.getByRole('button', { name: 'Reset' }).click();
+  await expect.poll(used).toMatchObject({ max_fps: null, codec: 'h264' });
+  await settings.setting('stream.games.reset').getByRole('button').click();
+  await expect.poll(used).toMatchObject({ codec: null });
+});
+
 test('sharp upscaling is on until it’s switched off here', async ({ desktop: { page, settings } }) => {
   const toggle = settings.setting('stream.own.sharp_upscaling').getByRole('switch');
   await expect(toggle).toBeChecked();

@@ -3,13 +3,17 @@
 // settings they fall back on. Only this browser's own choices are stored;
 // the rest follows the server.
 
-import type { Resolution, ServerConfig, StreamSettings } from '../api';
+import type { GamesStream, Resolution, ServerConfig, StreamSettings } from '../api';
 
 export type { Resolution };
 
+/** What this browser chose itself. `games`: for games, videos and
+ * full-screen windows alone. */
+export type OwnStream = Partial<StreamSettings> & { games?: GamesStream };
+
 const KEY = 'webde.stream';
 
-export function loadStreamPrefs(): Partial<StreamSettings> | null {
+export function loadStreamPrefs(): OwnStream | null {
   try {
     const own = JSON.parse(localStorage.getItem(KEY) || 'null');
     // "lossless" was a level of its own.
@@ -29,13 +33,13 @@ export const serverSettings = () => server;
 /** What a session should use for this browser: its own choices over the
  * server's defaults. Always complete (a partial message would reset the
  * missing fields to built-in defaults). */
-export function effectiveStreamPrefs(): Partial<StreamSettings> | null {
+export function effectiveStreamPrefs(): OwnStream | null {
   const own = loadStreamPrefs();
   if (!server) return own;
   return { ...server.stream, ...(own || {}) };
 }
 
-export function saveStreamPrefs(p: Partial<StreamSettings> | null) {
+export function saveStreamPrefs(p: OwnStream | null) {
   if (p) localStorage.setItem(KEY, JSON.stringify(p));
   else localStorage.removeItem(KEY);
 }

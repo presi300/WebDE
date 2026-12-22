@@ -127,8 +127,14 @@ pub enum In {
     Visible { on: bool },
     /// What the browser can decode.
     Caps(crate::picture::net::Caps),
-    /// Streaming preferences of this browser.
-    Stream(crate::config::Stream),
+    /// Streaming preferences of this browser. `games`: what differs for
+    /// games, videos and full-screen windows.
+    Stream {
+        #[serde(default)]
+        games: crate::config::Games,
+        #[serde(flatten)]
+        prefs: crate::config::Stream,
+    },
     Spawn { cmd: String },
     /// Text on the browser's clipboard (sent before a paste reaches the app).
     SetClipboard { text: String },

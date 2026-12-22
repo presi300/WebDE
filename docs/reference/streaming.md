@@ -70,6 +70,18 @@ windows move briefly and are sharpened losslessly when they settle: they get at 
 pixel (0.12 or 0.3 with Motion at Smoothness or Sharpness) and half the link. No video gets more
 than 200 Mbit/s.
 
+## Games, videos and full screen
+
+These can also have a frame rate, a resolution, a codec and a bandwidth limit of their own, each the
+same as everything else's until it's changed: Settings → Streaming → Games, videos and full screen,
+in each browser. The page sends them as `games` in its `stream` message; the server has no defaults
+for them (only for the quality). "Games" are full-screen windows, and windows whose app says it shows
+a game or a video (`Win::is_game`).
+
+Their resolution is about full-screen windows only: the share of the pixels Resolution (below)
+leaves that they're sent with. The app isn't told, so a game goes on as it was; its frames are drawn
+smaller before they're encoded, and the page enlarges them, sharply if it's set to.
+
 ## Motion
 
 Settings → Streaming; the default for every browser is under Advanced. Full-screen windows (games)

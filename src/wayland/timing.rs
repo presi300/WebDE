@@ -97,7 +97,8 @@ impl State {
     /// follow. `resume_queued` must run afterwards.
     pub fn content_taken(&mut self, root: &WlSurface, shown: Option<Shown>) {
         let who = self.who_shows(root);
-        let refresh = refresh(self.viewer(who).net.prefs.max_fps);
+        let game = self.windows.iter().any(|w| w.wl == *root && w.is_game());
+        let refresh = refresh(self.viewer(who).net.max_fps(game));
         for (s, _) in surfaces::surface_tree(root) {
             let (feedback, barrier) = with_states(&s, |st| {
                 (

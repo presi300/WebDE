@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use crate::config::Stream as StreamConfig;
+use crate::config::{Games, Stream as StreamConfig, VideoCodec};
 
 // Tuning of the estimate. Each value is a trade-off found by trying it on
 // real links; the note says which way.
@@ -122,9 +122,15 @@ struct Ceiling {
     rise: f64,
 }
 
+/// The least of its pixels a game can be sent with, each way (as the
+/// general resolution: less is no picture).
+const LEAST_SHARE: f64 = 0.25;
+
 /// Connection-wide bandwidth estimate and the browser's preferences.
 pub struct Net {
     pub prefs: StreamConfig,
+    /// What's different for games (see `config::Games`).
+    pub games: Games,
     pub caps: Caps,
     /// Estimated link capacity, kbit/s.
     pub bw_kbps: f64,
@@ -170,6 +176,7 @@ impl Net {
     pub fn new(prefs: StreamConfig) -> Net {
         Net {
             prefs,
+            games: Games::default(),
             caps: Caps::default(),
             bw_kbps: 50_000.0,
             rtts: VecDeque::new(),
@@ -368,26 +375,51 @@ impl Net {
 
     /// Bandwidth to plan with: the estimate, within the user's cap.
     pub fn budget_kbps(&self) -> f64 {
+        self.budget_for(false)
+    }
+
+    /// The same for a `game`, which may have a cap of its own.
+    pub fn budget_for(&self, game: bool) -> f64 {
         // While data is queuing, plan with less than the link carried.
         let bw = if self.congested { self.bw_kbps * 0.6 } else { self.bw_kbps };
         let bw = self.ceiling.as_ref().map_or(bw, |c| bw.min(c.kbps));
-        match self.prefs.max_kbps {
+        match self.max_kbps(game) {
             0 => bw,
             cap => bw.min(cap as f64),
         }
     }
 
+    /// The bandwidth cap of a window (0: none); `game`: it's full screen,
+    /// or says it shows a game or a video.
+    pub fn max_kbps(&self, game: bool) -> u32 {
+        self.games.max_kbps.filter(|_| game).unwrap_or(self.prefs.max_kbps)
+    }
+
+    /// The frame rate cap of a window.
+    pub fn max_fps(&self, game: bool) -> u32 {
+        self.games.max_fps.filter(|_| game).unwrap_or(self.prefs.max_fps)
+    }
+
+    pub fn codec(&self, game: bool) -> VideoCodec {
+        self.games.codec.filter(|_| game).unwrap_or(self.prefs.codec)
+    }
+
+    /// The share of its pixels a full-screen window is sent with.
+    pub fn full_screen_share(&self) -> f64 {
+        self.games.resolution.filter(|r| r.is_finite()).map_or(1.0, |r| r.clamp(LEAST_SHARE, 1.0))
+    }
+
     /// Frames a window may have in flight: one round trip's worth at the
     /// frame rate cap, plus one.
     /// While data is queuing, only the minimum, so the queue drains.
-    pub fn in_flight(&self) -> u32 {
+    pub fn in_flight(&self, game: bool) -> u32 {
         if self.congested {
             return 2;
         }
         // The round trip as it is (with Wi-Fi's ups and downs), not its
         // best case: sized from the minimum, apps often waited for an
         // acknowledgement before drawing on, and scrolling stuttered.
-        let frame = 1.0 / self.prefs.max_fps.max(1) as f64;
+        let frame = 1.0 / self.max_fps(game).max(1) as f64;
         let rtt = self.rtt.max(self.min_rtt).as_secs_f64() * 1.5;
         ((rtt / frame).ceil() as u32 + 1).clamp(3, MOST_IN_FLIGHT)
     }
@@ -406,6 +438,7 @@ impl Net {
             "carried_kbps": self.carried.round(),
             // The settings in effect, for the settings page.
             "prefs": self.prefs,
+            "games": self.games,
         })
     }
 }

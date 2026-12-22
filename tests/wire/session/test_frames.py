@@ -49,6 +49,32 @@ def test_a_game_is_sent_at_the_size_it_draws(page):
     page.until(lambda: page.sizes.get(app.id) == SCREEN, 10, "the screen's size, for something sharp in it")
 
 
+def test_games_have_a_resolution_of_their_own(page):
+    """Asked for, a full-screen window is sent smaller, for the page to
+    enlarge; its app isn't told, and other windows stay as they are."""
+    app = Protocols(page, "drawing")
+    page.resize(app.id, SCREEN, fullscreen=True)
+    app.do("small {} {}".format(*SCREEN))
+    app.do("label")
+    page.until(lambda: page.sizes.get(app.id) == SCREEN, 10, "all of its pixels")
+    since = page.mark()
+    page.send({"t": "stream", "games": {"resolution": 0.5}})
+    half = tuple(side // 2 for side in SCREEN)
+    page.until(lambda: page.sizes.get(app.id) == half, 10, "half of them each way, though it holds still")
+    assert all((m["sw"], m["sh"]) == SCREEN for m in page.seen[since:] if m["t"] == "geometry"), "it covers the screen as before"
+    page.send({"t": "stream"})
+    page.until(lambda: page.sizes.get(app.id) == SCREEN, 10, "all of them again")
+
+
+def test_games_have_a_frame_rate_of_their_own(page, timing):
+    page.send({"t": "stream", "games": {"max_fps": 10}})
+    assert int(timing.ask("fifo")["span"]) <= 1500, "an ordinary window: as fast as ever"
+    page.resize(timing.id, SCREEN, fullscreen=True)
+    page.pump(0.5)
+    got = timing.ask("fifo")
+    assert int(got["span"]) >= 1700, f"20 frames at 10 a second: {got}"
+
+
 @pytest.fixture
 def timing(page):
     return Protocols(page, "timing")
