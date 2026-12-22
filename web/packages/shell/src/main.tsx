@@ -8,6 +8,7 @@ import { shell } from './shell/config';
 import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
+import { watchTimers } from './components/widgets/timers';
 import { installed, keepShellFiles } from './shell/installed';
 import { Unreachable } from './components/login/Unreachable';
 import { PairingScreen, SetupScreen } from './components/login/Devices';
@@ -45,9 +46,10 @@ shell.subscribe(followTheme);
 // for nobody.)
 if (!isSharePage) installSaver();
 installGlobalInput();
-// The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them). In a
-// window's own tab every key is the app's.
-if (!ownTab && !isSharePage) installShortcuts();
+// The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
+if (!isSharePage) installShortcuts(!!ownTab);
+// (The desktop's tab says it, not each window's too.)
+if (!ownTab && !isSharePage) watchTimers();
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,

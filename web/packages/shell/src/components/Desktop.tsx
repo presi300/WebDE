@@ -5,37 +5,20 @@ import {
   Camera as CameraIcon, Image as ImageIcon, LayoutDashboard as LayoutDashboardIcon, LayoutGrid as LayoutGridIcon, LayoutPanelTop as LayoutPanelTopIcon, Pencil as PencilIcon, Play as PlayIcon,
   Plus as PlusIcon, Settings as SettingsIcon, SquareTerminal as SquareTerminalIcon, X as XIcon,
 } from 'lucide-react';
-import { slowNow, slowShort } from './Slowdown';
 import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { DESKTOP_WIDGET_INFO, shell, timeFormat, uid, useShell, type DesktopIcon, type DesktopWidget, type DesktopWidgetType } from '../shell/config';
+import { shell, uid, useShell, type DesktopIcon } from '../shell/config';
 import { wallpaperCss } from '../shell/wallpapers';
 import { Tile } from '../kit';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
-import { Elsewhere, useNow } from './bar';
+import { Elsewhere } from './bar';
+import { WidgetBoard } from './widgets/Board';
+import { drag } from './widgets/drag';
+import { picker } from './widgets/state';
 import { openSettings } from './WebApps';
 import { overview } from './overview/state';
 import { screenshot } from './screenshot/state';
 import { saver } from './saver/state';
-
-/** Drag something with the pointer; `onMove` gets the offset from the start. */
-function drag(e: React.PointerEvent, onMove: (dx: number, dy: number) => void, onEnd: (moved: boolean) => void) {
-  const sx = e.clientX, sy = e.clientY;
-  let moved = false;
-  const move = (ev: PointerEvent) => {
-    const dx = ev.clientX - sx, dy = ev.clientY - sy;
-    if (!moved && Math.hypot(dx, dy) < 4) return;
-    moved = true;
-    onMove(dx, dy);
-  };
-  const up = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', up);
-    onEnd(moved);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-}
 
 /** `bare`: the wallpaper only (mobile sessions have a home screen instead). */
 export function Desktop({ bare = false }: { bare?: boolean }) {
@@ -51,9 +34,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
     { label: 'Take a screenshot…', icon: CameraIcon, shortcut: 'Print Screen', action: () => screenshot.start() },
     { separator: true },
     { label: 'Add a shortcut…', icon: PlusIcon, action: () => addShortcut() },
-    ...(Object.keys(DESKTOP_WIDGET_INFO) as DesktopWidgetType[]).map((t) => ({
-      label: `Add ${DESKTOP_WIDGET_INFO[t].name.toLowerCase()} widget`, icon: LayoutDashboardIcon, action: () => addDesktopWidget(t),
-    })),
+    { label: 'Add widgets…', icon: LayoutDashboardIcon, action: () => picker.open('desktop') },
     { separator: true },
     { label: cfg.desktop.showIcons ? 'Hide icons' : 'Show icons', icon: LayoutGridIcon, action: () => shell.update((c) => { c.desktop.showIcons = !c.desktop.showIcons; return c; }) },
     { label: 'Change wallpaper…', icon: ImageIcon, action: () => openSettings(undefined, 'theme.wallpaper') },
@@ -66,7 +47,7 @@ export function Desktop({ bare = false }: { bare?: boolean }) {
         if (e.target === e.currentTarget) { setSelected(null); manager.active?.focus(null); }
       }}
       onContextMenu={(e) => { if (e.target === e.currentTarget && !bare) openMenu(e, desktopMenu); }}>
-      {!bare && cfg.desktop.widgets.map((w) => <DesktopWidgetView key={w.id} w={w} />)}
+      {!bare && <WidgetBoard place="desktop" />}
       {!bare && cfg.desktop.showIcons && cfg.desktop.icons.map((i) => (
         <Icon key={i.id} icon={i} size={cfg.desktop.iconSize} selected={selected === i.id} select={() => setSelected(i.id)} />
       ))}
@@ -82,13 +63,6 @@ async function addShortcut() {
   shell.update((c) => {
     c.desktop.icons.push({ id: uid(), name: name || cmd, cmd, icon: cmd.split(/\s+/)[0], x: 16, y: 16 });
     c.desktop.showIcons = true;
-    return c;
-  });
-}
-
-export function addDesktopWidget(type: DesktopWidgetType) {
-  shell.update((c) => {
-    c.desktop.widgets.push({ id: uid(), type, x: 120 + c.desktop.widgets.length * 24, y: 80 + c.desktop.widgets.length * 24, props: type === 'note' ? { text: '' } : {} });
     return c;
   });
 }
@@ -130,83 +104,5 @@ function Icon({ icon, size, selected, select }: { icon: DesktopIcon; size: numbe
         { separator: true },
         { label: 'Remove from desktop', icon: XIcon, danger: true, action: () => shell.update((c) => { c.desktop.icons = c.desktop.icons.filter((i) => i.id !== icon.id); return c; }) },
       ]); }} />
-  );
-}
-
-function DesktopWidgetView({ w }: { w: DesktopWidget }) {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  // Negative coordinates count from the right/bottom edge.
-  const style: React.CSSProperties = pos ? { left: pos.x, top: pos.y } : {
-    ...(w.x < 0 ? { right: -w.x } : { left: w.x }),
-    ...(w.y < 0 ? { bottom: -w.y } : { top: w.y }),
-  };
-  const remove = () => shell.update((c) => { c.desktop.widgets = c.desktop.widgets.filter((x) => x.id !== w.id); return c; });
-  return (
-    <div ref={ref} className={`desk-widget k-panel kind-${w.type}`} style={style}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || (e.target as Element).closest('textarea, button')) return;
-        const el = ref.current!, parent = el.parentElement!.getBoundingClientRect(), r = el.getBoundingClientRect();
-        const ox = r.left - parent.left, oy = r.top - parent.top;
-        manager.active?.focus(null);
-        drag(e, (dx, dy) => setPos({ x: Math.max(0, ox + dx), y: Math.max(0, oy + dy) }), (moved) => {
-          if (!moved) return;
-          setPos((p) => {
-            if (p) {
-              // Keep widgets near the right/bottom edge anchored there (the
-              // screen size may differ next time).
-              const right = parent.width - (p.x + r.width), bottom = parent.height - (p.y + r.height);
-              const nx = right < p.x ? -Math.round(right) : Math.round(p.x);
-              const ny = bottom < p.y ? -Math.round(bottom) : Math.round(p.y);
-              shell.update((c) => { c.desktop.widgets = c.desktop.widgets.map((x) => (x.id === w.id ? { ...x, x: nx, y: ny } : x)); return c; });
-            }
-            return null;
-          });
-        });
-      }}
-      onContextMenu={(e) => openMenu(e, [{ label: 'Remove widget', icon: XIcon, danger: true, action: remove }])}>
-      {w.type === 'clock' && <ClockFace />}
-      {w.type === 'note' && <Note w={w} />}
-      {w.type === 'stats' && <StreamMonitor />}
-    </div>
-  );
-}
-
-function ClockFace() {
-  const now = useNow(10_000);
-  return (
-    <>
-      <div className="big-clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...timeFormat(shell.get().theme) })}</div>
-      <div className="big-date">{now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-    </>
-  );
-}
-
-function Note({ w }: { w: DesktopWidget }) {
-  const [text, setText] = useState(String(w.props?.text ?? ''));
-  return (
-    <textarea className="note" value={text} placeholder="Write something…" spellCheck={false}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => shell.update((c) => { c.desktop.widgets = c.desktop.widgets.map((x) => (x.id === w.id ? { ...x, props: { ...x.props, text } } : x)); return c; })} />
-  );
-}
-
-export function StreamMonitor() {
-  const s = manager.active;
-  useEmitter(s);
-  if (!s) return <div className="k-weak">No session is shown.</div>;
-  const n = s.net, slow = slowNow(s);
-  return (
-    <div className="monitor">
-      <div className="monitor-title">{s.name}</div>
-      <dl>
-        <dt>Frames</dt><dd>{s.stats.fps} fps{s.stats.video ? ' (video)' : ''}</dd>
-        {s.stats.decodeMs != null && <><dt>Video decoding</dt><dd>{s.stats.decodeMs} ms/frame</dd></>}
-        <dt>Received</dt><dd>{s.stats.kbps < 1024 ? `${s.stats.kbps.toFixed(0)} KiB/s` : `${(s.stats.kbps / 1024).toFixed(1)} MiB/s`}</dd>
-        {n && <><dt>Link estimate</dt><dd>{n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`}</dd></>}
-        {n && <><dt>Latency</dt><dd>{n.rtt_ms.toFixed(0)} ms (base {n.min_rtt_ms.toFixed(0)}){n.congested ? ' · congested' : ''}</dd></>}
-        {slow && <><dt>Slowed down by</dt><dd className="monitor-slow">{slowShort(slow, s)}</dd></>}
-      </dl>
-    </div>
   );
 }

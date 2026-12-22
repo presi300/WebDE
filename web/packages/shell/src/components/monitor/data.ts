@@ -1,9 +1,10 @@
-// The system monitor's numbers: asked for every second while it's open
-// (every few when the page is hidden), with a minute of history for the
-// graphs; and how they're written.
+// The system monitor's numbers, for the monitor and the desktop's widgets:
+// asked for every second while one shows them (every few when the page is
+// hidden), with a minute of history for the graphs; and how they're written.
 
-import { useEffect, useRef, useState } from 'react';
-import { api, type App, type MonitorApp, type MonitorStats } from '@webde/client';
+import { useEffect, useState } from 'react';
+import { api, Emitter, type App, type MonitorApp, type MonitorStats } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
 import { loadApps } from '../bar/apps';
 
 /** Points kept for the graphs (a minute, at one a second). */
@@ -13,52 +14,82 @@ const HIDDEN_EVERY_MS = 5000;
 
 export type History = Record<string, number[]>;
 
-export function useMonitor() {
-  const [stats, setStats] = useState<MonitorStats | null>(null);
-  const [error, setError] = useState('');
-  const hist = useRef<History>({});
-  useEffect(() => {
-    let alive = true, timer = 0;
-    const push = (k: string, v: number) => {
-      const h = (hist.current[k] ||= []);
-      h.push(v);
-      if (h.length > HISTORY) h.shift();
+/** One asking for everybody: the numbers are rates since the last call, so
+ * several askers would cut each other's short. It asks as often as whoever
+ * wants them most often, and not at all with nobody watching. */
+const feed = new (class extends Emitter {
+  stats: MonitorStats | null = null;
+  error = '';
+  hist: History = {};
+  private every = new Map<object, number>();
+  private timer = 0;
+  private asking = false;
+
+  watch(everyMs: number): () => void {
+    const me = {};
+    this.every.set(me, everyMs);
+    clearTimeout(this.timer);
+    this.tick();
+    return () => {
+      this.every.delete(me);
+      if (this.every.size) return;
+      clearTimeout(this.timer);
+      // (The graphs would show a gap as if it weren't there.)
+      this.stats = null;
+      this.hist = {};
     };
-    const tick = async () => {
-      try {
-        const d = await api.monitor();
-        if (!alive) return;
-        if (d.interval > 0) {
-          const sys = d.system;
-          push('cpu', sys.cpu);
-          sys.cores.forEach((c, i) => push(`core:${i}`, c));
-          push('mem', sys.mem_total_kb - sys.mem_available_kb);
-          push('rx', sys.net_rx_bps);
-          push('tx', sys.net_tx_bps);
-          if (sys.gpu) push('gpu', sys.gpu.busy);
-          for (const x of sys.disks) {
-            push(`disk:${x.name}`, x.busy ?? 0);
-            push(`dr:${x.name}`, x.read_bps);
-            push(`dw:${x.name}`, x.write_bps);
-          }
-          push('webde:down', d.sessions.reduce((a, x) => a + x.down_bps, 0));
-          push('webde:up', d.sessions.reduce((a, x) => a + x.up_bps, 0));
-          for (const x of d.sessions) {
-            push(`d:${x.id}`, x.down_bps);
-            push(`u:${x.id}`, x.up_bps);
-          }
-        }
-        setStats(d);
-        setError('');
-      } catch (e: any) {
-        if (alive) setError(String(e.message || e));
-      }
-      if (alive) timer = window.setTimeout(tick, document.hidden ? HIDDEN_EVERY_MS : EVERY_MS);
-    };
-    tick();
-    return () => { alive = false; clearTimeout(timer); };
-  }, []);
-  return { stats, error, hist: hist.current };
+  }
+
+  private push(k: string, v: number) {
+    // (A new list each time: graphs that kept the old one aren't redrawn.)
+    this.hist[k] = [...(this.hist[k] ?? []), v].slice(-HISTORY);
+  }
+
+  private async tick() {
+    if (this.asking) return;
+    this.asking = true;
+    try {
+      const d = await api.monitor();
+      if (d.interval > 0) this.keep(d);
+      this.stats = d;
+      this.error = '';
+    } catch (e: any) {
+      this.error = String(e.message || e);
+    }
+    this.asking = false;
+    if (!this.every.size) { this.stats = null; this.hist = {}; return; }
+    this.changed();
+    const every = Math.min(...this.every.values());
+    this.timer = window.setTimeout(() => this.tick(), document.hidden ? Math.max(every, HIDDEN_EVERY_MS) : every);
+  }
+
+  private keep(d: MonitorStats) {
+    const sys = d.system;
+    this.push('cpu', sys.cpu);
+    sys.cores.forEach((c, i) => this.push(`core:${i}`, c));
+    this.push('mem', sys.mem_total_kb - sys.mem_available_kb);
+    this.push('rx', sys.net_rx_bps);
+    this.push('tx', sys.net_tx_bps);
+    if (sys.gpu) this.push('gpu', sys.gpu.busy);
+    for (const x of sys.disks) {
+      this.push(`disk:${x.name}`, x.busy ?? 0);
+      this.push(`dr:${x.name}`, x.read_bps);
+      this.push(`dw:${x.name}`, x.write_bps);
+    }
+    this.push('webde:down', d.sessions.reduce((a, x) => a + x.down_bps, 0));
+    this.push('webde:up', d.sessions.reduce((a, x) => a + x.up_bps, 0));
+    for (const x of d.sessions) {
+      this.push(`d:${x.id}`, x.down_bps);
+      this.push(`u:${x.id}`, x.up_bps);
+    }
+  }
+})();
+
+/** The machine's numbers, watched; `everyMs` 0: not now. */
+export function useMonitor(everyMs = EVERY_MS) {
+  useEmitter(feed);
+  useEffect(() => (everyMs ? feed.watch(everyMs) : undefined), [everyMs]);
+  return { stats: feed.stats, error: feed.error, hist: feed.hist };
 }
 
 /** The installed apps, for showing apps by their names and icons. */

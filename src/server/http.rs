@@ -172,9 +172,10 @@ pub(super) fn consume(stream: &mut Conn, n: usize) -> std::io::Result<()> {
 
 /// What the web client may load and run: its own files; images from
 /// anywhere (a wallpaper's URL, a player's cover art); the sound worklet
-/// and window icons as blob: URLs. No framing by other sites (clickjacking).
+/// and window icons as blob: URLs; the weather widget's forecasts from
+/// Open-Meteo, asked for once a place is picked. No framing by other sites (clickjacking).
 const APP_CSP: &str = "default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
-                       media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; \
+                       media-src 'self' blob:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; font-src 'self' data:; \
                        object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 /// HSTS lifetime: long enough to matter, short enough that taking HTTPS
 /// away again (or another service on the same host name) recovers.

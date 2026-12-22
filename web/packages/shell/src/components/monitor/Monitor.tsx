@@ -4,7 +4,7 @@
 // browsers). Its numbers come from /api/monitor (data.ts). Loaded when it's
 // first opened.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Activity, Layers, ListTree, TriangleAlert } from 'lucide-react';
 import { EmptyState, NavList, SidebarLayout, type LucideIcon } from '../../kit';
 import { Processes } from './Processes';
@@ -21,12 +21,18 @@ const PAGES: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: 'sessions', label: 'Sessions', icon: Layers },
 ];
 
-export default function Monitor() {
+/** `at`: opened at one resource (its id in Performance), at that time. */
+export default function Monitor({ resource: asked, at }: { resource?: string; at?: number }) {
   const { stats, error, hist } = useMonitor();
   const installed = useInstalledApps();
   const [page, setPage] = useState<Page>('processes');
   const [resource, setResource] = useState('cpu');
   const [session, setSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    setResource(asked);
+    setPage('performance');
+  }, [asked, at]);
   return (
     <SidebarLayout className="sysmon" bodyClassName="mon-main"
       sidebar={<NavList className="mon-nav" label="System monitor" items={PAGES} value={page} onChange={(id) => setPage(id as Page)}

@@ -103,7 +103,8 @@ Tailscale), not on the open internet.
   tell ports apart, so other services on the same host name receive it: give WebDE a host name of
   its own if others run there.
 - **Headers:** every answer carries a Content-Security-Policy (the page runs only its own scripts,
-  loads images from anywhere for wallpapers and cover art, and can't be framed by other sites),
+  loads images from anywhere for wallpapers and cover art, asks only the server and, for the weather
+  widget, Open-Meteo, and can't be framed by other sites),
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (a login link's token never goes
   to another site) and `X-Frame-Options: DENY`. With a certificate of your own (`tls_cert`), the
   page also sets HSTS for 180 days: browsers then use only HTTPS for that host name, every port of

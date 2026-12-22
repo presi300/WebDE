@@ -3,13 +3,14 @@
 
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import { CodeXml,
-  Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
+  Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Gamepad2 as GamepadIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../../kit';
 import { type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
+import { gamePanel } from '../games/state';
 import { deskMenu } from './Desks';
 import { offersOwnTab } from './OwnTab';
 import { screenshot } from '../screenshot/state';
@@ -95,6 +96,7 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
     ] : []),
     ...(!s.mobile && (w.kind === 'toplevel' || w.kind === 'web') ? [deskMenu(s, w)] : []),
     { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
+    ...(w.fullscreen ? [{ label: 'Game settings…', icon: GamepadIcon, shortcut: 'Super+G', action: () => { s.focus(w.id); gamePanel.set(true); } }] : []),
     ...(offersOwnTab(s, w) ? [{ label: 'Open in its own tab', icon: OwnTabIcon, action: () => s.openOwnTab(w) }] : []),
     ...(!w.minimized && s.onDesk(w) ? [{ label: 'Take a screenshot', icon: CameraIcon, action: () => screenshot.window(s, w) }] : []),
     { separator: true },

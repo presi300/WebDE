@@ -18,6 +18,8 @@ import { shareAddress } from './components/share/Share';
 import { installed } from './shell/installed';
 import { screenshot } from './components/screenshot/state';
 import { Notifications } from './components/Notifications';
+import { OverGame } from './components/games/Over';
+import { WidgetPicker } from './components/widgets/Board';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
 
 // Seldom needed: loaded when first shown.
@@ -38,7 +40,10 @@ export function App() {
   // Installed as an app, the page can reach into the window's title bar: the
   // top bar sits there, or a strip to move the window by.
   const inTitle = installed.titleBar && !hide;
+  const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);
   const hosts = <>
+    {shown && <OverGame s={shown} phone={mobile} />}
+    <WidgetPicker />
     <ContextMenuHost />
     <DialogHost />
     <Toasts />
@@ -48,7 +53,6 @@ export function App() {
     {shown && <OwnTabOffer key={shown.id} s={shown} />}
     {shown && screenshot.open && <Suspense fallback={null}><Capture s={shown} /></Suspense>}
   </>;
-  const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);
   useLayoutEffect(() => { document.documentElement.classList.toggle('mobile', mobile); }, [mobile]);
   // A mobile session: a phone's shell instead of bars and a desktop.
   if (shown && mobile) {

@@ -149,7 +149,7 @@ what they waited for). `src/session/slow.rs` looks for signs of trouble in it, i
 main loop runs, in the bandwidth estimate, and in what the page says of the pictures that
 never reached the screen (`shown`, counted in `net-worker.js` against the screen's refreshes).
 If there's one, it reads how busy the CPU and GPU are and names one cause. The page gets it with `net`
-(`slow`) and shows it in the status menu, the quick settings, the desktop's stream widget and
+(`slow`) and shows it in the status menu, the quick settings, the *Stream monitor* widget and
 Settings → Streaming (`web/packages/shell/src/components/Slowdown.tsx`); the log has it with
 its numbers.
 
@@ -443,9 +443,18 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for
   system settings (`state.tsx`)
-- `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history;
-  `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
-- on their own: the desktop behind the windows (`Desktop.tsx`: wallpaper, icons, widgets),
+- `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history, one
+  feed for it and the widgets; `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
+- `widgets/`: widgets, for the desktop and over games alike: every kind of them (`registry.tsx`), adding,
+  changing and moving them in the shell's settings (`model.ts`), a board of them with their frames,
+  settings and picker (`Board.tsx`; `Add.tsx`: the picker, loaded on first use; `state.ts`: whether it's
+  open; `drag.ts`), the kinds themselves (`time.tsx`: clock, calendar, timer; `timers.ts`: a timer's
+  end, whatever is on screen; `system.tsx`: system, storage, stream monitor; `media.tsx`; `notes.tsx`;
+  `weather.tsx`, its forecasts from Open-Meteo in `forecast.ts`) and pieces they share (`parts.tsx`)
+- `games/`: the panel over a full-screen window: whether it's open and over what (`state.ts`), the layer
+  with it and its widgets (`Over.tsx`), the panel (`GamePanel.tsx`, loaded on first use), and the
+  streaming settings of games' own, for it and for Settings (`rows.tsx`)
+- on their own: the desktop behind the windows (`Desktop.tsx`: wallpaper, icons, its board of widgets),
   the mobile shell (`Mobile.tsx`), notifications (`Notifications.tsx`), opening Settings
   and the system monitor, and the shell's other windows (`WebApps.tsx`, each loaded on first use), and shared pieces
   (`ui.tsx`: icons, menus, dialogs, toasts)
@@ -499,7 +508,7 @@ folders; none touches a running WebDE or anything user-wide.
   [Development](reference/development.md#fuzz-targets).
 - **`nix develop -c ./tests/browser.sh`**: the web client, in headless Chromium.
   - `tests/browser/default-shell/` uses the default shell as a person does, a file per part:
-    the desktop and its widgets, the launcher, the quick settings, Settings and its search,
+    the desktop, widgets, the panel over games, the launcher, the quick settings, Settings and its search,
     streaming, the task bar, windows and snapping, the overview and virtual desktops, the
     window switcher, screenshots and their editor, shortcuts (apps' own too), WebDE as an installed app, notifications, the file dialog, the system
     monitor, sessions (a phone's too), login and lock screens, pens, and games that hold the

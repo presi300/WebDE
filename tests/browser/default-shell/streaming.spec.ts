@@ -56,7 +56,7 @@ test('what slows the session down shows where it’s looked for', async ({ deskt
     config.desktop.widgets = [{ id: 'stats', type: 'stats', x: 20, y: 20 }];
     return config;
   }));
-  await expect(page.locator('.monitor-slow')).toHaveText('GPU');
+  await expect(page.locator('[data-widget=stats]')).toContainText('GPU');
   await desktop.bar.locator('.status-btn').click();
   await expect(page.locator('.status-menu .k-notice')).toContainText('The GPU is full');
   await desktop.openQuickSettings();

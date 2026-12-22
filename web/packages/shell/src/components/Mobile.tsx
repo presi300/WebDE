@@ -4,10 +4,11 @@
 // the screen between the bars.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
+import { Gamepad2,
   AppWindow, ChevronLeft, Circle, Monitor as MonitorIcon, Play as PlayIcon,
   Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-react';
+import { gamePanel } from './games/state';
 import { type App, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
@@ -77,6 +78,11 @@ export function NavBar({ s }: { s: Session }) {
         <Icon icon={Square} size={18} />
         {s.appWindows.length > 0 && <span className="m-count">{s.appWindows.length}</span>}
       </button>
+      {s.fullscreenShown && (
+        <button className="m-nav-btn" title="Game settings" aria-label="Game settings" onPointerDown={(e) => e.preventDefault()} onClick={() => gamePanel.set(true)}>
+          <Icon icon={Gamepad2} size={20} />
+        </button>
+      )}
       <KeyboardButton s={s} className="m-nav-btn" />
     </nav>
   );

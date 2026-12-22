@@ -12,6 +12,7 @@ the mouse misbehave.
 | Super+Left, Super+Right | snap the window to a half |
 | Super+Up | maximize or restore the window |
 | Super+W | [all windows](windows.md#all-windows) |
+| Super+G | [Game settings](windows.md#game-settings), over a full-screen window |
 | Ctrl+Super+Left, Ctrl+Super+Right | the [desktop](windows.md#desktops) on either side |
 | Print Screen | take a [screenshot](screenshots.md) |
 | Alt+Print Screen | take a screenshot of the window in front |

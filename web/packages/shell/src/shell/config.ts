@@ -43,13 +43,25 @@ export interface DesktopIcon extends Launcher {
   y: number;
 }
 
-export type DesktopWidgetType = 'clock' | 'note' | 'stats';
+/** Cells of a widget: S is one, M two across, L two by two (widgets.css).
+ * XS: only as large as its few words. */
+export type WidgetSize = 'XS' | 'S' | 'M' | 'L';
 
-export interface DesktopWidget {
+/** A widget on the desktop, or over a game. */
+export interface Widget {
   id: string;
-  type: DesktopWidgetType;
+  /** One of WIDGETS (components/widgets/registry.tsx); another shell's, or a
+   * later version's, says it isn't known here. */
+  type: string;
+  /** From the left and the top, or if negative from the right and the
+   * bottom, in px. */
   x: number;
   y: number;
+  /** Missing (older settings): its usual size. */
+  size?: WidgetSize;
+  /** Over games: shown while playing too, not only with the game's panel. */
+  pinned?: boolean;
+  /** Its own settings and state. */
   props?: Record<string, unknown>;
 }
 
@@ -119,7 +131,11 @@ export interface ShellConfig {
     showIcons: boolean;
     iconSize: number;
     icons: DesktopIcon[];
-    widgets: DesktopWidget[];
+    widgets: Widget[];
+  };
+  /** Over games (components/games/). */
+  overlay: {
+    widgets: Widget[];
   };
 }
 
@@ -130,12 +146,6 @@ export const ACCENTS: readonly { color: string; name: string }[] = [
   { color: '#8ca0ff', name: 'Periwinkle' }, { color: '#5ec4ff', name: 'Sky' }, { color: '#4fd1a5', name: 'Mint' }, { color: '#f2c94c', name: 'Yellow' },
   { color: '#ff8a65', name: 'Orange' }, { color: '#ff6b9a', name: 'Pink' }, { color: '#b18cff', name: 'Lavender' },
 ];
-
-export const DESKTOP_WIDGET_INFO: Record<DesktopWidgetType, { name: string; description: string }> = {
-  clock: { name: 'Clock', description: 'A large clock and the date' },
-  note: { name: 'Note', description: 'A sticky note' },
-  stats: { name: 'Stream monitor', description: 'Frame rate, bandwidth and latency of this session' },
-};
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
@@ -169,8 +179,9 @@ export const DEFAULT_CONFIG: ShellConfig = {
     showIcons: true,
     iconSize: 48,
     icons: [],
-    widgets: [{ id: 'd-clock', type: 'clock', x: -28, y: 24 }],
+    widgets: [{ id: 'd-clock', type: 'clock', x: -24, y: 24, size: 'M' }],
   },
+  overlay: { widgets: [] },
 };
 
 /** Fill in whatever a stored config lacks (older versions, hand edits). */
@@ -215,6 +226,7 @@ function normalize(raw: unknown): ShellConfig {
     bars,
     pinned: Array.isArray(c.pinned) ? c.pinned : d.pinned,
     desktop: { ...d.desktop, ...(c.desktop || {}) },
+    overlay: { ...d.overlay, ...(c.overlay || {}) },
   };
 }
 

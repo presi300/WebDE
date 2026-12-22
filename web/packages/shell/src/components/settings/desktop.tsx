@@ -4,9 +4,11 @@
 import { useState } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
 import { Button, Chip, IconButton, List, ListItem, Panel, ReorderList, Select, Slider } from '../../kit';
-import { DESKTOP_WIDGET_INFO, shell, uid, useShell, type BarWidgetType, type DesktopWidgetType, type Edge, type ShellConfig } from '../../shell/config';
+import { shell, uid, useShell, type BarWidgetType, type Edge, type ShellConfig } from '../../shell/config';
 import { addBar, MODULES, option } from '../bar';
-import { addDesktopWidget } from '../Desktop';
+import { removeWidget, type Place } from '../widgets/model';
+import { SIZE_NAMES, sizeOf, WIDGETS } from '../widgets/registry';
+import { picker } from '../widgets/state';
 import { AppIcon, confirmDialog } from '../ui';
 import { setShell, shellSlider, shellToggle } from './controls';
 import type { SettingDef } from './model';
@@ -97,27 +99,26 @@ function DesktopIcons() {
   );
 }
 
-function DesktopWidgets() {
-  const widgets = useShell().desktop.widgets;
-  const [type, setType] = useState<DesktopWidgetType>('clock');
+/** The widgets of a place, to remove; adding goes through the picker. */
+function Widgets({ place, label }: { place: Place; label: string }) {
+  const widgets = useShell()[place].widgets;
   return (
     <div className="set-stack">
       {widgets.length > 0 && (
-        <List label="Desktop widgets">
-          {widgets.map((w) => (
-            <ListItem key={w.id} title={DESKTOP_WIDGET_INFO[w.type]?.name || w.type}
-              trailing={<IconButton size="sm" icon={X} label="Remove" onClick={() => setShell((c) => { c.desktop.widgets = c.desktop.widgets.filter((x) => x.id !== w.id); })} />} />
-          ))}
+        <List label={label}>
+          {widgets.map((w) => {
+            const def = WIDGETS[w.type], name = def?.name ?? w.type;
+            return <ListItem key={w.id} icon={def?.icon} title={name} subtitle={[def && SIZE_NAMES[sizeOf(w, def)], w.pinned && 'kept on screen'].filter(Boolean).join(', ')}
+              trailing={<IconButton size="sm" icon={X} label={`Remove ${name}`} onClick={() => removeWidget(place, w.id)} />} />;
+          })}
         </List>
       )}
-      <div className="set-add">
-        <Select size="sm" value={type} label="Widget to add" options={(Object.keys(DESKTOP_WIDGET_INFO) as DesktopWidgetType[]).map((k) => [k, DESKTOP_WIDGET_INFO[k].name] as const)} onChange={setType} />
-        <Button size="sm" icon={Plus} onClick={() => addDesktopWidget(type)}>Add widget</Button>
-        <span className="k-weak set-add-hint">{DESKTOP_WIDGET_INFO[type].description}</span>
-      </div>
+      <div className="set-actions"><Button icon={Plus} onClick={() => picker.open(place)}>Add widgets…</Button></div>
     </div>
   );
 }
+
+const WIDGET_NAMES = Object.values(WIDGETS).map((w) => w.name);
 
 export const desktop: SettingDef[] = [
   {
@@ -142,6 +143,12 @@ export const desktop: SettingDef[] = [
   },
   {
     id: 'desktop.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop widgets', layout: 'stacked',
-    words: 'gadgets sticky note clock', choices: Object.values(DESKTOP_WIDGET_INFO).map((w) => w.name), Control: DesktopWidgets,
+    description: 'Drag them anywhere on the desktop. Pointing at one shows its settings.',
+    words: 'gadgets sticky note clock', choices: WIDGET_NAMES, Control: () => <Widgets place="desktop" label="Desktop widgets" />,
+  },
+  {
+    id: 'overlay.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Widgets over games', layout: 'stacked',
+    description: 'Super+G shows them over a game or another full-screen window. Those kept on screen stay while you play.',
+    words: 'gadgets overlay full screen fps', choices: WIDGET_NAMES, Control: () => <Widgets place="overlay" label="Widgets over games" />,
   },
 ];

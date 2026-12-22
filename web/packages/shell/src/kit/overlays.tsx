@@ -50,7 +50,7 @@ export function placeNear(a: Anchor, size: { width: number; height: number }) {
 
 /** Closes on Escape and on a press outside `ref`. Not on one on `opener`,
  * the button that opened it: its click closes it. */
-function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, { escape = true, opener }: { escape?: boolean; opener?: Element } = {}) {
+export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, { escape = true, outside = true, opener }: { escape?: boolean; outside?: boolean; opener?: Element } = {}) {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element;
@@ -65,31 +65,41 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
       e.stopPropagation();
       onClose();
     };
-    document.addEventListener('pointerdown', down, true);
+    if (outside) document.addEventListener('pointerdown', down, true);
     if (escape) window.addEventListener('keydown', key);
     return () => {
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key);
     };
-  }, [ref, onClose, escape, opener]);
+  }, [ref, onClose, escape, outside, opener]);
 }
 
 /** Takes the keyboard on open (the first field marked autoFocus, else the
- * overlay itself); gives it back to the app on close. While it's open it
+ * overlay itself); on close gives it back to the app, or to the overlay it
+ * was opened from. While it's open it
  * keeps it when the part that had it goes (a list's item with a button that
  * removed it): otherwise the next key would go to the app behind. */
-function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enabled = true) {
+export function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enabled = true) {
   useEffect(() => {
     if (!enabled) return;
-    const el = ref.current;
-    if (el && !el.contains(document.activeElement)) {
+    const el = ref.current, before = document.activeElement as HTMLElement | null;
+    // Opened from another overlay: that has the keyboard next, not the app.
+    const from = before?.closest<HTMLElement>('[data-overlay]');
+    if (el && !el.contains(before)) {
       (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el).focus({ preventScroll: true });
     }
     const removals = new MutationObserver(() => {
       if (document.activeElement === document.body) el?.focus({ preventScroll: true });
     });
     if (el) removals.observe(el, { childList: true, subtree: true });
-    return () => { removals.disconnect(); setTimeout(() => returnFocusToApp(el), 0); };
+    return () => {
+      removals.disconnect();
+      setTimeout(() => {
+        const now = document.activeElement;
+        if (!from?.isConnected || (now && now !== document.body && !el?.contains(now))) returnFocusToApp(el);
+        else (before!.isConnected ? before! : from).focus({ preventScroll: true });
+      }, 0);
+    };
   }, [ref, enabled]);
 }
 

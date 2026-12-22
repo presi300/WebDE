@@ -74,7 +74,7 @@ than 200 Mbit/s.
 
 These can also have a frame rate, a resolution, a codec and a bandwidth limit of their own, each the
 same as everything else's until it's changed: Settings → Streaming → Games, videos and full screen,
-in each browser. The page sends them as `games` in its `stream` message; the server has no defaults
+or [Game settings](../guide/windows.md#game-settings) over the game (Super+G), in each browser. The page sends them as `games` in its `stream` message; the server has no defaults
 for them (only for the quality). "Games" are full-screen windows, and windows whose app says it shows
 a game or a video (`Win::is_game`).
 

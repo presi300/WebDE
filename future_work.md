@@ -35,14 +35,14 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
 *Reordered 2026-12-10: streaming comes before the rest of the shell work.*
 
-4. **Streaming:** 18, then 17 (2 is done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
+4. **Streaming:** 18 (2 and 17 are done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
 5. **The shell, still open:** 16's settings.
 6. **The rest:** 10 as filler between larger items; 3's app pinning (large, touches the session core: after it's stable and tested); 23's full docs pass (kept current along the way); 40 (the MCP server), which needs nothing else here first; the extra apps last.
 
 ### Dependencies behind this order
 
-- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 3 (stats, preview, who's connected), 16 (their settings), 17 (game overlay), the extra apps.
+- UI after the design system: points with new UI parts are built from the kit (docs/COMPONENTS.md). Points with new UI parts: 3 (stats, preview, who's connected), 16 (their settings), the extra apps.
 - 2's render scale for X11/Wine games builds on Xwayland following the browser's scale (was item 7, done: see done_work.md).
 - Games and full screen across clients (was bug 6, no longer in the list) before 2's render scale: both change how full-screen sizes are chosen.
 
@@ -113,15 +113,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - Theming for terminal emulators
     - Kiosk:
         - Configure networking
-17. Add a "game overlay" that allows the user to configure streaming settings while running a game, without having to go to the settings. The overlay settings should only apply when a game is running, and the same (game-specific) settings should also be available in the Settings app.
-    - *Plan and mockup made 2026-12-22, waiting for approval: https://claude.ai/artifact/DwpjX1EjgEoesXXSgQgxw4*
-    - **What it holds:** the live figures and what slows the game down; quality, frame rate, resolution, sharp upscaling, codec and bandwidth limit, each "the same as everything else" until changed. One set for all games, videos and full-screen windows, kept by each browser.
-    - **Opening it:** Super+G (changeable, like the shell's other shortcuts), the window's menu, the small bar of a window's own tab, and the navigation bar on phones. Escape, the shortcut or a click on the game closes it.
-    - **While it's open:** it sits at the side and doesn't dim the game, so a change can be judged at once. The mouse and keyboard are its own, the game runs on (it isn't paused), and controllers still go to the game.
-    - **Resolution for games** makes only the video smaller (the encoder can already scale), and the browser enlarges it. The general Resolution changes the screen apps see, which would make games change mode. It's a share of what the general one leaves.
-    - **Extra, not asked for:** keep the figures on screen while playing.
-    - **Steps:** 1. the settings per game window in the session (they replace the general ones where src/session/pump.rs, src/wayland/timing.rs and src/picture/stream.rs use them); 2. a "Games, videos and full screen" group in Settings → Streaming (`games_quality` moves there); 3. the overlay and its ways in; 4. the figures on screen.
-    - Later, if wanted: opening and using it with a controller; settings per game.
 18. Look into further performance optimizations, especially for clients not on the local network... The desktop experience on those when I tried it was quite poor and there is probably a bit of room for improvement.
     - *Slow links: done 2026-12-16, see done_work.md. Still open:*
         - *Half see-through text (a terminal with a see-through background): its shape changes with every line, so it's still sent as lossless stills. It would need the transparency as a video of its own.*

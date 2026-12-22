@@ -18,6 +18,22 @@ Apps can ask for it (F11, a game), and the window menu has it. It hides the bars
 the screen edge, and makes the browser full screen too if it allows. (While you
 [share the WebDE tab](meetings.md#share-your-screen), press F11 for that.)
 
+### Game settings
+
+**Super+G** opens a panel over a full-screen window, such as a game, which keeps running. **Game
+settings…** in the window's menu does too, and so do **Game settings** in the small bar of a window's
+[own tab](#a-window-in-its-own-browser-tab) and the controller button on a phone. Super+G again, Escape
+or a click on the game closes it.
+
+- **The figures:** frame rate, latency, what's received, and how it's sent. *Keep the figures on screen*
+  leaves them in a corner while you play.
+- **Widgets:** the [desktop's](desktop.md#desktop-icons-and-widgets), anywhere over the game. They
+  show with the panel; *Keep on screen while playing*, in a widget's settings, leaves it there, with
+  clicks going through to the game. A phone has no widgets here.
+- **Streaming settings of games' own:** quality, frame rate, resolution, codec and bandwidth limit, for
+  games, videos and full-screen windows in this browser
+  ([what they do](../reference/streaming.md#games-videos-and-full-screen)).
+
 ## Snapping
 
 Drag a window by its title bar to a side of the screen for that half, near a corner for that

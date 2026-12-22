@@ -177,7 +177,7 @@ const DEFAULTS = 'Defaults for other browsers';
 
 export const STREAMING_GROUPS = {
   [HERE]: 'How windows and sound are sent to this browser. Changes apply at once to every session in this tab.',
-  [GAMES]: 'Used instead of the settings above for games, videos and full-screen windows in this browser.',
+  [GAMES]: 'Used instead of the settings above for games, videos and full-screen windows in this browser. Super+G opens these over a game.',
   [DEFAULTS]: 'What each browser starts with, until it chooses for itself.',
 };
 

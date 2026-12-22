@@ -21,11 +21,12 @@ export function openSettings(section?: string, setting?: string) {
   s.openWeb('settings', 'Settings', { w: 900, h: 640 }, section || setting ? { section, setting, at: Date.now() } : undefined);
 }
 
-/** Open the system monitor in the session in front. */
-export function openMonitor() {
+/** Open the system monitor in the session in front (at a resource: its id in
+ * Performance.tsx). */
+export function openMonitor(resource?: string) {
   const s = manager.active;
   if (!s) { toasts.show('Open a session first.'); return; }
-  s.openWeb('monitor', 'System Monitor', { w: 980, h: 660 });
+  s.openWeb('monitor', 'System Monitor', { w: 980, h: 660 }, resource ? { resource, at: Date.now() } : undefined);
 }
 
 /** Open the editor for a shader (a wallpaper): a new one, or `edit`. Each has
@@ -41,7 +42,7 @@ export function openShader(edit?: SavedWallpaper) {
 export function WebApp({ s, w }: { s: Session; w: Win }) {
   switch (w.web?.app) {
     case 'settings': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Settings s={s} w={w} /></Suspense>;
-    case 'monitor': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Monitor /></Suspense>;
+    case 'monitor': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Monitor {...w.web.props} /></Suspense>;
     case 'screenshot': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><ScreenshotEditor s={s} w={w} /></Suspense>;
     case 'shader': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><ShaderEditor s={s} w={w} /></Suspense>;
     default: return null;

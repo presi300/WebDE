@@ -194,6 +194,29 @@ function ClockModule({ s, vertical, size, props, bar }: ModuleProps) { /* … */
 
 To add one, add its type to `BarWidgetType` (`shell/config.ts`) and its entry to `MODULES`.
 
+Its **widgets** (`components/widgets/`) are for the desktop and the panel over games. One entry in
+`WIDGETS` (`registry.tsx`) is all a new one takes: the picker, both boards and Settings go by that list.
+
+```tsx
+export const WIDGETS: Record<string, WidgetDef> = {
+  timer: { name: 'Timer', description: 'Counts down, then tells you.', icon: TimerIcon,
+    category: 'time', sizes: ['M', 'S'], props: { minutes: 25, label: 'Focus' }, View: Timer, Settings: TimerSettings },
+  // …
+};
+
+function Timer({ s, size, props, set, sample, over }: WidgetProps) { /* … */ }
+```
+
+- **Sizes** are cells of 160 px with 16 px between them: `S` is one, `M` two side by side, `L` two by
+  two; `XS` is a single line, as small as its text. The first is the usual one. A view fills its frame;
+  the frame has the dragging, the settings button and the removing.
+- **`props`** are the defaults of what's kept with each widget; `set` changes some of them. They're part
+  of the shell's settings, the same in every browser, so keep a browser's own things elsewhere.
+- **`sample`** is set in the picker's pictures: show something made up, and don't ask anybody for data.
+- **`over`** is set over a game. A widget pinned there stays while it's played and gets no clicks.
+- One that fails shows a message in its own frame. One of a kind this version doesn't know does too,
+  and keeps its settings.
+
 | Feature | Library | Default shell |
 |---|---|---|
 | Sessions: switch, start, end, rename | `manager`, `api.sessions`, `createSession`, `renameSession`, `endSession` | `components/bar/Sessions.tsx` |

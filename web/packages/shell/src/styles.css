@@ -208,20 +208,6 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .desk-icon:hover { background: rgba(255, 255, 255, 0.1); }
 .desk-icon.selected { background: color-mix(in srgb, var(--accent) 32%, transparent); }
 .desk-icon .k-tile-label { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
-.desk-widget { position: absolute; padding: var(--space-4) var(--space-5); box-shadow: var(--shadow-lg); }
-.desk-widget.kind-clock { min-width: 180px; }
-.big-clock { font-size: 40px; font-weight: 250; letter-spacing: 1px; line-height: 1.1; text-align: right; font-variant-numeric: tabular-nums; }
-.big-date { color: var(--text-weak); text-align: right; }
-.desk-widget.kind-note { padding: var(--space-2); background: color-mix(in srgb, #f2c94c 22%, var(--surface-solid)); }
-.note { display: block; width: 220px; height: 150px; resize: both; border: 0; outline: none; background: transparent; line-height: 1.45; }
-.note::placeholder { color: var(--text-disabled); }
-.monitor { min-width: 230px; }
-.monitor-title { font-weight: var(--weight-strong); margin-bottom: var(--space-2); }
-.monitor dl { display: grid; grid-template-columns: auto 1fr; gap: 3px var(--space-4); margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.monitor dt { color: var(--text-weak); }
-.monitor-slow { color: var(--warning); }
-.monitor dd { margin: 0; }
-
 .k-message.picker { width: 460px; }
 .picker-share { align-self: flex-start; }
 .session-notice { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; pointer-events: none !important; z-index: 95000; }

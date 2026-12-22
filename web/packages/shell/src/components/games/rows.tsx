@@ -83,7 +83,7 @@ export const GAME_SETTINGS: readonly GameSetting[] = [
   { key: 'max_fps', label: 'Frame rate', words: 'fps frames per second refresh hz', Control: FrameRate },
   {
     key: 'resolution', label: 'Resolution', description: 'Only what’s sent to this browser. The game keeps the resolution it draws at.',
-    words: 'pixels scale blurry performance', Control: Resolution,
+    words: 'pixels scale blurry performance', wide: true, Control: Resolution,
   },
   {
     key: 'sharp_upscaling', label: 'Sharp upscaling', description: 'Crisper edges when a game has fewer pixels than this screen (AMD FSR 1, on this device’s GPU).',

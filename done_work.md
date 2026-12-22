@@ -338,3 +338,14 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *2026-12-20: its editor is a window instead of a dialog, which closed when clicked past (the user's report); it asks before unsaved work is lost.*
     - *2026-12-20: how fast each one moves, in Settings (the user's wish). The user's own had run 1.5× too fast, as the built-in ones are meant to.*
     - *Later, if wanted: settings per shader (colours), ISF, the mouse, opening a shader by its shadertoy.com address.*
+17. A game overlay: streaming settings while a game runs, only for games, and the same ones in Settings. *Done 2026-12-23 (plan and mockup, https://claude.ai/artifact/DwpjX1EjgEoesXXSgQgxw4, approved); not yet tried in a real game:*
+    - *Games, videos and full-screen windows have a quality, frame rate, resolution, codec and bandwidth limit of their own, each the same as everything else's until changed, kept by each browser (Settings → Streaming → Games, videos and full screen). Their resolution makes only the video smaller: the game isn't told, so it doesn't change mode.*
+    - *The panel, "Game settings": Super+G, the window's menu, the small bar of a window's own tab, and the navigation bar on phones. It sits at the side, the game runs on, and controllers still go to the game.*
+    - *Desktop widgets, any kind, over the game as well (the user's wish, with 41). One can be pinned: it stays while playing and lets clicks through. "Keep the figures on screen" pins a one-line stream monitor.*
+    - *Later, if wanted: opening and using it with a controller; settings per game.*
+41. Desktop widgets (asked 2026-12-22; mocked up in a session of its own). *Done 2026-12-23:*
+    - *Clock (digital, analog, other places), weather, system, calendar, now playing, timer, storage, note (also a checklist) and stream monitor, in sizes that share a grid; "Add widgets…" with a picture of each, and settings per widget. Widgets placed before stay.*
+    - *One list of kinds for the desktop and the panel over games; a new one is one entry (docs/SHELLS.md).*
+    - *Weather comes from Open-Meteo, asked by the browser, once a place is picked; it sees the place (to about a kilometre) and the browser's address.*
+    - *Left out: holidays in the calendar (nothing here knows them), dragging one out of the picker (it's added, then dragged), "New folder" in the desktop's menu (from the mockup; it comes with folder settings, if at all).*
+    - *Later, if wanted: widgets of the user's own, without building the shell.*

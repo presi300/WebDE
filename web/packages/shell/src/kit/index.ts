@@ -8,7 +8,7 @@ import './kit.css';
 export { Badge, Button, Chip, cls, Icon, IconButton, Kbd, StatusDot, type ButtonProps, type ButtonVariant, type IconSize, type LucideIcon, type Tone } from './Button';
 export { KeyField, SearchField, Select, Slider, SliderRow, Tabs, TextArea, TextField, Toggle, type SearchFieldProps, type TextFieldProps } from './fields';
 export { Miniature, OptionCards, Swatches, type CardOption } from './choosers';
-export { anchorOf, arrowNav, ContextMenu, Dialog, Menu, placeNear, Popover, Tooltip, usePopover, type Anchor, type MenuItem } from './overlays';
+export { anchorOf, arrowNav, ContextMenu, Dialog, Menu, placeNear, Popover, Tooltip, useDismiss, useOverlayFocus, usePopover, type Anchor, type MenuItem } from './overlays';
 export { EmptyState, Highlight, List, ListGroup, ListItem, NavList, Notice, Panel, scrollToShow, Section, SettingRow, SidebarLayout, Stats, Toast, Toolbar, type NavItem } from './layout';
 export { ActionBar, MessageCard, MessageIcon, NotificationCard, Tile, TitleBar, ToggleTile, WindowCard, type WindowButtons } from './shell';
 export { Calendar, Graph, SortHeader, type Series } from './data';

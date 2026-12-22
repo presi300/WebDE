@@ -159,8 +159,29 @@ In the app menu and the status menu, laid out like Windows' Task Manager:
 
 ## Desktop icons and widgets
 
-App shortcuts (from the app menu, "Add to desktop", or any command), arranged by dragging; widgets
-(clock, sticky note, stream monitor).
+App shortcuts (from the app menu, "Add to desktop", or any command), arranged by dragging.
+
+**Add widgets…** in the desktop's menu (or Settings → Desktop) shows every widget, in each of its sizes:
+
+| Widget | What it shows |
+|---|---|
+| Clock | the time, digital or analog, or the time in other places |
+| Weather | now, the next hours and the next days |
+| System | CPU, memory, disk and network, the large one also the apps using the most |
+| Calendar | the month, or today's date |
+| Now playing | what's playing, with its controls |
+| Timer | counts down, then says so, also when it can't be seen |
+| Storage | how full each drive is |
+| Note | text or a checklist, in four colours |
+| Stream monitor | the session's frame rate, bandwidth and latency |
+
+Drag a widget to move it. Point at it for its buttons: the handle (the arrow keys move it), its
+settings, and remove. They're the same in every browser. The same widgets can be put
+[over games](windows.md#game-settings).
+
+**Weather** asks nobody anything until you pick a place. Then the browser itself asks
+[Open-Meteo](https://open-meteo.com), which sees the place, to about a kilometre, and that browser's
+address; while you look for a place, it also gets what you type.
 
 ## Appearance
 

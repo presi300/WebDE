@@ -3,7 +3,10 @@
 // the desktop's offer to open a full-screen app that way.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppWindow, CircleStop, Expand, Minimize, SquareArrowOutUpRight, Undo2, X } from 'lucide-react';
+import { AppWindow, CircleStop, Expand, Gamepad2, Minimize, SquareArrowOutUpRight, Undo2, X } from 'lucide-react';
+import { OverGame } from '../games/Over';
+import { gamePanel } from '../games/state';
+import { WidgetPicker } from '../widgets/Board';
 import { iconUrl, kiosk, manager, toasts, toggleFullscreen, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { applyTheme, Button, cls, Icon, IconButton, MessageCard } from '../../kit';
@@ -53,6 +56,8 @@ export function OwnTab() {
         </main>
       </div>
       {s && w && s.status === 'open' && <Controls s={s} w={w} />}
+      {s && w && <OverGame s={s} />}
+      <WidgetPicker />
       <ContextMenuHost />
       <DialogHost />
       <Toasts />
@@ -126,6 +131,7 @@ function Controls({ s, w }: { s: Session; w: Win }) {
     // (Pressing it leaves the keyboard with the app.)
     <div ref={bar} className={cls('k-panel', 'top-pill', !shown && 'away')} role="toolbar" aria-label="This tab" onMouseDown={(e) => e.preventDefault()}>
       <Button variant="plain" size="sm" icon={full ? Minimize : Expand} onClick={() => toggleFullscreen()}>{full ? 'Leave full screen' : 'Full screen'}</Button>
+      <Button variant="plain" size="sm" icon={Gamepad2} title="Settings and widgets over a game" onClick={() => gamePanel.set(true)}>Game settings</Button>
       <Button variant="plain" size="sm" icon={Undo2} onClick={() => s.endOwnTab(w)}>Bring it back</Button>
     </div>
   );

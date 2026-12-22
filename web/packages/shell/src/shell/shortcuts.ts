@@ -8,6 +8,7 @@ import { toggleLauncher } from '../components/bar/launcher';
 import { switchWindows } from '../components/windows/WindowSwitcher';
 import { overview } from '../components/overview/state';
 import { screenshot } from '../components/screenshot/state';
+import { gamePanel } from '../components/games/state';
 import { logOut } from './logout';
 
 /** The window in front in this tab, if any. */
@@ -90,6 +91,7 @@ const ACTIONS: ShellAction[] = [
   { id: 'tile-right', label: 'Snap the window to the right half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'right' ? null : 'right'); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
   { id: 'fullscreen', label: 'Full screen for the window', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
+  { id: 'games', label: 'Settings and widgets over a game', run: () => gamePanel.toggle() },
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
   { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
   { id: 'send', label: 'Send keys to an app', run: ({ binding }) => sendToApp(binding.app, binding.send) },
@@ -111,6 +113,7 @@ export const STEP_ACTIONS = (id: string) => id !== 'switch' && id !== 'sequence'
 /** Super on its own and Alt+F1 open Apps, Alt+Tab switches windows, Super
  * and the arrows snap and maximize, Super+W shows all windows (as KDE's),
  * Ctrl+Super and the arrows go to the next desktop (as Windows'), Print
+ * Super+G opens the panel over a game (as Windows'), Print
  * Screen takes a screenshot and Alt+Print Screen one of the window,
  * as on other desktops; and Alt+` too, as
  * browsers keep Alt+Tab (where the browser or the system keeps a key, it
@@ -124,6 +127,7 @@ const DEFAULTS: Binding[] = [
   { keys: 'Super+ArrowRight', action: 'tile-right' },
   { keys: 'Super+ArrowUp', action: 'maximize' },
   { keys: 'Super+KeyW', action: 'overview' },
+  { keys: 'Super+KeyG', action: 'games' },
   { keys: 'PrintScreen', action: 'screenshot' },
   { keys: 'Alt+PrintScreen', action: 'screenshot-window' },
   { keys: 'Ctrl+Super+ArrowLeft', action: 'desk-prev' },
@@ -135,8 +139,10 @@ const DEFAULTS: Binding[] = [
  * can't have them. Nothing new goes here; the record covers it. */
 const BEFORE_THE_RECORD = ['screenshot', 'screenshot-window'];
 
-export function installShortcuts() {
-  shortcuts.define(ACTIONS, DEFAULTS, BEFORE_THE_RECORD);
+/** `ownTab`: in a window's own tab every key is the app's, but for the
+ * panel over it. */
+export function installShortcuts(ownTab: boolean) {
+  shortcuts.define(ownTab ? ACTIONS.filter((a) => a.id === 'games') : ACTIONS, DEFAULTS, BEFORE_THE_RECORD);
 }
 
 /** Keys the browser or the system usually keeps: they reach the page only
@@ -144,6 +150,6 @@ export function installShortcuts() {
 export const KEPT_BY_BROWSER = new Set([
   'Alt+Tab', 'Alt+Shift+Tab', 'Super', 'Super+Tab', 'Alt+F4', 'Ctrl+KeyW', 'Ctrl+KeyT', 'Ctrl+KeyN', 'Ctrl+Shift+KeyT', 'Ctrl+Shift+KeyN',
   'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+KeyQ', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+Space', 'Ctrl+Space', 'F11',
-  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW', 'Ctrl+Super+ArrowLeft', 'Ctrl+Super+ArrowRight',
+  'Super+ArrowLeft', 'Super+ArrowRight', 'Super+ArrowUp', 'Super+KeyW', 'Super+KeyG', 'Ctrl+Super+ArrowLeft', 'Ctrl+Super+ArrowRight',
   'PrintScreen', 'Alt+PrintScreen',
 ]);
