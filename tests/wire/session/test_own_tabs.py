@@ -1,6 +1,8 @@
 """A window in a browser tab of its own: a second page beside the desktop's,
 which has that window and what hangs off it."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from harness.apps import Probe
@@ -130,6 +132,25 @@ def test_a_reload_and_closing_the_tab(session, page, probe, tab):
     third.close()
     page.expect(message("own_tab", id=probe.id, on=False), AFTER_RELOAD_GRACE, "the window to come back", since)
     page.wait_frame(probe.id)
+
+
+def test_a_tab_with_something_to_say_hears_that_it_was_replaced(session, page):
+    """Its connection ends while it's sending: were the news lost, it would
+    connect again and take the window back."""
+    probe = Probe(page, "probe")
+    tab = session.connect(window=probe.id)
+    for _ in range(20):
+        with ThreadPoolExecutor() as other:
+            newer = other.submit(session.connect, window=probe.id)
+            try:
+                while not newer.done():
+                    tab.send({"t": "pong", "n": 0})
+            except OSError:
+                pass  # It ended. What it was told is still to be read.
+            tab.expect(message("replaced"), 5, "the tab to hear of it")
+            tab.close()
+            tab = newer.result()
+    tab.close()
 
 
 def test_the_desktop_can_come_and_go(session, page, probe, tab):

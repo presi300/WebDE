@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::server::http::DRAIN_TIMEOUT;
+
 use rustls::ServerConfig;
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
@@ -166,9 +168,12 @@ pub fn relay(tcp: TcpStream, plain: UnixStream, config: Arc<ServerConfig>) -> st
     let _ = tcp.set_nodelay(true);
 
     // Browser → handler.
+    let (ended_tx, ended) = std::sync::mpsc::channel::<()>();
     let inbound = {
         let (conn, tcp, mut plain) = (conn.clone(), tcp.try_clone()?, plain.try_clone()?);
+        let ended = ended_tx;
         std::thread::spawn(move || -> std::io::Result<()> {
+            let _ended = ended; // (dropped at the end: that's the news)
             let r = inbound(&conn, &tcp, &mut plain);
             // However the browser's side ended (a reset or a TLS error
             // too), the handler must hear of it, or it waits for a
@@ -210,6 +215,12 @@ pub fn relay(tcp: TcpStream, plain: UnixStream, config: Arc<ServerConfig>) -> st
             break sent;
         }
     };
+    if result.is_ok() {
+        // The browser closes its side once it has read all of it. (Closed
+        // here with something of its own unread, it could lose the end.)
+        let _ = tcp.shutdown(std::net::Shutdown::Write);
+        let _ = ended.recv_timeout(DRAIN_TIMEOUT);
+    }
     let _ = tcp.shutdown(std::net::Shutdown::Both);
     let _ = plain.shutdown(std::net::Shutdown::Both);
     let _ = inbound.join();
@@ -222,6 +233,9 @@ fn inbound(conn: &Mutex<rustls::ServerConnection>, mut tcp: &TcpStream, plain: &
     let mut buf = vec![0u8; 64 << 10];
     let mut clear = vec![0u8; 64 << 10];
     let mut out = Vec::new();
+    // The handler is done, but what it said last may still be on its way out:
+    // what comes in is dropped until the browser closes.
+    let mut done = false;
     loop {
         let n = match tcp.read(&mut buf) {
             Ok(0) => break,
@@ -257,7 +271,7 @@ fn inbound(conn: &Mutex<rustls::ServerConnection>, mut tcp: &TcpStream, plain: &
                 c.write_tls(&mut tcp)?;
             }
         }
-        plain.write_all(&out)?;
+        done = done || plain.write_all(&out).is_err();
         out.clear();
         if closed {
             return Ok(());

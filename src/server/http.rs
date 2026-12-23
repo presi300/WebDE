@@ -9,7 +9,7 @@ use super::*;
 const HEAD_POLL: Duration = Duration::from_millis(5);
 /// After the response, unread request data is drained for at most this
 /// long before closing.
-const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) const MAX_BODY: usize = 4 << 20;
 /// What anyone may send, without a login: this much, within this long.

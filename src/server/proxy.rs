@@ -107,15 +107,22 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     let (mut from_session, mut to_session) = (unix.try_clone()?, unix);
     let traffic = server.traffic.for_session(&id);
     let t = traffic.clone();
+    let (up_ended_tx, up_ended) = std::sync::mpsc::channel::<()>();
     let up = thread::spawn(move || {
+        let _ended = up_ended_tx; // (dropped at the end: that's the news)
         let _ = pipe(&mut from_tab, &mut to_session, &t.up);
         // Both ways: the other direction may be waiting on a session
         // that has nothing to send (a hidden tab's).
         let _ = to_session.shutdown(std::net::Shutdown::Both);
+        // The session ended it: what the tab still says is dropped, until it
+        // has read the session's last words and closes.
+        let _ = std::io::copy(&mut from_tab, &mut std::io::sink());
     });
     let _ = pipe(&mut from_session, &mut to_tab, &traffic.down);
     // (Before it's shut down: the counters are still there.)
     drop(watch);
+    let _ = to_tab.shutdown(std::net::Shutdown::Write);
+    let _ = up_ended.recv_timeout(DRAIN_TIMEOUT);
     let _ = to_tab.shutdown(std::net::Shutdown::Both);
     let _ = up.join();
     forget_conn(server, &device.id, conn_id);
