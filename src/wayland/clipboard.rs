@@ -241,6 +241,29 @@ impl State {
         self.set_clipboard(items);
     }
 
+    /// The text on the clipboard, whoever put it there, to be read from the
+    /// pipe (on another thread: its app writes it when it gets to it). None:
+    /// there's no text.
+    pub fn clipboard_text(&mut self) -> Option<PipeReader> {
+        let owner = current_owner(&self.seat, SelectionTarget::Clipboard);
+        TEXT_MIMES.iter().find_map(|mime| {
+            let (reader, writer) = std::io::pipe().ok()?;
+            let writer = OwnedFd::from(writer);
+            match &owner {
+                Some(ClipSource::Browser(data)) => {
+                    data.items.iter().find(|(m, _)| m == mime)?;
+                    write_bytes(data.clone(), mime.to_string(), writer);
+                }
+                Some(ClipSource::X11) => {
+                    self.xwm.as_mut()?.send_selection(SelectionTarget::Clipboard, mime.to_string(), writer, self.loop_handle.clone()).ok()?;
+                }
+                None => request_data_device_client_selection(&self.seat, mime.to_string(), writer).ok()?,
+            }
+            let _ = self.dh.flush_clients();
+            Some(reader)
+        })
+    }
+
     /// A picture (PNG) on the browser's clipboard.
     pub fn set_clipboard_image(&mut self, png: Vec<u8>) {
         self.set_clipboard(vec![(IMAGE_MIME.into(), png)]);

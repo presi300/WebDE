@@ -19,6 +19,27 @@ pub(super) fn control(server: &Server, id: &str, msg: &str) -> Result<(), Box<dy
     Ok(())
 }
 
+/// A session answers an assistant once it's done: an action may wait for the
+/// user to let go, and for an app to open (session/assistant.rs has the
+/// limits). This only stops a hung one from hanging the request.
+const ASK_TIMEOUT: Duration = Duration::from_secs(75);
+
+/// What a session answers, and the picture that goes with it (PNG or JPEG).
+pub(super) type Answer = (Value, Option<Vec<u8>>);
+
+/// Ask a session something for an AI assistant.
+pub(super) fn ask(server: &Server, id: &str, msg: &Value) -> Result<Answer, Box<dyn std::error::Error>> {
+    let unix = std::os::unix::net::UnixStream::connect(sessions::sock_path(&server.dir, id))?;
+    unix.set_read_timeout(Some(ASK_TIMEOUT))?;
+    unix.set_write_timeout(Some(CONTROL_TIMEOUT))?;
+    let (mut ws, _) = tungstenite::client(format!("ws://localhost{}", web::ASK_PATH), unix).map_err(|e| e.to_string())?;
+    ws.send(tungstenite::Message::Text(msg.to_string().into()))?;
+    let answer: Value = serde_json::from_str(ws.read()?.to_text()?)?;
+    let picture = if answer["picture"].is_object() { Some(ws.read()?.into_data().to_vec()) } else { None };
+    let _ = ws.close(None);
+    Ok((answer, picture))
+}
+
 /// A tab connected to a session: whose, from where, since when.
 #[derive(Clone)]
 pub(super) struct Viewer {
@@ -153,11 +174,11 @@ pub(super) fn pipe(from: &mut impl Read, to: &mut impl Write, count: &std::sync:
 /// The oldest session, or a new one if none is running.
 pub(super) fn default_session(server: &Server) -> Result<String, String> {
     let _guard = server.creating.lock().unwrap();
-    if let Some(s) = sessions::list(&server.dir).into_iter().next() {
+    if let Some(s) = sessions::list(&server.dir).into_iter().find(|s| s.meta.assistant.is_none()) {
         return Ok(s.meta.id);
     }
     let config = session_config(server)?;
     let started = sessions::start_first(&server.dir, &config).map_err(|e| e.to_string())?;
     // The oldest of those restored.
-    Ok(sessions::list(&server.dir).into_iter().next().map_or_else(|| started[0].meta.id.clone(), |s| s.meta.id))
+    Ok(sessions::list(&server.dir).into_iter().find(|s| s.meta.assistant.is_none()).map_or_else(|| started[0].meta.id.clone(), |s| s.meta.id))
 }

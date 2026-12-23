@@ -30,6 +30,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             // Stills of sessions that ended go with them.
             let mut previews = server.previews.lock().unwrap();
             previews.retain(|id, _| live.iter().any(|s| &s.meta.id == id));
+            let assistants = server.assistants.list(ctx.config.assistants.expire_days);
             let list: Vec<Value> = live
                 .into_iter()
                 .map(|s| {
@@ -38,6 +39,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                     let viewers = viewers(server, &s.meta.id, &device.id);
                     v["attached"] = viewers.as_array().map_or(0, Vec::len).into();
                     v["viewers"] = viewers;
+                    // Its assistant's name, while it's still there.
+                    v["assistant_name"] = s.meta.assistant.as_ref().and_then(|id| assistants.iter().find(|a| a.id == *id)).map(|a| a.name.as_str()).into();
                     let groups = sessions::apps(&server.dir, &s.meta.id);
                     // All the names, for matching; and per app, for following one.
                     let mut names: Vec<&str> = groups.as_array().into_iter().flatten().flat_map(|g| g["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str())).collect();

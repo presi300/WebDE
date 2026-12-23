@@ -247,7 +247,8 @@ In `src/server/`:
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `sharing.rs` | devices that share their microphone, speakers and camera (`/share`), and which session uses each |
-| `api/` | the JSON API by area: `account.rs`, `session.rs`, `downloads.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
+| `mcp.rs` | `/mcp`: AI assistants use sessions as tools (the Model Context Protocol); what they do there is `session/assistant.rs` |
+| `api/` | the JSON API by area: `account.rs`, `assistants.rs`, `session.rs`, `downloads.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
@@ -260,7 +261,8 @@ In `src/server/`:
 
 ### Login
 
-`src/login/`: `access.rs`, `password.rs`, `trust.rs` (see "Logging in" above).
+`src/login/`: `access.rs`, `password.rs`, `trust.rs` (see "Logging in" above), and
+`assistants.rs` (AI assistants and their keys, which open only `/mcp`).
 
 ### Session
 
@@ -276,6 +278,7 @@ In `src/session/`:
 | `shared.rs` | another device's microphone, speakers and camera, used in this session |
 | `camera.rs` | the session's camera: whose it is, and asking for pictures while an app uses it |
 | `screens.rs` | screens of the page's device that apps share |
+| `assistant.rs` | an AI assistant working here: its queue, waiting for the user, asking them, pictures of windows |
 | `pump.rs` | the frame pump: every tick, composing changed windows and handing them to their encoder |
 | `launch.rs` | starting apps, and their environment |
 | `slow.rs` | what slows the session down: the GPU, the CPU, the encoder, the connection, the browser, the app |
@@ -316,6 +319,7 @@ In `src/input/`:
 | `pointer.rs` | pointer constraints and relative motion (Pointer Lock) |
 | `pen.rs` | pens: as a tablet for apps that know them, as a mouse for the others |
 | `ime.rs` | text-input-v3 from the browser's input method |
+| `keys.rs` | keys by their names, for AI assistants |
 | `gamepad.rs` | virtual controllers (uinput) for the browser's gamepads |
 
 ### Picture
@@ -326,6 +330,7 @@ In `src/picture/`:
 |---|---|
 | `surfaces.rs` | what each surface shows: copying or keeping its buffers, what changed, its size and place |
 | `frame.rs` | a window's surfaces drawn together into one picture, by us or on the GPU |
+| `still.rs` | a window with its open menus as one picture, for AI assistants |
 | `pixels.rs` | images in memory: scaling, blending, finding differences |
 | `gpu.rs` | GPU buffers: importing, drawing windows with them, reading them back |
 | `stream.rs` | how each window is sent: codec choice, quality, flow control |

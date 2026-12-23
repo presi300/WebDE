@@ -79,7 +79,7 @@ def test_no_endpoint_answers_a_stranger(webde):
 
 
 def test_no_socket_opens_for_a_stranger(webde, session):
-    for path in ["/", f"/s/{session.id}", "/share", "/.webde-control"]:
+    for path in ["/", f"/s/{session.id}", "/share", "/.webde-control", "/.webde-ask"]:
         with pytest.raises(Failed, match="40[134]"):
             WebSocket(webde.port, path, "a=b", webde.tls)
 
@@ -129,7 +129,7 @@ def test_what_isnt_a_path_is_refused(webde, session):
     session isn't for pages."""
     upgrade = ("Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n")
-    for target in ["http://x/.webde-control", "/.webde-control", "/.webde-control?a", "//.webde-control", "x", "*", "/other"]:
+    for target in ["http://x/.webde-control", "/.webde-ask", "http://x/.webde-ask", "/.webde-ask?a", "/.webde-control", "/.webde-control?a", "//.webde-control", "x", "*", "/other"]:
         answer = raw(webde, f"GET {target} HTTP/1.1\r\nHost: {webde.host}\r\nCookie: {webde.owner}\r\n{upgrade}\r\n".encode(), timeout=2)
         assert status(answer) in (400, 404), (target, answer[:80])
 

@@ -33,12 +33,24 @@ class WebSocket:
         self._unread = b""
         self._handshake(port, path, cookie, host)
 
-    def _handshake(self, port, path, cookie, host):
+    @classmethod
+    def to_session(cls, path, asks):
+        """A connection straight to a session's own socket (`path`), as the
+        server makes it, for what the server `asks`."""
+        self = cls.__new__(cls)
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(10)
+        self.socket.connect(path)
+        self.closed, self.answers, self._unread = False, False, b""
+        self._handshake("", asks, "", "localhost", origin=False)
+        return self
+
+    def _handshake(self, port, path, cookie, host, origin=True):
         key = base64.b64encode(os.urandom(16)).decode()
         self.socket.sendall((
             f"GET {path} HTTP/1.1\r\n"
             f"Host: {host}:{port}\r\n"
-            f"Origin: https://{host}:{port}\r\n"
+            + (f"Origin: https://{host}:{port}\r\n" if origin else "") +
             f"Cookie: {cookie}\r\n"
             "Upgrade: websocket\r\n"
             "Connection: Upgrade\r\n"

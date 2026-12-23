@@ -35,7 +35,9 @@ pub(crate) fn data_dirs() -> &'static [PathBuf] {
                 dirs.push(d);
             }
         }
-        dirs.retain(|d| d.is_dir());
+        // The user's own stays: it may be made later, by the first app they install.
+        let own = dirs[0].clone();
+        dirs.retain(|d| *d == own || d.is_dir());
         dirs
     })
 }

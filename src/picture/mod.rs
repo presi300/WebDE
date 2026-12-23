@@ -13,6 +13,7 @@ pub mod lossy;
 pub mod net;
 pub mod pixels;
 pub mod shape;
+pub mod still;
 pub mod stream;
 pub mod surfaces;
 pub mod video;

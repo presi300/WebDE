@@ -41,12 +41,26 @@ pub enum WebEvent {
     Closed(u64),
     /// From the server, not a page (see `CONTROL_PATH`).
     Control(String),
+    /// The same, with an answer (see `ASK_PATH`).
+    Ask(String, mpsc::Sender<Answer>),
+}
+
+/// What the server gets for what it asked.
+pub struct Answer {
+    pub json: serde_json::Value,
+    /// A PNG or JPEG that goes with it (`json` has `picture`).
+    pub picture: Option<Vec<u8>>,
 }
 
 /// The server's own connections to a session ask for this path. They send
 /// requests (JSON) and don't replace the page connected to the session.
 /// The server never proxies a page's request for it.
 pub const CONTROL_PATH: &str = "/.webde-control";
+
+/// The same for what has an answer: each request (JSON) gets one, JSON too,
+/// and then its picture, if it has one (binary). For AI assistants
+/// (session/assistant.rs).
+pub const ASK_PATH: &str = "/.webde-ask";
 
 pub fn spawn(listener: UnixListener, to_compositor: LoopSender<WebEvent>) {
     thread::spawn(move || {
@@ -77,10 +91,13 @@ pub fn origin_ok(origin: Option<&str>, host: Option<&str>) -> bool {
 fn handle_connection(stream: UnixStream, id: u64, tx: LoopSender<WebEvent>) -> Result<(), Box<dyn std::error::Error>> {
     let control = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let is_control = control.clone();
+    let asks = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let is_ask = asks.clone();
     let page = std::sync::Arc::new(std::sync::Mutex::new(Page::Desktop));
     let asked = page.clone();
     let check_origin = move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
         is_control.store(req.uri().path() == CONTROL_PATH, Ordering::Relaxed);
+        is_ask.store(req.uri().path() == ASK_PATH, Ordering::Relaxed);
         let query = req.uri().query().unwrap_or_default();
         let window = crate::server::parse::raw_param(query, "window").and_then(|w| w.parse().ok());
         *asked.lock().unwrap() = match (crate::server::parse::param(query, "share"), window) {
@@ -105,6 +122,23 @@ fn handle_connection(stream: UnixStream, id: u64, tx: LoopSender<WebEvent>) -> R
         loop {
             match ws.read() {
                 Ok(Message::Text(t)) => tx.send(WebEvent::Control(t.as_str().to_owned()))?,
+                Ok(Message::Close(_)) | Err(_) => return Ok(()),
+                Ok(_) => {}
+            }
+        }
+    }
+    if asks.load(Ordering::Relaxed) {
+        loop {
+            match ws.read() {
+                Ok(Message::Text(t)) => {
+                    let (reply, answer) = mpsc::channel();
+                    tx.send(WebEvent::Ask(t.as_str().to_owned(), reply))?;
+                    let answer = answer.recv()?;
+                    ws.send(text(answer.json.to_string()))?;
+                    if let Some(png) = answer.picture {
+                        ws.send(Message::Binary(png.into()))?;
+                    }
+                }
                 Ok(Message::Close(_)) | Err(_) => return Ok(()),
                 Ok(_) => {}
             }

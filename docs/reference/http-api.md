@@ -78,6 +78,28 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 - `services`: `[{id, name, url, paired}]`.
 - `lock_defaults`: `{device, kiosk}`.
 
+## AI assistants
+
+| Request | What it does |
+|---|---|
+| `GET /api/assistants` | the assistants that may use WebDE: `{assistants, addresses, password}` |
+| `POST /api/assistants {name, password}` | add one: `{id, name, key, addresses}`. `key`: what it logs in with, only said here. A wrong password answers as for `unlock` |
+| `POST /api/assistants/<id> {name?, user_sessions?}` | rename it; whether it may ask to use the user's own sessions |
+| `DELETE /api/assistants/<id>` | remove it: its key opens nothing any more |
+
+- `assistants`: each `{id, name, created, used, expires, working, user_sessions}`, the times in
+  seconds since 1970. `expires`: when its key ends if it isn't used again; `working`: it asked for
+  something within the last minute.
+- `addresses`: where it connects, `{here, there}`: on this machine, and a list for other devices.
+- `password`: as in `GET /api/me` (without one, none can be added).
+
+They connect to `/mcp`, which isn't part of this API: the
+[Model Context Protocol](https://modelcontextprotocol.io) over HTTP, versions 2026-07-28 and
+2025-03-26 to 2025-11-25. Each request is a `POST` with `Authorization: Bearer <key>`, and gets one
+JSON answer. The key is good for nothing else, and a login cookie doesn't open `/mcp`. It answers
+404 while `assistants.enabled` is off, 401 without a key, 403 to a website or over plain HTTP from
+another device.
+
 ## Sessions
 
 | Request | What it does |
@@ -100,13 +122,14 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 `{sessions, restorable, build, host_apps, single_instance_apps, shared_devices, server_start}`:
 
 - `sessions`: each
-  `{id, name, created, state, responding, pid, wayland_display, x_display, build, attached, viewers, mobile, apps, app_groups, preview_at}`:
+  `{id, name, created, state, responding, pid, wayland_display, x_display, build, attached, viewers, mobile, apps, app_groups, preview_at, assistant_name}`:
   - `apps`: names of its running apps
   - `responding`: false while it's stuck
   - `viewers`: one per open tab, `{device, name, kind, this_device, since, addr, tailnet}`.
     `this_device`: it's the asking browser's; `addr`: null from the server itself; `tailnet`:
     `{user, device, relay}` over Tailscale
   - `preview_at`: when its still was sent, or null
+  - `assistant_name`: the AI assistant whose own session it is, or null
 - `restorable`: stopped sessions with a saved layout, newest first:
   `{id, name, saved, mobile, apps}`.
 - `build`: the server's [build ID](../guide/logs.md#which-build).
@@ -118,7 +141,8 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 The session's desktop is the WebSocket `/s/<session id>`, proxied to the session's socket: see
 [Wire protocol](wire-protocol.md). The WebSocket `/share` is for a device that shares its microphone,
 speakers or camera: see [its messages](wire-protocol.md#a-device-that-shares-its-own). `/` connects to the oldest session. The server's own requests to
-a session (closing apps) use its socket's `/.webde-control` WebSocket, which pages can't reach.
+a session use its socket's `/.webde-control` WebSocket (closing apps) and `/.webde-ask` (what an AI
+assistant asks for), which pages can't reach.
 
 ## Settings
 

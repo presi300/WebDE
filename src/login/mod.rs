@@ -3,5 +3,6 @@
 //! is in server/login.rs.
 
 pub mod access;
+pub mod assistants;
 pub mod password;
 pub mod trust;

@@ -72,11 +72,32 @@ pub struct Config {
     pub lock_after_days: u32,
     /// The kiosk locks after this long without input (minutes).
     pub kiosk_lock_minutes: u32,
+    /// AI assistants that use WebDE over MCP (Settings → Devices & sign-in).
+    pub assistants: Assistants,
     /// Serve the shell (the web page) from this folder instead of the
     /// built-in one: a shell's build output, with its index.html (see
     /// docs/SHELLS.md). Read at start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell_dir: Option<PathBuf>,
+}
+
+/// AI assistants (server/mcp.rs).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Assistants {
+    /// Those that were added may use WebDE. Off: nothing answers at `/mcp`.
+    pub enabled: bool,
+    /// After the user clicked or typed in a session, an assistant working
+    /// there waits until they've been still for so many seconds.
+    pub wait_secs: u32,
+    /// An assistant's key ends when it goes unused for so many days.
+    pub expire_days: u32,
+}
+
+impl Default for Assistants {
+    fn default() -> Self {
+        Assistants { enabled: false, wait_secs: 5, expire_days: 90 }
+    }
 }
 
 /// The kiosk: WebDE on this machine's own screen, in a browser on sway
@@ -499,6 +520,7 @@ impl Default for Config {
             password_hash: String::new(),
             lock_after_days: 14,
             kiosk_lock_minutes: 10,
+            assistants: Assistants::default(),
             shell_dir: None,
         }
     }

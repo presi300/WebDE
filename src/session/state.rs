@@ -78,6 +78,8 @@ pub struct Win {
     pub dirty: bool,
     /// Its app drew since it was last composed (and didn't only commit).
     pub drew: bool,
+    /// When it last drew: an assistant looks once it holds still.
+    pub drew_at: Option<Instant>,
     /// Encoding, flow control and codec state of what's sent.
     pub stream: crate::picture::stream::WinStream,
     /// What the browser shows, for redrawing only damaged parts.
@@ -281,6 +283,8 @@ pub struct State {
     /// Effective settings.
     pub config: crate::config::Config,
     pub slow: crate::session::slow::Slow,
+    /// The AI assistant that works here, if one does.
+    pub assistant: crate::session::assistant::Assistant,
     /// Encoder threads report finished jobs here.
     pub enc_done: smithay::reexports::calloop::channel::Sender<crate::picture::encoder::Done>,
 
@@ -372,6 +376,7 @@ impl State {
             mapped: false,
             dirty: false,
             drew: false,
+            drew_at: None,
             stream: Default::default(),
             canvas: Default::default(),
             sent_geo: None,
@@ -760,6 +765,7 @@ impl CompositorHandler for State {
         if drew {
             let w = self.win_mut(id).unwrap();
             w.drew = true;
+            w.drew_at = Some(Instant::now());
             w.stream.log.commit(took);
         }
         let w = self.win(id).unwrap();
@@ -860,6 +866,7 @@ impl State {
             tracing::debug!("window {id} announced");
             self.win_mut(id).unwrap().icon_key = None;
             self.refresh_icon(id);
+            crate::session::assistant::window_opened(self, id);
         } else if !has_buffer && was_mapped {
             w.mapped = false;
             let wl = w.wl.clone();
@@ -1021,6 +1028,7 @@ impl State {
         if let Some(id) = self.win_for_surface(t.wl_surface()) {
             let w = self.win_mut(id).unwrap();
             if w.mapped {
+                crate::session::assistant::window_asks(self, id, kind, on);
                 self.send_to(id, json!({"t": kind, "id": id, "on": on}));
             } else if kind == "fullscreen_request" {
                 w.want_fullscreen = on;

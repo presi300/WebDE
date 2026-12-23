@@ -205,7 +205,8 @@ pub fn window(state: &State, w: &Win) -> Option<Window> {
 /// The session's layout now: its apps that have windows, or that it
 /// launched itself (apps that live in the tray).
 fn capture(state: &State) -> Option<Layout> {
-    let meta = state.session.meta()?;
+    // (An assistant's own isn't brought back: it wouldn't know of it.)
+    let meta = state.session.meta().filter(|m| m.assistant.is_none())?;
     let mut apps = Vec::new();
     for app in crate::session::procs::apps(state) {
         let windows: Vec<Window> = app

@@ -648,6 +648,7 @@ impl State {
         if let Some(id) = self.win_for_x11(window) {
             let w = self.win_mut(id).unwrap();
             if w.mapped {
+                crate::session::assistant::window_asks(self, id, kind, on);
                 self.send_to(id, json!({"t": kind, "id": id, "on": on}));
             } else if kind == "fullscreen_request" {
                 w.want_fullscreen = on;

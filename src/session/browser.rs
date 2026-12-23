@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::{app_colors, camera, screens, shared, terminals};
+use crate::session::{app_colors, assistant, camera, screens, shared, terminals};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::wayland::xdnd::Held;
@@ -96,6 +96,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
             camera::tell_page(state);
             screens::tell_page(state);
+            assistant::tell_page(state);
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::Refresh);
             }
@@ -167,13 +168,17 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 crate::session::procs::close_apps(state, &names, &pids, v["mode"].as_str().unwrap_or("close"));
             }
         }
+        WebEvent::Ask(text, reply) => assistant::ask(state, &text, reply),
         WebEvent::Text(conn, text) => {
             if shared::text(state, conn, &text) {
                 return;
             }
             let Some(who) = state.who(conn) else { return }; // stale connection
             match serde_json::from_str::<In>(&text) {
-                Ok(msg) => handle_msg(state, who, msg),
+                Ok(msg) => {
+                    state.assistant.user_did(&msg);
+                    handle_msg(state, who, msg);
+                }
                 Err(e) => tracing::warn!("bad message {text:?}: {e}"),
             }
         }
@@ -587,6 +592,8 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
         }
         In::Active => {}
+        In::AssistantMay { n, allow } => assistant::answered(state, n, allow),
+        In::AssistantGo { go } => assistant::go(state, go),
         In::OwnTabEnd { id } => state.own_tab_end(id),
         In::ImePreedit { text, cursor, replaces, n } => {
             state.ime_edit(n);

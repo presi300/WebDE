@@ -65,6 +65,7 @@ mod http;
 mod link;
 pub mod kiosk;
 pub mod listen;
+mod mcp;
 mod shaders;
 mod shell;
 pub mod tailscale;
@@ -126,6 +127,8 @@ struct Server {
     start_id: String,
     /// Logged-in browsers (see access.rs).
     access: crate::login::access::Access,
+    /// AI assistants and their keys.
+    assistants: crate::login::assistants::Assistants,
     /// Paired login services (see trust.rs).
     trust: crate::login::trust::Trust,
     port: u16,
@@ -196,6 +199,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         unlock_failures: Mutex::default(),
         trying_password: Mutex::default(),
         access,
+        assistants: crate::login::assistants::Assistants::open(&config_dir),
         trust,
         port,
         shell,
@@ -221,7 +225,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         crate::server::polkit::check_logout();
     }
     let running = sessions::list(&server.dir);
-    if running.is_empty() {
+    if running.iter().all(|s| s.meta.assistant.is_some()) {
         // Which session a tab shows is chosen there (the page's picker):
         // one started now would just be one more to choose from. Apps to
         // start need one, and saved sessions to restore come back.
@@ -410,6 +414,11 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     if req.path == "/api/ping" {
         consume(&mut stream, req.head_len)?;
         return json_response(&mut stream, "200 OK", &json!({"ok": true, "protocol": web::PROTOCOL}));
+    }
+    // AI assistants, by their own keys.
+    if req.path == "/mcp" {
+        consume(&mut stream, req.head_len)?;
+        return mcp::serve(server, &mut stream, &req, peer, secure);
     }
     // From a login service, server to server: checked by the pairing code
     // or the service's signature, not a cookie.

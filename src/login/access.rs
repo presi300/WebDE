@@ -274,7 +274,7 @@ fn next_cookie(cookie: &str, salt: &str) -> String {
 
 /// A secret is 64 hex digits; anything else is refused before hashing
 /// (and can't name a file outside the links folder).
-fn well_formed(token: &str) -> bool {
+pub fn well_formed(token: &str) -> bool {
     token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -359,7 +359,7 @@ pub fn new_link_with(runtime_dir: &Path, name: &str, kind: Kind, lock_after: u64
     Ok(token)
 }
 
-fn clean_name(name: &str) -> String {
+pub fn clean_name(name: &str) -> String {
     let n: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
     let n = n.trim();
     if n.is_empty() { "Browser".into() } else { n.into() }

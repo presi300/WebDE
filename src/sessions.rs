@@ -39,6 +39,9 @@ pub struct Meta {
     /// they're on one.
     #[serde(default)]
     pub mobile: bool,
+    /// The AI assistant that started it for itself (its id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<String>,
 }
 
 /// Set by the server for a mobile session's process.
@@ -222,7 +225,12 @@ fn exe() -> std::io::Result<PathBuf> {
 /// Start a session with `config` and wait (briefly) until it accepts
 /// connections.
 pub fn create(dir: &Path, name: &str, mobile: bool, config: &Config) -> std::io::Result<Info> {
-    start(dir, &new_id(), name, mobile, config, false)
+    start(dir, Meta { id: new_id(), name: name.into(), created: 0, mobile, assistant: None }, config, false)
+}
+
+/// The same for an AI assistant (by its id).
+pub fn create_for_assistant(dir: &Path, name: &str, assistant: &str, config: &Config) -> std::io::Result<Info> {
+    start(dir, Meta { id: new_id(), name: name.into(), created: 0, mobile: false, assistant: Some(assistant.into()) }, config, false)
 }
 
 /// Start a session again from its saved layout (layout.rs), with the same
@@ -234,7 +242,7 @@ pub fn restore(dir: &Path, id: &str, config: &Config) -> std::io::Result<Info> {
     }
     // Leftovers of the crashed session.
     remove_files(dir, id);
-    start(dir, id, &layout.name, layout.mobile, config, true)
+    start(dir, Meta { id: id.into(), name: layout.name, created: 0, mobile: layout.mobile, assistant: None }, config, true)
 }
 
 /// No session is running: start the saved ones again (with
@@ -262,11 +270,12 @@ pub fn restore_saved(dir: &Path, config: &Config) -> Vec<Info> {
 /// restored automatically (what it restores may be what crashes it).
 const RESTORE_AGAIN_AFTER: Duration = Duration::from_secs(120);
 
-fn start(dir: &Path, id: &str, name: &str, mobile: bool, config: &Config, restoring: bool) -> std::io::Result<Info> {
+/// Start `meta`'s session. (Its time of creation is now.)
+fn start(dir: &Path, meta: Meta, config: &Config, restoring: bool) -> std::io::Result<Info> {
     use std::os::unix::process::CommandExt;
     ensure_dir(dir)?;
-    let id = id.to_string();
-    let meta = Meta { id: id.clone(), name: clean_name(name), created: now(), mobile };
+    let (id, mobile) = (meta.id.clone(), meta.mobile);
+    let meta = Meta { name: clean_name(&meta.name), created: now(), ..meta };
     write_json(&meta_path(dir, &id), &meta)?;
     crate::logging::prune_sessions(&list(dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
     let log_file = crate::logging::session_log(&id);

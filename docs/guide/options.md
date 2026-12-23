@@ -88,6 +88,14 @@ from the built-in defaults, and the original is kept as `config.toml.bak` (`shel
 | `--device-links[=BOOL]` | `WEBDE_DEVICE_LINKS` | `device_links` | `true` (one-time links for other devices; off: they log in through a login service) |
 | | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
 
+## AI assistants
+
+| Launch option | Environment | Setting | Default, and what it does |
+|---|---|---|---|
+| | | `assistants.enabled` | `false` (AI assistants added in Settings may use WebDE, over MCP) |
+| | | `assistants.wait_secs` | `5` (how long an assistant waits after you clicked or typed in its session, 0–60) |
+| | | `assistants.expire_days` | `90` (an assistant's key ends after this long unused, 1–365) |
+
 ## Sessions and apps
 
 | Launch option | Environment | Setting | Default, and what it does |

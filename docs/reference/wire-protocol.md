@@ -211,6 +211,13 @@ Coordinates are relative to the window.
 | `access_done` | `id`, `allow`, `choices` | the answer to `access`. No `allow`: closed without one, so the app's next try asks again; `choices`: each choice's id and the option chosen |
 | `camera_apps` | `forget` | ask for `camera_apps`, after forgetting an app's answer (`forget`, optional) |
 
+### AI assistants
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `assistant_may` | `n`, `allow` | the answer to the question `n` in `assistant`. Not allowed: it isn't asked again for 5 minutes |
+| `assistant_go` | `go` | `on`, `paused` or `stopped`: what the assistant working here may do from now on |
+
 ## Session to browser
 
 ### The session
@@ -347,6 +354,12 @@ Coordinates are relative to the window.
 | `access` | `id`, `app`, `title`, `subtitle`, `body`, `camera`, `allow`, `deny`, `choices` | may an app do something? `camera`: it's about the camera; `allow`, `deny`: the buttons' words ("" for the usual); `choices`: each with `id`, `label`, `options` (`[id, label]`; none: yes or no) and `default` |
 | `access_close` | `id` | the app took it back |
 | `camera_apps` | `apps` | the apps that asked for the camera: `app`, `allowed` |
+
+### An AI assistant at work
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `assistant` | `on`, `name`, `own`, `go`, `wait`, `log`, `at`, `asks` | who works in the session, when a page attaches and on every change. `on`: somebody does (without: only `asks`); `own`: the session is the assistant's, not the user's; `go`: as in `assistant_go`; `wait`: seconds it waits after the user clicked or typed; `log`: the last things it did, `{at, text}` (`at`: in ms since 1970); `at`: where it last pointed, `{id, x, y}`, or null; `asks`: a question for the user, may this assistant use the session? `{n, name}` |
 
 ## Binary messages
 

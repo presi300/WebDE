@@ -582,6 +582,21 @@ pub fn compose(root: &WlSurface, scale: f64, gpu: Option<&mut crate::picture::gp
     Some((c.img?, logical))
 }
 
+/// The same for a window that may be streaming as well: what the stream has
+/// yet to send of it stays noted.
+pub fn look(root: &WlSurface, scale: f64, gpu: Option<&mut crate::picture::gpu::Gpu>) -> Option<Image> {
+    peek_tree(root, gpu);
+    let entries: Vec<Entry> = surface_tree(root)
+        .into_iter()
+        .map(|(surface, loc)| Entry { view: with_states(&surface, view_of), damage: None, surface, loc })
+        .collect();
+    let size = entries.iter().find(|e| &e.surface == root)?.view?.logical;
+    let (w, h) = ((size.w as f64 * scale).round().max(1.0) as u32, (size.h as f64 * scale).round().max(1.0) as u32);
+    let mut img = Image { w, h, px: vec![0; (w * h * 4) as usize] };
+    draw(&entries, root, &mut img, scale, R::new(0, 0, w as i32, h as i32));
+    Some(img)
+}
+
 /// Draw the surface tree into `clip` of the canvas, bottom to top.
 /// Subsurfaces are blended on top and clipped to the root.
 fn draw(entries: &[Entry], root: &WlSurface, canvas: &mut Image, scale: f64, clip: R) {

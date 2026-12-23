@@ -331,42 +331,53 @@ const ENTER: u32 = 28;
 const TAB: u32 = 15;
 
 impl State {
-    /// Text from the browser: committed to a text-input app, typed
-    /// otherwise. Characters the keymap can't make are dropped.
-    pub fn type_text(&mut self, text: String) {
-        if self.ime_active().is_some() {
-            return self.ime_commit(text, (0, 0));
+    /// The key that makes a character in the current layout: its evdev code
+    /// and level (0-3: plain, Shift, AltGr, Shift+AltGr).
+    pub fn key_for(&mut self, c: char) -> Option<(u32, u32)> {
+        match c {
+            '\n' | '\r' => return Some((ENTER, 0)),
+            '\t' => return Some((TAB, 0)),
+            _ => {}
         }
         let kb = self.seat.get_keyboard().unwrap();
-        // (evdev code, level) per character, from the current layout.
-        let keys: Vec<(u32, u32)> = kb.with_xkb_state(self, |ctx| {
+        kb.with_xkb_state(self, |ctx| {
             let xkb = ctx.xkb().lock().unwrap();
             // SAFETY: only read, while the lock is held.
             let (keymap, st) = unsafe { (xkb.keymap(), xkb.state()) };
             let layout = st.serialize_layout(smithay::input::keyboard::xkb::STATE_LAYOUT_EFFECTIVE);
-            let lookup = |c: char| -> Option<(u32, u32)> {
-                match c {
-                    '\n' | '\r' => return Some((ENTER, 0)),
-                    '\t' => return Some((TAB, 0)),
-                    _ => {}
-                }
-                let want = smithay::input::keyboard::xkb::utf32_to_keysym(c as u32);
-                let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
-                // Levels 1-4: plain, Shift, AltGr, Shift+AltGr.
-                for level in 0..4 {
-                    for code in min.max(9)..=max {
-                        let key = smithay::input::keyboard::Keycode::new(code);
-                        if level < keymap.num_levels_for_key(key, layout)
-                            && keymap.key_get_syms_by_level(key, layout, level).contains(&want)
-                        {
-                            return Some((code - 8, level));
-                        }
+            let want = smithay::input::keyboard::xkb::utf32_to_keysym(c as u32);
+            let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
+            for level in 0..4 {
+                for code in min.max(9)..=max {
+                    let key = smithay::input::keyboard::Keycode::new(code);
+                    if level < keymap.num_levels_for_key(key, layout) && keymap.key_get_syms_by_level(key, layout, level).contains(&want) {
+                        return Some((code - 8, level));
                     }
                 }
-                None
-            };
-            text.chars().filter_map(lookup).collect()
-        });
+            }
+            None
+        })
+    }
+
+    /// Text from the browser: committed to a text-input app, typed
+    /// otherwise. Returns the characters the keymap can't make, which are
+    /// left out.
+    pub fn type_text(&mut self, text: String) -> String {
+        if self.ime_active().is_some() {
+            self.ime_commit(text, (0, 0));
+            return String::new();
+        }
+        let mut left_out = String::new();
+        let mut keys: Vec<(u32, u32)> = Vec::new();
+        // (Looked up once each: a long text has few different ones.)
+        let mut known: std::collections::HashMap<char, Option<(u32, u32)>> = Default::default();
+        for c in text.chars() {
+            match *known.entry(c).or_insert_with(|| self.key_for(c)) {
+                Some(key) => keys.push(key),
+                None => left_out.push(c),
+            }
+        }
+        let kb = self.seat.get_keyboard().unwrap();
         let press = |state: &mut State, code: u32, pressed: bool| {
             let serial = smithay::utils::SERIAL_COUNTER.next_serial();
             let time = state.time();
@@ -382,6 +393,7 @@ impl State {
             press(self, code, false);
             for &m in mods.iter().rev() { press(self, m, false); }
         }
+        left_out
     }
 }
 

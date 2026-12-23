@@ -2,6 +2,7 @@
 //! This file sets it up and runs its event loop.
 
 pub mod app_colors;
+pub mod assistant;
 pub mod browser;
 pub mod camera;
 pub mod files;
@@ -345,6 +346,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         pen: Default::default(),
         x11_grab: None,
         slow: Default::default(),
+        assistant: Default::default(),
         enc_done,
         config,
         session: own,

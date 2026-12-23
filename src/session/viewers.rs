@@ -39,7 +39,7 @@ const SCREEN_GOES_AFTER: Duration = Duration::from_secs(10);
 
 /// More parents than any real dialog or menu has. (X11 apps can name each
 /// other as parents, in a circle.)
-const MAX_DEPTH: usize = 16;
+pub const MAX_DEPTH: usize = 16;
 
 /// One tab's view of the session.
 pub struct Viewer {
@@ -172,7 +172,7 @@ impl State {
     }
 
     /// What a window hangs off: the window a menu or dialog belongs to.
-    fn belongs_to(&self, id: u32) -> Option<u32> {
+    pub fn belongs_to(&self, id: u32) -> Option<u32> {
         let w = self.win(id)?;
         match &w.kind {
             WinKind::Popup { parent, .. } => Some(*parent),

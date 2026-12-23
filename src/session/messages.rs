@@ -51,6 +51,10 @@ pub enum In {
     Pad { i: u32, b: Vec<f64>, a: Vec<f64> },
     /// The user went to this tab: the keyboard is its window's.
     Active,
+    /// The answer to an assistant's question to use this session.
+    AssistantMay { n: u32, allow: bool },
+    /// Let the assistant working here go on, or hold it up.
+    AssistantGo { go: crate::session::assistant::Go },
     /// Bring a window back from its own tab.
     OwnTabEnd { id: u32 },
     /// Whether anyone can see a window (minimized or covered: not).

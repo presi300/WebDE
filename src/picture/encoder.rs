@@ -181,6 +181,11 @@ pub fn png(img: &Image) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// `img` without its alpha.
+pub fn jpeg(img: &Image, quality: u8) -> Result<Vec<u8>, String> {
+    encode_still(img, Codec::Jpeg, quality)
+}
+
 fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, String> {
     let (w, h) = (img.w, img.h);
     match codec {

@@ -4,5 +4,6 @@
 
 pub mod gamepad;
 pub mod ime;
+pub mod keys;
 pub mod pen;
 pub mod pointer;
