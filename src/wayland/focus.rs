@@ -51,7 +51,13 @@ macro_rules! dispatch {
 
 impl KeyboardTarget<State> for KbFocus {
     fn enter(&self, seat: &Seat<State>, data: &mut State, keys: Vec<KeysymHandle<'_>>, serial: Serial) {
-        dispatch!(self, t => KeyboardTarget::enter(t, seat, data, keys, serial))
+        dispatch!(self, t => KeyboardTarget::enter(t, seat, data, keys, serial));
+        // The X server hears of its focus from us as the window manager, and of keys from us as the
+        // compositor: two connections, read in any order. A key that overtakes the focus is lost,
+        // so wait until the focus has moved (this asks the server something).
+        if let KbFocus::X11(x) = self {
+            let _ = x.get_client_pid();
+        }
     }
 
     fn leave(&self, seat: &Seat<State>, data: &mut State, serial: Serial) {
