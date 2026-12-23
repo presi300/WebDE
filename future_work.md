@@ -169,7 +169,8 @@ After all the improvements and bug fixes:
 
 - Make sure all tests pass, all basic functionality works and the UI is consistent.
 - Create packages and scripts for major distros (Debian, Ubuntu, Fedora) as well as a Docker image (and make sure that they work; if you need extra testing infra like virtual machines, ask). *Done 2026-12-23: CI, the website, `.deb`s for Debian 13 and Ubuntu 26.04, and the Docker image (docs/RELEASING.md).* Left:
-    - *Choose a licence, and put the repository's address where the docs say `you/webde` (docs/RELEASING.md, "Setting it up").*
+    - *Put the repository's address where the docs say `you/webde` (docs/RELEASING.md, "Setting it up"), and in Settings → About a link to the source: the AGPL (chosen 2026-12-23) has whoever runs a changed WebDE for others offer them its source.*
+    - *The licences of the libraries built into the program, in the packages: most ask for their notice to go along.*
     - *The login screen and kiosk in the `.deb`: `nix/session.nix`'s script has to work without Nix.*
     - *Fedora. An AppImage and ARM if people ask.*
     - *`nix run` outside NixOS: the package looks for GPU drivers in `/run/opengl-driver` only, so most likely it runs without the GPU there. Try it, then fix it or say so in the README.*

@@ -2,6 +2,7 @@
 name = "webde-ticket"
 version = "0.1.0"
 edition = "2024"
+license = "AGPL-3.0-or-later"
 description = "WebDE's login tickets and pairing, shared by WebDE and WebDE-auth"
 
 [dependencies]

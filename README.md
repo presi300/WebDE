@@ -181,3 +181,12 @@ you open it to your network:
 
 Changing WebDE's code? Start with [how it works inside](docs/ARCHITECTURE.md) and
 [the conventions](docs/CONVENTIONS.md).
+
+## Licence
+
+WebDE is free software under the [GNU Affero General Public License](LICENSE), version 3 or (at your
+option) any later version. You may use, change and share it. Whoever you give it to, and whoever uses
+a WebDE you changed over a network, must be able to get its source under the same licence. Apps you
+run in WebDE aren't affected.
+
+Smithay, in `vendor/smithay`, has [a licence of its own](vendor/smithay/LICENSE.txt) (MIT).

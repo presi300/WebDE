@@ -27,7 +27,9 @@ mkdir -p "$doc"
 {
     echo "WebDE"
     echo
-    if ls LICENSE* >/dev/null 2>&1; then cat LICENSE*; else echo "No licence has been chosen yet."; fi
+    echo "Under the GNU Affero General Public License, version 3 or (at your option) any later version:"
+    echo
+    cat LICENSE
     echo
     echo "It includes Smithay, under this licence:"
     echo

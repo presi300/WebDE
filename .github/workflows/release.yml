@@ -21,10 +21,6 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."
             exit 1
           fi
-          if ! ls LICENSE* >/dev/null 2>&1; then
-            echo "::error::There's no LICENSE file: without one nobody may use or share the release."
-            exit 1
-          fi
 
   checks:
     needs: ready

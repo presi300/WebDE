@@ -27,7 +27,8 @@ jobs:
         run: |
           docker build -f contrib/docker/Dockerfile -t webde \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.version=${TAG#v}" .
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-or-later" .
           contrib/docker/check.sh webde
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

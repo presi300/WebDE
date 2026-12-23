@@ -2,6 +2,7 @@
   "name": "@webde/client",
   "private": true,
   "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "The WebDE client library: what a WebDE shell is built on (see docs/SHELLS.md).",
   "exports": {

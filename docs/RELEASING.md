@@ -55,27 +55,25 @@ machine with a GPU before a release. Nothing tests NVIDIA, the login screen or t
 
 ## Setting it up
 
-Once, when the repository is made. Only the first two are needed for a release.
+Once, when the repository is made. Only the first is needed for a release.
 
-1. **Licence:** add a `LICENSE` file. The Release workflow stops without one: nobody would be
-   allowed to use what it publishes. It also goes into the `.deb`.
-2. **The address:** replace `github:you/webde` and `https://github.com/you/webde` in `README.md`,
+1. **The address:** replace `github:you/webde` and `https://github.com/you/webde` in `README.md`,
    `docs/guide/install.md`, `docs/guide/docker.md` (`ghcr.io/you/webde`) and `book.toml`.
-3. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
-4. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
+2. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
+3. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
    - make a cache on [cachix.org](https://www.cachix.org) (free for open source, 5 GB), and in it a
      token that can write;
    - in Settings → Secrets and variables → Actions, add the variable `CACHIX_CACHE` (the cache's
      name) and the secret `CACHIX_AUTH_TOKEN`;
    - tell people about it in the installation guide: `cachix use NAME`.
-5. **Codeberg:**
+4. **Codeberg:**
    - make an empty repository there, and a token that can write to repositories (Settings →
      Applications);
    - on GitHub, add the variable `CODEBERG_REPO` (`name/webde`) and the secret `CODEBERG_TOKEN`.
 
    Turn off pull requests on Codeberg, or merge them on GitHub: a commit made only there stops the
    mirror (it never overwrites). Releases' files stay on GitHub; the tags are copied.
-6. **The Docker image** is private after the first release: on its page (your profile → Packages →
+5. **The Docker image** is private after the first release: on its page (your profile → Packages →
    webde → Package settings), change the visibility to public.
 
 ## Doing it on your own machine

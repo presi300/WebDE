@@ -129,6 +129,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "A Wayland compositor whose desktop runs in the browser";
+    license = lib.licenses.agpl3Plus;
     mainProgram = "webde";
     platforms = lib.platforms.linux;
   };

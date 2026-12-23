@@ -38,8 +38,7 @@ COPY --from=web /web/packages/shell/dist /web-dist
 ARG WEBDE_REV=unknown
 RUN WEBDE_REV=$WEBDE_REV cargo build --release --locked --bin webde
 COPY contrib contrib
-# (LICENSE: with a pattern, so that it may be missing.)
-COPY LICENSE* ./
+COPY LICENSE ./
 RUN contrib/debian/package.sh target/release/webde /out
 
 # Only the package, for `-o`.
