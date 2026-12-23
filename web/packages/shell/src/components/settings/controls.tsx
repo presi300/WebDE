@@ -98,6 +98,17 @@ export function serverNumber(key: string, min: number, max: number, fallback: nu
   };
 }
 
+/** Sentences, over several lines. */
+export function serverProse(key: string, placeholder?: string, rows = 4): MadeServer {
+  return {
+    scope: 'server', keys: [key],
+    Control: () => {
+      const s = useServer();
+      return <TextArea prose rows={rows} value={String(getPath(s.draft, key) ?? '')} placeholder={placeholder} label={useLabel()} onCommit={(v) => s.set(key, v.trim())} />;
+    },
+  };
+}
+
 /** A list of names or commands, one per line. */
 export function serverLines(key: string, placeholder?: string, rows = 3): MadeServer {
   return {

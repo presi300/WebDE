@@ -184,6 +184,11 @@ def test_the_users_choice_of_apps(own_webde, helper):
     assert "No app" in helper.call("launch_app", app="video player")[0]
 
 
+def test_the_users_instructions(own_webde, helper):
+    own_webde.request("PATCH", "/api/config", {"assistants": {"instructions": "Be brief."}}, cookie=own_webde.owner)
+    assert helper.ask("server/discover")[2]["result"]["instructions"].endswith("The user's own instructions:\nBe brief.")
+
+
 def test_an_app_from_start_to_end(own_webde, helper):
     """As an assistant would use one, in a session of its own."""
     folder = f"{own_webde.folder}/share/applications"

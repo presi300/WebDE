@@ -2,7 +2,7 @@
 // editors for screenshots and shaders (each loaded on first use).
 
 import { lazy, Suspense } from 'react';
-import { manager, toasts, type Session, type Win } from '@webde/client';
+import { chat, manager, toasts, type Session, type Win } from '@webde/client';
 import type { SavedWallpaper } from '../shell/wallpapers';
 
 const Settings = lazy(() => import('./settings/Settings'));
@@ -35,6 +35,15 @@ export function openChat(conversation?: string) {
   const s = manager.active;
   if (!s) { toasts.show('Open a session first.'); return; }
   s.openWeb('chat', 'Assistant', { w: 780, h: 620 }, conversation ? { conversation, at: Date.now() } : undefined);
+}
+
+/** Ask the assistant something in a new conversation, and show it. */
+export async function askAssistant(text: string) {
+  try {
+    openChat(await chat.ask(text, null, null));
+  } catch (e: any) {
+    toasts.show(`Couldn’t ask the assistant: ${e?.message || e}`, 6000, 'critical');
+  }
 }
 
 /** Open the editor for a shader (a wallpaper): a new one, or `edit`. Each has

@@ -74,6 +74,7 @@ test('a conversation, with a question', async ({ desktop, webde: server }) => {
   await page.keyboard.press('Enter');
   await expect(log).toContainText('working');
   await chat.getByRole('button', { name: 'Close' }).click();
+  await expect(chat).toHaveCount(0);
   await page.evaluate(() => { const c = webde.chat.conversations[0]; webde.chat.stop(c.id); });
   const said = page.locator('.k-toast', { hasText: 'The assistant is done' });
   await said.getByRole('button', { name: 'Open' }).click();
@@ -105,4 +106,19 @@ test('the widget asks, and shows the answer', async ({ desktop, webde: server })
   expect(await page.evaluate(() => webde.chat.conversations.length), 'the large one goes on with it').toBe(1);
   await large.getByRole('button', { name: 'Open' }).click();
   await expect(page.locator('.chat-log')).toContainText('It is done.');
+});
+
+test('it’s asked from the app menu’s search', async ({ desktop, webde: server }) => {
+  const { page } = desktop;
+  await turnOn(page, server.folder);
+  await desktop.openLauncher();
+  const menu = page.locator('.app-menu'), search = menu.getByRole('searchbox');
+  // A command first, where it looks like one.
+  await search.fill('zzz --now');
+  await expect(menu.locator('.app-item')).toHaveText([/^Run “zzz --now”/, /^Ask “zzz --now”/]);
+  await search.fill('say it was zzz easy');
+  await expect(menu.locator('.app-item.selected')).toHaveText(/^Ask “say it was zzz easy”/);
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.chat .k-prose')).toHaveText('it was zzz easy');
 });

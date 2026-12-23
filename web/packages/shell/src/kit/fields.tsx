@@ -43,11 +43,13 @@ export function TextField({ value, onChange, onCommit, icon, invalid, size = 'md
  * commits when it's left. With `onEnter` it's for writing a message: Enter
  * sends, Shift+Enter makes a new line, it's in the text's font and grows
  * with what's written, up to some lines. */
-export function TextArea({ value, onChange, onCommit, onEnter, rows = 3, placeholder, disabled, label, ref }: {
+export function TextArea({ value, onChange, onCommit, onEnter, prose = !!onEnter, rows = 3, placeholder, disabled, label, ref }: {
   value: string;
   onChange?: (v: string) => void;
   onCommit?: (v: string) => void;
   onEnter?: () => void;
+  /** Sentences, not code or a list: the page's font, and it grows. */
+  prose?: boolean;
   rows?: number;
   placeholder?: string;
   disabled?: boolean;
@@ -57,8 +59,8 @@ export function TextArea({ value, onChange, onCommit, onEnter, rows = 3, placeho
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <span className={cls('k-field', 'k-textarea', onEnter && 'k-writes')}>
-      <textarea ref={ref} rows={rows} value={draft} placeholder={placeholder} disabled={disabled} aria-label={label} spellCheck={!!onEnter}
+    <span className={cls('k-field', 'k-textarea', prose && 'k-writes')}>
+      <textarea ref={ref} rows={rows} value={draft} placeholder={placeholder} disabled={disabled} aria-label={label} spellCheck={prose}
         onChange={(e) => { setDraft(e.target.value); onChange?.(e.target.value); }}
         // (Enter that ends a word being composed isn't for sending.)
         onKeyDown={(e) => { if (onEnter && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }}

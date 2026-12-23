@@ -147,6 +147,23 @@ def test_a_conversation(chat, own_webde):
         chat.ask("say more", id)
 
 
+@pytest.mark.parametrize("takes", [True, False])
+def test_the_users_instructions(own_webde, takes):
+    turn_on(own_webde, *(["--system-prompt"] if takes else []))
+    own_webde.request("PATCH", "/api/config", {"assistants": {"instructions": " Be brief.\nUse metres. "}}, cookie=own_webde.owner)
+    chat = Chat(own_webde)
+    id, items = chat.turn("echo")
+    blocks = json.loads(texts(items)[0])
+    [made] = [n for n in noted(own_webde) if n.get("method") == "session/new"]
+    if takes:
+        assert made["systemPrompt"] == {"mode": "append", "content": [{"type": "text", "text": "Be brief.\nUse metres."}]} and blocks == ["echo"]
+    else:
+        assert made["systemPrompt"] is None and blocks[0].endswith("\nBe brief.\nUse metres.") and blocks[1:] == ["echo"]
+    # Once is enough, and it's not shown as the user's message.
+    items = chat.turn("echo", id)[1]
+    assert json.loads(texts(items)[-1]) == ["echo"] and [i["text"] for i in items if i["kind"] == "me"] == ["echo", "echo"]
+
+
 def test_it_asks_before_it_runs_something(chat):
     id = chat.ask("run")
     _, question = chat.question(id)

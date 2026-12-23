@@ -77,17 +77,22 @@ impl Kind {
     }
 }
 
-/// The instructions, with the user's choice of apps.
-fn instructions(choice: &AssistantApps) -> String {
-    if *choice == AssistantApps::default() {
-        return INSTRUCTIONS.into();
+/// The instructions, with the user's choice of apps and their own words. (The
+/// chat's program has those already: chat/mod.rs.)
+fn instructions(config: &Config, chat: bool) -> String {
+    let (choice, own) = (&config.assistants.apps, &config.assistants.instructions);
+    let mut out = String::from(INSTRUCTIONS);
+    if *choice != AssistantApps::default() {
+        let apps = icons::apps();
+        let chosen: Vec<String> = KINDS.iter().filter_map(|k| k.app(&apps, choice).map(|a| format!("{}: {} (id {})", k.words[0], a.name, a.id))).collect();
+        if !chosen.is_empty() {
+            out += &format!(" The user chose which apps to use, unless they ask for another: {}.", chosen.join("; "));
+        }
     }
-    let apps = icons::apps();
-    let chosen: Vec<String> = KINDS.iter().filter_map(|k| k.app(&apps, choice).map(|a| format!("{}: {} (id {})", k.words[0], a.name, a.id))).collect();
-    if chosen.is_empty() {
-        return INSTRUCTIONS.into();
+    if !chat && !own.is_empty() {
+        out += &format!("\n\nThe user's own instructions:\n{own}");
     }
-    format!("{INSTRUCTIONS} The user chose which apps to use, unless they ask for another: {}.", chosen.join("; "))
+    out
 }
 
 pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<std::net::IpAddr>, secure: bool) -> Result<(), Box<dyn std::error::Error>> {
@@ -208,12 +213,12 @@ fn answer(server: &Server, assistant: &Assistant, conversation: Option<&str>, co
         "initialize" if !new => {
             let asked = params["protocolVersion"].as_str().unwrap_or_default();
             let version = OLD.iter().find(|v| **v == asked).unwrap_or(&OLD[0]);
-            json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": me, "instructions": instructions(&config.assistants.apps)})
+            json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": me, "instructions": instructions(config, conversation.is_some())})
         }
         "ping" if !new => json!({}),
         "server/discover" => {
             let supported: Vec<&str> = NEW.iter().chain(OLD).copied().collect();
-            json!({"supportedVersions": supported, "capabilities": {"tools": {}}, "instructions": instructions(&config.assistants.apps), "ttlMs": INSTRUCTIONS_KEEP, "cacheScope": "private", "_meta": {META_SERVER: me}})
+            json!({"supportedVersions": supported, "capabilities": {"tools": {}}, "instructions": instructions(config, conversation.is_some()), "ttlMs": INSTRUCTIONS_KEEP, "cacheScope": "private", "_meta": {META_SERVER: me}})
         }
         "tools/list" => json!({"tools": tools(), "ttlMs": TOOLS_KEEP, "cacheScope": "public"}),
         "tools/call" => {

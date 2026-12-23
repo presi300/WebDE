@@ -148,7 +148,7 @@ makes one for a shell setting, with pictures made from the settings as they are.
 
 *Built, in `kit/fields.tsx`.* With `onEnter`, a TextArea is for writing to someone: Enter sends,
 Shift+Enter starts a new line, and it's in the page's font and grows with what's in it. `onChange` hears
-every key; `onCommit`, as elsewhere, when it's left.
+every key; `onCommit`, as elsewhere, when it's left. `prose` gives one that doesn't send the same look.
 
 ### Prose
 

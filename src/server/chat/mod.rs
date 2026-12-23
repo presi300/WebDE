@@ -187,13 +187,15 @@ pub struct Chat {
 struct Settings {
     command: String,
     folder: PathBuf,
+    /// The user's own (`assistants.instructions`).
+    instructions: String,
 }
 
 impl Settings {
     fn of(config: &Config) -> Option<Settings> {
         let a = &config.assistants;
         let command = a.chat.trim();
-        (a.enabled && !command.is_empty()).then(|| Settings { command: command.into(), folder: a.chat_folder.clone() })
+        (a.enabled && !command.is_empty()).then(|| Settings { command: command.into(), folder: a.chat_folder.clone(), instructions: a.instructions.clone() })
     }
 }
 
@@ -448,15 +450,15 @@ impl Chat {
     }
 
     /// The program's session for a conversation: a new one, or its own one
-    /// again.
-    fn session(&self, agent: &Arc<Agent>, id: &str) -> Result<String, String> {
+    /// again. True: new, and it couldn't be given the user's instructions.
+    fn session(&self, agent: &Arc<Agent>, id: &str, instructions: &str) -> Result<(String, bool), String> {
         let name = known::name_of(&agent.command);
         let key = format!("chat_{}", random_hex(32));
         let mut params = {
             let mut st = self.state.lock().unwrap();
             let c = st.conversations.get_mut(id).ok_or("It was deleted.")?;
             if let Some(s) = c.session.clone().filter(|_| c.now.agent == Some(agent.number)) {
-                return Ok(s);
+                return Ok((s, false));
             }
             c.now.told = None;
             let (folder, session) = (c.folder.clone(), c.session.clone());
@@ -465,6 +467,10 @@ impl Chat {
             let servers = if agent.can("/mcpCapabilities/http") { vec![server] } else { Vec::new() };
             json!({"cwd": folder, "mcpServers": servers, "sessionId": session})
         };
+        let takes_them = agent.can("/sessionCapabilities/systemPrompt");
+        if takes_them && !instructions.is_empty() {
+            params["systemPrompt"] = json!({"mode": "append", "content": [{"type": "text", "text": instructions}]});
+        }
         let failed = |e: Failed| match e {
             Failed::Ended => format!("{name} can’t be used. {}", agent.why_ended()),
             Failed::TookTooLong => format!("{name} takes too long to begin."),
@@ -487,7 +493,7 @@ impl Chat {
             if !agent.can("/mcpCapabilities/http") {
                 self.state.lock().unwrap().add(id, Item::Note { text: format!("{name} can’t use apps in WebDE: it doesn’t take tools over HTTP."), bad: true });
             }
-            return Ok(session.into());
+            return Ok((session.into(), !takes_them && !instructions.is_empty()));
         };
         // An older one. What's repeated of it is here already.
         let method = match (agent.can("/sessionCapabilities/resume"), agent.can("/loadSession")) {
@@ -506,7 +512,7 @@ impl Chat {
         match loaded {
             Ok(_) => {
                 known(self, &session);
-                Ok(session)
+                Ok((session, false))
             }
             Err(Failed::Said(e)) => {
                 tracing::info!("chat: {name} doesn't go on with a conversation: {e}");
@@ -533,13 +539,16 @@ impl Chat {
     fn turn(self: &Arc<Chat>, settings: &Settings, id: &str, text: &str, session_name: Option<String>) -> Result<Option<String>, String> {
         let folder = self.state.lock().unwrap().conversations.get(id).map(|c| c.folder.clone()).unwrap_or_default();
         let agent = self.agent(settings, &folder)?;
-        let session = self.session(&agent, id)?;
+        let (session, untold) = self.session(&agent, id, &settings.instructions)?;
         if self.stopped(id).is_some() {
             return Ok(Some("cancelled".into()));
         }
         let mut prompt = vec![json!({"type": "text", "text": text})];
         if let Some(about) = self.where_to_work(id, session_name) {
             prompt.insert(0, json!({"type": "text", "text": about}));
+        }
+        if untold {
+            prompt.insert(0, json!({"type": "text", "text": format!("[From WebDE: the user's instructions for the whole conversation.]\n{}", settings.instructions)}));
         }
         let answer = agent.begin("session/prompt", json!({"sessionId": session, "prompt": prompt}));
         let mut told = false;

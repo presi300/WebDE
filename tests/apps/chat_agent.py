@@ -6,7 +6,7 @@ What it's told decides what it does: "say X", "run" (asks for permission), "tool
 JSON" (one of WebDE's, over MCP), "wait" (until it's cancelled), "hang" (even
 then), "die", "echo" (what it was sent).
 
-    chat_agent.py FILE [--no-tools] [--logged-out] [--resume | --load]
+    chat_agent.py FILE [--no-tools] [--logged-out] [--system-prompt] [--resume | --load]
 
 FILE: where it keeps which sessions it had, and writes what it was asked.
 """
@@ -108,12 +108,11 @@ def turn(id, params):
 def answer(id, method, params):
     if method == "initialize":
         can = {"mcpCapabilities": {"http": "--no-tools" not in flags}, "loadSession": "--load" in flags}
-        if "--resume" in flags:
-            can["sessionCapabilities"] = {"resume": {}}
+        can["sessionCapabilities"] = {name: {} for name, flag in (("resume", "--resume"), ("systemPrompt", "--system-prompt")) if flag in flags}
         return send({"id": id, "result": {"protocolVersion": 1, "agentCapabilities": can, "authMethods": []}})
     if method == "session/prompt":
         return threading.Thread(target=turn, args=(id, params), daemon=True).start()
-    note({"method": method, "cwd": params.get("cwd"), "sessionId": params.get("sessionId")})
+    note({"method": method, "cwd": params.get("cwd"), "sessionId": params.get("sessionId"), "systemPrompt": params.get("systemPrompt")})
     if "--logged-out" in flags:
         return send({"id": id, "error": {"code": -32000, "message": "Authentication required"}})
     session = params.get("sessionId") or f"s{os.getpid()}-{len(sessions)}"

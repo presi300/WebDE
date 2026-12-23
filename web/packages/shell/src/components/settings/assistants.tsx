@@ -8,7 +8,7 @@ import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '../
 import { ago, PasswordConfirm } from '../login/Devices';
 import { useInstalledApps } from '../monitor/data';
 import { ask, confirmDialog } from '../ui';
-import { serverNumber, serverText, serverToggle } from './controls';
+import { serverNumber, serverProse, serverText, serverToggle } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded } from './state';
 
@@ -219,6 +219,11 @@ export const assistants: SettingDef[] = [
   {
     id: 'assistants', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Your assistants',
     words: 'ai mcp claude agent bot key token add remove', Control: Assistants,
+  },
+  {
+    id: 'assistants.instructions', section: 'devices', group: GROUP, layout: 'stacked', label: 'Instructions',
+    description: 'What every assistant is told before anything you ask. Conversations that have begun keep to what they were told.',
+    words: 'assistant ai chat mcp system prompt custom rules personality tone language', ...serverProse('assistants.instructions', 'Answer briefly. Save new files in ~/Projects.'),
   },
   {
     id: 'assistants.apps', section: 'devices', group: GROUP, scope: 'server', keys: KINDS.map((k) => `assistants.apps.${k.key}`), layout: 'stacked', label: 'Apps they should use',

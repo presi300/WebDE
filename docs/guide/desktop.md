@@ -48,7 +48,8 @@ Accessories, System, Settings, Other; an app is listed under the first that fits
 categories), with a **Frequent** row above all apps: those started from it most, and lately (kept in
 this browser). The search looks through names, `GenericName`, `Keywords`, descriptions and commands,
 marks the words, finds WebDE's own Settings and System monitor too, and always offers to run what
-was typed as a command.
+was typed as a command. With [the chat](assistants.md#chat-with-one-in-webde) on, it also offers to ask
+the assistant: first if it reads like a sentence ("put some music on"), after the command if not.
 
 Keys: typing searches; the arrows move through the Frequent row and the list (PageUp/PageDown,
 Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (its own actions from its

@@ -28,6 +28,12 @@ WebDE accepts a key only over HTTPS there, and that device has to trust WebDE's 
 [Tailscale](vpn.md) can get you a real one. Assistants that run on a website, such as Claude.ai's
 connectors, can't be added yet.
 
+**Instructions** is for what every assistant should know before anything you ask: how to answer, where
+to put files, what to leave alone. The chat's program gets them as a system prompt, added to its own, or
+ahead of the first message if it can't take one. The others get them with WebDE's own instructions when
+they connect; how closely an assistant follows them is up to it. A conversation that has begun keeps to
+what it was told.
+
 Under **Apps they should use** you can choose the browser, music player and so on that assistants open.
 Every assistant is told, the chat too, and "open the browser" then means that one. You can still ask for
 another by name. Nothing else in WebDE goes by these choices, nor do links opened in apps. A
@@ -77,6 +83,9 @@ can also read your files and run commands on the server.
 
 It needs no key: WebDE gives it one that ends with the program. It uses the program's own login and
 plan, which WebDE never sees. Tried so far with Claude Code.
+
+You can also ask from the app menu: type it into the search and choose **Ask**. That begins a new
+conversation.
 
 **What it asks first.** The first time it wants to use apps in WebDE, it asks in the conversation; you
 can allow that once or for the whole conversation. Starting a command through WebDE is asked about each

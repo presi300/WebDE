@@ -5,12 +5,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gamepad2,
-  AppWindow, ChevronLeft, Circle, Monitor as MonitorIcon, Play as PlayIcon,
+  AppWindow, Bot, ChevronLeft, Circle, Monitor as MonitorIcon, Play as PlayIcon,
   Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-react';
 import { AssistantButton } from './Assistant';
 import { gamePanel } from './games/state';
-import { type App, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
+import { type App, chat, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
 import { WEB_ICONS } from './windows/Windows';
@@ -21,6 +21,8 @@ import { drawThumbnail } from './windows/thumb';
 import { QuickPanel } from './bar/QuickSettings';
 import { live } from './bar/Sound';
 import { MediaCard } from './bar/Media';
+import { isSentence } from './bar/launcher';
+import { askAssistant } from './WebApps';
 
 /** The quick settings sheet (pulled down from the status bar). */
 const sheet = new (class extends Emitter {
@@ -122,6 +124,8 @@ export function HomeScreen({ s }: { s: Session }) {
     setQ('');
     // The app's window hides the home screen when it appears.
   };
+  const runIt = () => launch(q.trim(), q.trim());
+  const askIt = () => { askAssistant(q.trim()); setQ(''); };
   const appMenu = (a: App): MenuItem[] => [
     { label: 'Open', icon: PlayIcon, action: () => launch(a.name, launcherOf(a).cmd, a.icon || a.id) },
     ...(a.actions?.length ? [{ separator: true as const }, ...appActions(s, a), { separator: true as const }] : []),
@@ -133,9 +137,9 @@ export function HomeScreen({ s }: { s: Session }) {
       <div className="m-home-head">
         <div className="m-home-time">{fmtTime(now)}</div>
         <div className="m-home-date">{now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-        <SearchField className="m-search" placeholder="Search apps, or type a command" value={q} spellCheck={false}
+        <SearchField className="m-search" placeholder={chat.on ? 'Search apps, or ask the assistant' : 'Search apps, or type a command'} value={q} spellCheck={false}
           autoComplete="off" autoCapitalize="off" enterKeyHint="go" onChange={setQ}
-          onEnter={() => { const a = list[0]; if (a) launch(a.name, launcherOf(a).cmd, a.icon || a.id); else if (q.trim()) launch(q.trim(), q.trim()); }} />
+          onEnter={() => { const a = list[0]; if (a) launch(a.name, launcherOf(a).cmd, a.icon || a.id); else if (q.trim()) (chat.on && isSentence(q) ? askIt : runIt)(); }} />
       </div>
       <div className="m-grid-scroll">
         {!q && pinned.length > 0 && <>
@@ -151,8 +155,12 @@ export function HomeScreen({ s }: { s: Session }) {
         <div className="m-grid">
           {!apps && <div className="k-weak pad">Loading apps…</div>}
           {apps && !list.length && q.trim() && (
-            <Tile size="lg" className="m-app" label={`Run “${q.trim()}”`} onOpen={() => launch(q.trim(), q.trim())}
+            <Tile size="lg" className="m-app" label={`Run “${q.trim()}”`} onOpen={runIt}
               media={<span className="m-run-icon"><Icon icon={SquareTerminal} size={26} /></span>} />
+          )}
+          {apps && chat.on && q.trim() && (
+            <Tile size="lg" className="m-app" label={`Ask “${q.trim()}”`} onOpen={askIt}
+              media={<span className="m-run-icon"><Icon icon={Bot} size={26} /></span>} />
           )}
           {list.map((a) => (
             <Tile key={a.id} size="lg" className="m-app" title={a.comment} label={a.name} onOpen={() => launch(a.name, launcherOf(a).cmd, a.icon || a.id)}

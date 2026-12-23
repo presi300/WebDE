@@ -10,10 +10,10 @@ import { type App, chat, manager, type Session, launch as launchApp } from '@web
 import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, Tile, type Anchor } from '../../kit';
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
-import { openChat, openMonitor, openSettings } from '../WebApps';
+import { askAssistant, openChat, openMonitor, openSettings } from '../WebApps';
 import { screenshot } from '../screenshot/state';
 import { addToDesktop, appActions, Elsewhere, launcherOf, loadApps, pin } from './apps';
-import { CATEGORIES, categoryOf, frequentApps, onLauncherKey, recordLaunch, searchApps } from './launcher';
+import { CATEGORIES, categoryOf, frequentApps, isSentence, onLauncherKey, recordLaunch, searchApps } from './launcher';
 import type { ModuleProps } from './modules';
 
 /** At most this many apps in the Frequent row. */
@@ -56,7 +56,7 @@ const shellMatches = (q: string) => {
   return SHELL_ENTRIES.filter((e) => e.when?.() !== false && ws.every((w) => `${e.name} ${e.words}`.toLowerCase().split(/\s+/).some((p) => p.startsWith(w))));
 };
 
-type Entry = { app: App } | { run: string } | { shell: ShellEntry };
+type Entry = { app: App } | { run: string } | { ask: string } | { shell: ShellEntry };
 
 function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   const [apps, setApps] = useState<App[] | null>(null);
@@ -67,6 +67,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
   useEffect(() => { loadApps().then(setApps); }, []);
+  const asks = chat.on;
 
   const command = q.trim();
   const byCat = useMemo(() => {
@@ -83,10 +84,10 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
     if (!apps) return [];
     if (command) {
       const found = searchApps(apps, command).slice(0, 100).map((app) => ({ app }));
-      return [...shellMatches(command).map((shell) => ({ shell })), ...found, { run: command }];
+      return [...shellMatches(command).map((shell) => ({ shell })), ...found, ...(!asks ? [{ run: command }] : isSentence(command) ? [{ ask: command }, { run: command }] : [{ run: command }, { ask: command }])];
     }
     return (cat === 'all' ? apps : byCat.get(cat) || []).map((app) => ({ app }));
-  }, [apps, command, cat, byCat]);
+  }, [apps, command, cat, byCat, asks]);
   // The Frequent row's apps come first in the order the keys move through.
   const entries: Entry[] = [...frequent.map((app) => ({ app })), ...list];
   const tiles = frequent.length;
@@ -104,6 +105,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
     if (!e) return;
     if ('app' in e) start(e.app);
     else if ('shell' in e) { close(); e.shell.open(); }
+    else if ('ask' in e) { close(); askAssistant(e.ask); }
     else run(e.run);
   };
   const itemMenu = (a: App): MenuItem[] => [
@@ -172,6 +174,14 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
         </button>
       );
     }
+    if ('ask' in e) {
+      return (
+        <button key="ask" className={cls('app-item', selected && 'selected')} {...common} onClick={() => activate(e)}>
+          <span className="app-run-icon"><Icon icon={Bot} size="lg" /></span>
+          <span className="app-text"><b>Ask “{e.ask}”</b><small>the assistant, in a new conversation</small></span>
+        </button>
+      );
+    }
     if ('shell' in e) {
       return (
         <button key={`shell:${e.shell.name}`} className={cls('app-item', selected && 'selected')} {...common} onClick={() => activate(e)}>
@@ -193,10 +203,10 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   };
 
   const heading = command ? null : cat === 'all' ? 'All apps' : cats.find((c) => c.id === cat)?.name;
-  const found = list.length - 1; // without "Run"
+  const found = list.length - (asks ? 2 : 1); // without "Run" and "Ask"
   return (
     <div className="app-menu-inner">
-      <SearchField ref={searchRef} className="app-menu-search" data-autofocus placeholder="Search apps, or type a command" value={q} onChange={setQ}
+      <SearchField ref={searchRef} className="app-menu-search" data-autofocus placeholder={asks ? 'Search apps, type a command, or ask the assistant' : 'Search apps, or type a command'} value={q} onChange={setQ}
         aria-controls="launcher-list" onKeyDown={keys} />
       <div className="launcher-body">
         <div ref={navRef} className="launcher-cats" role="tablist" aria-label="Categories" aria-orientation="vertical" onKeyDown={navKeys}>

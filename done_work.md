@@ -426,3 +426,4 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Tried with Claude Code: it filled in and sent a form, ran a command, and went on after a restart. The other programs weren't tried.*
     - *Anthropic lets no other product offer Claude's login, so signing in stays Claude Code's own business.*
     - *Which apps assistants use (browser, music player and so on) can be chosen in Settings (the user's wish, 2026-12-23): told to all of them over MCP, and `launch_app` takes the kind.*
+    - *Asked from the app menu's search, and standing instructions for every assistant: a system prompt for the chat's program (both the user's wish, 2026-12-24).*

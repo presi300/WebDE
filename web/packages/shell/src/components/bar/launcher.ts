@@ -88,6 +88,15 @@ export function searchApps(apps: App[], query: string): App[] {
     .map((x) => x.a);
 }
 
+/** Fewer words than this are likelier a command. */
+const SENTENCE_WORDS = 3;
+
+/** Whether what was typed reads like something to ask, not to run: "put some
+ * music on", and not "ls -la ~". Which of the two is offered first goes by
+ * it; both always are. */
+export const isSentence = (text: string) =>
+  /\?$/.test(text.trim()) || (words(text).length >= SENTENCE_WORDS && !/[|&;<>$=`~\\/]|(^|\s)-/.test(text));
+
 // ------------------------------------------------------------ frequent
 
 const USES_KEY = 'webde.launches';
