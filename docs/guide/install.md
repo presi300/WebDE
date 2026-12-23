@@ -19,6 +19,23 @@ nix build .#webde-shell              # the default shell's files on their own
 (A flake in a git checkout only sees files git knows about: `git add` new files before building, or
 build with `nix build path:.#webde`.)
 
+### Downloading instead of compiling
+
+Each commit on `master` is built and put in a [Cachix](https://www.cachix.org) cache, once its
+checks get that far. To have Nix download WebDE from there, run `cachix use webde` (from
+`nixpkgs#cachix`), or on NixOS add it to the configuration:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://webde.cachix.org" ];
+  extra-trusted-public-keys = [ "webde.cachix.org-1:FADdyr7bGViNLDZUo6rnAEXDlGSlXSR/ayYxruooQy0=" ];
+};
+```
+
+Rebuild with that before you add WebDE: the rebuild that adds the cache doesn't use it yet. The
+cache only has WebDE as built with the nixpkgs in its own `flake.lock`. With
+`inputs.webde.inputs.nixpkgs.follows`, or through the overlay, Nix compiles it.
+
 ## On NixOS
 
 On NixOS, add the flake as an input and enable WebDE:

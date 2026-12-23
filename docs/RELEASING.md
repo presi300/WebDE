@@ -63,7 +63,8 @@ Once, in the repository on GitHub. None of it is needed for a release.
      token that can write;
    - in Settings → Secrets and variables → Actions, add the variable `CACHIX_CACHE` (the cache's
      name) and the secret `CACHIX_AUTH_TOKEN`;
-   - tell people about it in the installation guide: `cachix use NAME`.
+   - tell people about it in [the installation guide](guide/install.md#downloading-instead-of-compiling):
+     its name and public key.
 3. **Codeberg:**
    - make an empty repository there, and a token that can write to repositories (Settings →
      Applications);
