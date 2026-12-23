@@ -44,7 +44,10 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            asked to take)
   input, no-pens
            logs the mouse's, the touchpad gestures' and the pen's events,
-           each with its arguments; no-pens asks for no pens
+           each with its arguments; no-pens asks for no pens. On "drag": it
+           starts a drag of a file, file:///dragged, with the pen's last
+           touch, and logs what becomes of it: "dropped", "finished" or
+           "cancelled"
   game     full screen, and holds on to the mouse (pointer-constraints) like
            a game; logs "locked", "unlocked" and "button <code> <0|1>"
   content-game, content-none
@@ -448,6 +451,8 @@ def input_events(c, pens):
             a.u(), a.u()
             log(f"pinch end cancelled={a.u()}")
 
+    touches = []
+
     def tool():
         kind = []
 
@@ -457,6 +462,8 @@ def input_events(c, pens):
             elif op == 6:
                 log(f"in {kind[0]}")
             elif op in (7, 8, 9):
+                if op == 8:
+                    touches.append(a.u())
                 log(("out", "down", "up")[op - 7])
             elif op == 10:
                 log(f"at {xy(a)}")
@@ -485,8 +492,23 @@ def input_events(c, pens):
     w.commit()
     c.run(0.5)
     log("ready")
-    for _ in commands(c):
-        pass
+
+    def dragged(op, a):
+        if op == 1:
+            a.s()
+            with os.fdopen(a.fd(), "w") as f:
+                f.write("file:///dragged\r\n")
+        elif op in (2, 3, 4):
+            log(("cancelled", "dropped", "finished")[op - 2])
+
+    data = c.bind("wl_data_device_manager", 3)
+    device = make(c, data, 1, seat)
+    for cmd in commands(c):
+        if cmd == "drag":
+            source = make(c, data, 0, handler=dragged)
+            c.send(source, 0, "text/uri-list")
+            c.send(source, 2, 1)
+            c.send(device, 0, source, w.surface, None, touches[-1])
 
 
 def sandbox(c):

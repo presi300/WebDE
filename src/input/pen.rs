@@ -1,12 +1,16 @@
 //! Pens (tablet-v2): pressure, tilt and the eraser, for apps that take
 //! them. The page sends a pen's whole state each time; an app that uses the
 //! tablet protocol gets it as a tablet, any other as a mouse, as before.
+//!
+//! A drag and drop is a mouse's: smithay starts one only for a mouse or a
+//! finger. So when an app starts one with its pen, the pen leaves the app and is
+//! a mouse until it's lifted.
 
 use std::collections::HashSet;
 
 use serde::Deserialize;
 use smithay::backend::input::{ButtonState, TabletToolCapabilities, TabletToolDescriptor, TabletToolType};
-use smithay::input::pointer::CursorImageStatus;
+use smithay::input::pointer::{ButtonEvent, CursorImageStatus};
 use smithay::reexports::wayland_protocols::wp::tablet::zv2::server::zwp_tablet_manager_v2::{self, ZwpTabletManagerV2};
 use smithay::reexports::wayland_protocols::wp::tablet::zv2::server::zwp_tablet_seat_v2::ZwpTabletSeatV2;
 use smithay::reexports::wayland_protocols::wp::tablet::zv2::server::zwp_tablet_tool_v2::ZwpTabletToolV2;
@@ -16,7 +20,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch,
 };
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::tablet_manager::{
     TabletDescriptor, TabletHandle, TabletManagerState, TabletSeatHandler, TabletSeatTrait, TabletSeatUserData,
     TabletToolHandle, TabletToolUserData, TabletUserData,
@@ -98,6 +102,8 @@ enum Way {
         offset: Point<f64, Logical>,
         /// Its tip touches: it stays with the surface it went down on.
         down: bool,
+        /// Of the last touch: what an app starts a drag with.
+        serial: Serial,
     },
 }
 
@@ -141,9 +147,9 @@ impl State {
 
         // Only touching tells which end it is, so it stays that end until
         // the other one touches.
-        let (was_down, eraser) = match &self.pen.way {
-            Way::Tablet { eraser, down, .. } => (*down, if tip && !down { buttons & ERASER != 0 } else { *eraser }),
-            _ => (false, buttons & ERASER != 0),
+        let (was_down, eraser, mut touched) = match &self.pen.way {
+            Way::Tablet { eraser, down, serial, .. } => (*down, if tip && !down { buttons & ERASER != 0 } else { *eraser }, *serial),
+            _ => (false, buttons & ERASER != 0, 0.into()),
         };
         let time = self.time().saturating_sub(s.ago.clamp(0.0, MAX_AGO) as u32).max(self.pen.last_time);
         self.pen.last_time = time;
@@ -156,7 +162,7 @@ impl State {
         let tool = tool(self, eraser);
         let entered = matches!(&self.pen.way, Way::Tablet { surface: s, .. } if *s == surface);
         let at = Point::from((s.x, s.y));
-        let mut serial = SERIAL_COUNTER.next_serial();
+        let serial = SERIAL_COUNTER.next_serial();
         let focus = Some((surface.clone(), offset));
         if !entered {
             // (Arriving says where, but not how hard or at what angle.)
@@ -168,8 +174,8 @@ impl State {
         tool.motion(at, focus, &tablet, serial, time);
         if tip && !was_down {
             self.layer_click(Some(s.id));
-            serial = SERIAL_COUNTER.next_serial();
-            tool.tip_down(serial, time);
+            touched = SERIAL_COUNTER.next_serial();
+            tool.tip_down(touched, time);
         } else if was_down && !tip {
             tool.tip_up(time);
         }
@@ -180,7 +186,7 @@ impl State {
             }
         }
         self.pen.buttons = buttons;
-        self.pen.way = Way::Tablet { tool, eraser, surface, offset, down: tip };
+        self.pen.way = Way::Tablet { tool, eraser, surface, offset, down: tip, serial: touched };
     }
 
     fn pen_as_mouse(&mut self, s: &Sample) {
@@ -196,6 +202,25 @@ impl State {
                 browser::handle_msg(self, self.who_points(), In::Button { button, pressed });
             }
         }
+    }
+
+    /// An app starts a drag with this serial. If it's the pen's touch, the
+    /// pen is a mouse with its button held from here on.
+    pub fn pen_drags(&mut self, with: Serial) {
+        let surface = match &self.pen.way {
+            Way::Tablet { surface, down: true, serial, .. } if *serial == with => surface.clone(),
+            _ => return,
+        };
+        let held = self.pen.buttons;
+        self.pen_away();
+        self.pen.way = Way::Mouse;
+        self.pen.buttons = held;
+        // Whose page shows the drag.
+        self.pointer.win = self.win_for_surface(&surface);
+        self.pointer.buttons.insert(BTN_LEFT);
+        // (The pointer isn't over anything, so no app hears of this press.)
+        let time = self.time();
+        self.seat.get_pointer().unwrap().button(self, &ButtonEvent { serial: with, time, button: BTN_LEFT, state: ButtonState::Pressed });
     }
 
     /// Nothing is held on the pen any more (the page lost track of it, or

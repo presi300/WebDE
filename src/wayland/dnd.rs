@@ -26,12 +26,15 @@ use smithay::backend::input::ButtonState;
 use smithay::input::Seat;
 use smithay::input::pointer::{ButtonEvent, GrabStartData, MotionEvent};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::reexports::wayland_server::protocol::wl_data_device_manager::DndAction;
+use smithay::reexports::wayland_server::backend::ClientId;
+use smithay::reexports::wayland_server::protocol::wl_data_device::{self, WlDataDevice};
+use smithay::reexports::wayland_server::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::{SurfaceAttributes, with_states};
-use smithay::wayland::selection::data_device::{ClientDndGrabHandler, ServerDndGrabHandler, SourceMetadata, start_dnd};
+use smithay::wayland::selection::data_device::{ClientDndGrabHandler, DataDeviceState, DataDeviceUserData, DataSourceUserData, ServerDndGrabHandler, SourceMetadata, start_dnd};
 
 use crate::picture::{frame, pixels};
 use crate::session::state::State;
@@ -43,6 +46,33 @@ const DROP_TICK: Duration = Duration::from_millis(80);
 
 /// The drag icon and its offset from the pointer.
 pub type DndIcon = Option<(WlSurface, Point<i32, Logical>)>;
+
+// All of delegate_data_device!, but for a look at drags as they start.
+delegate_global_dispatch!(State: [WlDataDeviceManager: ()] => DataDeviceState);
+delegate_dispatch!(State: [WlDataDeviceManager: ()] => DataDeviceState);
+delegate_dispatch!(State: [WlDataSource: DataSourceUserData] => DataDeviceState);
+
+impl Dispatch<WlDataDevice, DataDeviceUserData> for State {
+    fn request(
+        state: &mut State,
+        client: &Client,
+        device: &WlDataDevice,
+        request: wl_data_device::Request,
+        data: &DataDeviceUserData,
+        dh: &DisplayHandle,
+        init: &mut DataInit<'_, State>,
+    ) {
+        if let wl_data_device::Request::StartDrag { origin, serial, .. } = &request
+            && origin.client().is_some_and(|c| c.id() == client.id()) {
+            state.pen_drags((*serial).into());
+        }
+        <DataDeviceState as Dispatch<WlDataDevice, DataDeviceUserData, State>>::request(state, client, device, request, data, dh, init);
+    }
+
+    fn destroyed(state: &mut State, client: ClientId, device: &WlDataDevice, data: &DataDeviceUserData) {
+        <DataDeviceState as Dispatch<WlDataDevice, DataDeviceUserData, State>>::destroyed(state, client, device, data);
+    }
+}
 
 impl State {
     /// A commit on the drag icon? Returns true if it was.

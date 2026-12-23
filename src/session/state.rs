@@ -44,7 +44,7 @@ use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::{
-    delegate_compositor, delegate_cursor_shape, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
+    delegate_compositor, delegate_cursor_shape, delegate_output, delegate_seat, delegate_shm,
     delegate_xdg_shell,
 };
 
@@ -1059,7 +1059,6 @@ delegate_compositor!(State);
 delegate_shm!(State);
 delegate_xdg_shell!(State);
 delegate_seat!(State);
-delegate_data_device!(State);
 delegate_output!(State);
 delegate_cursor_shape!(State);
 

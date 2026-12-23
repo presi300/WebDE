@@ -5,7 +5,7 @@ import os
 import pytest
 
 from harness.apps import Probe, Protocols
-from harness.page import EXTRA, KEYS, SIDE, message
+from harness.page import EXTRA, KEYS, LEFT, SIDE, message
 
 
 @pytest.mark.parametrize("on_gpu", [False, True], ids=["without a GPU", "with a GPU"])
@@ -125,6 +125,45 @@ def test_pen(page):
     got = pen({"x": 22, "y": 30, "buttons": 32, "pressure": 0.2}, None, until="out", but=["at", "tilt", "turn"])
     assert got == ["out", "in eraser", "pressure 13107", "down", "up", "out"], "its other end"
     assert not [line for line in app.lines() if line.startswith("pointer button")], "none of it was a mouse's"
+
+
+def test_dragging_with_a_pen(page):
+    """An app that knows pens starts a drag with one; from then on it's a
+    mouse's, till the pen is lifted."""
+    app, target = Protocols(page, "input"), Probe(page, "probe")
+    page.wait_frame(app.id)
+
+    def pen(id, x, y, held=True):
+        page.send({"t": "pen", "id": id, "x": x, "y": y, **({"buttons": 1, "pressure": 0.5} if held else {})})
+
+    x, y = target.BODY
+    for n, (drop_on, end) in enumerate([(target.id, "finished"), (None, "cancelled")]):
+        since, log = page.mark(), app.mark()
+        pen(app.id, 20, 30, held=False)
+        pen(app.id, 20, 30)
+        app.wait_log("down", 5, "the pen to touch", log)
+        app.do("drag")
+        page.expect(message("dnd", on=True), 5, "the drag", since)
+        app.wait_log("out", 5, "the pen to leave the app", log)
+        if drop_on:
+            for step in range(3):
+                pen(drop_on, x + step, y)
+                page.pump(0.1)
+            pen(drop_on, x + 2, y, held=False)
+        else:
+            # Let go over nothing: the page says so like this.
+            page.send({"t": "leave"})
+            page.send({"t": "button", "button": LEFT, "pressed": False})
+        app.wait_log(end, 5, f"drag {n} to end", log)
+        page.expect(message("dnd", on=False), 5, "the end of the drag", since)
+        assert not [line for line in app.lines(log) if line.startswith("pointer button")], "the app sees no mouse clicks"
+        page.send({"t": "pen_away"})
+    assert [line for line in target.lines() if line.startswith("dropped")] == ["dropped file:///dragged"]
+
+    # And it's a pen again.
+    log = app.mark()
+    pen(app.id, 40, 40)
+    app.wait_log("down", 5, "the pen to touch again", log)
 
 
 @pytest.mark.parametrize("x11", [False, True], ids=["GTK", "X11"])

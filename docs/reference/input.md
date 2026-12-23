@@ -46,9 +46,9 @@ In the code: `src/input/pen.rs`; the protocol: `tablet-v2`.
 
 An app that knows pens gets the pen's pressure, tilt, turn, side buttons and eraser, and every
 movement the browser saw between frames. Any other app gets a mouse: the tip is the left button, the
-side button the right. Not done: a drag and drop can't be started with a pen in an app that knows
-pens (smithay only takes one from a mouse or a finger), and the buttons and dials on a drawing
-tablet itself (browsers don't report them).
+side button the right. When an app starts a drag and drop with its pen, the pen leaves it and is a
+mouse until it's lifted (smithay only takes drags from a mouse or a finger). Not done: the buttons
+and dials on a drawing tablet itself (browsers don't report them).
 
 ## Pointer lock
 
