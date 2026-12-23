@@ -41,7 +41,8 @@ Commands:
   swap               hides the main window and opens the one `big` does, as
                      games do to go full screen
   maximize, unmaximize, fullscreen, unfullscreen, minimize
-  present            asks to come to the front, with no user input behind it
+  present [TOKEN]    asks to come to the front, with no user input behind it
+                     or with an activation token
   notify             a notification with a "default" action; when it's
                      clicked, the app comes to the front with the token it's
                      given (as apps should)
@@ -370,6 +371,9 @@ def run(line):
     cmd, _, arg = line.strip().partition(" ")
     if cmd == "title":
         win.set_title(arg)
+    elif cmd == "present" and arg:
+        win.set_startup_id(arg)
+        win.present()
     elif cmd in COMMANDS:
         COMMANDS[cmd]()
     elif cmd:

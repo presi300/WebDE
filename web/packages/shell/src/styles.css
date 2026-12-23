@@ -188,7 +188,6 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .session-preview { width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .session-preview small { color: var(--fg-muted); }
 .session-text small.not-responding { color: #ff6b6b; }
-.session-more { background: transparent; padding: 0 10px; }
 .session-list.big .session-main { padding: 10px 12px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #888; }
 .dot.here { background: #4fcf78; }
@@ -309,7 +308,6 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .toggle.on span { transform: translateX(16px); }
 input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .card { border: 1px solid var(--panel-border); border-radius: 10px; padding: 12px; margin: 10px 0; background: var(--hover); }
-.card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .badge { font-size: 0.75em; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, #f2c94c 35%, transparent); margin-left: 6px; }
 
 /* Tray and running apps */
@@ -324,7 +322,6 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .app-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .app-text b, .app-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-text small { opacity: 0.7; }
-.app-end { padding: 3px 10px; }
 
 /* App notifications (NotificationCard), stacked in the corner */
 .notifications { position: fixed; top: 12px; right: 12px; z-index: 170000; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 24px)); }
@@ -547,19 +544,15 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
   .fd-search { width: 140px; }
 }
 
-/* The connection status (opens the system monitor) */
-.status.clickable { cursor: var(--cur-pointer, pointer); }
+/* The mouse capture test (Settings → Displays & input) */
 .capture-box { height: 90px; display: grid; place-items: center; border-radius: 8px; background: var(--input); cursor: var(--cur-crosshair, crosshair); user-select: none; font-variant-numeric: tabular-nums; }
 
 /* Cursor theme (Settings → Appearance) */
 html { cursor: var(--cur-default, default); }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea { cursor: var(--cur-text, text); }
-a, .clickable { cursor: var(--cur-pointer, pointer); }
-
+a { cursor: var(--cur-pointer, pointer); }
 
 /* ------------------------------------------------------------ sound */
-.speaker-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.speaker-icon .fill { fill: currentColor; stroke: none; }
 .sound-btn { position: relative; }
 .live-mark { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--critical) 16%, transparent); color: var(--critical); }
 .live-stop { flex: none; border: 0; font: inherit; cursor: var(--cur-pointer, pointer); }

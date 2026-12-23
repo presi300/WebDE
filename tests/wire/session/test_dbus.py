@@ -19,6 +19,8 @@ def test_a_notifications_action_reaches_the_app(page):
     assert "default" in [action["key"] for action in notification["actions"]]
     page.shell_click({"t": "notification_action", "id": notification["id"], "action": "default"})
     probe.wait_log("action default", 10, "the action to reach the app")
+    said = [line.split()[0] for line in probe.lines()]
+    assert said.index("token") < said.index("action"), "with a token, told first"
 
 
 def test_tray_icon_and_menu(page):
@@ -33,6 +35,7 @@ def test_tray_icon_and_menu(page):
 
     page.shell_click({"t": "tray_activate", "id": item["id"], "kind": "primary", "x": 1, "y": 1})
     app.wait_log(lambda line: line.startswith("Activate"), 10, "a click on the icon")
+    app.wait_log(lambda line: line.startswith("token "), 1, "a token to come to the front with")
 
     page.send({"t": "tray_menu", "id": item["id"]})
     menu = str(page.expect(message("tray_menu", id=item["id"]), 10, "its menu")["items"])

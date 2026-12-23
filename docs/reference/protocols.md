@@ -66,8 +66,10 @@ which, instead of app ids and titles.
 ## Activation
 
 The protocol: `xdg-activation`. An app may bring its window to the front only when the user asked
-for it: its token comes from a click or key press in the window that has the keyboard, or it asks
-within 5 s of a click on one of its notifications or tray items. Requests an app makes on its own (a
+for it. Its token comes from a click or key press in the window that has the keyboard, or from WebDE:
+apps get one when they're started from the page (`XDG_ACTIVATION_TOKEN`), with a click on one of
+their notifications (`ActivationToken`) and with one on their tray item (`ProvideXdgActivationToken`,
+as in KDE). After such a click it may also ask without that token, for 5 s. Requests an app makes on its own (a
 chat app on a new message) are ignored, so minimized windows stay minimized; they're logged at
 `debug`.
 

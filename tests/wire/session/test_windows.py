@@ -162,8 +162,19 @@ def test_an_app_comes_to_the_front_only_after_a_click(page):
     log = app.mark()
     app.do("notify")
     notification = page.expect(message("notify", summary="Probe"), 10, "the notification")
-    # (The session sends no ActivationToken yet: the app asks with a token of
-    # its own, allowed for a while after the click.)
     page.shell_click({"t": "notification_action", "id": notification["id"], "action": "default"})
     app.wait_log("action default", 10, "the click to reach the app", log)
+    page.expect(message("activate", id=app.id), 10, "the app to come to the front", since)
+
+
+def test_starting_an_app_thats_running_brings_it_to_the_front(page):
+    """The new copy hands the token it's started with to the one that runs."""
+    app, other = Probe(page, "behind"), Probe(page, "in-front")
+    page.focus(other.id)
+    page.wait_out_clicks()
+    since = page.mark()
+    app.do("present made-up")
+    page.expect_none(message("activate", id=app.id), 2, "it came to the front with a made-up token", since)
+
+    page.spawn(f'echo "present $XDG_ACTIVATION_TOKEN" > {app.folder}/ctl')
     page.expect(message("activate", id=app.id), 10, "the app to come to the front", since)

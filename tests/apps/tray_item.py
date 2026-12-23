@@ -4,7 +4,7 @@
 Usage: tray_item.py LOG
 
 It registers with the session's StatusNotifierWatcher and appends a line to
-LOG for everything asked of it ("registered", "Activate x y", "ContextMenu x
+LOG for everything asked of it ("registered", "token TOKEN", "Activate x y", "ContextMenu x
 y", "Scroll delta orientation", "AboutToShow id", "Event id kind"). Its id is
 `webde-test-tray`, its title `Test Tray`; its menu has "Hello" (id 1), a
 separator, a checked item (3), a hidden one (6) and a submenu (4) holding
@@ -73,6 +73,10 @@ class Item(ServiceInterface):
     @dbus_property(access=PropertyAccess.READ)
     def Menu(self) -> "o":
         return "/MenuBar"
+
+    @method()
+    def ProvideXdgActivationToken(self, token: "s"):
+        log("token", token)
 
     @method()
     def Activate(self, x: "i", y: "i"):

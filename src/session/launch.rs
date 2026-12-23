@@ -132,7 +132,9 @@ fn with_camera(cmd: &str, nixos_wayland: bool, electron: impl Fn(&str, bool) -> 
     format!("{} {SWITCH}{FEATURE}{more}{}", &cmd[..end], &cmd[end..])
 }
 
-pub fn spawn_app(state: &State, cmd: &str) {
+/// Start an app. `token`: for bringing its window to the front, if the user asked for it (a copy
+/// that's running already gets it from the new one).
+pub fn spawn_app(state: &State, cmd: &str, token: Option<String>) {
     tracing::info!("spawning {cmd:?}");
     let mut command = std::process::Command::new("sh");
     let nixos_wayland = std::env::var_os("NIXOS_OZONE_WL").is_some_and(|v| !v.is_empty());
@@ -141,6 +143,10 @@ pub fn spawn_app(state: &State, cmd: &str) {
         command.env_remove(var);
     }
     command.envs(app_env(state));
+    if let Some(token) = token {
+        // (The second is the older name, which GTK 3 goes by.)
+        command.env("XDG_ACTIVATION_TOKEN", &token).env("DESKTOP_STARTUP_ID", token);
+    }
     // Their output goes to the session's apps log, apart from WebDE's own.
     match crate::logging::open_append(&crate::logging::apps_log(&state.session.id)).and_then(|f| Ok((f.try_clone()?, f))) {
         Ok((out, err)) => {

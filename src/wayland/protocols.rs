@@ -108,9 +108,10 @@ impl PrimarySelectionHandler for State {
 // asked for it: apps also ask on their own (a chat app on each new
 // message), which would pull minimized windows back up. As in KWin and
 // GNOME, a request counts when its token comes from the user's input in
-// the window that has the keyboard (since it got it), or follows a click
-// on a notification or tray item in the page (those reach the app over
-// D-Bus without a token).
+// the window that has the keyboard (since it got it), when WebDE made it
+// for something the user did in the page (started the app, clicked its
+// notification or tray item), or when the request follows such a click
+// (for apps that don't use the token they're told over D-Bus).
 
 /// Older tokens are ignored: a request that late isn't the user's.
 const TOKEN_MAX_AGE: Duration = Duration::from_secs(10);
@@ -118,6 +119,23 @@ const TOKEN_MAX_AGE: Duration = Duration::from_secs(10);
 /// raise itself: enough for an app that has to start up first, short
 /// enough that a later message doesn't count.
 const SHELL_CLICK_GRACE: Duration = Duration::from_secs(5);
+
+impl State {
+    /// A token for an app the user has just asked for in the page, to bring
+    /// its window to the front with.
+    pub fn activation_token(&mut self) -> String {
+        // (Smithay keeps every token until told otherwise.)
+        self.activation_state.retain_tokens(|_, data| data.timestamp.elapsed() < TOKEN_MAX_AGE);
+        self.activation_state.create_external_token(None).0.to_string()
+    }
+
+    /// The user clicked an app's notification or tray item: the app may
+    /// raise its window for a while, also without the token this gives.
+    pub fn shell_clicked(&mut self) -> String {
+        self.shell_click = Some(std::time::Instant::now());
+        self.activation_token()
+    }
+}
 
 impl XdgActivationHandler for State {
     fn activation_state(&mut self) -> &mut XdgActivationState {
@@ -130,12 +148,14 @@ impl XdgActivationHandler for State {
             tracing::debug!("window {id}: activation refused (token too old)");
             return;
         }
+        // One of ours (activation_token): apps' own name the app.
+        let ours = data.client_id.is_none();
         // The token was made for input since the keyboard focus last changed.
         // (A session has one seat.)
         let enter = self.seat.get_keyboard().and_then(|k| k.last_enter());
         let from_input = data.serial.as_ref().zip(enter).is_some_and(|((serial, _), enter)| serial.is_no_older_than(&enter));
         let after_click = self.shell_click.is_some_and(|c| data.timestamp >= c && data.timestamp.duration_since(c) < SHELL_CLICK_GRACE);
-        if from_input || after_click {
+        if ours || from_input || after_click {
             self.send_about(id, json!({"t": "activate", "id": id}));
         } else {
             tracing::debug!("window {id}: activation refused (not asked for by the user)");

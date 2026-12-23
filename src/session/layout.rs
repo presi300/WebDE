@@ -287,7 +287,7 @@ pub fn start(state: &mut State) -> Vec<String> {
         tracing::info!("restoring the session: {} apps, {} windows", layout.apps.len(), layout.apps.iter().map(|a| a.windows.len()).sum::<usize>());
         for app in &layout.apps {
             if !started.contains(&app.command) {
-                crate::session::launch::spawn_app(state, &app.command);
+                crate::session::launch::spawn_app(state, &app.command, None);
                 started.push(app.command.clone());
             }
         }

@@ -308,25 +308,25 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             state.viewer(who).send(msg);
         }
         In::TrayActivate { id, kind, x, y } => {
-            state.shell_click = Some(std::time::Instant::now());
-            tray(state, crate::services::tray::Cmd::Activate { id, kind, x, y })
+            let token = state.shell_clicked();
+            tray(state, crate::services::tray::Cmd::Activate { id, kind, x, y, token })
         }
         In::TrayScroll { id, delta, horizontal } => tray(state, crate::services::tray::Cmd::Scroll { id, delta, horizontal }),
         In::TrayMenu { id } => tray(state, crate::services::tray::Cmd::Menu { id }),
         In::TrayMenuEvent { id, item } => {
-            state.shell_click = Some(std::time::Instant::now());
-            tray(state, crate::services::tray::Cmd::MenuEvent { id, item })
+            let token = state.shell_clicked();
+            tray(state, crate::services::tray::Cmd::MenuEvent { id, item, token })
         }
         In::NotificationClosed { id, reason } => notification_closed(state, id, reason),
         In::NotificationAction { id, action } if id >= crate::services::portal::NOTIFY_BASE => {
-            state.shell_click = Some(std::time::Instant::now());
+            state.shell_clicked();
             if let Some(p) = &state.portal {
                 p.send(crate::services::portal::Cmd::NotificationAction { id, action });
             }
         }
         In::NotificationAction { id, action } => {
-            state.shell_click = Some(std::time::Instant::now());
-            tray(state, crate::services::tray::Cmd::NotificationAction { id, action })
+            let token = state.shell_clicked();
+            tray(state, crate::services::tray::Cmd::NotificationAction { id, action, token })
         }
         In::Hidden { id, on } => set_hidden(state, id, on),
         In::Wm { id, s } => {
@@ -698,7 +698,10 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
             sound_format(state);
         }
-        In::Spawn { cmd } => spawn_app(state, &cmd),
+        In::Spawn { cmd } => {
+            let token = state.activation_token();
+            spawn_app(state, &cmd, Some(token));
+        }
         In::SetClipboard { text } => state.set_clipboard_from_browser(Some(text), None),
         In::Audio { on, opus } => {
             let conn = state.viewer(who).web.as_ref().map(|(c, _)| *c);

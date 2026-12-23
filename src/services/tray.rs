@@ -44,17 +44,18 @@ pub enum Cmd {
     /// The browser (re)connected: send the whole tray.
     Refresh,
     /// `kind`: "primary", "secondary" or "context"; x/y: pointer position.
-    Activate { id: String, kind: String, x: i32, y: i32 },
+    /// `token`s are for the app to bring its window to the front with.
+    Activate { id: String, kind: String, x: i32, y: i32, token: String },
     Scroll { id: String, delta: i32, horizontal: bool },
     Menu { id: String },
-    MenuEvent { id: String, item: i32 },
+    MenuEvent { id: String, item: i32, token: String },
     /// A notification for the browser (from an app).
     Notify(Json),
     /// An app withdrew its notification.
     CloseNotification(u32),
     /// The user closed one (reason 2) or it expired (1).
     NotificationClosed { id: u32, reason: u32 },
-    NotificationAction { id: u32, action: String },
+    NotificationAction { id: u32, action: String, token: String },
 }
 
 pub struct Tray {
@@ -269,6 +270,12 @@ struct Item {
     json: Json,
 }
 
+/// Give a tray item a token before a click on it, as KDE does. Qt's items take it; others answer
+/// that they don't know the method.
+fn provide_token(conn: &Connection, bus: &str, path: &str, token: &str) {
+    let _ = conn.call_method(Some(bus), path, Some(ITEM), "ProvideXdgActivationToken", &(token,));
+}
+
 struct Host {
     conn: Connection,
     out: LoopSender<Json>,
@@ -308,10 +315,12 @@ impl Host {
                     self.notification_signal("NotificationClosed", &(id, 3u32));
                 }
                 Cmd::NotificationClosed { id, reason } => self.notification_signal("NotificationClosed", &(id, reason)),
-                Cmd::NotificationAction { id, action } => {
+                Cmd::NotificationAction { id, action, token } => {
+                    // (In this order, says the specification.)
+                    self.notification_signal("ActivationToken", &(id, token));
                     self.notification_signal("ActionInvoked", &(id, action.as_str()));
                 }
-                Cmd::Activate { id, kind, x, y } => {
+                Cmd::Activate { id, kind, x, y, token } => {
                     let Some(it) = self.items.iter().find(|i| i.id == id) else { continue };
                     let method = match kind.as_str() {
                         "secondary" => "SecondaryActivate",
@@ -323,6 +332,7 @@ impl Host {
                     // window before answering).
                     let conn = self.conn.clone();
                     std::thread::spawn(move || {
+                        provide_token(&conn, &bus, &path, &token);
                         if let Err(e) = conn.call_method(Some(bus.as_str()), path.as_str(), Some(ITEM), method, &(x, y)) {
                             tracing::debug!("tray {method}: {e}");
                         }
@@ -346,11 +356,12 @@ impl Host {
                     };
                     let _ = self.out.send(json!({"t": "tray_menu", "id": id, "items": items}));
                 }
-                Cmd::MenuEvent { id, item } => {
+                Cmd::MenuEvent { id, item, token } => {
                     let Some(it) = self.items.iter().find(|i| i.id == id) else { continue };
                     let Some(menu) = it.menu.clone() else { continue };
-                    let (bus, conn) = (it.bus.clone(), self.conn.clone());
+                    let (bus, path, conn) = (it.bus.clone(), it.path.clone(), self.conn.clone());
                     std::thread::spawn(move || {
+                        provide_token(&conn, &bus, &path, &token);
                         let body = (item, "clicked", Value::from(0i32), 0u32);
                         if let Err(e) = conn.call_method(Some(bus.as_str()), menu.as_str(), Some(MENU), "Event", &body) {
                             tracing::debug!("tray menu event: {e}");

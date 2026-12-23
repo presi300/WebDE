@@ -397,7 +397,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     let restored = layout::start(&mut state);
     for cmd in state.config.apps.clone() {
         if !restored.contains(&cmd) {
-            launch::spawn_app(&state, &cmd);
+            launch::spawn_app(&state, &cmd, None);
         }
     }
 
