@@ -81,6 +81,11 @@
 
         devShells.default = shell (with pkgs; [ rustfmt rust-analyzer steam ]);
         # What the build and the tests need: CI's (.github/workflows).
-        devShells.ci = shell [ ];
+        # With the portal that apps ask for shortcuts through, which a desktop would have.
+        devShells.ci = (shell [ ]).overrideAttrs {
+          shellHook = ''
+            export XDG_DATA_DIRS="${pkgs.xdg-desktop-portal}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+          '';
+        };
       });
 }

@@ -179,8 +179,9 @@ class Page:
         path = f"{self.folder}/output-{number}"
         script = f"{path}.sh"
         with open(script, "w") as f:
-            # (Renamed when done, so it's never read half written.)
-            f.write(f"{command} > {path}.part; mv {path}.part {path}\n")
+            # (Renamed when done, so it's never read half written. Through cat: wl-paste goes by the
+            # name of a file it writes to, and gives nothing for a ".part".)
+            f.write(f"({command}) | cat > {path}.part; mv {path}.part {path}\n")
         self.spawn(f"sh {script}")
         self.until(lambda: os.path.exists(path), timeout, f"`{command}` to finish")
         with open(path) as f:
