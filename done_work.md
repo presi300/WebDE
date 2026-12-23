@@ -427,3 +427,4 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Anthropic lets no other product offer Claude's login, so signing in stays Claude Code's own business.*
     - *Which apps assistants use (browser, music player and so on) can be chosen in Settings (the user's wish, 2026-12-23): told to all of them over MCP, and `launch_app` takes the kind.*
     - *Asked from the app menu's search, and standing instructions for every assistant: a system prompt for the chat's program (both the user's wish, 2026-12-24).*
+    - *The common programs can be installed, updated, removed and logged in to in Settings, from the Agent Client Protocol's registry (the user's wish, 2026-12-24). None comes with WebDE: Claude Code's terms don't allow passing it on, and it's 490 MB. Really installed: Claude Code, Codex, Gemini CLI, Goose; only Claude Code was chatted with.*

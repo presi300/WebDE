@@ -66,6 +66,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | SliderRow | built | sound menu, sound settings, quick settings |
 | Stats | new | status menu, streaming "Right now", performance |
 | Notice | built | what slows the session down: status menu, quick settings, streaming |
+| Progress | built | installing the chat's programs |
 | EmptyState | new | lists with nothing in them |
 | DataTable | built | processes, sessions; file dialog, devices |
 | Graph, SortHeader | keep (SortHeader goes into DataTable) | monitor, status |
@@ -353,6 +354,16 @@ title, and a line on what to do. It comes and goes with the state; something tha
 
 ```ts
 { tone?: 'ok' | 'warning' | 'critical'; title: string; children?: ReactNode }
+```
+
+### Progress
+
+*Built, in `kit/progress.tsx`.* How far something is that takes a while, in
+place: words, a thin bar, and room at the end for a button that cancels. With
+`value` null it only shows that it goes on.
+
+```ts
+{ label: string; value: number | null; detail?: string; children?: ReactNode }
 ```
 
 ### Stats

@@ -431,7 +431,38 @@ export interface AssistantInfo {
 
 /** Agent programs on the server that the chat can be with, and those that
  * lack what lets it talk to them. */
-export interface ChatPrograms { found: { name: string; command: string }[]; missing: { name: string; needs: string }[] }
+export interface ChatPrograms {
+  found: {
+    name: string;
+    command: string;
+    /** What logs in to it, in a terminal. */
+    login: string | null;
+    /** WebDE installed it. */
+    installed: { id: string; version: string } | null;
+  }[];
+  missing: { name: string; needs: string }[];
+  /** The installation that runs, or the last that did. */
+  install: {
+    id: string; name: string; command: string; step: 'download' | 'unpack' | 'npm' | 'wait';
+    /** Bytes; `size`: of all, where it's known. */
+    done: number; size: number | null; ended: boolean; error: string | null;
+  } | null;
+}
+
+/** An agent program that can be installed on the server. */
+export interface ProgramOffer {
+  id: string; name: string; version: string; by: string; license: string; license_url: string | null;
+  /** Its download's, in bytes; null: not known before. */
+  size: number | null;
+  /** From npm. */
+  npm: boolean;
+  /** Why it can't be had on this server. */
+  problem: string | null;
+  /** The version WebDE installed, if it did. */
+  installed: string | null;
+  /** It's on the server already, not by WebDE. */
+  elsewhere: boolean;
+}
 
 /** Where assistants connect: on the server itself, and from other devices
  * (likeliest to work first). */
@@ -527,6 +558,12 @@ export const api = {
   assistants: () => call<{ assistants: AssistantInfo[]; addresses: AssistantAddresses; password: PasswordSource }>('GET', 'assistants'),
   /** Let an assistant in: `key` is what it logs in with, told only now. */
   chatPrograms: () => call<ChatPrograms>('GET', 'assistants/programs'),
+  /** Asks the network: only when the user looks for them. */
+  programOffers: () => call<{ offers: ProgramOffer[] }>('GET', 'assistants/programs/offers'),
+  /** Begins it (or an update): `chatPrograms` says how it goes. `version`: the one that was shown. */
+  installProgram: (id: string, version: string, password: string) => call('POST', 'assistants/programs', { id, version, password }),
+  /** Also stops installing it. */
+  removeProgram: (id: string) => call('DELETE', `assistants/programs/${id}`),
   addAssistant: (name: string, password: string) => call<{ id: string; name: string; key: string; addresses: AssistantAddresses }>('POST', 'assistants', { name, password }),
   changeAssistant: (id: string, what: { name?: string; user_sessions?: boolean }) => call('POST', `assistants/${id}`, what),
   removeAssistant: (id: string) => call('DELETE', `assistants/${id}`),

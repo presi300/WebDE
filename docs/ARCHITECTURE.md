@@ -248,7 +248,7 @@ In `src/server/`:
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `sharing.rs` | devices that share their microphone, speakers and camera (`/share`), and which session uses each |
 | `mcp.rs` | `/mcp`: AI assistants use sessions as tools (the Model Context Protocol); what they do there is `session/assistant.rs` |
-| `chat/` | the chat: conversations with an agent program on the server, and the pages' `/chat` (`mod.rs`); that program and the Agent Client Protocol (`agent.rs`); the programs it knows (`known.rs`) |
+| `chat/` | the chat: conversations with an agent program on the server, and the pages' `/chat` (`mod.rs`); that program and the Agent Client Protocol (`agent.rs`); the programs it knows (`known.rs`), and installing them (`install.rs`) |
 | `api/` | the JSON API by area: `account.rs`, `assistants.rs`, `session.rs`, `downloads.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
@@ -460,7 +460,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
   (`appearance.tsx` with the colour schemes in `scheme.tsx`, the saved wallpapers in `wallpaper.tsx`, the editor for a shader, a window of its own, in `ShaderEditor.tsx` and the animated ones', the screensaver's and the login screen's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
-  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `assistants.tsx`: AI assistants and their keys, `remote.tsx`: Tailscale's setup as steps, VPNs and
+  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `assistants.tsx`: AI assistants and their keys, `chatPrograms.tsx`: the chat's program, and installing one, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for

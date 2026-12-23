@@ -3,11 +3,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, Copy, Plus } from 'lucide-react';
-import { api, getPath, toasts, type AssistantAddresses, type App, type AssistantInfo, type ChatPrograms, type PasswordSource } from '@webde/client';
+import { api, getPath, toasts, type AssistantAddresses, type App, type AssistantInfo, type PasswordSource } from '@webde/client';
 import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '../../kit';
 import { ago, PasswordConfirm } from '../login/Devices';
 import { useInstalledApps } from '../monitor/data';
 import { ask, confirmDialog } from '../ui';
+import { ChatPrograms, ChatWith } from './chatPrograms';
 import { serverNumber, serverProse, serverText, serverToggle } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded } from './state';
@@ -141,31 +142,6 @@ function HowToConnect({ added, onDone }: { added: Added; onDone: () => void }) {
   );
 }
 
-/** The choice that shows a field for a command of one's own. */
-const OTHER = 'other';
-
-/** The program the chat is with: one that's installed, or a command. */
-function ChatWith() {
-  const server = useLoaded().server;
-  const [programs, setPrograms] = useState<ChatPrograms | null>(null);
-  const [other, setOther] = useState(false);
-  useEffect(() => { api.chatPrograms().then(setPrograms, failed('look for programs')); }, []);
-  if (!server || !programs) return <p className="k-weak">Loading…</p>;
-  const command = String(getPath(server.draft, 'assistants.chat') ?? '');
-  const known = programs.found.some((p) => p.command === command);
-  const own = other || (!!command && !known);
-  const set = (v: string) => server.set('assistants.chat', v);
-  return (
-    <div className="set-chat">
-      <Select label="Chat with" value={own ? OTHER : command} options={[['', 'Nothing (no chat)'], ...programs.found.map((p) => [p.command, p.name] as [string, string]), [OTHER, 'Another command…']]}
-        onChange={(v) => { setOther(v === OTHER); if (v !== OTHER) set(v); }} />
-      {own && <TextField value={command} placeholder="my-agent --acp" aria-label="Command that starts it" onCommit={(v) => set(v.trim())} />}
-      {programs.missing.map((p) => <p key={p.name} className="k-weak">{p.name} is installed, but needs <code>{p.needs}</code> to chat here.</p>)}
-      {!!command && !getPath(server.draft, 'assistants.enabled') && <p className="k-weak">Switch on “Let assistants use WebDE” above, too.</p>}
-    </div>
-  );
-}
-
 /** The kinds of app one can be chosen for (`assistants.apps`), and which apps
  * are offered for each: `is` goes by their categories. */
 const KINDS: { key: string; label: string; is: (has: (category: string) => boolean) => boolean }[] = [
@@ -234,6 +210,11 @@ export const assistants: SettingDef[] = [
     id: 'assistants.chat', section: 'devices', group: GROUP, scope: 'server', keys: ['assistants.chat'], label: 'Chat with',
     description: 'A program on the server that answers in WebDE’s own chat, with its own login and its own plan or key. It can read your files and run commands as you. It asks first by its own rules.',
     words: 'assistant ai chat talk agent acp claude code gemini opencode codex copilot goose', choices: ['Nothing (no chat)', 'Another command…'], Control: ChatWith,
+  },
+  {
+    id: 'assistants.programs', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Programs for the chat',
+    description: 'WebDE can install the common ones for you. They’re other companies’ programs, with their own terms, and aren’t part of WebDE.',
+    words: 'assistant ai chat install download update remove adapter acp claude code codex copilot gemini goose opencode', Control: ChatPrograms,
   },
   {
     id: 'assistants.chat_folder', section: 'devices', group: GROUP, label: 'Folder the chat starts in', description: 'Where it looks for files first. Conversations keep the one they began in.',

@@ -21,6 +21,10 @@
   dbus,
   pulseaudio,
   fontconfig,
+  curl,
+  gnutar,
+  gzip,
+  bzip2,
   bash,
   # Build the default shell into the binary. Without it (`webde-server`),
   # WebDE serves a shell from `shell_dir` (the module's `shell` option).
@@ -122,7 +126,7 @@ rustPlatform.buildRustPackage {
     # tools it uses for sound (with PulseAudio or PipeWire), and fc-list for
     # the fonts to choose from. After the user's own PATH, which apps keep.
     wrapProgram $out/bin/webde \
-      --suffix PATH : ${lib.makeBinPath [ xwayland dbus pulseaudio fontconfig bash ]}
+      --suffix PATH : ${lib.makeBinPath [ xwayland dbus pulseaudio fontconfig bash curl gnutar gzip bzip2 ]}
   '';
 
   # `web`: the default shell's files (the `webde-shell` package).

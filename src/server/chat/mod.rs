@@ -16,6 +16,7 @@
 //! told what changes in any of them. The conversation goes on without pages.
 
 mod agent;
+mod install;
 pub(super) mod known;
 
 use std::sync::mpsc;
@@ -178,6 +179,7 @@ pub struct Chat {
     /// Held while the program is started.
     starting: Mutex<()>,
     folder: PathBuf,
+    pub(super) installs: install::Installs,
     /// WebDE's own address for the program.
     mcp: String,
 }
@@ -313,6 +315,7 @@ impl Chat {
             state: Mutex::new(State { conversations, ..Default::default() }),
             starting: Mutex::default(),
             folder,
+            installs: Default::default(),
             mcp: format!("http://127.0.0.1:{port}/mcp"),
         })
     }
@@ -373,6 +376,29 @@ impl Chat {
     /// WebDE's server ends or starts again: so does the program.
     pub(super) fn stop(&self) {
         if let Some(a) = self.state.lock().unwrap().agent.take() {
+            a.stop();
+        }
+    }
+
+    /// The program with this command was replaced by a newer one: end the old
+    /// one, unless it's at work (false). It's started again when it's needed.
+    fn renew(&self, command: &str) -> bool {
+        let mut st = self.state.lock().unwrap();
+        if st.agent.as_ref().is_none_or(|a| a.command != command) {
+            return true;
+        }
+        if st.conversations.values().any(|c| c.now.busy) {
+            return false;
+        }
+        if let Some(a) = st.agent.take() {
+            a.stop();
+        }
+        true
+    }
+
+    /// The program with this command goes: end it, whatever it does.
+    fn end(&self, command: &str) {
+        if let Some(a) = self.state.lock().unwrap().agent.as_ref().filter(|a| a.command == command) {
             a.stop();
         }
     }
@@ -474,7 +500,7 @@ impl Chat {
         let failed = |e: Failed| match e {
             Failed::Ended => format!("{name} can’t be used. {}", agent.why_ended()),
             Failed::TookTooLong => format!("{name} takes too long to begin."),
-            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in to it in a terminal on the server, then ask again."),
+            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in to it (Settings → Devices & sign-in → Chat with, or in a terminal on the server), then ask again."),
             Failed::Said(s) => format!("{name} can’t begin: {s}"),
         };
         let known = |chat: &Chat, session: &str| {
@@ -576,7 +602,7 @@ impl Chat {
             Ok(end) => Ok(end["stopReason"].as_str().map(String::from)),
             Err(_) if self.stopped(id).is_some() => Ok(Some("cancelled".into())),
             Err(Failed::Ended) => Err(format!("{name} ended in the middle of it. {}", agent.why_ended())),
-            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in to it in a terminal on the server, then ask again.")),
+            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in to it (Settings → Devices & sign-in → Chat with, or in a terminal on the server), then ask again.")),
             Err(Failed::TookTooLong) => Err(format!("{name} didn’t answer.")),
             Err(Failed::Said(s)) => Err(format!("{name} couldn’t answer: {s}")),
         }

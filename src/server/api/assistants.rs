@@ -3,6 +3,8 @@
 
 use super::*;
 
+const NO_PASSWORD: &str = "Set a WebDE password first (Settings → Devices & sign-in → WebDE password).";
+
 /// The addresses an assistant connects to: on this machine, and from other
 /// devices, likeliest to work first.
 fn addresses(server: &Server) -> Value {
@@ -34,11 +36,42 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             json_response(stream, "200 OK", &json!({"assistants": list, "addresses": addresses(server), "password": ctx.status.source}))
         }
         // The programs there are for the chat (Settings → Assistants).
-        ("GET", ["assistants", "programs"]) => json_response(stream, "200 OK", &chat::known::found()),
+        ("GET", ["assistants", "programs"]) => json_response(stream, "200 OK", &{
+            let mut found = chat::known::found();
+            found["install"] = server.chat.installs.job();
+            found
+        }),
+        // Those that can be installed: it asks the network, so only when the
+        // user looks for them.
+        ("GET", ["assistants", "programs", "offers"]) => match server.chat.installs.list() {
+            Ok(offers) => json_response(stream, "200 OK", &offers),
+            Err(e) => json_response(stream, "502 Bad Gateway", &json!({"error": e})),
+        },
+        // {id, version, password}: a new program on the server, so the
+        // password is asked for.
+        ("POST", ["assistants", "programs"]) => {
+            if ctx.status.source == crate::login::password::Source::None {
+                return json_response(stream, "403 Forbidden", &json!({"error": NO_PASSWORD}));
+            }
+            let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            if let Err(e) = try_password(server, device, &ctx.config, args["password"].as_str().unwrap_or("")) {
+                return password_refused(server, stream, e);
+            }
+            match server.chat.install(args["id"].as_str().unwrap_or(""), args["version"].as_str().unwrap_or("")) {
+                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
+                Err(e) => json_response(stream, "409 Conflict", &json!({"error": e})),
+            }
+        }
+        // Also stops installing it.
+        ("DELETE", ["assistants", "programs", id]) => match server.chat.uninstall(id) {
+            Ok(true) => json_response(stream, "200 OK", &json!({"ok": true})),
+            Ok(false) => json_response(stream, "404 Not Found", &json!({"error": "no such program"})),
+            Err(e) => failed(stream, e),
+        },
         // {name, password}: it stays logged in, so the password is asked for.
         ("POST", ["assistants"]) => {
             if ctx.status.source == crate::login::password::Source::None {
-                return json_response(stream, "403 Forbidden", &json!({"error": "Set a WebDE password first (Settings → Devices & sign-in → WebDE password)."}));
+                return json_response(stream, "403 Forbidden", &json!({"error": NO_PASSWORD}));
             }
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let name = args["name"].as_str().unwrap_or("").trim();

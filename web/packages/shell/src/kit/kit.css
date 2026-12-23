@@ -9,6 +9,8 @@
 .k-icon { flex: none; display: block; }
 /* Thin scrollbars in the theme's colours, everywhere in the shell. */
 :root { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* Links in a text (those that look like something else have a class). */
+a:not([class]) { color: var(--accent-text); }
 .k-weak { color: var(--text-weak); }
 .k-error { color: var(--critical); }
 
@@ -164,6 +166,16 @@
 .k-notice-text b { font-weight: var(--weight-strong); }
 .k-notice-text small { color: var(--text-weak); font-size: var(--text-sm); }
 
+/* How far something is. Not known: a part of the bar goes to and fro. */
+.k-progress { display: flex; align-items: center; gap: var(--space-3); width: 100%; }
+.k-progress-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.k-progress-words { display: flex; justify-content: space-between; gap: var(--space-3); }
+.k-progress-words small { color: var(--text-weak); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k-progress-bar { height: var(--space-1); border-radius: var(--radius-sm); background: var(--pressed); overflow: hidden; }
+.k-progress-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.k-progress-bar:not([aria-valuenow]) span { width: 30%; animation: k-progress 1.6s ease-in-out infinite alternate; }
+@keyframes k-progress { from { margin-left: 0; } to { margin-left: 70%; } }
+
 /* ---------------------------------------------------------------- fields */
 
 .k-field {
@@ -242,7 +254,6 @@
 .k-prose code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--surface-sunken); font-family: var(--font-mono); font-size: var(--text-sm); }
 .k-prose pre { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--surface-sunken); overflow-x: auto; }
 .k-prose pre code { padding: 0; background: none; overflow-wrap: normal; }
-.k-prose a { color: var(--accent-text); }
 .k-prose hr { width: 100%; border: 0; border-top: 1px solid var(--border); }
 .k-prose-table { overflow-x: auto; }
 .k-prose table { border-collapse: collapse; font-variant-numeric: tabular-nums; overflow-wrap: normal; }

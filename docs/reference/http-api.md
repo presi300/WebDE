@@ -86,13 +86,24 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 | `POST /api/assistants {name, password}` | add one: `{id, name, key, addresses}`. `key`: what it logs in with, only said here. A wrong password answers as for `unlock` |
 | `POST /api/assistants/<id> {name?, user_sessions?}` | rename it; whether it may ask to use the user's own sessions |
 | `DELETE /api/assistants/<id>` | remove it: its key opens nothing any more |
-| `GET /api/assistants/programs` | the agent programs [the chat](../guide/assistants.md#chat-with-one-in-webde) knows that are on the server: `{found: [{name, command}], missing: [{name, needs}]}`. `missing`: it's there, but not `needs`, the program that speaks for it |
+| `GET /api/assistants/programs` | the agent programs [the chat](../guide/assistants.md#chat-with-one-in-webde) knows that are on the server: `{found: [{name, command, login, installed}], missing: [{name, needs}], install}` |
+| `GET /api/assistants/programs/offers` | those that can be installed: `{offers: [{id, name, version, by, license, license_url, size, npm, problem, installed, elsewhere}]}`. Loads the registry's list over the network (at most every 5 minutes); 502 if that fails |
+| `POST /api/assistants/programs {id, version, password}` | begin installing one, or updating it; `version`: the one that was offered. 403 with a wrong password or before one is set; 409 `{error}` if there's another version by now, or another is being installed |
+| `DELETE /api/assistants/programs/<id>` | remove one that WebDE installed, or stop installing it; 404 if there's neither |
 
 - `assistants`: each `{id, name, created, used, expires, working, user_sessions}`, the times in
   seconds since 1970. `expires`: when its key ends if it isn't used again; `working`: it asked for
   something within the last minute.
 - `addresses`: where it connects, `{here, there}`: on this machine, and a list for other devices.
 - `password`: as in `GET /api/me` (without one, none can be added).
+- `programs`: `login`: the command that logs in to it, for a terminal, or `null`; `installed`: `{id,
+  version}` if WebDE installed it. `missing`: it's there, but not `needs`, the program that speaks for it.
+- `install`: the installation that runs, or the last one that did, `{id, name, command, step, done, size,
+  ended, error}`, or `null`. `step`: `download`, `unpack`, `npm`, `wait` (for the chat to finish with the
+  version before); `done` and `size` in bytes, `size` `null` if it isn't known.
+- `offers`: `size`: the download's in bytes, or `null`; `npm`: it comes from there; `problem`: why it can't
+  be installed on this server; `installed`: the version WebDE installed; `elsewhere`: it's on the server,
+  but not from WebDE.
 
 They connect to `/mcp`, which isn't part of this API: the
 [Model Context Protocol](https://modelcontextprotocol.io) over HTTP, versions 2026-07-28 and

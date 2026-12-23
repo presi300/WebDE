@@ -211,7 +211,9 @@
 
 /* Assistants */
 .set-assistant { align-items: center; }
-.set-assistant > .k-icon { color: var(--text-weak); }
+.set-assistant > .k-icon, .set-program > .k-icon { color: var(--text-weak); }
+.set-program > .password-confirm, .set-program > .k-progress { flex-basis: 100%; }
+.set-program .k-error { margin: 0; }
 .set-assistant-may { display: flex; align-items: center; gap: var(--space-2); }
 .set-connect { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 .set-connect p { margin: 0; }

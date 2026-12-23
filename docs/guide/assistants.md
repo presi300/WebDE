@@ -69,23 +69,36 @@ An agent program on the server can answer in a chat of WebDE's own: a window (**
 menu) and a [widget](desktop.md#desktop-icons-and-widgets). It uses apps like any other assistant, and
 can also read your files and run commands on the server.
 
-1. Install and log in to one of these on the server, in a terminal, as the user WebDE runs as:
+1. In Settings → Devices & sign-in, under **Assistants**, switch on **Let assistants use WebDE**.
+2. Under **Programs for the chat**, choose **Look for programs**, then **Install** next to one of them:
+   Claude Code, Codex, Copilot CLI, Gemini CLI, Goose or OpenCode. It asks for the WebDE password,
+   because the program will run as you. When it's installed, it's chosen under **Chat with**; save.
+3. **Log in to…**, under **Chat with**, opens the program's own login in a terminal. If you're logged in
+   to it on the server already, skip this.
 
-   | Program | What the chat needs |
-   |---|---|
-   | Claude Code | its adapter as well: `npm install -g @agentclientprotocol/claude-agent-acp` |
-   | Codex | its adapter as well, `codex-acp` |
-   | Copilot CLI, Gemini CLI, Goose, OpenCode | nothing more |
-
-2. In Settings → Devices & sign-in, under **Assistants**, switch on **Let assistants use WebDE**, choose
-   the program under **Chat with** and save. **Another command…** takes any program that speaks the
-   [Agent Client Protocol](https://agentclientprotocol.com).
+A program that's on the server already is found by itself, and only has to be chosen. Claude Code and
+Codex also need an adapter, `claude-agent-acp` and `codex-acp`: **Install** gets it for you. **Another
+command…** takes any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com).
 
 It needs no key: WebDE gives it one that ends with the program. It uses the program's own login and
 plan, which WebDE never sees. Tried so far with Claude Code.
 
 You can also ask from the app menu: type it into the search and choose **Ask**. That begins a new
 conversation.
+
+**What installing does.** These are other companies' programs, with their own terms, and aren't part of
+WebDE. The list comes from the Agent Client Protocol's
+[registry](https://agentclientprotocol.com/registry), and is only loaded when you look for programs.
+Each is kept in a folder of its own in `~/.local/share/webde/agents/` (`$XDG_DATA_HOME`), without
+root. A download that doesn't match the registry's checksum is refused. WebDE never updates one by
+itself: look for programs again, and **Update** is there if there's another version. **Remove**
+deletes the program, but not its own login and settings.
+
+- Codex, Copilot CLI and Gemini CLI come from npm, which checks what it loads itself. They need Node.js
+  on the server; without it, WebDE says so.
+- On NixOS, downloaded programs only run with [nix-ld](https://github.com/nix-community/nix-ld)
+  (`programs.nix-ld.enable`). Without it, WebDE says after the download that the program doesn't start,
+  and deletes it again. Add its package from nixpkgs to your configuration instead.
 
 **What it asks first.** The first time it wants to use apps in WebDE, it asks in the conversation; you
 can allow that once or for the whole conversation. Starting a command through WebDE is asked about each

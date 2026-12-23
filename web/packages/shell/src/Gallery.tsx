@@ -9,7 +9,7 @@ import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
   Popover, Prose, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
@@ -299,10 +299,12 @@ export function Gallery() {
         </Panel>
 
         <Panel>
-          <Section title="Data" description="Facts (Stats), a state among them (Notice), a graph over time (one series, or a pair), resources (Meter, as a list's options and wider), a sortable table with groups that fold and shaded cells (DataTable), a month (Calendar).">
+          <Section title="Data" description="Facts (Stats), a state among them (Notice), how far something is, or only that it goes on (Progress), a graph over time (one series, or a pair), resources (Meter, as a list's options and wider), a sortable table with groups that fold and shaded cells (DataTable), a month (Calendar).">
             <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms · congested' }]} />
             <Notice title="The GPU is full">Lower the game’s graphics settings, or the streaming resolution.</Notice>
             <Notice tone="critical" title="The disk is full" />
+            <Progress label="Downloading Goose" value={0.42} detail="24 of 57 MB"><Button size="sm">Cancel</Button></Progress>
+            <Progress label="Installing Codex" value={null} />
             <Stats look="plain" items={[{ label: 'Utilization', value: '21%' }, { label: 'Processes', value: 312 }, { label: 'Up for', value: '3 days' }, { label: 'Speed', value: '3.4 GHz' }]} />
             <Graph series={[{ values: WAVE }]} length={40} max={100} grid label="Example graph" />
             <Graph series={[{ values: WAVE }, { values: WAVE2, tone: 'second' }]} length={40} height={40} label="Example pair" />
