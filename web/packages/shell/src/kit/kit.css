@@ -246,8 +246,8 @@
   border-radius: var(--radius-round); background: var(--text-weak); transform: translateY(-50%);
   transition: left var(--ease), background var(--ease);
 }
-.k-toggle:hover:not(:disabled) { border-color: color-mix(in srgb, var(--border-strong), var(--text) 30%); }
-.k-toggle.k-on { background: var(--accent); border-color: var(--accent); }
+.k-toggle:hover:not(:disabled) { background: var(--surface-sunken); border-color: color-mix(in srgb, var(--border-strong), var(--text) 30%); }
+.k-toggle.k-on, .k-toggle.k-on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
 .k-toggle.k-on .k-toggle-knob { left: calc(100% - (var(--control-h) * 0.8 - 10px) - 3px); background: var(--on-accent); }
 .k-toggle:focus-visible { box-shadow: var(--focus-ring); }
 .k-toggle:disabled { opacity: 0.45; cursor: var(--cur-default, default); }

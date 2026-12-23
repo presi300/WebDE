@@ -194,6 +194,17 @@ address; while you look for a place, it also gets what you type.
 - **Colour terminals** (off until you turn it on): terminals get the scheme's colours, open ones at
   once. Nothing in their own settings changes, and they get their own colours back when it's turned
   off. One in a sandbox (a Flatpak) keeps its own.
+- **Colour GTK and KDE apps** (off until you turn it on): they get the scheme's colours when they next
+  open.
+  - GTK reads them only from your own settings, so WebDE adds `webde.css` to `~/.config/gtk-3.0` and
+    `gtk-4.0`, and a first line to `gtk.css` there that includes it; both go again when it's turned
+    off. GTK apps have the colours in your other desktops too. A `gtk.css` that's a link or can't be
+    written (Stylix, Home Manager) is left alone, and Settings says so.
+  - It works for libadwaita apps, and for GTK 3 apps with the
+    [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) theme. GTK's own older theme has fixed
+    colours. Flatpaks need to be let in: `flatpak override --user --filesystem=xdg-config/gtk-4.0:ro
+    --filesystem=xdg-config/gtk-3.0:ro`.
+  - KDE apps get them only inside WebDE. Other Qt apps follow just dark or light.
 - **Wallpaper:** a list of saved ones to choose from, the same in every browser; a card's ✕ (or
   Delete) removes one. Add more with:
   - *Add from the server*: the pictures installed there (the `backgrounds` and `wallpapers` folders of

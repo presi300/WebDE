@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::{camera, screens, shared, terminals};
+use crate::session::{app_colors, camera, screens, shared, terminals};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::wayland::xdnd::Held;
@@ -213,6 +213,7 @@ pub fn set_appearance(state: &mut State, a: crate::services::portal::Appearance)
         state.cursor_env.push(("XCURSOR_THEME".into(), a.cursor_theme.clone()));
     }
     terminals::set(state, a.terminals.then_some(a.colors.as_slice()));
+    app_colors::set(state, a.apps, &a.colors, a.accent);
     if let Some(p) = &state.portal {
         p.send(crate::services::portal::Cmd::Appearance(a.clone()));
     }
@@ -392,7 +393,13 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
             state.pads.update(i, &b, &a);
         }
-        In::Appearance(v) => set_appearance(state, crate::services::portal::Appearance::from_page(&v)),
+        In::Appearance(v) => {
+            let look = crate::services::portal::Appearance::from_page(&v);
+            if look.apps.is_some() {
+                state.viewer(who).send(json!({"t": "app_colors", "gtk_managed": app_colors::gtk_managed()}));
+            }
+            set_appearance(state, look);
+        }
         In::FileChooserDone { id, paths, choices, filter } => {
             if let Some(p) = &state.portal {
                 let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::session::files::file_uri(p)).collect());

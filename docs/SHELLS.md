@@ -95,8 +95,9 @@ closes, `returnFocusToApp(element)` gives the keyboard back to the app window th
 The library asks the shell for a few things; each has a default.
 
 - **Its look, for apps**: `look.set({ dark, accent, animations, cursorTheme, cursorSize,
-  colors, terminals })`. Apps follow it (the Settings portal, `XCURSOR_*`), and terminals get the
-  sixteen `colors` (base16's order) while `terminals` is on. Default: dark, a blue accent.
+  colors, terminals, apps })`. Apps follow it (the Settings portal, `XCURSOR_*`), and terminals get the
+  sixteen `colors` (base16's order) while `terminals` is on, GTK and KDE apps
+  while `apps` is (left out, nothing of theirs is touched). Default: dark, a blue accent.
 - **Questions**: `setPrompts({ choose(title, message, choices) })` asks the user to pick an
   action (for example where to open an app that's open in another session), resolving to a
   choice's `value` or `null`. Default: the browser's `confirm()`.

@@ -45,6 +45,8 @@ export class WebDE {
       WEBDE_LOG_DIR: `${folder}/logs`,
       // (WebDE keeps shaders there: not in the user's.)
       XDG_DATA_HOME: `${folder}/share`,
+      // (It writes GTK's colours there.)
+      XDG_CONFIG_HOME: `${folder}/xdg-config`,
       WEBDE__SESSION__SCREENSHOT_DIR: `${folder}/screenshots`,
       WEBDE_DROP_DIR: `${folder}/dropped`,
       WEBDE_LOG: 'debug',

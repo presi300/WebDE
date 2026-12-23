@@ -1,5 +1,8 @@
 // Settings → Appearance: theme, colours, wallpaper, windows, clock.
 
+import { manager } from '@webde/client';
+import { useEmitter } from '@webde/client/react';
+
 import { BUILT_IN_SCHEMES } from '../../shell/schemes';
 import { BUILT_IN } from '../../shell/wallpapers';
 import { animation } from './animation';
@@ -10,6 +13,18 @@ import { Accent, ColorScheme } from './scheme';
 import { Wallpaper } from './wallpaper';
 
 const clockSample = new Date(2000, 0, 1, 15, 5).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** Said when WebDE leaves the GTK apps' colours alone. */
+function GtkManaged() {
+  useEmitter(manager);
+  const s = manager.active;
+  return s ? <GtkManagedIn s={s} /> : null;
+}
+
+function GtkManagedIn({ s }: { s: NonNullable<typeof manager.active> }) {
+  useEmitter(s);
+  return s.gtkManaged ? <div className="k-setting-reason">GTK apps keep the colours they have: another program, such as Stylix or Home Manager, manages their gtk.css.</div> : null;
+}
 
 export const appearance: SettingDef[] = [
   {
@@ -74,6 +89,11 @@ export const appearance: SettingDef[] = [
     id: 'theme.terminals', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Colour terminals',
     description: 'In the colour scheme. Open ones change at once, and their own settings stay as they are.', words: 'terminal console theme color scheme foot kitty konsole ansi',
     ...shellToggle((c) => c.theme.terminals, (c, v) => { c.theme.terminals = v; }),
+  },
+  {
+    id: 'theme.apps', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Colour GTK and KDE apps',
+    description: 'In the colour scheme, when they next open. GTK apps have it in your other desktops too.', words: 'gtk kde qt libadwaita gnome theme color scheme', Note: GtkManaged,
+    ...shellToggle((c) => c.theme.apps, (c, v) => { c.theme.apps = v; }),
   },
   {
     id: 'theme.clock', section: 'appearance', group: 'Clock', scope: 'shell', label: 'Time format', words: '24 hour 12 hour am pm clock',

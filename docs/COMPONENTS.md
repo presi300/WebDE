@@ -261,7 +261,8 @@ icons aren't on it: they have places on the desktop, not an order.
 
 *Extend.* Two looks only: inline (control on the right) and `stacked`
 (control under the words, for pickers and lists). Add `aside?: ReactNode` (a link or a
-legend on the right of the label) and `disabledReason?: string`. The reason shows under
+legend on the right of the label), `note?: ReactNode` (something about it on this machine, now)
+and `disabledReason?: string`. The reason shows under
 the description, so it's never just greyed out without saying why.
 
 ### Section

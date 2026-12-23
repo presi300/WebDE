@@ -18,6 +18,9 @@ export interface Look {
   colors?: string[];
   /** Terminals get it, open ones too. */
   terminals?: boolean;
+  /** GTK and KDE apps get it, when they next open. (Left out: they're left
+   * as they are.) */
+  apps?: boolean;
 }
 
 export const look = new (class extends Emitter {

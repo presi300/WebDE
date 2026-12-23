@@ -1,6 +1,7 @@
 //! One session: a desktop of its own, as the compositor its apps connect to.
 //! This file sets it up and runs its event loop.
 
+pub mod app_colors;
 pub mod browser;
 pub mod camera;
 pub mod files;

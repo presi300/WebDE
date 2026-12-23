@@ -75,6 +75,8 @@ export interface Theme {
   schemes: Scheme[];
   /** Terminals get the scheme's colours. */
   terminals: boolean;
+  /** GTK and KDE apps do. */
+  apps: boolean;
   accent: string;
   /** The one in use (see wallpapers.ts), always one of the list's. */
   wallpaper: string;
@@ -157,7 +159,7 @@ export const ACCENTS: readonly { color: string; name: string }[] = [
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', scheme: WEBDE_SCHEME, schemes: [], terminals: false, accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', scheme: WEBDE_SCHEME, schemes: [], terminals: false, apps: false, accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   saver: { minutes: 5, clock: true },
   login: { wallpaper: '', clock: true, greeting: 'Good to see you again' },
   bars: [

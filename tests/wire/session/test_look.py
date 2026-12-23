@@ -1,6 +1,8 @@
 """The shell's look, given to apps (src/session/terminals.rs; the Settings
 portal is in test_dbus.py)."""
 
+import os
+
 from harness.apps import Probe
 
 COLORS = [f"#{i:02x}{i:02x}{i:02x}" for i in range(16)]
@@ -46,3 +48,50 @@ def test_terminals_get_the_scheme_and_their_own_colours_back(page):
     since = second.mark()
     look(page, colors=OTHERS, terminals=False)
     assert "]104;0;1;" in second.wait_log(is_told, 5, "its own colours again", since)
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def test_gtk_and_kde_apps_get_the_scheme_until_its_turned_off(own_webde):
+    """Theirs is what the user's gtk.css says besides, and comes back."""
+    page = own_webde.new_session("gtk").connect()
+    gtk = f"{own_webde.folder}/xdg-config/gtk-4.0"
+    os.makedirs(gtk)
+    with open(f"{gtk}/gtk.css", "w") as f:
+        f.write("window { color: red; }\n")
+    page.spawn(f'echo "$XDG_DATA_DIRS" > {page.folder}/dirs')
+    page.until(lambda: os.path.exists(f"{page.folder}/dirs") and read(f"{page.folder}/dirs"), 5, "an app's environment")
+    schemes = read(f"{page.folder}/dirs").split(":")[0] + "/color-schemes"
+
+    look(page, colors=COLORS, apps=True)
+    page.until(lambda: os.path.exists(f"{schemes}/BreezeLight.colors"), 5, "the KDE scheme")
+    assert "[Colors:Window]\nBackgroundNormal=0,0,0\n" in read(f"{schemes}/BreezeDark.colors")
+    assert "@define-color window_fg_color #050505;" in read(f"{gtk}/webde.css")
+    assert "@define-color accent_color #8ca0ff;" in read(f"{gtk}/../gtk-3.0/webde.css")
+    first, own = read(f"{gtk}/gtk.css").splitlines()
+    assert first.startswith('@import url("webde.css");') and own == "window { color: red; }"
+
+    # A shell that doesn't know about it leaves it be.
+    look(page, colors=COLORS)
+    look(page, colors=OTHERS, apps=True)
+    page.until(lambda: "#000005" in read(f"{gtk}/webde.css"), 5, "another scheme")
+    look(page, colors=OTHERS, apps=False)
+    page.until(lambda: not os.path.exists(schemes), 5, "their own again")
+    assert read(f"{gtk}/gtk.css") == "window { color: red; }\n"
+    assert os.listdir(gtk) == ["gtk.css"] and os.listdir(f"{gtk}/../gtk-3.0") == []
+
+
+def test_a_gtk_css_from_elsewhere_is_left_alone(own_webde):
+    page = own_webde.new_session("gtk").connect()
+    gtk = f"{own_webde.folder}/xdg-config/gtk-3.0"
+    os.makedirs(gtk)
+    with open(f"{page.folder}/theirs.css", "w") as f:
+        f.write("/* theirs */")
+    os.symlink(f"{page.folder}/theirs.css", f"{gtk}/gtk.css")
+    look(page, colors=COLORS, apps=True)
+    assert page.expect(lambda m: m.get("t") == "app_colors", 5, "whether it's ours")["gtk_managed"] is True
+    page.until(lambda: os.path.exists(f"{gtk}/../gtk-4.0/webde.css"), 5, "the other's")
+    assert os.listdir(gtk) == ["gtk.css"] and read(f"{gtk}/gtk.css") == "/* theirs */"

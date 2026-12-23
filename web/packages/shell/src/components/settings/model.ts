@@ -55,6 +55,8 @@ export interface SettingDef {
   /** Only offered where this holds. */
   when?: (env: Env) => boolean;
   Control: ComponentType;
+  /** Something to know about it on this machine, under the description. */
+  Note?: ComponentType;
 }
 
 export interface SectionDef {

@@ -109,6 +109,10 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
         Ok(d) if !d.is_empty() => format!("{}:{d}", conf.display()),
         _ => format!("{}:/etc/xdg", conf.display()),
     };
+    // (Empty until there's something for this session's apps only: app_colors.rs.)
+    let data = data_dir(dir, id);
+    std::fs::create_dir_all(&data).or_warn("creating the session's data folder");
+    let data_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let p = portals.display().to_string();
     vec![
         ("XDG_CURRENT_DESKTOP".into(), "WebDE".into()),
@@ -117,6 +121,7 @@ pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
         ("NIX_XDG_DESKTOP_PORTAL_DIR".into(), p.clone()),
         ("XDG_DESKTOP_PORTAL_DIR".into(), p),
         ("XDG_CONFIG_DIRS".into(), config_dirs),
+        ("XDG_DATA_DIRS".into(), format!("{}:{data_dirs}", data.display())),
     ]
 }
 
@@ -154,6 +159,11 @@ fn frontend_installed() -> bool {
     })
 }
 
+/// The first of the data folders its apps look in.
+pub fn data_dir(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.xdg/share"))
+}
+
 /// The session's files for this (removed with the session).
 pub fn files(dir: &Path, id: &str) -> [PathBuf; 2] {
     [dir.join(format!("{id}.portals")), dir.join(format!("{id}.xdg"))]
@@ -175,11 +185,13 @@ pub struct Appearance {
     pub colors: Vec<String>,
     /// Terminals get them.
     pub terminals: bool,
+    /// GTK and KDE apps do; none: nobody has said.
+    pub apps: Option<bool>,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24, colors: Vec::new(), terminals: false }
+        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24, colors: Vec::new(), terminals: false, apps: None }
     }
 }
 
@@ -205,6 +217,7 @@ impl Appearance {
             a.cursor_size = n as i32;
         }
         a.terminals = t["terminals"].as_bool() == Some(true);
+        a.apps = t["apps"].as_bool();
         a
     }
 
@@ -218,6 +231,7 @@ impl Appearance {
             cursor_size: v["cursor_size"].as_i64().map_or(d.cursor_size, |n| n as i32),
             colors: scheme(&v["colors"]),
             terminals: v["terminals"].as_bool().unwrap_or(d.terminals),
+            apps: v["apps"].as_bool(),
         }
     }
 

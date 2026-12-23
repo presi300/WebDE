@@ -281,6 +281,7 @@ In `src/session/`:
 | `notifications.rs` | the notifications kept for the page's list |
 | `files.rs` | folders and files for the page's file dialog |
 | `procs.rs` | the session's running apps, including ones without windows |
+| `app_colors.rs` | the colour scheme in GTK and KDE apps: `webde.css` for GTK, a colour scheme for KDE's |
 | `terminals.rs` | the colour scheme in terminals: written to each one's pty, as a program in it would |
 | `layout.rs` | saving the session's apps and windows, and bringing them back |
 | `restart.rs` | starting a session's helpers again when they die (Xwayland, the bus, the sound devices) |

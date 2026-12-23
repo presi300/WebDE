@@ -111,6 +111,9 @@ export class Session extends Keyboard {
   private cameraTimer = 0;
   /** Questions whether an app may do something, waiting for the user. */
   accessRequests: AccessRequest[] = [];
+  /** GTK apps' colours are looked after by something else (Stylix, say), so
+   * `look.apps` doesn't reach them. */
+  gtkManaged = false;
   /** Apps the user let use the camera, or didn't (once asked for, see
    * askCameraApps). */
   cameraApps: { app: string; allowed: boolean }[] | null = null;
@@ -315,6 +318,7 @@ export class Session extends Keyboard {
       case 'spawn_exit': window.dispatchEvent(new CustomEvent('webde-spawn-exit', { detail: { session: this.id, cmd: m.cmd, code: m.code, secs: m.secs } })); break;
       case 'mixer': this.mixer = { output: m.output, input: m.input, apps: m.apps || [], recording: m.recording || [] }; this.changed(); break;
       case 'shared': this.onShared(m); break;
+      case 'app_colors': this.gtkManaged = m.gtk_managed; this.changed(); break;
       case 'camera': this.sendCamera(m.on); break;
       case 'camera_state': this.onCameraState(m); break;
       case 'camera_apps': this.cameraApps = m.apps; this.changed(); break;
@@ -441,7 +445,7 @@ export class Session extends Keyboard {
   /** The shell's look, for apps (Settings portal: dark mode, accent…). */
   sendAppearance() {
     const l = look.value;
-    this.send({ t: 'appearance', dark: l.dark, accent: l.accent, animations: l.animations, cursor_theme: l.cursorTheme, cursor_size: l.cursorSize || DEFAULT_CURSOR_SIZE, colors: l.colors, terminals: l.terminals });
+    this.send({ t: 'appearance', dark: l.dark, accent: l.accent, animations: l.animations, cursor_theme: l.cursorTheme, cursor_size: l.cursorSize || DEFAULT_CURSOR_SIZE, colors: l.colors, terminals: l.terminals, apps: l.apps });
   }
 
   /** Control the session's (first) media player. */

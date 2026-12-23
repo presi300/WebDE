@@ -56,12 +56,14 @@ export function Highlight({ text, query }: { text: string; query?: string }) {
  * legend); `disabledReason` says why it can't be changed, so a setting is
  * never just greyed out; `highlight` marks a search's words; `target` is
  * shown briefly when a link leads here. */
-export function SettingRow({ id, label, description, children, badge, aside, disabledReason, highlight, target, stacked }: {
+export function SettingRow({ id, label, description, children, badge, note, aside, disabledReason, highlight, target, stacked }: {
   id?: string;
   label: string;
   description?: string;
   children: ReactNode;
   badge?: ReactNode;
+  /** Something about it here, now, under the description. */
+  note?: ReactNode;
   aside?: ReactNode;
   disabledReason?: string;
   highlight?: string;
@@ -73,6 +75,7 @@ export function SettingRow({ id, label, description, children, badge, aside, dis
       <div className="k-setting-text">
         <div className="k-setting-label"><span><Highlight text={label} query={highlight} />{badge}</span>{aside && <span className="k-setting-aside">{aside}</span>}</div>
         {description && <div className="k-setting-desc"><Highlight text={description} query={highlight} /></div>}
+        {note}
         {disabledReason && <div className="k-setting-reason">{disabledReason}</div>}
       </div>
       <div className="k-setting-control">{children}</div>

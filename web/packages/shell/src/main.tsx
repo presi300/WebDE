@@ -39,7 +39,7 @@ for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
 setPrompts({ choose });
 const followTheme = () => {
   const t = shell.get().theme;
-  look.set({ dark: isDark(t), accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24, colors: colorsOf(t), terminals: t.terminals });
+  look.set({ dark: isDark(t), accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24, colors: colorsOf(t), terminals: t.terminals, apps: t.apps });
 };
 followTheme();
 shell.subscribe(followTheme);

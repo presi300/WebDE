@@ -279,6 +279,7 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
   return (
     <SettingRow id={def.id} label={def.label} description={description} highlight={highlight} target={target}
       stacked={!inResults ? def.layout === 'stacked' : def.layout === 'stacked' && !asLink}
+      note={def.Note && !asLink && <def.Note />}
       badge={badges.length ? <span className="settings-badges">{badges}</span> : undefined} disabledReason={reason}>
       {control}
     </SettingRow>
