@@ -12,7 +12,7 @@ own apps and files, [install WebDE](install.md) instead.
 docker run -d --name webde -p 8080:8080 \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   --shm-size 1g -v webde-home:/home/webde \
-  ghcr.io/you/webde
+  ghcr.io/presi300/webde
 ```
 
 - `-p 8080:8080` lets your whole network reach it: see [Security](../../README.md#security).
@@ -22,7 +22,7 @@ docker run -d --name webde -p 8080:8080 \
 - `--shm-size`: browsers in it crash with Docker's usual 64 MB.
 - `webde-home` keeps the settings, the logins and the apps' files when the container is replaced.
 
-[Options](options.md) go after the image's name (`ghcr.io/you/webde --max-fps 30`) or in as
+[Options](options.md) go after the image's name (`ghcr.io/presi300/webde --max-fps 30`) or in as
 environment variables (`-e WEBDE_MAX_FPS=30`).
 
 ## Let a browser in
@@ -44,7 +44,7 @@ address, which usually can't be reached.
 The image is Debian 13 with a terminal (foot). Make one of your own with what you need:
 
 ```dockerfile
-FROM ghcr.io/you/webde
+FROM ghcr.io/presi300/webde
 USER root
 RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/apt/lists/*
 USER webde
@@ -60,7 +60,7 @@ replaced.
 ## Update it
 
 ```sh
-docker pull ghcr.io/you/webde
+docker pull ghcr.io/presi300/webde
 docker rm -f webde      # ends the sessions in it; the volume stays
 ```
 

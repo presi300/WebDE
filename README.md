@@ -38,7 +38,7 @@ Add WebDE to your flake and enable it:
 
 ```nix
 {
-  inputs.webde.url = "github:you/webde";
+  inputs.webde.url = "github:presi300/WebDE";
 
   outputs = { nixpkgs, webde, ... }: {
     nixosConfigurations.my-machine = nixpkgs.lib.nixosSystem {
@@ -82,7 +82,7 @@ A desktop in a container, with its own apps: [WebDE in Docker](docs/guide/docker
 ### Any Linux with Nix
 
 ```sh
-nix run github:you/webde      # then open the login link it prints
+nix run github:presi300/WebDE      # then open the login link it prints
 ```
 
 ### From source

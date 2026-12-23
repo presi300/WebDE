@@ -113,6 +113,10 @@ function LogLinks() {
   );
 }
 
+/** Where this WebDE's source is. The licence has whoever changes WebDE and lets
+ * others use it offer them theirs: then this is the address of that. */
+const SOURCE = 'https://github.com/presi300/WebDE';
+
 function AboutWebDE() {
   const info = useLoaded().server?.info;
   const s = manager.active;
@@ -122,6 +126,8 @@ function AboutWebDE() {
       <p>A Wayland desktop whose window manager runs in the browser.</p>
       <dl>
         {info?.build && <><dt>Build</dt><dd>{describeBuild(info.build)}</dd></>}
+        <dt>Licence</dt><dd>GNU AGPL, version 3 or later</dd>
+        <dt>Source code</dt><dd><a href={SOURCE} target="_blank" rel="noreferrer">{SOURCE.replace('https://', '')}</a></dd>
         {s && <><dt>Session</dt><dd>{s.name}: <code>WAYLAND_DISPLAY={s.socketName}</code></dd></>}
         {info && <><dt>Config file</dt><dd><code>{info.path}</code></dd></>}
         {info && <><dt>Session files</dt><dd><code>{info.runtime_dir}</code></dd></>}

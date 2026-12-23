@@ -132,9 +132,10 @@ test('without translucent panels nothing is see-through, nor blurred', async ({ 
   await page.keyboard.press('Escape');
 });
 
-test('About says which build this is', async ({ desktop: { settings, page } }) => {
+test('About says which build this is, and where its source is', async ({ desktop: { settings, page } }) => {
   await settings.openSection('About');
   const build = settings.body.locator('.set-about dt', { hasText: 'Build' }).locator('xpath=following-sibling::dd[1]');
   await expect(build).toHaveText(/^([0-9a-f]{7,}|unknown)( with uncommitted changes)?, built .*\d:\d\d/);
+  await expect(settings.body.getByRole('link', { name: 'github.com/presi300/WebDE' })).toHaveAttribute('href', 'https://github.com/presi300/WebDE');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

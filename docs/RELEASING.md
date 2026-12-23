@@ -55,26 +55,28 @@ machine with a GPU before a release. Nothing tests NVIDIA, the login screen or t
 
 ## Setting it up
 
-Once, when the repository is made. Only the first is needed for a release.
+Once, in the repository on GitHub. None of it is needed for a release.
 
-1. **The address:** replace `github:you/webde` and `https://github.com/you/webde` in `README.md`,
-   `docs/guide/install.md`, `docs/guide/docker.md` (`ghcr.io/you/webde`) and `book.toml`.
-2. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
-3. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
+1. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
+2. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
    - make a cache on [cachix.org](https://www.cachix.org) (free for open source, 5 GB), and in it a
      token that can write;
    - in Settings → Secrets and variables → Actions, add the variable `CACHIX_CACHE` (the cache's
      name) and the secret `CACHIX_AUTH_TOKEN`;
    - tell people about it in the installation guide: `cachix use NAME`.
-4. **Codeberg:**
+3. **Codeberg:**
    - make an empty repository there, and a token that can write to repositories (Settings →
      Applications);
    - on GitHub, add the variable `CODEBERG_REPO` (`name/webde`) and the secret `CODEBERG_TOKEN`.
 
    Turn off pull requests on Codeberg, or merge them on GitHub: a commit made only there stops the
    mirror (it never overwrites). Releases' files stay on GitHub; the tags are copied.
-5. **The Docker image** is private after the first release: on its page (your profile → Packages →
+4. **The Docker image** is private after the first release: on its page (your profile → Packages →
    webde → Package settings), change the visibility to public.
+
+If the repository moves, its address is in `README.md`, `book.toml`, `docs/guide/install.md`,
+`docs/guide/docker.md` (`ghcr.io/…`, in small letters) and Settings → About (`SOURCE` in
+`web/packages/shell/src/components/settings/system.tsx`).
 
 ## Doing it on your own machine
 

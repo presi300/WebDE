@@ -10,7 +10,7 @@ The flake builds WebDE (`packages.webde`, also the default package) and has a Ni
 (`nixosModules.default`) and an overlay (`overlays.default`, adding `pkgs.webde`).
 
 ```sh
-nix run github:you/webde             # try it (or `nix run .` in a checkout)
+nix run github:presi300/WebDE             # try it (or `nix run .` in a checkout)
 nix build .#webde                    # ./result/bin/webde
 nix build .#webde-server             # without the shell built in (serves one from shell_dir)
 nix build .#webde-shell              # the default shell's files on their own
@@ -25,7 +25,7 @@ On NixOS, add the flake as an input and enable WebDE:
 
 ```nix
 {
-  inputs.webde.url = "github:you/webde";
+  inputs.webde.url = "github:presi300/WebDE";
 
   outputs = { nixpkgs, webde, ... }: {
     nixosConfigurations.desk = nixpkgs.lib.nixosSystem {
