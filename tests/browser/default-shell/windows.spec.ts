@@ -278,3 +278,37 @@ test('a full-screen window smaller than the screen is in the middle, on black', 
   expect([size.width, size.height], 'at its own size').toEqual([400, 300]);
   await expect(app.frame.locator('.content')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
 });
+
+test('the browser stays full screen while a game leaves it for a moment', async ({ desktop, page }) => {
+  const app = await desktop.openTerminal();
+  const set = (...states: boolean[]) => page.evaluate(([id, states]) => {
+    const s = webde.manager.active!;
+    for (const on of states) s.setFullscreen(s.wins.get(id)!, on);
+  }, [app.id, states] as const);
+  const full = () => page.evaluate(() => !!document.fullscreenElement);
+  // (The browser allows it right after a key press.)
+  await page.keyboard.press('a');
+  await set(true);
+  await expect.poll(full).toBe(true);
+
+  // Wine does this as the user comes back to a game.
+  await set(false, true);
+  await page.waitForTimeout(1500);
+  expect(await full()).toBe(true);
+
+  await set(false);
+  await expect.poll(full, { message: 'and leaves with it' }).toBe(false);
+
+  // Back just as the browser is leaving.
+  await page.keyboard.press('a');
+  await set(true);
+  await expect.poll(full).toBe(true);
+  await page.evaluate((id) => {
+    const s = webde.manager.active!, exit = document.exitFullscreen.bind(document);
+    document.exitFullscreen = () => { queueMicrotask(() => s.setFullscreen(s.wins.get(id)!, true)); return exit(); };
+    s.setFullscreen(s.wins.get(id)!, false);
+  }, app.id);
+  await page.keyboard.press('a');
+  await page.waitForTimeout(1500);
+  expect(await full()).toBe(true);
+});

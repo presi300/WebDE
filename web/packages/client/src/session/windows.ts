@@ -13,6 +13,11 @@ import { animationsOn, keysink } from './page';
 import { windowPolicy, type DesktopInfo } from './policy';
 import { TILE_EDGES, TITLEBAR_H, type FileDialogReq, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
 
+/** The browser leaves full screen this long after the last window did, in ms.
+ * A game that's switched to (Alt+Tab) often leaves full screen and is back in
+ * it a few tenths of a second later. */
+const FS_LEAVE_DELAY = 800;
+
 /** Size a window gets back when it never had one of its own (restored
  * from maximized or fullscreen before its first frame). */
 const FALLBACK_SIZE = { w: 640, h: 480 };
@@ -956,10 +961,17 @@ export abstract class Windows extends Connection {
 
   /** The browser went full screen for a window, and none needs it now. */
   private leaveBrowserFs() {
-    if (!this.enteredBrowserFs || !document.fullscreenElement || [...this.wins.values()].some((x) => x.fullscreen)) return;
-    document.exitFullscreen().catch(() => {});
-    this.enteredBrowserFs = false;
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = window.setTimeout(() => {
+      if (!this.enteredBrowserFs || !document.fullscreenElement || [...this.wins.values()].some((x) => x.fullscreen)) return;
+      this.enteredBrowserFs = false;
+      this.leaving = document.exitFullscreen().catch(() => {});
+    }, FS_LEAVE_DELAY);
   }
+  private leaveTimer = 0;
+  /** Done once the browser has left full screen: until then it says it's
+   * still in it. */
+  private leaving: Promise<void> = Promise.resolve();
 
   /** An app asks for a window of its to be full screen, or not any more. In
    * the background it becomes so where it is: Alt+Tab out of a game makes
@@ -976,7 +988,10 @@ export abstract class Windows extends Connection {
   /** Let the browser go full screen too, if it allows it now (right after a
    * key press or click, e.g. F11 in the app). */
   private enterBrowserFs() {
-    if (!document.fullscreenElement) enterFullscreen().then((on) => { if (on) this.enteredBrowserFs = true; });
+    const enter = () => { if (!document.fullscreenElement) enterFullscreen().then((on) => { if (on) this.enteredBrowserFs = true; }); };
+    // (At once if it can: it's only allowed for so long after the key press.)
+    if (document.fullscreenElement) this.leaving.then(enter);
+    else enter();
   }
 
   /** `behind`: don't bring it to the front. */
