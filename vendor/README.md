@@ -155,6 +155,18 @@ Ours, not from Smithay.**
 - *Checked by:* `test_the_screens_size_is_one_wine_can_count_with` in
   `tests/wire/session/test_windows.py`.
 
+**11. `src/wayland/xwayland_shell.rs`: windows after a restart of Xwayland. Ours, not from
+Smithay.**
+
+- *The bug:* Xwayland numbers its surfaces, and Smithay finds a window's surface by that
+  number. A new Xwayland counts from 1 again, but Smithay still knew the surfaces of the one
+  that crashed: when X11 named a window's surface before the surface's first commit, the
+  window got the dead one of that number, and stayed blank.
+- *The fix:* `surface_for_serial` leaves out surfaces that are gone. The window then gets its
+  surface at that first commit, as usual.
+- *Checked by:* `test_xwayland_dies` in `tests/wire/recovery/test_helpers.py`, though only
+  about 1 run in 50 failed without it.
+
 ### Changing it
 
 Change Smithay only for a bug WebDE can't work around, and prefer a fix Smithay already has.
@@ -164,4 +176,4 @@ unpacked release in `RELEASE`:
     diff -ruN -x .cargo-ok RELEASE smithay > smithay.patch
 
 The copy is meant to be temporary: it should move to a git repository of its own, and go
-away once WebDE uses a Smithay with these fixes (5, 6 and 10 would have to be offered to them; both in `future_work.md`, item 30).
+away once WebDE uses a Smithay with these fixes (5, 6, 10 and 11 would have to be offered to them; both in `future_work.md`, item 30).

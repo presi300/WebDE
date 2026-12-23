@@ -113,7 +113,12 @@ impl XWaylandShellState {
 
     /// Retrieves the surface for a given serial.
     pub fn surface_for_serial(&self, serial: u64) -> Option<WlSurface> {
-        self.by_serial.get(&serial).cloned()
+        // Each Xwayland counts from the start: one that was started again uses
+        // the serials of the one before, whose surfaces are gone.
+        self.by_serial
+            .get(&serial)
+            .filter(|surface| surface.is_alive())
+            .cloned()
     }
 }
 
