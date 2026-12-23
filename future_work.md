@@ -13,6 +13,8 @@ Work for whenever I have more Claude tokens. Finished points are moved to [done_
 Keep these in mind while working on improvements. They need to be fixed ASAP, but in a way that doesn't result in duplicated work (e.g. no need to fix a UI bug right before rewriting that UI, as the rewrite may fix the bug or reintroduce it later). Fixing bugs has higher priority than the improvements.
 
 4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
+26. After Xwayland crashes and is started again, an X11 app's new window can stay without a picture (2 of 100 runs of `test_xwayland_dies`, ten at a time; not seen with nothing else running). *Found 2026-12-23; the build from before the theming does it as often. The window is announced, then nothing is sent for it.*
+27. When a window's own tab is opened a second time, the first tab can lose its connection before it hears that it was replaced (once in twelve full test runs, `test_a_reload_and_closing_the_tab`). *Found 2026-12-23. To check: whether that tab then connects again and takes the window back.*
 More will be added as I use WebDE more.
 
 *Notes:*
@@ -36,7 +38,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 
 4. **Streaming:** 18 (2 and 17 are done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*
    - 27 (Tailscale/VPN support): its backend (interface binding, `tailscale cert`, `whois`) can go any time (phase 3 is done); its streaming tuning with 18; its UI parts (the address to open, who's connected) from the kit.
-5. **The shell, still open:** 16's settings.
+5. **The shell, still open:** 16's networking for the kiosk.
 6. **The rest:** 10 as filler between larger items; 23's full docs pass (kept current along the way); 40 (the MCP server), which needs nothing else here first; the extra apps last.
 
 ### Dependencies behind this order
@@ -99,11 +101,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Still to try with the real thing (from 15): SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 16. Add extra capabilities such as:
-    - Every session:
-        - Setting the icon theme
-        - Setting fonts
-        - Theming GTK/Qt apps
-        - Theming for terminal emulators
+    - *Colour schemes, terminals, GTK and KDE apps, icons, fonts and Stylix: done 2026-12-23, see done_work.md. The user will test it.*
     - Kiosk:
         - Configure networking
 18. Look into further performance optimizations, especially for clients not on the local network... The desktop experience on those when I tried it was quite poor and there is probably a bit of room for improvement.

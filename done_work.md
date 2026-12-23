@@ -374,3 +374,11 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Files copied in apps, or dragged onto a place that shows meanwhile, can be downloaded to the device: one as it is, several or a folder as a zip.*
     - *Drag and drop between X11 and Wayland apps, both ways, and files from the device onto X11 apps (src/wayland/xdnd.rs; it can go once a Smithay release does this, item 30). Files dragged in X11 apps can be downloaded too, and dragging with a finger works in GTK 3's X11 apps, also from one to another. Tried with GTK 3, GTK 4 and Chromium.*
     - *Dragging with a finger drops onto apps (before, the drag ended nowhere and the app took the next touch for a second finger).*
+16. Theming (the kiosk's networking is still in future_work.md). *Done 2026-12-23 (plan and mockup, https://claude.ai/artifact/5dum4eBWMUhr8m5SZwBdzk, approved); not yet tried by the user:*
+    - *Colour schemes for the shell: its own dark and light, Nord, Gruvbox dark, Catppuccin Latte, and base16 files of the user's.*
+    - *The NixOS module takes all of it from Stylix, as defaults that Settings can change (the user's wish). Evaluated with the real Stylix, not tried on a running system.*
+    - *Terminals get the scheme through their ptys, open ones at once, without touching their settings. Tried with foot.*
+    - *GTK and KDE apps get it when they next open: tried with GNOME Calculator, GTK 3 with adw-gtk3, and KCalc. A gtk.css that Stylix or Home Manager manages is left alone. The colours, for terminals and apps, are off until turned on.*
+    - *An icon theme for GTK 4 and KDE apps and for apps' icons in the shell; a font for GTK 4 apps.*
+    - *Not possible without changing the user's settings for every desktop: icons and font of GTK 3 apps; colours of Qt apps that aren't KDE's; GTK's own old theme has fixed colours.*
+    - *Fixed on the way: a switch that's on looked off while the pointer was on it.*
