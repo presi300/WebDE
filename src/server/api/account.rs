@@ -24,9 +24,9 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     match (req.method.as_str(), parts) {
         ("GET", ["me"]) => {
             let retry = server.access.get(&device.id).map_or(0, |d| d.retry_at());
-            json_response(
+            json_renewing(
                 stream,
-                "200 OK",
+                a,
                 &json!({"device": device_json(server, device, device, &ctx.lock), "local": local, "state": ctx.state, "password": ctx.status.source, "retry_at": retry, "min_password": crate::login::password::MIN_LEN}),
             )
         }

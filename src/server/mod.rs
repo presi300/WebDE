@@ -92,6 +92,8 @@ struct Server {
     /// Recent wrong passwords on devices other than the kiosk (all of them
     /// together, against guessing with several stolen devices).
     unlock_failures: Mutex<std::collections::VecDeque<u64>>,
+    /// Held while a password is tried (see `try_password`).
+    trying_password: Mutex<()>,
     cli: Cli,
     config_path: PathBuf,
     dir: PathBuf,
@@ -191,6 +193,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         sharing: sharing::Sharing::new(start_id.clone()),
         password,
         unlock_failures: Mutex::default(),
+        trying_password: Mutex::default(),
         access,
         trust,
         port,
@@ -367,6 +370,10 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "403 Forbidden", "text/plain", b"bad host", &[]);
     }
+    if !path_ok(&req.path) {
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "400 Bad Request", "text/plain", b"bad path", &[]);
+    }
     // Another device opening the page over plain HTTP: browsers withhold
     // video decoding, sound and the clipboard from it, so send it to HTTPS.
     // (localhost counts as secure anyway.)
@@ -395,7 +402,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     let local = is_local(peer, &req);
     if req.path == "/login" {
         consume(&mut stream, req.head_len)?;
-        return login(server, &mut stream, &req, local, secure);
+        return login(server, &mut stream, &req, peer, local, secure);
     }
     // Is WebDE up? (The login session's start script asks.) Nothing else.
     if req.path == "/api/ping" {
@@ -419,6 +426,10 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     if !upgrade && api.is_none() {
         consume(&mut stream, req.head_len)?;
         return serve_static(&mut stream, &req, &server.shell, secure && server.hsts);
+    }
+    if upgrade && !socket_path_ok(&req.path) {
+        consume(&mut stream, req.head_len)?;
+        return respond(&mut stream, "404 Not Found", "text/plain", b"not found", &[]);
     }
     let (config, status, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);
@@ -454,7 +465,7 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     if !open {
         return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
     }
-    let ctx = Ctx { local, peer, state, config, status, lock };
+    let ctx = Ctx { local, secure, peer, state, config, status, lock };
     serve_api(server, &mut stream, &req, &api, &device, &ctx)
 }
 
@@ -470,6 +481,8 @@ impl Server {
 /// What a request's device may do (see access.rs and password.rs).
 struct Ctx {
     local: bool,
+    /// Whether it came over HTTPS (to WebDE itself, not to a proxy).
+    secure: bool,
     /// The browser's address (its own, not a proxy's).
     peer: Option<std::net::IpAddr>,
     state: crate::login::access::State,
@@ -503,6 +516,10 @@ fn sweep(server: &Server) {
     let t = crate::login::access::now();
     for id in ids {
         match server.access.get(&id) {
+            Some(d) if d.expired(t) => {
+                tracing::info!("{}'s login has ended; closing its connections", d.name);
+                drop_device(server, &id);
+            }
             Some(d) if d.state(&lock, t) == crate::login::access::State::Ok => {
                 if d.kind != crate::login::access::Kind::Kiosk {
                     server.access.touch(&id, &lock);

@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, ExternalLink, FileUp, KeyRound, ShieldCheck } from 'lucide-react';
-import { api, getPath, toasts, type NetworkInfo, type TailscaleStatus, type VpnInfo } from '@webde/client';
-import { Badge, Button, cls, Icon, Toggle } from '../../kit';
+import { api, getPath, toasts, type NetworkInfo, type Networks, type TailscaleStatus, type VpnInfo } from '@webde/client';
+import { Badge, Button, cls, Icon, Notice, Toggle } from '../../kit';
 import { confirmDialog } from '../ui';
 import { openSettings } from '../WebApps';
 import { serverLines, serverToggle, useLabel } from './controls';
@@ -35,7 +35,7 @@ function useTailscale() {
 }
 
 function useNetworks() {
-  const [list, setList] = useState<{ networks: NetworkInfo[]; here: string | null; listen: boolean } | null>(null);
+  const [list, setList] = useState<Networks | null>(null);
   useEffect(() => {
     const load = () => api.networks().then(setList, () => {});
     load();
@@ -392,7 +392,40 @@ function NetworkChoice() {
   );
 }
 
+/** Settings → Remote access: whether this browser can tell it's really the
+ * server it's talking to, and that nobody listens in. */
+function Connection() {
+  const list = useNetworks();
+  if (!list) return <p className="k-weak">Loading…</p>;
+  const kind = list.networks.find((n) => n.name === list.here)?.kind;
+  // A VPN already checks who's at the other end, and encrypts.
+  if ((list.certificate === 'self-signed' || list.certificate === 'none') && (kind === 'tailscale' || kind === 'wireguard')) {
+    return <p className="k-weak">Private: it goes through {KIND[kind]}, which encrypts it and makes sure it’s your server.</p>;
+  }
+  switch (list.certificate) {
+    case 'tailscale': return <p className="k-weak">Private, with a certificate browsers trust (Tailscale’s).</p>;
+    case 'own': return <p className="k-weak">Encrypted, with your own certificate.</p>;
+    case 'proxy': return <p className="k-weak">Through a proxy: its certificate is the one the browser sees.</p>;
+    case 'local': return <p className="k-weak">This browser is on the server itself.</p>;
+    case 'none': return (
+      <Notice tone="critical" title="Not encrypted">
+        Anyone on the network can see this session and take over your login. Turn HTTPS on under System, or use Tailscale (below).
+      </Notice>
+    );
+    case 'self-signed': return (
+      <Notice title="The browser can’t check that this is your server">
+        WebDE made its certificate itself, which is why the browser warned you. Someone on the network could pose as your server behind the same warning. The Tailscale address (below) has a certificate browsers trust.
+      </Notice>
+    );
+    default: return <p className="k-weak">This server doesn’t say.</p>;
+  }
+}
+
 export const remote: SettingDef[] = [
+  {
+    id: 'remote.connection', section: 'remote', group: 'This browser', scope: 'none', layout: 'stacked', label: 'Connection',
+    words: 'certificate https tls ssl encrypted encryption trusted warning secure security private self-signed', Control: Connection,
+  },
   {
     id: 'remote.tailscale', section: 'remote', group: 'Tailscale', scope: 'none', layout: 'bare', label: 'Set up Tailscale',
     words: 'vpn tailnet magicdns certificate https remote away login operator', Control: TailscaleSetup,

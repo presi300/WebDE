@@ -46,12 +46,13 @@
           # test apps in tests/apps; gtk-layer-shell for the layer-shell one;
           # openssl for the fake Tailscale's certificate (test_tailscale.py);
           # WirePlumber and GStreamer for the camera (test_camera.py).
-          # mdbook builds the docs' website, actionlint checks CI's workflows.
+          # mdbook builds the docs' website, actionlint checks CI's workflows,
+          # cargo-audit the dependencies (tests/audit.sh).
           packages = extra ++ (with pkgs; [
             (python3.withPackages (p: [ p.pygobject3 p.dbus-next p.pytest p.pytest-xdist ]))
             foot weston chromium gtk3.dev gtk4.dev mesa-demos vulkan-tools wl-clipboard xwayland pulseaudio dbus gtk-layer-shell openssl
             wireplumber gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good gst_all_1.gst-plugins-bad
-            mdbook actionlint
+            mdbook actionlint cargo-audit
           ]);
           # GStreamer plays an app that uses the camera (its PipeWire plugin
           # is in the pipewire package).

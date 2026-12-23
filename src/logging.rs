@@ -116,6 +116,18 @@ pub fn open_append(path: &Path) -> std::io::Result<File> {
     OpenOptions::new().create(true).append(true).open(path)
 }
 
+/// The logs are only for this user: they have the names of apps and
+/// windows. (A folder chosen with WEBDE_LOG_DIR keeps the permissions it has.)
+fn make_private() {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let chosen = std::env::var_os("WEBDE_LOG_DIR").is_some_and(|d| !d.is_empty());
+    let there = dir().is_dir();
+    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir());
+    if there && !chosen {
+        let _ = std::fs::set_permissions(dir(), std::fs::Permissions::from_mode(0o700));
+    }
+}
+
 /// The tracing filter for a level.
 fn filter_for(level: &str) -> &'static str {
     match level {
@@ -134,6 +146,9 @@ pub fn init(level: &str, role: Role) {
     let tty = std::io::stderr().is_terminal();
     let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(tty);
     let mut file_error = None;
+    if matches!(role, Role::Server) {
+        make_private();
+    }
     let file = match role {
         Role::Server => match open_append(&server_log()) {
             Ok(f) => Some(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(Arc::new(f))),

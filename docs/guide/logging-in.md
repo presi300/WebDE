@@ -18,7 +18,7 @@ the API) needs one.
   Tailscale's `.ts.net` name first when it has a real certificate, then Tailscale's address. The
   pairing code is the link's secret: 12 characters, without 0/O or 1/I/L, case, spaces and dashes
   ignored; one use between the two. It's about 2^59 codes, and failed logins are held to 30 a
-  minute.
+  minute from each address.
 - **The kiosk** (the login screen's WebDE session) logs itself in.
 - A link works once, for 10 minutes. Links are files in the runtime directory, only readable by you,
   so other users of the machine can't make one.
@@ -33,6 +33,11 @@ the API) needs one.
   device.
 - Settings → Devices & sign-in lists the logged-in browsers. Logging one out closes the sessions it
   has open at once (they keep running) and it needs a new link to come back.
+- **The cookie is renewed** about once a day while the browser is in use, so that a stolen copy of it
+  goes stale: the one before works for another hour, and used after that it logs the device out
+  (WebDE takes it for a copy, says so in its log, and the device needs a new link). A browser
+  profile restored from an old backup looks the same. A copy that someone keeps using from the
+  start isn't noticed this way: log out a device you don't trust.
 - Logins are kept in `devices.json` next to `config.toml` (mode 0600; only hashes of the cookies).
   Deleting the file logs every browser out.
 
@@ -50,7 +55,8 @@ Each device's lock time can be changed in Settings → Devices & sign-in (5 minu
 needs the password, so a stolen, unlocked device can't keep itself unlocked. A locked device's
 connections close; it stays paired. After 5 wrong passwords a device is logged out (it needs a new
 link); the kiosk is never logged out, it waits longer after each wrong one. Wrong passwords on all
-devices together are limited too. Devices logged in through a login service don't lock (the service
+devices together are limited too, and they're tried one at a time, so sending many at once gets no
+extra tries. Devices logged in through a login service don't lock (the service
 logs them in again).
 
 Setting it, first match wins:
@@ -81,7 +87,8 @@ one-time code, and sends them to WebDE logged in. WebDE and the service are **pa
 
 From then on, a browser that isn't logged in shows "Log in with …" for each paired service. The
 service logs the person in and sends the browser back with a **ticket**: signed by the service, for
-this WebDE only, valid for a few minutes, usable once. The browser gets a login cookie for
+this WebDE only, valid for a few minutes, usable once (and not after WebDE restarts: which were used
+isn't kept). The browser gets a login cookie for
 `ticket_hours` (12 by default), then logs in again. Settings → Devices & sign-in shows who each such
 browser logged in as, and how. The service can also log a device out at once. **Unpair** a service
 in Settings → Devices & sign-in: it can't log anyone in any more, and the browsers it logged in are
@@ -106,12 +113,23 @@ Tailscale), not on the open internet.
   loads images from anywhere for wallpapers and cover art, asks only the server and, for the weather
   widget, Open-Meteo, and can't be framed by other sites),
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (a login link's token never goes
-  to another site) and `X-Frame-Options: DENY`. With a certificate of your own (`tls_cert`), the
+  to another site), `X-Frame-Options: DENY` and `Cross-Origin-Resource-Policy: same-origin` (other
+  sites can't load anything from here). With a certificate of your own (`tls_cert`), the
   page also sets HSTS for 180 days: browsers then use only HTTPS for that host name, every port of
   it. (They ignore HSTS from a self-signed certificate.)
 - **Connections:** at most 256 open at once from one address and 2048 in all; more are closed at
   once (logged, at most once a minute). Loopback isn't limited: the kiosk, and proxies and tunnels,
-  whose users all arrive from there.
+  whose users all arrive from there. Without a login, a request's body can be 8 KB and has 10
+  seconds to arrive.
+- **Files:** the runtime folder has to be yours (WebDE doesn't start with someone else's, which
+  matters without `XDG_RUNTIME_DIR`: it's in `/tmp` then) and is closed to other users, as are the
+  logs, `config.toml` once Settings has written it, and the files with logins and keys.
+- **This browser's connection:** Settings → Remote access says when the browser can't check that it's
+  really your server (WebDE's self-signed certificate) or when nothing is encrypted.
 - **Tested:** the request parser has a fuzz target (`fuzz/`, see
   [Development](../reference/development.md#fuzz-targets)), and the wire tests send 1500 mangled
-  requests to everything reachable without a login.
+  requests to everything reachable without a login. `tests/wire/server/test_attacks.py` tries what
+  someone who shouldn't get in would: every endpoint in the [API's docs](../reference/http-api.md)
+  without a login, from a locked device and from another website, guessing passwords, using old
+  cookies, reading the files as another user. The dependencies are checked for known holes every
+  week.

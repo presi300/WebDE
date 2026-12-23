@@ -1,0 +1,26 @@
+# Known security holes in the dependencies (tests/audit.sh): every week, as they're found in code
+# that hasn't changed, and when a lock file changes. docs/RELEASING.md explains all the workflows.
+name: Audit
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [master, main]
+    paths: ["**/Cargo.lock", "**/package-lock.json", tests/audit.sh, .github/workflows/audit.yml]
+  pull_request:
+    paths: ["**/Cargo.lock", "**/package-lock.json", tests/audit.sh, .github/workflows/audit.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop .#ci -c ./tests/audit.sh

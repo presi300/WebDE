@@ -13,7 +13,12 @@ pub(super) fn try_password(server: &Server, device: &crate::login::access::Devic
     use crate::login::access::{Kind, MAX_UNLOCK_FAILURES, now};
     let t = now();
     let kiosk = device.kind == Kind::Kiosk;
-    let d = server.access.get(&device.id).unwrap_or_else(|| device.clone());
+    // One at a time, from looking at the limits to counting: passwords sent
+    // at the same moment would otherwise all get a try.
+    let _one = server.trying_password.lock().unwrap();
+    let Some(d) = server.access.get(&device.id) else {
+        return Err(("403 Forbidden", json!({"error": "This device was logged out. It needs a new login link.", "unpaired": true}), true));
+    };
     if kiosk && t < d.retry_at() {
         return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords. Wait a moment.", "retry_at": d.retry_at()}), false));
     }
@@ -127,7 +132,10 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
         if !req.header("origin").is_some_and(|o| web::origin_ok(Some(o), req.header("host"))) {
             return page(stream, "403 Forbidden", "<h2>Can't do that</h2><p>The request didn't come from this page.</p>");
         }
-        String::from_utf8_lossy(&read_body(stream, req).unwrap_or_default()).into_owned()
+        let Some(body) = read_open_body(stream, req) else {
+            return page(stream, "413 Payload Too Large", "<h2>Can't do that</h2><p>The request was too large or too slow.</p>");
+        };
+        String::from_utf8_lossy(&body).into_owned()
     } else {
         req.query.clone()
     };
@@ -182,11 +190,9 @@ pub(super) fn login_services(server: &Server) -> Value {
 /// `POST /api/pair` (a login service pairing, see trust.rs) and
 /// `POST /api/auth/drop {token}` (it logs a device out).
 pub(super) fn from_login_service(server: &Server, stream: &mut Conn, req: &Req) -> Result<(), Box<dyn std::error::Error>> {
-    let len: usize = req.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
-    if len > 8192 {
-        return json_response(stream, "413 Payload Too Large", &json!({"error": "too large"}));
-    }
-    let body = read_body(stream, req).unwrap_or_default();
+    let Some(body) = read_open_body(stream, req) else {
+        return json_response(stream, "413 Payload Too Large", &json!({"error": "too large, or too slow"}));
+    };
     if req.path == "/api/pair" {
         let Ok(pr) = serde_json::from_slice::<webde_ticket::PairRequest>(&body) else {
             return json_response(stream, "400 Bad Request", &json!({"error": "not a pairing request"}));
@@ -215,7 +221,9 @@ pub(super) fn from_login_service(server: &Server, stream: &mut Conn, req: &Req) 
 }
 
 /// `/login?t=<token>[&to=kiosk]`: use a login link (see access.rs).
-pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, local: bool, secure: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, peer: Option<std::net::IpAddr>, local: bool, secure: bool) -> Result<(), Box<dyn std::error::Error>> {
+    // Behind a proxy that speaks HTTPS, the browser's side is HTTPS too.
+    let secure = secure || request_origin(req, secure).starts_with("https:");
     let param = |name: &str| raw_param(&req.query, name);
     // Decoded: a typed code may have spaces.
     let token = crate::server::parse::param(&req.query, "t").unwrap_or_default();
@@ -247,7 +255,9 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, local: bool, 
         return respond(stream, "303 See Other", "text/plain", b"logged in", &[("Location", to)]);
     }
     let epoch = server.password.status(&settings).epoch;
-    match server.access.redeem(&token, local, settings.device_links, req.header("user-agent").unwrap_or(""), epoch) {
+    // (An address that isn't known counts as one that isn't this machine's.)
+    let from = if local { None } else { Some(peer.unwrap_or(std::net::Ipv4Addr::UNSPECIFIED.into())) };
+    match server.access.redeem(&token, from, settings.device_links, req.header("user-agent").unwrap_or(""), epoch) {
         Ok((cookie, device)) => {
             server.access.set_origin(&device.id, &request_origin(req, secure));
             let set = server.access.set_cookie(&cookie, secure);

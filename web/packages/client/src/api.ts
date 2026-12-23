@@ -376,6 +376,21 @@ export interface NetworkInfo {
   kind: 'tailscale' | 'wireguard' | 'virtual' | 'network';
 }
 
+/** What this browser knows the server by: a certificate it trusts
+ * (`tailscale`, or the user's `own`), one WebDE made (`self-signed`), a
+ * proxy's, or `none` (plain HTTP). `local`: it's on the server itself. */
+export type Certificate = 'tailscale' | 'own' | 'self-signed' | 'proxy' | 'none' | 'local';
+
+export interface Networks {
+  networks: NetworkInfo[];
+  /** The one this browser came by. */
+  here: string | null;
+  /** Whether WebDE listens on every address. */
+  listen: boolean;
+  /** (Not from an older server.) */
+  certificate?: Certificate;
+}
+
 export type LockState = 'ok' | 'locked' | 'setup';
 /** Where the WebDE password comes from: none yet, set in WebDE, or the config. */
 export type PasswordSource = 'none' | 'stored' | 'config';
@@ -472,7 +487,7 @@ export const api = {
   /** Start logging the server in: Tailscale's login page ('' when already in). */
   tailscaleLogin: () => call<{ url: string }>('POST', 'tailscale/login'),
   /** The server's networks, and the one this browser came by. */
-  networks: () => call<{ networks: NetworkInfo[]; here: string | null; listen: boolean }>('GET', 'networks'),
+  networks: () => call<Networks>('GET', 'networks'),
   /** NetworkManager's VPN connections; `vpns` null (and why) without it. */
   vpns: () => call<{ vpns: VpnInfo[] | null; error?: string }>('GET', 'vpns'),
   connectVpn: (uuid: string, up: boolean) => call('POST', `vpns/${uuid}/${up ? 'up' : 'down'}`),

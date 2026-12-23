@@ -13,6 +13,11 @@ fuzz_target!(|data: &[u8]| {
     if let Some(r) = parse_head(data) {
         assert!(r.head_len <= data.len());
         let _ = percent_decode(&r.path);
+        // A WebSocket path that passes is what the session reads too, and
+        // never its control path.
+        if socket_path_ok(&r.path) {
+            assert!(path_ok(&r.path) && !r.path.contains('.') && !r.path.contains("//s"));
+        }
         for name in ["t", "to", "ticket", "r"] {
             if let Some(v) = param(&r.query, name) {
                 // An origin that passes is safe to put in a Location header.

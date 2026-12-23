@@ -12,6 +12,9 @@ const HEAD_POLL: Duration = Duration::from_millis(5);
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) const MAX_BODY: usize = 4 << 20;
+/// What anyone may send, without a login: this much, within this long.
+const MAX_OPEN_BODY: usize = 8192;
+const OPEN_BODY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A browser connection: TCP, or (for HTTPS) the plain side of a TLS relay,
 /// with the TCP connection behind it (only to ask about: the relay uses it).
@@ -158,11 +161,14 @@ pub(super) fn host_ok(to_loopback: bool, req: &Req) -> bool {
 /// name, and not passed on by a proxy or tunnel (which would make anyone's
 /// request look local).
 pub(super) fn is_local(peer: Option<std::net::IpAddr>, req: &Req) -> bool {
+    peer.is_some_and(|p| p.to_canonical().is_loopback()) && is_loopback_host(req.header("host")) && !proxied(req)
+}
+
+/// Passed on by a proxy or tunnel, as they say in a header.
+pub(super) fn proxied(req: &Req) -> bool {
     const PROXY_HEADERS: [&str; 9] =
         ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "cf-connecting-ip", "true-client-ip", "x-client-ip", "via"];
-    peer.is_some_and(|p| p.to_canonical().is_loopback())
-        && is_loopback_host(req.header("host"))
-        && !PROXY_HEADERS.iter().any(|h| req.headers.contains_key(*h))
+    PROXY_HEADERS.iter().any(|h| req.headers.contains_key(*h))
 }
 
 pub(super) fn consume(stream: &mut Conn, n: usize) -> std::io::Result<()> {
@@ -216,7 +222,7 @@ fn send_head(stream: &mut Conn, status: &str, ctype: &str, length: u64, extra: &
     // Login links carry their token in the address: never sent elsewhere.
     // (Not no-referrer: browsers then send `Origin: null` on the page's
     // own POSTs, which the API refuses.)
-    head.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\n");
+    head.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin\r\n");
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
     Ok(())
@@ -263,4 +269,27 @@ pub(super) fn read_body(stream: &mut Conn, req: &Req) -> Result<Vec<u8>, String>
     let mut body = vec![0u8; len];
     stream.read_exact(&mut body).map_err(|e| e.to_string())?;
     Ok(body)
+}
+
+/// The body of a request that needs no login (`None`: too large, or it
+/// didn't come in time).
+pub(super) fn read_open_body(stream: &mut Conn, req: &Req) -> Option<Vec<u8>> {
+    let len: usize = req.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
+    if len > MAX_OPEN_BODY {
+        return None;
+    }
+    let until = Instant::now() + OPEN_BODY_TIMEOUT;
+    let mut body = vec![0u8; len];
+    let mut got = 0;
+    while got < len {
+        let left = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        stream.set_read_timeout(Some(left)).ok()?;
+        match stream.read(&mut body[got..]) {
+            Ok(0) => return None,
+            Ok(n) => got += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(body)
 }

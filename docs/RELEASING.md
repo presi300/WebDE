@@ -41,6 +41,7 @@ Once a release is published, leave its tag alone and make a new version: people 
 |---|---|---|
 | **Checks** (`checks.yml`) | each push to `master` or `main`, each pull request | all of `tests/all.sh`, in three groups side by side; the Nix packages; the NixOS module in a virtual machine |
 | **Packages** (`packages.yml`) | pushes to `master` or `main` and pull requests that change the program or the packages; each release; by hand | builds the `.deb`s, installs each in a clean container and starts WebDE; the same for the Docker image |
+| **Audit** (`audit.yml`) | every week; a change to a lock file; by hand | looks for known security holes in the dependencies (`tests/audit.sh`) |
 | **Release** (`release.yml`) | a tag `v…` | Checks and Packages, then the draft release |
 | **Docker image** (`image.yml`) | a release is published | makes the image from the release's `.deb`, puts it on `ghcr.io` |
 | **Docs** (`docs.yml`) | a push to `master` or `main` that changes `docs/` | builds [the website](#the-documentations-website), puts it on GitHub Pages |
