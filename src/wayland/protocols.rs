@@ -185,15 +185,6 @@ smithay::delegate_drm_syncobj!(State);
 delegate_primary_selection!(State);
 delegate_xdg_activation!(State);
 
-/// Windows of one app belonging to another's (a portal's dialog to the
-/// window that asked); the parent then changes as with any dialog
-/// (`XdgShellHandler::parent_changed`).
-impl smithay::wayland::xdg_foreign::XdgForeignHandler for State {
-    fn xdg_foreign_state(&mut self) -> &mut smithay::wayland::xdg_foreign::XdgForeignState {
-        &mut self.xdg_foreign_state
-    }
-}
-smithay::delegate_xdg_foreign!(State);
 delegate_fractional_scale!(State);
 delegate_viewporter!(State);
 smithay::delegate_single_pixel_buffer!(State);

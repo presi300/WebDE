@@ -99,7 +99,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
     toplevel_icon::init(&dh);
     toplevel_drag::init(&dh);
     sandbox::init(&dh);
-    let xdg_foreign_state = smithay::wayland::xdg_foreign::XdgForeignState::new::<State>(&dh);
+    crate::wayland::foreign::init(&dh);
     let decoration_state = XdgDecorationState::new::<State>(&dh);
     let cursor_shape_state = CursorShapeManagerState::new::<State>(&dh);
     let kde_decoration_state = KdeDecorationState::new::<State>(&dh, KdeDefaultMode::Server);
@@ -268,7 +268,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         syncobj_state,
         kde_decoration_state,
         activation_state,
-        xdg_foreign_state,
+        foreign: Default::default(),
         toplevel_drags: Vec::new(),
         app_sessions: Vec::new(),
         shell_click: None,

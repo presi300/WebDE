@@ -294,6 +294,7 @@ In `src/wayland/`:
 | `layer.rs` | wlr-layer-shell (bars, launchers, overlays from apps) |
 | `timing.rs` | when frames are shown: presentation-time, fifo, commit-timing, content-type |
 | `yuv.rs` | how video players' GPU buffers encode colours (color-representation) |
+| `foreign.rs` | handles for windows, for other apps' dialogs and the portals (xdg-foreign) |
 | `toplevel_icon.rs`, `toplevel_drag.rs` | icons apps give their windows; windows that go with a drag and drop |
 | `app_sessions.rs` | apps that remember their windows (xdg-session-management, its code made from `protocol/`'s XML) |
 | `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |

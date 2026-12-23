@@ -58,6 +58,11 @@ a double click. Keys: the arrows (Shift for a range when several can be picked),
 for the folder above, `/` or `~` to type a path, typing to search, Escape. **From this device**
 copies files from the machine the browser runs on into the folder shown and opens them.
 
+It's on the window that asked (the portal's `parent_window`: an `xdg-foreign` handle or an X11
+window's number) and moves with it; dragging its header moves both. That window waits for it, the
+others can be used. If the app doesn't say which window it is, and on phones, it's over the whole
+desktop instead.
+
 ### Inhibit
 
 An app keeping the screen on keeps the browser's screen on (Wake Lock), and the

@@ -279,6 +279,12 @@ export abstract class Pointer extends Moving {
         e.preventDefault();
         this.focus(d.id);
         this.ringBell(d);
+      } else if (p && t.closest('.content')) {
+        // Its file dialog is part of it, and its title bar still moves both.
+        e.stopPropagation();
+        e.preventDefault();
+        this.focus(p.id);
+        this.ringBell(p);
       }
     }
   }

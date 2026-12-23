@@ -100,7 +100,6 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
     - Drag and drop between X11 and Wayland apps (XDND bridge), and out of WebDE to the browser's device.
     - IME: give the browser's input method the app's surrounding text.
     - Pens: an app that knows pens can't start a drag and drop with one (Smithay takes drags only from a mouse or a finger).
-    - WebDE's own file dialog covers the whole desktop, whichever window asked.
     - Still to try with the real thing (from 15): SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 16. Add extra capabilities such as:

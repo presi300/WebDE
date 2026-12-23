@@ -90,13 +90,13 @@ impl FileChooser {
         (0, results)
     }
 
-    fn common(&self, mode: &str, app_id: &str, title: &str, options: &HashMap<String, OwnedValue>) -> (Json, Vec<Filter>, Vec<Choice>) {
+    fn common(&self, mode: &str, app_id: &str, parent: &str, title: &str, options: &HashMap<String, OwnedValue>) -> (Json, Vec<Filter>, Vec<Choice>) {
         let filters: Vec<Filter> = opt(options, "filters").unwrap_or_default();
         let current: Option<Filter> = opt(options, "current_filter");
         let choices: Vec<Choice> = opt(options, "choices").unwrap_or_default();
         let current_index = current.and_then(|c| filters.iter().position(|f| *f == c));
         let msg = json!({
-            "t": "file_chooser", "mode": mode, "app": app_id, "title": title,
+            "t": "file_chooser", "mode": mode, "app": app_id, "parent": parent, "title": title,
             "accept": opt::<String>(options, "accept_label"),
             "multiple": opt::<bool>(options, "multiple").unwrap_or(false),
             "directory": opt::<bool>(options, "directory").unwrap_or(false),
@@ -118,11 +118,11 @@ impl FileChooser {
         #[zbus(object_server)] server: &ObjectServer,
         handle: OwnedObjectPath,
         app_id: String,
-        _parent_window: String,
+        parent_window: String,
         title: String,
         options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
-        let (msg, filters, choices) = self.common("open", &app_id, &title, &options);
+        let (msg, filters, choices) = self.common("open", &app_id, &parent_window, &title, &options);
         self.dialog(server, handle, msg, filters, &choices).await
     }
 
@@ -131,11 +131,11 @@ impl FileChooser {
         #[zbus(object_server)] server: &ObjectServer,
         handle: OwnedObjectPath,
         app_id: String,
-        _parent_window: String,
+        parent_window: String,
         title: String,
         options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
-        let (mut msg, filters, choices) = self.common("save", &app_id, &title, &options);
+        let (mut msg, filters, choices) = self.common("save", &app_id, &parent_window, &title, &options);
         // Saving over a file: start where it is, with its name.
         if let Some(f) = msg["file"].as_str().map(PathBuf::from) {
             if msg["folder"].is_null() {
@@ -153,11 +153,11 @@ impl FileChooser {
         #[zbus(object_server)] server: &ObjectServer,
         handle: OwnedObjectPath,
         app_id: String,
-        _parent_window: String,
+        parent_window: String,
         title: String,
         options: HashMap<String, OwnedValue>,
     ) -> (u32, HashMap<String, OwnedValue>) {
-        let (mut msg, filters, choices) = self.common("save_files", &app_id, &title, &options);
+        let (mut msg, filters, choices) = self.common("save_files", &app_id, &parent_window, &title, &options);
         let files: Vec<Vec<u8>> = opt(&options, "files").unwrap_or_default();
         msg["files"] = files.iter().map(|b| String::from_utf8_lossy(&b.iter().copied().take_while(|&c| c != 0).collect::<Vec<u8>>()).into_owned()).collect::<Vec<_>>().into();
         msg["directory"] = true.into();
@@ -169,8 +169,6 @@ impl FileChooser {
         4
     }
 }
-
-// ------------------------------------------------------------ Inhibit
 
 #[cfg(test)]
 mod tests {

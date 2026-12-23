@@ -492,6 +492,9 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
   position: absolute; inset: 0; z-index: 140000; display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.35);
 }
+/* On the window that asked, moving with it. */
+.file-dialog-on-window { position: absolute; z-index: 20; }
+.file-dialog-on-window > .file-dialog { width: 100%; height: 100%; max-width: none; outline: none; }
 .file-dialog { width: min(860px, calc(100% - 24px)); height: min(600px, calc(100% - 24px)); max-height: none; }
 .fd-head { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-3) var(--space-3) 0 var(--space-5); }
 .fd-head h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-strong); }

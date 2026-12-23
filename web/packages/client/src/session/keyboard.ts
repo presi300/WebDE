@@ -60,7 +60,7 @@ export abstract class Keyboard extends Pointer {
     if (this.keyLayer !== null && this.wins.has(this.keyLayer)) return this.wins.get(this.keyLayer)!;
     if (this.focusedId === null) return null;
     const w = this.wins.get(this.focusedId);
-    return w && w.kind !== 'web' ? w : null;
+    return w && this.takesKeys(w) ? w : null;
   }
 
   onKeyDown(e: KeyboardEvent) {

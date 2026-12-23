@@ -26,7 +26,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            all of it did; on "stop": it draws on for 3 s, changing nothing
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
-           other apps' windows do (xdg-foreign); on "icon" / "noicon": the
+           other apps' windows do (xdg-foreign); logs that window's handle,
+           "handle H"; on "icon" / "noicon": the
            first gets a red icon of its own, or the app's again
   tab      a window that, while a button is held on it, on "pull": starts a
            drag that takes a new window along ("protocols tab", held at
@@ -308,6 +309,7 @@ def windows(c):
         x.attach(x.buffer(colour(0)))
         x.commit()
     c.wait(lambda: handle and sizes, "the window's handle and the icon sizes")
+    log(f"handle {handle[0]}")
     log("ready")
     for cmd in commands(c):
         if cmd == "join":

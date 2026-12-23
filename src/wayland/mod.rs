@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod dnd;
 pub mod extras;
 pub mod focus;
+pub mod foreign;
 pub mod layer;
 pub mod protocols;
 pub mod sandbox;

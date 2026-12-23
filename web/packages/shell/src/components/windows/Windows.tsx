@@ -1,13 +1,13 @@
 // Window frames: the web title bar and borders around app windows (and
 // shell windows like Settings), plus popups and X11 menus.
 
-import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { CodeXml,
   Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Gamepad2 as GamepadIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../../kit';
-import { type Session, type Win } from '@webde/client';
+import { type FileDialogReq, type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { gamePanel } from '../games/state';
@@ -15,6 +15,16 @@ import { deskMenu } from './Desks';
 import { offersOwnTab } from './OwnTab';
 import { screenshot } from '../screenshot/state';
 import { WebApp } from '../WebApps';
+
+// Seldom needed: loaded when first shown.
+const WindowFileDialog = lazy(() => import('../dialogs/FileDialog').then((m) => ({ default: m.WindowFileDialog })));
+
+/** Whether a file dialog is shown on the window that asked for it: one
+ * that's here. A phone's screen has no room beside it anyway. */
+export function onWindow(s: Session, d: FileDialogReq): boolean {
+  const w = d.window ? s.wins.get(d.window) : undefined;
+  return !!w && w.kind === 'toplevel' && !w.inOwnTab && !s.mobile;
+}
 
 /** Puts a window's session-owned canvas and input area into the frame. */
 function SurfaceHost({ w }: { w: Win }) {
@@ -122,6 +132,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
   }, [w.bell]);
 
   const titlebar = s.hasTitlebar(w);
+  const asks = s.fileDialogOf(w);
   const fit = s.fitScale(w);
   const cls = ['window', w.kind === 'web' ? 'web' : '', focused ? 'focused' : '', w.ssd ? '' : 'csd',
     w.maximized || w.fullscreen ? 'maximized' : '', w.fullscreen ? 'fullscreen' : '', w.minimized ? 'minimized' : '', s.onDesk(w) ? '' : 'off-desk', blocked ? 'blocked' : '', w.preview ? 'resize-preview' : '', w.carried ? 'carried' : ''].join(' ');
@@ -168,6 +179,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
           s.beginResize(w, edges, e);
         }} />
       ))}
+      {asks && onWindow(s, asks) && <Suspense fallback={null}><WindowFileDialog key={asks.id} s={s} w={w} d={asks} active={focused} /></Suspense>}
     </div>
   );
 });

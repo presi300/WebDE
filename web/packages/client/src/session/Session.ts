@@ -37,7 +37,7 @@ import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
 import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
-import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerState, type MixerTarget, type ScreenRequest,
+import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type MediaPlayer, type MixerState, type MixerTarget, type ScreenRequest,
   type RunningApp, type SharedUse, type SoundPlace, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
@@ -72,7 +72,7 @@ export function returnFocusToApp(from?: Element | null) {
   const el = document.activeElement;
   const idle = !el || el === document.body || !el.isConnected || (!!from && from.contains(el));
   const s = active;
-  if (!idle || !s || s.focusedId === null || s.wins.get(s.focusedId)?.kind === 'web') return;
+  if (!idle || !s || s.focusedId === null || !s.takesKeys(s.wins.get(s.focusedId))) return;
   keysink().focus({ preventScroll: true });
 }
 export const activeSession = () => active;
@@ -89,8 +89,6 @@ export class Session extends Keyboard {
    * wire-protocol.md: `hello`); null when they can. */
   appShortcutsProblem: 'dbus_off' | 'no_bus' | 'no_backend' | 'no_portal' | null = null;
   tray: TrayItem[] = [];
-  /** File dialogs apps asked for (the FileChooser portal). */
-  fileDialogs: FileDialogReq[] = [];
   /** Apps' shortcuts kept on the host (the GlobalShortcuts portal). */
   appShortcuts: AppShortcuts[] = [];
   /** Apps asking for shortcuts, waiting for the user. */
@@ -182,7 +180,7 @@ export class Session extends Keyboard {
       active = this;
       this.startAudio();
       this.sendActive();
-      if (this.focusedId !== null && this.wins.get(this.focusedId)?.kind !== 'web') keysink().focus({ preventScroll: true });
+      if (this.focusedId !== null && this.takesKeys(this.wins.get(this.focusedId))) keysink().focus({ preventScroll: true });
     } else {
       if (active === this) active = null;
       this.releaseKeys();

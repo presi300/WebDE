@@ -1,7 +1,7 @@
 """What a session does on its own D-Bus bus: notifications, the tray, media
 players."""
 
-from harness.apps import LogOnly, Probe
+from harness.apps import LogOnly, Probe, Protocols
 from harness.page import message
 
 
@@ -64,3 +64,25 @@ def test_media_player(page):
     page.expect(player(title="Second Song"), 10, "the next track")
     page.send({"t": "media", "player": found["id"], "action": "play_pause"})
     page.expect(player(status="Paused"), 10, "it to pause")
+
+
+FILE_CHOOSER = ("gdbus call --session --timeout 60 --dest org.freedesktop.impl.portal.desktop.webde "
+                "--object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.OpenFile "
+                "/org/freedesktop/portal/desktop/request/1_1/t{n} test '{parent}' 'Pick a file' '{{}}'")
+
+
+def test_a_file_dialog_says_which_window_asks(page):
+    """The portal gets the window's name in Wayland's way or X11's."""
+    wayland, x11 = Protocols(page, "windows"), Probe(page, "x11", x11=True)
+    handle = next(line for line in wayland.lines() if line.startswith("handle ")).split()[1]
+    x11.do("xid")
+    xid = x11.wait_log(lambda line: line.startswith("xid "), 5, "the X11 window's number").split()[1]
+
+    asked = [(f"wayland:{handle}", wayland.id), (f"x11:{xid}", x11.id), ("wayland:made-up", None), ("", None)]
+    for n, (parent, window) in enumerate(asked):
+        since = page.mark()
+        page.spawn(FILE_CHOOSER.format(n=n, parent=parent))
+        dialog = page.expect(message("file_chooser"), 10, "the file dialog", since)
+        assert dialog["window"] == window, parent
+        assert "parent" not in dialog
+        page.send({"t": "file_chooser_done", "id": dialog["id"]})

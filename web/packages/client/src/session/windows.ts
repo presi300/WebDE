@@ -11,7 +11,7 @@ import { Connection } from './connection';
 import { goToOwnTab } from './ownTab';
 import { animationsOn, keysink } from './page';
 import { windowPolicy, type DesktopInfo } from './policy';
-import { TILE_EDGES, TITLEBAR_H, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
+import { TILE_EDGES, TITLEBAR_H, type FileDialogReq, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
 
 /** Size a window gets back when it never had one of its own (restored
  * from maximized or fullscreen before its first frame). */
@@ -540,7 +540,7 @@ export abstract class Windows extends Connection {
     if (w && w.kind !== 'toplevel' && w.kind !== 'web') return;
     if (w?.inOwnTab) { goToOwnTab(this.id, w.id); return; }
     this.keyLayer = null; // the host gives the keyboard back too (layer_click)
-    if (w && w.kind !== 'web') keysink().focus({ preventScroll: true });
+    if (w && this.takesKeys(w)) keysink().focus({ preventScroll: true });
     else if (!w && document.activeElement && document.activeElement !== document.body) (document.activeElement as HTMLElement).blur();
     const newId = w ? w.id : null;
     if (this.focusedId !== newId) {
@@ -1001,7 +1001,23 @@ export abstract class Windows extends Connection {
 
   private enteredBrowserFs = false;
 
+  /** File dialogs apps asked for (the FileChooser portal). */
+  fileDialogs: FileDialogReq[] = [];
+
+  /** The file dialog a window is waiting for: it's shown on that window.
+   * (Those of no window that's here cover the desktop.) */
+  fileDialogOf(w: Win): FileDialogReq | undefined {
+    return this.fileDialogs.find((d) => d.window === w.id);
+  }
+
+  /** Whether typing is for the window's app: not in the shell's own windows,
+   * or while a file dialog is on it. */
+  takesKeys(w: Win | undefined): boolean {
+    return !!w && w.kind !== 'web' && !this.fileDialogOf(w);
+  }
+
   isBlocked(w: Win) {
+    if (this.fileDialogOf(w)) return true;
     for (const x of this.wins.values()) if (x.modal && x.parent === w.id) return true;
     return false;
   }

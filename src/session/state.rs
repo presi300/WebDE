@@ -235,7 +235,7 @@ pub struct State {
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     pub kde_decoration_state: KdeDecorationState,
     pub activation_state: XdgActivationState,
-    pub xdg_foreign_state: smithay::wayland::xdg_foreign::XdgForeignState,
+    pub foreign: crate::wayland::foreign::Foreign,
     /// When the user last clicked a notification or tray item in the
     /// page: the app may then raise its window (see protocols.rs).
     pub shell_click: Option<std::time::Instant>,

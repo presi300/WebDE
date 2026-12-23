@@ -323,7 +323,7 @@ Coordinates are relative to the window.
 
 | Message | Fields | Meaning |
 |---|---|---|
-| `file_chooser` | `id`, `mode`, `app`, `title`, `accept`, `multiple`, `directory`, `filters`, `filter`, `choices`, `folder`, `name`, `file`, `home` | an app's file dialog |
+| `file_chooser` | `id`, `window`, `mode`, `app`, `title`, `accept`, `multiple`, `directory`, `filters`, `filter`, `choices`, `folder`, `name`, `file`, `home` | an app's file dialog. `window`: the one that asked (`null`: the app didn't say) |
 | `file_chooser_close` | `id` | the app took it back |
 | `fs_list` | `req`, `path`, `parent`, `entries`, `error` | the answer to the page's `fs_list`. Each entry: `name`, `dir`, `size`, `mtime` |
 | `fs_places` | `req`, `places` | the answer to `fs_places`: each with `name`, `path`, `icon` |

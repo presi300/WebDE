@@ -219,6 +219,8 @@ export interface ScreenRequest {
 
 export interface FileDialogReq {
   id: number;
+  /** The window that asked, if the app said which. */
+  window?: number | null;
   mode: 'open' | 'save' | 'save_files';
   app: string;
   title: string;

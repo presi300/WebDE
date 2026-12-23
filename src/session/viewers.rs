@@ -315,11 +315,20 @@ impl State {
 
     /// Something for the page that isn't about a window: the desktop's, but
     /// for what belongs where the user is.
-    pub fn send_shell(&self, m: Json) {
+    pub fn send_shell(&self, mut m: Json) {
         match m["t"].as_str() {
-            // The controller is in that browser; the app asking for a file is
-            // likely the one that's used.
-            Some("rumble" | "file_chooser") => self.viewer(self.who_uses()).send(m),
+            // The controller is in that browser.
+            Some("rumble") => self.viewer(self.who_uses()).send(m),
+            // Over the window that asked, wherever that is shown. If the app
+            // didn't say which: it's likely the one that's used.
+            Some("file_chooser") => {
+                let window = m["parent"].as_str().and_then(|p| self.portal_parent(p));
+                if let Some(o) = m.as_object_mut() {
+                    o.remove("parent");
+                }
+                m["window"] = window.into();
+                self.viewer(window.map_or_else(|| self.who_uses(), |id| self.who_sees(id))).send(m);
+            }
             Some("file_chooser_close") => self.send_only(None, m.clone(), m),
             _ => self.desk.send(m),
         }

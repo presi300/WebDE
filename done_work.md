@@ -357,3 +357,4 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Found and fixed on the way: pictures copied in X11 apps reached nothing else (a bug in Smithay, vendor/README.md 9); text copied in an office suite was pasted as a picture of it; each copy in an app was an error on a page over HTTP; activation tokens were never forgotten; unused styles.*
     - *A game gets the mouse back after Esc with the next key press, not only with a click.*
     - *Tests have a drop folder of their own, and dropping files is tested.*
+    - *The file dialog is on the window that asked, and moves with it; the other windows can be used meanwhile. (An app that doesn't say which window it is still gets one over the whole desktop, as do phones.)*

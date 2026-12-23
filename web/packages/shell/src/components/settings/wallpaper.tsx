@@ -121,7 +121,10 @@ function FromFile({ onClose }: { onClose: () => void }) {
     }
   };
   // (Over the whole page: Settings' window would clip it.)
-  return request && createPortal(<FileDialog s={s} d={request} onDone={done} />, document.body);
+  return request && createPortal(
+    <div className="file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <FileDialog s={s} d={request} onDone={done} />
+    </div>, document.body);
 }
 
 /** Whether a picture loads from `url`. */

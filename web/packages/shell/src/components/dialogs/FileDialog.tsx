@@ -4,25 +4,66 @@
 // from the browser's machine in the folder shown and picks them. The shell
 // uses it too, with a request of its own (`onDone`).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp, Download, Eye, EyeOff, File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, FolderOpen, FolderPlus,
   HardDrive, House, SearchX, Image as ImageIcon, Monitor, Music, TriangleAlert, Upload, Video, X, type LucideIcon,
 } from 'lucide-react';
-import { type FileDialogReq, type Session, toasts } from '@webde/client';
+import { type FileDialogReq, returnFocusToApp, type Session, TITLEBAR_H, toasts, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, PathField, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '../../kit';
 import { ask, confirmDialog } from '../ui';
+import { onWindow } from '../windows/Windows';
 
 /** A file or folder: in the folder shown (`path` is its name), or found
  * by the search below it (`path` is relative to the folder shown). */
 interface Entry { name: string; path: string; dir: boolean; size: number; mtime: number }
 interface Place { name: string; path: string; icon: string; bookmark?: boolean }
 
+/** Over the whole desktop: the dialogs of no window that's here. */
 export function FileDialogs({ s }: { s: Session }) {
   useEmitter(s);
-  const d = s.fileDialogs[0];
-  return d ? <FileDialog key={d.id} s={s} d={d} /> : null;
+  const d = s.fileDialogs.find((x) => !onWindow(s, x));
+  return d ? (
+    <div className="file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) s.fileDialogDone(d.id, null); }}>
+      <FileDialog key={d.id} s={s} d={d} />
+    </div>
+  ) : null;
+}
+
+/** Least room left between a dialog and the desktop's edges. */
+const EDGE = 12;
+
+/** On the window that asked, which waits for it (`Session.isBlocked`): in its
+ * middle, moved so all of it is on the desktop. The other windows can be used. */
+export function WindowFileDialog({ s, w, d, active }: { s: Session; w: Win; d: FileDialogReq; active: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const area = s.workArea, box = s.contentSize(w), bar = s.hasTitlebar(w) ? TITLEBAR_H : 0;
+  const width = Math.min(860, area.w - 2 * EDGE), height = Math.min(600, area.h - 2 * EDGE);
+  // Where it opens, from the window's corner; from there it goes with the
+  // window, also partly off the desktop, as the window does.
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    const within = (v: number, from: number, room: number, own: number) => Math.max(from + EDGE, Math.min(v, from + room - EDGE - own));
+    setAt({
+      x: Math.round(within(w.x + (box.w - width) / 2, area.x, area.w, width) - w.x),
+      y: Math.round(within(w.y + bar + (box.h - height) / 2, area.y, area.h, height) - w.y),
+    });
+  }, [area.x, area.y, area.w, area.h, box.w, box.h, bar]);
+  // The keyboard comes back to where it was in the dialog with the window.
+  const last = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!active || !el || el.contains(document.activeElement)) return;
+    const to = last.current?.isConnected ? last.current : el.querySelector<HTMLElement>('[data-autofocus]');
+    to?.focus({ preventScroll: true });
+  }, [active, w.bell]);
+  return (
+    <div ref={ref} className="file-dialog-on-window" onFocus={(e) => { last.current = e.target; }}
+      style={{ left: at.x, top: at.y, width, height }}>
+      <FileDialog s={s} d={d} quiet={!active} onDrag={w.maximized || w.fullscreen ? undefined : (e) => s.beginMove(w, e)} />
+    </div>
+  );
 }
 
 const join = (dir: string, name: string) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`);
@@ -90,8 +131,11 @@ const when = (t: number) => {
 const SEARCH_DELAY_MS = 250;
 
 /** `onDone`: the shell's own request, answered here (null: cancelled), not
- * to an app. */
-export function FileDialog({ s, d, onDone }: { s: Session; d: FileDialogReq; onDone?: (paths: string[] | null) => void }) {
+ * to an app. `quiet`: it opens without taking the keyboard. `onDrag`: its
+ * header was grabbed. */
+export function FileDialog({ s, d, onDone, quiet, onDrag }: {
+  s: Session; d: FileDialogReq; onDone?: (paths: string[] | null) => void; quiet?: boolean; onDrag?: (e: React.PointerEvent) => void;
+}) {
   const save = d.mode !== 'open';
   const pickDir = d.directory || d.mode === 'save_files';
   const [dir, setDir] = useState(d.folder || d.home || '/');
@@ -146,12 +190,13 @@ export function FileDialog({ s, d, onDone }: { s: Session; d: FileDialogReq; onD
   }, [query, dir, hidden]);
   // Saving: the name is selected but for its extension, ready to type over.
   useEffect(() => {
-    if (!save || pickDir) { listRef.current?.focus({ preventScroll: true }); return; }
     const el = nameRef.current;
-    if (!el) return;
-    el.focus();
-    const dot = name.lastIndexOf('.');
-    el.setSelectionRange(0, dot > 0 ? dot : name.length);
+    if (el) {
+      const dot = name.lastIndexOf('.');
+      el.setSelectionRange(0, dot > 0 ? dot : name.length);
+    }
+    if (!quiet) (el ?? listRef.current)?.focus({ preventScroll: true });
+    return () => { setTimeout(returnFocusToApp); };
   }, []);
 
   const test = useMemo(() => matcher(d.filters[filter]), [d.filters, filter]);
@@ -281,96 +326,95 @@ export function FileDialog({ s, d, onDone }: { s: Session; d: FileDialogReq; onD
     : (pickDir ? 'No folders here' : 'Nothing here');
 
   return (
-    <div className="file-dialog-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) finish(null); }}>
-      <div className="k-dialog file-dialog" data-overlay role="dialog" aria-modal aria-label={title} onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); finish(null); }
-        else if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName === 'INPUT' && e.target !== searchRef.current && e.target !== pathRef.current) { e.preventDefault(); accept(); }
-      }}>
-        <header className="fd-head">
-          <h2>{title}</h2>
-          <span className="k-weak">{d.app}</span>
-          <span className="spacer" />
-          <IconButton icon={X} size="sm" label="Cancel" onClick={() => finish(null)} />
-        </header>
-        <Toolbar className="fd-bar" label="Folder"
-          start={<>
-          <IconButton icon={ArrowUp} size="sm" label="Up a folder (Backspace)" onClick={() => go(parentOf(dir))} disabled={dir === '/'} />
-          <PathField ref={pathRef} className="fd-path" value={path} onChange={setPath} home={d.home} label="Folder path"
-            list={(f) => s.rpc<{ entries: { name: string; dir: boolean }[]; error?: string }>({ t: 'fs_list', path: abs(f), hidden: true })
-              .then((r) => (r.entries || []).filter((e) => e.dir))}
-            onOpen={(p) => { setPath(typed(abs(p))); go(abs(p)); listRef.current?.focus({ preventScroll: true }); }}
-            onEscape={path !== typed(dir) ? () => setPath(typed(dir)) : undefined} />
-          {(save || pickDir) && <IconButton icon={FolderPlus} size="sm" label="New folder" onClick={newFolder} />}
-          <IconButton icon={hidden ? Eye : EyeOff} size="sm" label={hidden ? 'Hide hidden files' : 'Show hidden files'} active={hidden} onClick={() => setHidden(!hidden)} />
-          </>}
-          end={
-          <SearchField ref={searchRef} className="fd-search" placeholder={`Search ${here}`} value={query} onChange={setQuery}
-            onKeyDown={(e) => { if (e.key === 'ArrowDown' || (e.key === 'Enter' && shown.length)) { e.preventDefault(); listRef.current?.focus(); if (!sel.length && shown[0]) setSel([shown[0].path]); } }} />
-          } />
-        <SidebarLayout className="fd-main" divided={false}
-          sidebar={<NavList className="fd-places" label="Places" value={searching ? '' : dir} onChange={go}
-            items={places.map((p) => ({ id: p.path, label: p.name, icon: PLACE_ICONS[p.icon] ?? Folder, title: p.path }))} />}>
-          <div ref={listRef} className="fd-list" tabIndex={0} role="listbox" aria-multiselectable={d.multiple || undefined}
-            aria-label={searching ? 'Search results' : here} onKeyDown={listKeys}>
-            <div className="fd-cols" aria-hidden><span />
-              <span>{searching ? `Found in ${here} and below` : 'Name'}</span><span>Size</span><span>Modified</span>
-            </div>
-            {error && !searching && <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t open this folder">{error}</EmptyState>}
-            {((!searching && !entries && !error) || (searching && !found)) && <div className="fd-empty k-weak">{searching ? 'Searching…' : 'Loading…'}</div>}
-            {empty && !shown.length && (searching ? found : entries && !error) && <EmptyState icon={searching ? SearchX : FolderOpen} title={empty} />}
-            {shown.map((e) => {
-              const where = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '';
-              return (
-                <button key={e.path} type="button" tabIndex={-1} role="option" aria-selected={sel.includes(e.path)}
-                  className={cls('fd-entry', sel.includes(e.path) && 'selected', e.dir && 'dir')}
-                  onClick={(ev) => click(e, ev)} onDoubleClick={() => open(e)}>
-                  <Icon icon={KIND_ICONS[kindOf(e)]} size={18} className={cls('fd-kind', `fd-${kindOf(e)}`)} />
-                  <span className="fd-name">
-                    <span><Highlight text={e.name} query={searching ? query : ''} /></span>
-                    {where && <small className="k-weak">in {where}</small>}
-                  </span>
-                  <span className="fd-size k-weak">{e.dir ? '' : size(e.size)}</span>
-                  <span className="fd-time k-weak">{when(e.mtime)}</span>
-                </button>
-              );
-            })}
-            {searching && found && !found.complete && <div className="fd-more k-weak">Showing the nearest matches. Type more to narrow it down.</div>}
+    <div className="k-dialog file-dialog" data-overlay role="dialog" aria-modal={!onDrag || undefined} aria-label={title} tabIndex={-1} onKeyDown={(e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); finish(null); }
+      else if (e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).tagName === 'INPUT' && e.target !== searchRef.current && e.target !== pathRef.current) { e.preventDefault(); accept(); }
+    }}>
+      <header className="fd-head" onMouseDown={(e) => { if (onDrag) e.preventDefault(); /* the keyboard stays where it is */ }}
+        onPointerDown={(e) => { if (onDrag && e.button === 0 && !(e.target as Element).closest('button')) onDrag(e); }}>
+        <h2>{title}</h2>
+        <span className="k-weak">{d.app}</span>
+        <span className="spacer" />
+        <IconButton icon={X} size="sm" label="Cancel" onClick={() => finish(null)} />
+      </header>
+      <Toolbar className="fd-bar" label="Folder"
+        start={<>
+        <IconButton icon={ArrowUp} size="sm" label="Up a folder (Backspace)" onClick={() => go(parentOf(dir))} disabled={dir === '/'} />
+        <PathField ref={pathRef} className="fd-path" value={path} onChange={setPath} home={d.home} label="Folder path"
+          list={(f) => s.rpc<{ entries: { name: string; dir: boolean }[]; error?: string }>({ t: 'fs_list', path: abs(f), hidden: true })
+            .then((r) => (r.entries || []).filter((e) => e.dir))}
+          onOpen={(p) => { setPath(typed(abs(p))); go(abs(p)); listRef.current?.focus({ preventScroll: true }); }}
+          onEscape={path !== typed(dir) ? () => setPath(typed(dir)) : undefined} />
+        {(save || pickDir) && <IconButton icon={FolderPlus} size="sm" label="New folder" onClick={newFolder} />}
+        <IconButton icon={hidden ? Eye : EyeOff} size="sm" label={hidden ? 'Hide hidden files' : 'Show hidden files'} active={hidden} onClick={() => setHidden(!hidden)} />
+        </>}
+        end={
+        <SearchField ref={searchRef} className="fd-search" placeholder={`Search ${here}`} value={query} onChange={setQuery}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown' || (e.key === 'Enter' && shown.length)) { e.preventDefault(); listRef.current?.focus(); if (!sel.length && shown[0]) setSel([shown[0].path]); } }} />
+        } />
+      <SidebarLayout className="fd-main" divided={false}
+        sidebar={<NavList className="fd-places" label="Places" value={searching ? '' : dir} onChange={go}
+          items={places.map((p) => ({ id: p.path, label: p.name, icon: PLACE_ICONS[p.icon] ?? Folder, title: p.path }))} />}>
+        <div ref={listRef} className="fd-list" tabIndex={0} data-autofocus={!save || pickDir || undefined} role="listbox" aria-multiselectable={d.multiple || undefined}
+          aria-label={searching ? 'Search results' : here} onKeyDown={listKeys}>
+          <div className="fd-cols" aria-hidden><span />
+            <span>{searching ? `Found in ${here} and below` : 'Name'}</span><span>Size</span><span>Modified</span>
           </div>
-        </SidebarLayout>
-        {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">Saves {d.files.join(', ')} in the folder chosen.</p>}
-        {save && !pickDir && (
-          <label className="fd-row fd-name-row"><span>Name</span>
-            <TextField ref={nameRef} value={name} onChange={setName} aria-label="File name" />
-          </label>
-        )}
-        {(d.filters.length > 1 || d.choices.length > 0) && (
-          <div className="fd-row wrap">
-            {d.filters.length > 1 && (
-              <Select size="sm" label="File types" value={String(filter)} options={d.filters.map((f, i) => [String(i), f.name] as const)} onChange={(v) => setFilter(Number(v))} />
-            )}
-            {d.choices.map((c) => c.options.length ? (
-              <label key={c.id} className="fd-choice"><span>{c.label}</span>
-                <Select size="sm" label={c.label} value={choices[c.id]} options={c.options} onChange={(v) => setChoices({ ...choices, [c.id]: v })} />
-              </label>
-            ) : (
-              <label key={c.id} className="fd-choice">
-                <Toggle value={choices[c.id] === 'true'} label={c.label} onChange={(on) => setChoices({ ...choices, [c.id]: on ? 'true' : 'false' })} /><span>{c.label}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        <footer className="k-dialog-actions fd-actions">
-          {!save && !pickDir && <>
-            <input ref={upload} type="file" hidden multiple={d.multiple} onChange={(e) => { if (e.target.files?.length) uploadFiles(e.target.files); }} />
-            <Button variant="plain" icon={Upload} disabled={busy} title={`Copies files from this device into ${dir} and opens them`} onClick={() => upload.current?.click()}>
-              {busy ? 'Uploading…' : 'From this device…'}
-            </Button>
-          </>}
-          <span className="spacer" />
-          <Button onClick={() => finish(null)}>Cancel</Button>
-          <Button variant="primary" disabled={!canAccept || busy} onClick={accept}>{acceptLabel}</Button>
-        </footer>
-      </div>
+          {error && !searching && <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t open this folder">{error}</EmptyState>}
+          {((!searching && !entries && !error) || (searching && !found)) && <div className="fd-empty k-weak">{searching ? 'Searching…' : 'Loading…'}</div>}
+          {empty && !shown.length && (searching ? found : entries && !error) && <EmptyState icon={searching ? SearchX : FolderOpen} title={empty} />}
+          {shown.map((e) => {
+            const where = e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '';
+            return (
+              <button key={e.path} type="button" tabIndex={-1} role="option" aria-selected={sel.includes(e.path)}
+                className={cls('fd-entry', sel.includes(e.path) && 'selected', e.dir && 'dir')}
+                onClick={(ev) => click(e, ev)} onDoubleClick={() => open(e)}>
+                <Icon icon={KIND_ICONS[kindOf(e)]} size={18} className={cls('fd-kind', `fd-${kindOf(e)}`)} />
+                <span className="fd-name">
+                  <span><Highlight text={e.name} query={searching ? query : ''} /></span>
+                  {where && <small className="k-weak">in {where}</small>}
+                </span>
+                <span className="fd-size k-weak">{e.dir ? '' : size(e.size)}</span>
+                <span className="fd-time k-weak">{when(e.mtime)}</span>
+              </button>
+            );
+          })}
+          {searching && found && !found.complete && <div className="fd-more k-weak">Showing the nearest matches. Type more to narrow it down.</div>}
+        </div>
+      </SidebarLayout>
+      {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">Saves {d.files.join(', ')} in the folder chosen.</p>}
+      {save && !pickDir && (
+        <label className="fd-row fd-name-row"><span>Name</span>
+          <TextField ref={nameRef} data-autofocus value={name} onChange={setName} aria-label="File name" />
+        </label>
+      )}
+      {(d.filters.length > 1 || d.choices.length > 0) && (
+        <div className="fd-row wrap">
+          {d.filters.length > 1 && (
+            <Select size="sm" label="File types" value={String(filter)} options={d.filters.map((f, i) => [String(i), f.name] as const)} onChange={(v) => setFilter(Number(v))} />
+          )}
+          {d.choices.map((c) => c.options.length ? (
+            <label key={c.id} className="fd-choice"><span>{c.label}</span>
+              <Select size="sm" label={c.label} value={choices[c.id]} options={c.options} onChange={(v) => setChoices({ ...choices, [c.id]: v })} />
+            </label>
+          ) : (
+            <label key={c.id} className="fd-choice">
+              <Toggle value={choices[c.id] === 'true'} label={c.label} onChange={(on) => setChoices({ ...choices, [c.id]: on ? 'true' : 'false' })} /><span>{c.label}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <footer className="k-dialog-actions fd-actions">
+        {!save && !pickDir && <>
+          <input ref={upload} type="file" hidden multiple={d.multiple} onChange={(e) => { if (e.target.files?.length) uploadFiles(e.target.files); }} />
+          <Button variant="plain" icon={Upload} disabled={busy} title={`Copies files from this device into ${dir} and opens them`} onClick={() => upload.current?.click()}>
+            {busy ? 'Uploading…' : 'From this device…'}
+          </Button>
+        </>}
+        <span className="spacer" />
+        <Button onClick={() => finish(null)}>Cancel</Button>
+        <Button variant="primary" disabled={!canAccept || busy} onClick={accept}>{acceptLabel}</Button>
+      </footer>
     </div>
   );
 }

@@ -22,6 +22,7 @@ Commands:
                      "launcher shown" each time the X server shows it
   active             (on X11) logs "active me", "active none" or "active
                      other": which window X11 says is the active one
+  xid                (on X11) logs "xid HEX", the window's number
   screen             logs "screen <w> <h> work <w> <h>": the screen, and the
                      part of it free of bars (on X11; on Wayland, all of it)
   monitors           logs "monitors" and each one's "<x>,<y>,<w>,<h>", with a
@@ -274,6 +275,11 @@ def active():
     log("active", "none" if not w else "me" if w == GdkX11.X11Window.get_xid(win.get_window()) else "other")
 
 
+def xid():
+    from gi.repository import GdkX11
+    return GdkX11.X11Window.get_xid(win.get_window())
+
+
 def screen():
     m = Gdk.Display.get_default().get_monitor(0)
     g, a = m.get_geometry(), m.get_workarea()
@@ -377,6 +383,7 @@ COMMANDS = {
     "close-big": lambda: big.destroy(),
     "swap": lambda: (win.hide(), GLib.timeout_add(300, open_big)),
     "active": active,
+    "xid": lambda: log(f"xid {xid():x}"),
     "blink": blink,
     "launcher": open_launcher,
     "close-launcher": close_launcher,
