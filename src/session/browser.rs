@@ -140,7 +140,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             }
             match data.first() {
                 // u8 kind=1 | PNG: an image on the browser's clipboard.
-                Some(1) => state.set_clipboard_from_browser(None, Some(data[1..].to_vec())),
+                Some(1) => state.set_clipboard_image(data[1..].to_vec()),
                 // u8 kind=2 | s16le mono 48 kHz: microphone audio.
                 // (Not while a shared device's is used: they'd be mixed up.)
                 Some(2) => {
@@ -153,6 +153,8 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 Some(6) if state.desk.is(conn) => screens::picture(state, &data),
                 // u8 kind=3 | u32 file index | bytes: a dropped file.
                 Some(3) => state.browser_drop_data(&data[1..]),
+                // u8 kind=4 | the same: a pasted file.
+                Some(4) => state.paste_data(&data[1..]),
                 _ => {}
             }
         }
@@ -702,7 +704,9 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             let token = state.activation_token();
             spawn_app(state, &cmd, Some(token));
         }
-        In::SetClipboard { text } => state.set_clipboard_from_browser(Some(text), None),
+        In::SetClipboard { text, html } => state.set_clipboard_text(text, html),
+        In::PasteBegin { files } => state.paste_begin(files),
+        In::PasteEnd => state.paste_end(),
         In::Audio { on, opus } => {
             let conn = state.viewer(who).web.as_ref().map(|(c, _)| *c);
             // (A page that stops doesn't stop another's.)

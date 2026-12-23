@@ -46,12 +46,14 @@ Commands:
   notify             a notification with a "default" action; when it's
                      clicked, the app comes to the front with the token it's
                      given (as apps should)
+  copy               copies formatted text: "bold word", and as HTML
+                     "<b>bold</b> word" (after a click or key in the window)
   title TEXT         changes the window's title
   quit
 
 Log lines: "ready", "state <flags>" (the window's state as GTK sees it:
 maximized, fullscreen, focused, iconified), "size W H", "notified <id>",
-"action <name>", "token <token>", "dialog closed", and input reaching the
+"dropped <uri>…" (files), "action <name>", "token <token>", "dialog closed", and input reaching the
 window: "button <n>" (GTK's numbering: 8 and 9 are back and forward),
 "key press|release <keyval name> <modifiers held, comma-separated or ->",
 "scroll <dx> <dy>", "scroll stop" (the end of a touchpad scroll), "touch
@@ -186,6 +188,31 @@ def notify():
     r = bus.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
                       "Notify", args, GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 5000, None)
     log("notified", r.unpack()[0])
+
+
+def copy():
+    Gtk.selection_owner_set(win, Gdk.SELECTION_CLIPBOARD, Gtk.get_current_event_time())
+    # (After taking the clipboard: under Wayland, adding them is what copies.)
+    Gtk.selection_clear_targets(win, Gdk.SELECTION_CLIPBOARD)
+    for target, kind in (("UTF8_STRING", COPIED_TEXT), ("text/plain;charset=utf-8", COPIED_TEXT), ("text/html", COPIED_HTML)):
+        Gtk.selection_add_target(win, Gdk.SELECTION_CLIPBOARD, Gdk.Atom.intern(target, False), kind)
+
+
+def on_copied(_win, data, info, _time):
+    """Whoever pastes wants what "copy" copied."""
+    if info == COPIED_HTML:
+        data.set(data.get_target(), 8, b"<b>bold</b> word")
+    else:
+        data.set_text("bold word", -1)
+
+
+COPIED_TEXT, COPIED_HTML = 0, 1
+win.connect("selection-get", on_copied)
+
+# Files can be dropped on it.
+win.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
+win.drag_dest_add_uri_targets()
+win.connect("drag-data-received", lambda _w, _context, _x, _y, data, _info, _time: log("dropped", *data.get_uris()))
 
 
 def open_dialog():
@@ -363,6 +390,7 @@ COMMANDS = {
     "minimize": win.iconify,
     "present": win.present,
     "notify": notify,
+    "copy": copy,
     "quit": Gtk.main_quit,
 }
 

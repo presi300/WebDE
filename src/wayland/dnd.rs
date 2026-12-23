@@ -10,8 +10,7 @@
 //! links from other pages) are a compositor-started drag: when the browser
 //! drags something over a window, the page starts it and feeds motion from
 //! its dragover events; on drop it uploads the files, which are saved on
-//! the host (`WEBDE_DROP_DIR`, default ~/Downloads/WebDE), and the app gets
-//! their paths as text/uri-list, like a drop from a local file manager.
+//! the host (see upload.rs), and the app gets their paths as text/uri-list, like a drop from a local file manager.
 //!
 //! smithay 0.7's Xwm doesn't bridge XDND, so drags between X11 and Wayland
 //! apps, and browser drops onto X11 apps, don't work. Drags between X11
@@ -20,10 +19,8 @@
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde_json::json;
 use smithay::backend::input::ButtonState;
 use smithay::input::Seat;
@@ -38,6 +35,7 @@ use smithay::wayland::selection::data_device::{ClientDndGrabHandler, ServerDndGr
 
 use crate::picture::{frame, pixels};
 use crate::session::state::State;
+use crate::wayland::upload::{Upload, UploadFile};
 
 /// A drop from the browser moves the pointer this often until the app
 /// has picked an action (apps report it one motion late), then drops.
@@ -101,10 +99,7 @@ impl ClientDndGrabHandler for State {
 /// A drop from the browser in progress.
 #[derive(Default)]
 pub struct BrowserDrop {
-    /// Saved (or being saved) files.
-    files: Vec<PathBuf>,
-    /// The file being written: (index, file).
-    open: Option<(usize, File)>,
+    upload: Upload,
     /// Dragged text, or the link(s) of a dragged link.
     text: Option<String>,
     uris: Option<String>,
@@ -119,12 +114,8 @@ pub struct BrowserDrop {
 
 impl BrowserDrop {
     fn payload(&self, mime_type: &str) -> String {
-        if !self.files.is_empty() {
-            if mime_type == "text/uri-list" {
-                self.files.iter().map(|p| format!("{}\r\n", file_uri(p))).collect()
-            } else {
-                self.files.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n")
-            }
+        if !self.upload.files.is_empty() {
+            if mime_type == "text/uri-list" { self.upload.uri_list() } else { self.upload.paths() }
         } else if mime_type == "text/uri-list" {
             self.uris.clone().unwrap_or_default()
         } else {
@@ -140,45 +131,7 @@ fn write_pipe(fd: OwnedFd, data: String) {
     });
 }
 
-#[derive(Deserialize)]
-pub struct DropFile {
-    name: String,
-}
-
 const BTN_LEFT: u32 = 0x110;
-
-
-/// A file name from the browser, made safe, not clobbering existing files.
-fn target_path(dir: &std::path::Path, name: &str) -> PathBuf {
-    let clean: String = name.chars().map(|c| if c == '/' || c == '\0' || c.is_control() { '_' } else { c }).collect();
-    let clean = match clean.trim() {
-        "" | "." | ".." => "file".to_string(),
-        c => c.to_string(),
-    };
-    let (stem, ext) = match clean.rfind('.') {
-        Some(i) if i > 0 => (&clean[..i], &clean[i..]),
-        _ => (clean.as_str(), ""),
-    };
-    let mut path = dir.join(&clean);
-    let mut n = 1;
-    while path.exists() {
-        path = dir.join(format!("{stem} ({n}){ext}"));
-        n += 1;
-    }
-    path
-}
-
-fn file_uri(p: &std::path::Path) -> String {
-    let mut s = String::from("file://");
-    for b in p.to_string_lossy().bytes() {
-        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
-            s.push(b as char);
-        } else {
-            s.push_str(&format!("%{b:02X}"));
-        }
-    }
-    s
-}
 
 impl State {
     /// The browser is dragging something over a window (the page sends
@@ -226,47 +179,25 @@ impl State {
 
     /// Dropped on a window: the files' contents follow (binary kind 3),
     /// then `drop_end`.
-    pub fn browser_drop_begin(&mut self, files: Vec<DropFile>, text: Option<String>, uris: Option<String>) {
+    pub fn browser_drop_begin(&mut self, files: Vec<UploadFile>, text: Option<String>, uris: Option<String>) {
         let Some(d) = self.browser_drop.as_mut() else { return };
         d.text = text;
         d.uris = uris;
-        if files.is_empty() {
-            return;
-        }
-        let dir = self.config.session.drop_dir.clone();
-        if let Err(e) = std::fs::create_dir_all(&dir) {
-            tracing::warn!("drop: can't create {}: {e}", dir.display());
-            return;
-        }
-        d.files = files.iter().map(|f| target_path(&dir, &f.name)).collect();
-        // Reserve the names now, so files in one drop can't collide.
-        for p in &d.files {
-            crate::logging::OrLog::or_warn(File::create(p), "drop: reserving a file name");
-        }
+        d.upload = Upload::begin(&self.config.session.drop_dir, &files);
     }
 
     /// u32 file index | bytes, in order.
     pub fn browser_drop_data(&mut self, data: &[u8]) {
-        let Some(d) = self.browser_drop.as_mut() else { return };
-        let Some(idx) = data.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize) else { return };
-        if d.open.as_ref().is_none_or(|(i, _)| *i != idx) {
-            d.open = d.files.get(idx).and_then(|p| File::options().append(true).open(p).ok()).map(|f| (idx, f));
-        }
-        if let Some((_, f)) = d.open.as_mut()
-            && let Err(e) = f.write_all(&data[4..]) {
-            tracing::warn!("drop: write failed: {e}");
-            d.open = None;
+        if let Some(d) = self.browser_drop.as_mut() {
+            d.upload.data(data);
         }
     }
 
     /// Everything's uploaded: drop.
     pub fn browser_drop_end(&mut self) {
         let Some(d) = self.browser_drop.as_mut() else { return };
-        d.open = None;
+        d.upload.end();
         d.ready = true;
-        if !d.files.is_empty() {
-            tracing::info!("drop: saved {} file(s) in {}", d.files.len(), self.config.session.drop_dir.display());
-        }
         // Leave and re-enter the target so it gets an offer with the data,
         // give it a moment to pick an action, then drop.
         let ptr = self.seat.get_pointer().unwrap();

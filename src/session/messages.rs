@@ -4,6 +4,8 @@
 use serde::Deserialize;
 use serde_json::Value as Json;
 
+use crate::wayland::upload::UploadFile;
+
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum In {
@@ -137,7 +139,16 @@ pub enum In {
     },
     Spawn { cmd: String },
     /// Text on the browser's clipboard (sent before a paste reaches the app).
-    SetClipboard { text: String },
+    SetClipboard {
+        text: String,
+        /// The same, formatted.
+        #[serde(default)]
+        html: Option<String>,
+    },
+    /// Files are pasted (sent before the paste reaches the app): their
+    /// contents follow.
+    PasteBegin { files: Vec<UploadFile> },
+    PasteEnd,
     /// The page can (or can no longer) play audio, and whether it decodes
     /// Opus.
     Audio {
@@ -168,7 +179,7 @@ pub enum In {
     DragStart { #[serde(default)] files: bool, #[serde(default)] text: bool, #[serde(default)] uri: bool },
     DragCancel,
     /// Dropped on a window; file contents follow as binary kind 3.
-    DropBegin { files: Vec<crate::wayland::dnd::DropFile>, #[serde(default)] text: Option<String>, #[serde(default)] uris: Option<String> },
+    DropBegin { files: Vec<UploadFile>, #[serde(default)] text: Option<String>, #[serde(default)] uris: Option<String> },
     DropEnd,
     Touch { kind: TouchKind, #[serde(default)] id: u32, #[serde(default)] slot: u32, #[serde(default)] x: f64, #[serde(default)] y: f64 },
 }

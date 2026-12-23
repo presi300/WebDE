@@ -290,6 +290,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         dnd_icon: None,
         ime: Default::default(),
         browser_drop: None,
+        pasted: None,
         windows: Vec::new(),
         next_id: 1,
         focused: None,

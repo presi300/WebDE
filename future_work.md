@@ -96,11 +96,11 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
         - Docs state the impact of a breach accurately: full access as the WebDE user (files, browser sessions, keys), not root unless that user has passwordless sudo.
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 10. Smaller polish:
-    - Clipboard: rich text (HTML) and files, both ways (only text and PNG cross now).
+    - *Formatted text both ways, pasting files into apps, and tokens for notifications: done 2026-12-23, see done_work.md.*
+    - Copying files out of apps to the browser's device: browsers can't put files on the clipboard, so it would be an offer to download them. (Needs a look of its own.)
     - Drag and drop between X11 and Wayland apps (XDND bridge), and out of WebDE to the browser's device.
     - Pointer lock: get the game the pointer back after Esc without an extra click, where browsers allow it.
     - IME: give the browser's input method the app's surrounding text.
-    - Notifications: send `ActivationToken` (an xdg-activation token) before `ActionInvoked`, as the spec says (found by 9's session test, 2026-12-09). Apps come to the front after a click on their notification anyway (the 5 s grace after a click in the shell), but with the token they don't depend on it.
     - Pens: an app that knows pens can't start a drag and drop with one (Smithay takes drags only from a mouse or a finger).
     - WebDE's own file dialog covers the whole desktop, whichever window asked.
     - Still to try with the real thing (from 15): SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari.

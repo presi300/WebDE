@@ -33,6 +33,9 @@ const PINCH_SCROLL = 100;
  * shows from UPLOAD_NOTE bytes. */
 const UPLOAD_CHUNK = 1 << 20;
 const UPLOAD_NOTE = 4 << 20;
+/** The kinds of binary message files are sent as. */
+const DROPPED_FILE = 3;
+export const PASTED_FILE = 4;
 /** The host drops at the pointer up to ~650 ms after the upload: the
  * pointer is kept still this long. */
 const DROP_SETTLE = 700;
@@ -478,38 +481,38 @@ export abstract class Pointer extends Moving {
     if (!e.relatedTarget) this.cancelBrowserDrag();
   }
 
+  /** Send the files' contents, as binary messages of a kind. */
+  protected async upload(kind: number, files: File[]) {
+    const total = files.reduce((n, f) => n + f.size, 0);
+    if (total > UPLOAD_NOTE) toasts.show(`Uploading ${(total / 1048576).toFixed(0)} MiB…`);
+    for (const [idx, f] of files.entries()) {
+      const reader = f.stream().getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (let off = 0; off < value.length; off += UPLOAD_CHUNK) {
+          const part = value.subarray(off, off + UPLOAD_CHUNK);
+          const msg = new Uint8Array(5 + part.length);
+          msg[0] = kind;
+          new DataView(msg.buffer).setUint32(1, idx, true);
+          msg.set(part, 5);
+          if (!this.connected) throw new Error('disconnected');
+          this.sendBinary(msg);
+          // Don't queue the whole file in memory.
+          await this.drained();
+        }
+      }
+    }
+  }
+
   private async browserDrop(dt: DataTransfer) {
-    const items = [...dt.items];
-    // Folders show up as files that can't be read.
-    const isDir = (i: DataTransferItem) => i.kind === 'file' && !!i.webkitGetAsEntry?.()?.isDirectory;
-    const dirs = items.filter(isDir).length;
-    const files = items.filter((i) => i.kind === 'file' && !isDir(i)).map((i) => i.getAsFile()).filter((f): f is File => !!f);
+    const files = filesOf(dt);
     const text = dt.getData('text/plain') || null;
     const uris = dt.getData('text/uri-list') || null;
-    if (dirs) toasts.show(dirs === 1 ? "Folders can't be dropped." : `${dirs} folders were skipped.`);
     this.bdrag.uploading = true;
     try {
       this.send({ t: 'drop_begin', files: files.map((f) => ({ name: f.name })), text, uris });
-      const total = files.reduce((n, f) => n + f.size, 0);
-      if (total > UPLOAD_NOTE) toasts.show(`Uploading ${(total / 1048576).toFixed(0)} MiB…`);
-      for (const [idx, f] of files.entries()) {
-        const reader = f.stream().getReader();
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          for (let off = 0; off < value.length; off += UPLOAD_CHUNK) {
-            const part = value.subarray(off, off + UPLOAD_CHUNK);
-            const msg = new Uint8Array(5 + part.length);
-            msg[0] = 3;
-            new DataView(msg.buffer).setUint32(1, idx, true);
-            msg.set(part, 5);
-            if (!this.connected) throw new Error('disconnected');
-            this.sendBinary(msg);
-            // Don't queue the whole file in memory.
-            await this.drained();
-          }
-        }
-      }
+      await this.upload(DROPPED_FILE, files);
       this.send({ t: 'drop_end' });
       // The host drops at the pointer up to ~650 ms later; keep it still.
       await new Promise((r) => setTimeout(r, DROP_SETTLE));
@@ -524,4 +527,13 @@ export abstract class Pointer extends Moving {
     this.bdrag.active = false;
     this.bdrag.overId = null;
   }
+}
+
+/** The files dropped or pasted. Folders come as files that can't be read. */
+export function filesOf(dt: DataTransfer): File[] {
+  const items = [...dt.items].filter((i) => i.kind === 'file');
+  const files = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory);
+  const folders = items.length - files.length;
+  if (folders) toasts.show(folders === 1 ? 'Folders can’t be sent to the server.' : `${folders} folders were skipped.`);
+  return files.map((i) => i.getAsFile()).filter((f): f is File => !!f);
 }

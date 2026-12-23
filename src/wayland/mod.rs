@@ -12,5 +12,6 @@ pub mod sandbox;
 pub mod timing;
 pub mod toplevel_drag;
 pub mod toplevel_icon;
+pub mod upload;
 pub mod xwayland;
 pub mod yuv;

@@ -56,7 +56,8 @@ cursor).
 
 ## Clipboard
 
-The clipboard is bridged to the browser in both directions (text and PNG images):
+The clipboard is bridged to the browser in both directions: text, plain and formatted (HTML), and PNG
+images. Files cross from the browser to apps:
 
 - *App → browser*: when an app copies, the host reads the data and the page writes it to the system
   clipboard. If the browser refuses (no recent user gesture), it retries on the next click or key
@@ -65,6 +66,10 @@ The clipboard is bridged to the browser in both directions (text and PNG images)
   paste shortcuts (Ctrl+V, Ctrl+Shift+V, Shift+Insert) produce a real browser `paste` event. Its
   contents are sent to the host first, then the key is forwarded, so the app pastes the browser's
   clipboard.
+- *Files, browser → app*: files copied in the device's file manager and pasted into an app are
+  uploaded, saved in the drop folder as [dropped ones](#drag-and-drop) are, and put on the clipboard as
+  a file manager puts them (a single PNG as a picture too). The paste keys reach the app once all of
+  it is there; if another window has the keyboard by then, the page says the files can be pasted.
 - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host clipboard holds.
   **Paste to apps** in the quick settings (or **Send the clipboard to apps** in the status menu)
   pulls the browser clipboard in on demand; once clipboard permission is granted it also syncs

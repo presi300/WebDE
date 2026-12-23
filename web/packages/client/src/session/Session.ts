@@ -231,7 +231,7 @@ export class Session extends Keyboard {
         if (this.isActive) this.startAudio();
         break;
       case 'replaced': this.status = 'replaced'; this.screens.stopAll(); break;
-      case 'clipboard': this.onClipboardText(m.text); break;
+      case 'clipboard': this.onClipboardText(m.text, m.html); break;
       case 'clipboard_cleared': this.lastClip = null; break;
       case 'new_toplevel':
         this.newToplevel(m);

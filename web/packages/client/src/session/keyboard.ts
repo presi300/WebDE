@@ -6,7 +6,8 @@ import { toasts } from '../store';
 import { EVDEV } from './evdev';
 import { isMac, macShortcut, sentCode, type Shortcut } from './keys';
 import { MEDIA_KEYS } from './media';
-import { Pointer } from './pointer';
+import { reportError } from '../log';
+import { filesOf, PASTED_FILE, Pointer } from './pointer';
 import { isTyping, keysink, resetKeysink, viewHeight } from './page';
 import type { MediaPlayer } from './types';
 
@@ -15,6 +16,8 @@ const MODIFIERS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRig
 /** The biggest image sent to apps' clipboard (bytes): a WebSocket message
  * over 16 MiB would end the connection. */
 const MAX_CLIP_IMAGE = 15 << 20;
+/** And the longest HTML (characters, each up to three bytes). */
+const MAX_CLIP_HTML = 2 << 20;
 
 /** A paste key is held back until the browser's paste event has brought
  * the clipboard over, or this long. */
@@ -40,7 +43,9 @@ export abstract class Keyboard extends Pointer {
    * text-input get composed words typed as they change). */
   private composed = '';
   protected lastClip: string | null = null;
-  private pendingPaste: { code: number; released: boolean; queue: number[]; timer: number; run?: () => void } | null = null;
+  /** Pasted files are on their way to the server. */
+  private pasting = false;
+  private pendingPaste: { code: number; released: boolean; queue: number[]; timer: number; run?: () => void; again: () => void } | null = null;
   /** The last key went to the app as a key though the input method had
    * it (keyCode 229): the text it puts in the keysink isn't for typing. */
   private swallowText = false;
@@ -97,10 +102,12 @@ export abstract class Keyboard extends Pointer {
     if (isPaste && !e.repeat && !this.pendingPaste && document.activeElement === keysink()) {
       // macOS sends no keyup for keys let go while Command is held: tap.
       const tap = mac && e.metaKey;
+      const mods = [...this.pressedKeys].filter((c) => MODIFIERS.has(c));
       if (!tap) this.pressedKeys.add(code);
       this.pendingPaste = {
         code, released: false, queue: [], timer: window.setTimeout(() => this.flushPaste(), PASTE_WAIT),
         run: tap ? () => (sc ? this.runShortcut(sc) : this.tapKey(code)) : undefined,
+        again: () => this.runShortcut(sc ?? { mods, keys: [code], lift: null }),
       };
       return; // no preventDefault, or there's no paste event
     }
@@ -315,25 +322,78 @@ export abstract class Keyboard extends Pointer {
   async onPaste(e: ClipboardEvent) {
     if (!this.pendingPaste) return; // pasting into a web input: leave it alone
     e.preventDefault();
-    const text = e.clipboardData!.getData('text/plain');
-    const image = [...e.clipboardData!.files].find((f) => f.type === 'image/png');
-    if (image) {
-      const png = new Uint8Array(await image.arrayBuffer());
-      const msg = new Uint8Array(png.length + 1);
-      msg[0] = 1; // kind: clipboard PNG
-      msg.set(png, 1);
-      this.sendBinary(msg);
-      this.lastClip = null;
-    } else if (text && text !== this.lastClip) {
-      this.send({ t: 'set_clipboard', text });
-      this.lastClip = text;
+    // (All of it now: it's gone once this event is over.)
+    const data = e.clipboardData!;
+    const text = data.getData('text/plain'), html = data.getData('text/html');
+    const files = data.files.length ? filesOf(data) : [];
+    // A picture that was copied as such: browsers make a file of it, with this name. (With text
+    // next to it, it's a picture of that text: office suites add one.)
+    const picture = files.length === 1 && files[0].type === 'image/png' && files[0].name === 'image.png';
+    if (picture && (!text || text === files[0].name)) {
+      clearTimeout(this.pendingPaste.timer); // the key waits for the picture
+      try {
+        if (!await this.sendImage(files[0])) toasts.show('The image is too big to paste. Copy it as a file instead.', 5000, 'warning');
+        this.lastClip = null;
+      } finally {
+        this.flushPaste();
+      }
+      return;
     }
+    if (files.length && !picture) { this.pasteFiles(files); return; }
+    if (text && text !== this.lastClip) this.sendText(text, html);
     this.flushPaste();
   }
 
-  protected onClipboardText(text: string) {
+  /** Files copied on the browser's machine: they're saved on the server, and
+   * pasted once they're there. That can take a while, so the keys are let
+   * go of meanwhile, and pressed again for the window that had them. */
+  private async pasteFiles(files: File[]) {
+    const { code, queue, timer, again } = this.pendingPaste!;
+    clearTimeout(timer);
+    this.pendingPaste = null;
+    this.pressedKeys.delete(code);
+    for (const c of queue) this.send({ t: 'key', code: c, pressed: false });
+    if (this.pasting) { toasts.show('The files pasted before are still being sent.'); return; }
+    this.pasting = true;
+    const target = this.keyTarget;
+    this.lastClip = null;
+    try {
+      this.send({ t: 'paste_begin', files: files.map((f) => ({ name: f.name })) });
+      await this.upload(PASTED_FILE, files);
+      this.send({ t: 'paste_end' });
+      if (this.keyTarget === target) again();
+      else toasts.show('The files are on the server. Paste them where you want them.', 5000);
+    } catch (err) {
+      reportError('file paste', err);
+      toasts.show(`Pasting the files failed: ${(err as Error)?.message || err}`, 6000, 'critical');
+    } finally {
+      this.pasting = false;
+    }
+  }
+
+  private sendText(text: string, html: string) {
+    // (Formatting that's too big for a message goes without: the text is what matters.)
+    this.send({ t: 'set_clipboard', text, ...(html && html.length <= MAX_CLIP_HTML && { html }) });
     this.lastClip = text;
-    writeClipboard(() => navigator.clipboard.writeText(text), 'Copied.');
+  }
+
+  private async sendImage(png: Blob) {
+    const bytes = new Uint8Array(await png.arrayBuffer());
+    if (bytes.length > MAX_CLIP_IMAGE) return false;
+    const msg = new Uint8Array(bytes.length + 1);
+    msg[0] = 1; // kind: clipboard PNG
+    msg.set(bytes, 1);
+    this.sendBinary(msg);
+    return true;
+  }
+
+  protected onClipboardText(text: string, html?: string) {
+    this.lastClip = text;
+    const plain = () => navigator.clipboard.writeText(text);
+    const both = () => navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html!], { type: 'text/html' }),
+    })]);
+    writeClipboard(html && 'ClipboardItem' in window ? both : plain, 'Copied.');
   }
 
   protected onClipboardImage(buf: ArrayBuffer) {
@@ -349,15 +409,10 @@ export abstract class Keyboard extends Pointer {
     this.lastClip = null;
     const browser = !!navigator.clipboard?.write;
     if (browser) writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), 'Image copied.');
-    const bytes = new Uint8Array(await (await png).arrayBuffer());
-    if (bytes.length > MAX_CLIP_IMAGE) {
+    if (!await this.sendImage(await png)) {
       if (!browser) toasts.show('The image is too big to copy. Save or download it instead.', 5000, 'warning');
       return;
     }
-    const msg = new Uint8Array(bytes.length + 1);
-    msg[0] = 1; // kind: clipboard PNG
-    msg.set(bytes, 1);
-    this.sendBinary(msg);
     if (!browser) toasts.show('Image copied for apps here. This browser allows its own clipboard only over HTTPS.', 5000);
   }
 
@@ -373,11 +428,14 @@ export abstract class Keyboard extends Pointer {
       } catch { return; } // e.g. Firefox: no such permission to query
     }
     try {
-      const text = await navigator.clipboard.readText();
+      const { text, html, png } = await readClipboard();
       if (text && text !== this.lastClip) {
-        this.lastClip = text;
-        this.send({ t: 'set_clipboard', text });
+        this.sendText(text, html);
         toasts.show('Clipboard synced.');
+      } else if (!text && png && ask) {
+        // (Only when asked: there's no telling whether it was sent before.)
+        this.lastClip = null;
+        toasts.show(await this.sendImage(png) ? 'Clipboard synced.' : 'The image is too big to send to apps.');
       } else if (ask) toasts.show('The clipboard is already in sync.');
     } catch {
       if (ask) toasts.show('The browser didn\'t allow clipboard access.');
@@ -439,9 +497,18 @@ export abstract class Keyboard extends Pointer {
   }
 }
 
+/** What's on the browser's clipboard: text, the same formatted, or a picture. */
+async function readClipboard(): Promise<{ text: string; html: string; png: Blob | null }> {
+  if (!('ClipboardItem' in window)) return { text: await navigator.clipboard.readText(), html: '', png: null };
+  const items = await navigator.clipboard.read();
+  const get = async (type: string) => await items.find((i) => i.types.includes(type))?.getType(type) ?? null;
+  return { text: await (await get('text/plain'))?.text() ?? '', html: await (await get('text/html'))?.text() ?? '', png: await get('image/png') };
+}
+
 // Browser clipboard writes can need a user gesture; retry on the next one.
 let pendingWrite: { write: () => Promise<void>; note: string } | null = null;
 function writeClipboard(write: () => Promise<void>, note: string) {
+  if (!navigator.clipboard) return; // a page over HTTP
   write().then(() => toasts.show(note, 1500), () => { pendingWrite = { write, note }; });
 }
 export function retryClipboardWrite() {

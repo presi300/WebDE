@@ -141,7 +141,9 @@ Coordinates are relative to the window.
 
 | Message | Fields | Meaning |
 |---|---|---|
-| `set_clipboard` | `text` | text on the browser's clipboard (images: [binary](#clipboard-image-microphone-and-files)) |
+| `set_clipboard` | `text`, `html` | text on the browser's clipboard, and the same formatted if it is (images: [binary](#clipboard-image-microphone-and-files)) |
+| `paste_begin` | `files` | files pasted: their names; their contents follow as [binary](#clipboard-image-microphone-and-files) |
+| `paste_end` |  | all of the files' contents are sent: they're on the apps' clipboard, before the paste itself |
 | `drag_start` | `files`, `text`, `uri` | something dragged from the browser's machine over a window, and what it has |
 | `drag_cancel` |  | it left again |
 | `drop_begin` | `files`, `text`, `uris` | dropped on a window: the files' names; their contents follow as [binary](#clipboard-image-microphone-and-files) |
@@ -275,7 +277,7 @@ Coordinates are relative to the window.
 | `cursor` | `name` | the CSS name of the cursor, or `none` (its own image: [binary](#cursor-and-drag-icon)) |
 | `pointer_lock` | `id`, `on` | an app locks the pointer, or lets go |
 | `ime` | `on`, `id`, `x`, `y`, `w`, `h` | an app takes text input, and where its caret is |
-| `clipboard` | `text` | an app copied text (images: [binary](#clipboard-image-and-window-icon)) |
+| `clipboard` | `text`, `html` | an app copied text, and the same formatted if it gave that (images: [binary](#clipboard-image-and-window-icon)) |
 | `clipboard_cleared` |  | nothing is on the apps' clipboard |
 | `dnd` | `on` | an app's drag started or ended |
 
@@ -352,7 +354,7 @@ Both directions begin with a byte for the kind; numbers are little-endian.
 |---|---|---|
 | browser | 1 | [clipboard image](#clipboard-image-microphone-and-files) |
 | browser | 2 | [microphone](#clipboard-image-microphone-and-files) |
-| browser | 3 | [dropped file data](#clipboard-image-microphone-and-files) |
+| browser | 3, 4 | [dropped and pasted file data](#clipboard-image-microphone-and-files) |
 | browser | 5, 6 | [pictures of the camera and of shared screens](#camera-and-shared-screens) |
 | session | 2 | [cursor image](#cursor-and-drag-icon) |
 | session | 3 | [clipboard image](#clipboard-image-and-window-icon) |
@@ -414,7 +416,7 @@ From the browser:
 
 - clipboard image: `u8 1 | PNG`
 - microphone: `u8 2 | s16le mono 48 kHz`
-- dropped file data: `u8 3 | u32 file index | bytes`
+- dropped file data: `u8 3 | u32 file index | bytes`; pasted, the same with `u8 4`
 
 ### Camera and shared screens
 

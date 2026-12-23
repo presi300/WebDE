@@ -127,6 +127,17 @@ Ours, not from Smithay.**
 `function_casts_as_integer`). Cargo hides warnings in crates from crates.io, but not in a
 copy in the repo, and `tests/all.sh` allows none. This doesn't change what the code does.
 
+**9. `src/xwayland/xwm/mod.rs`: more than plain text can be pasted from X11 apps.**
+
+- *The bug:* to ask an X11 app for what it copied, Smithay looked the format up in a list it
+  had never stored, so only the two formats it knows by heart (plain text) worked. Pictures
+  and formatted text copied in an X11 app reached neither Wayland apps nor the browser.
+- *The fix*, in `X11Wm::send_selection`: it asks the X server for the format by its name.
+- *Where it's from:* Smithay's `018fce5729b16f95bc0ac4a485a9cef19dab0ad9` ("xwm: Don't
+  re-check mime-type when property likely disappeared"), that part of it.
+- *Checked by:* `test_formatted_text_from_an_app[x11]` in
+  `tests/wire/session/test_clipboard.py`.
+
 ### Changing it
 
 Change Smithay only for a bug WebDE can't work around, and prefer a fix Smithay already has.

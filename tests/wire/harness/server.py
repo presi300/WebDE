@@ -95,6 +95,7 @@ class WebDE:
             # (WebDE keeps shaders there: not in the user's.)
             "XDG_DATA_HOME": f"{folder}/share",
             "WEBDE__SESSION__SCREENSHOT_DIR": f"{folder}/screenshots",
+            "WEBDE_DROP_DIR": f"{folder}/dropped",
             "WEBDE_LOG": "debug",
             "WEBDE_TLS": "true",
             "WEBDE_GPU": "true" if gpu else "false",

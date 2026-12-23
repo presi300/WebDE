@@ -269,6 +269,8 @@ pub struct State {
     pub ime: crate::input::ime::Ime,
     /// A drop from the browser in progress.
     pub browser_drop: Option<crate::wayland::dnd::BrowserDrop>,
+    /// Files being pasted in the browser.
+    pub pasted: Option<crate::wayland::upload::Upload>,
     /// Effective settings.
     pub config: crate::config::Config,
     pub slow: crate::session::slow::Slow,

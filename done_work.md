@@ -349,3 +349,9 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Weather comes from Open-Meteo, asked by the browser, once a place is picked; it sees the place (to about a kilometre) and the browser's address.*
     - *Left out: holidays in the calendar (nothing here knows them), dragging one out of the picker (it's added, then dragged), "New folder" in the desktop's menu (from the mockup; it comes with folder settings, if at all).*
     - *Later, if wanted: widgets of the user's own, without building the shell.*
+10. Smaller polish. *The rest is in future_work.md. Done 2026-12-23:*
+    - *Formatted text (HTML) crosses the clipboard both ways, with Wayland and X11 apps.*
+    - *Files copied on the device can be pasted into apps: uploaded to the drop folder, then pasted. The keys are let go of meanwhile, so a big upload doesn't get in the way of typing.*
+    - *Apps come to the front with a token: after a click on a notification or tray item, and when started from the launcher while they're running already (those that open only once weren't let through before).*
+    - *Found and fixed on the way: pictures copied in X11 apps reached nothing else (a bug in Smithay, vendor/README.md 9); text copied in an office suite was pasted as a picture of it; each copy in an app was an error on a page over HTTP; activation tokens were never forgotten; unused styles.*
+    - *Tests have a drop folder of their own, and dropping files is tested.*

@@ -9,7 +9,8 @@
 //!
 //! Whenever the clipboard changes on the host side, its content is also
 //! pushed to the browser; content from the browser arrives before pastes.
-//! Text and PNG images are bridged to the browser. Primary selection
+//! Text (plain and formatted) and PNG images are bridged to the browser, and
+//! files pasted there come over and are saved (see upload.rs). Primary selection
 //! (middle-click) is shared between Wayland and X11 apps only.
 
 use std::io::{Read, Write};
@@ -33,11 +34,15 @@ use smithay::{delegate_data_control, delegate_ext_data_control};
 use tungstenite::Message;
 
 use crate::session::state::State;
+use crate::wayland::upload::{Upload, UploadFile};
 use crate::web;
 
 /// Mime types apps use for plain text, most preferred first.
 const TEXT_MIMES: [&str; 5] = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"];
 const IMAGE_MIME: &str = "image/png";
+const HTML_MIME: &str = "text/html";
+/// Apps would take HTML that doesn't say its encoding for something else than UTF-8.
+const HTML_CHARSET: &str = "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">";
 /// Don't shovel arbitrarily large clipboards into the browser.
 const MAX_BYTES: u64 = 32 << 20;
 
@@ -60,6 +65,32 @@ fn write_bytes(data: Arc<ClipData>, mime: String, fd: OwnedFd) {
             let _ = std::fs::File::from(fd).write_all(bytes);
         }
     });
+}
+
+/// HTML as an app gives it: UTF-8 mostly, but X11 apps of old have UTF-16.
+fn html_text(data: &[u8]) -> String {
+    let utf16 = |le: bool, data: &[u8]| {
+        let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|b| if le { u16::from_le_bytes(*b) } else { u16::from_be_bytes(*b) }).collect();
+        String::from_utf16_lossy(&units)
+    };
+    let text = match data {
+        [0xff, 0xfe, rest @ ..] => utf16(true, rest),
+        [0xfe, 0xff, rest @ ..] => utf16(false, rest),
+        _ => String::from_utf8_lossy(data).into_owned(),
+    };
+    text.trim_end_matches('\0').to_string()
+}
+
+/// What an app writes into a pipe, up to MAX_BYTES.
+fn read_all(reader: std::io::PipeReader) -> Option<Vec<u8>> {
+    let mut data = Vec::new();
+    match reader.take(MAX_BYTES).read_to_end(&mut data) {
+        Ok(_) => Some(data),
+        Err(e) => {
+            tracing::warn!("clipboard read: {e}");
+            None
+        }
+    }
 }
 
 fn current_owner(seat: &Seat<State>, ty: SelectionTarget) -> Option<ClipSource> {
@@ -109,11 +140,19 @@ impl SelectionHandler for State {
             if state.viewer(state.who_uses()).web.is_none() {
                 return;
             }
-            let Ok((reader, writer)) = std::io::pipe() else { return };
-            match request_data_device_client_selection(&state.seat, mime.clone(), OwnedFd::from(writer)) {
-                Ok(()) => state.forward_to_browser(reader, mime, is_text),
-                Err(e) => tracing::warn!("clipboard request: {e:?}"),
-            }
+            let ask = |mime: &str| {
+                let (reader, writer) = std::io::pipe().ok()?;
+                match request_data_device_client_selection(&state.seat, mime.into(), OwnedFd::from(writer)) {
+                    Ok(()) => Some(reader),
+                    Err(e) => {
+                        tracing::warn!("clipboard request: {e:?}");
+                        None
+                    }
+                }
+            };
+            let Some(reader) = ask(&mime) else { return };
+            let html = if is_text && mimes.iter().any(|m| m == HTML_MIME) { ask(HTML_MIME) } else { None };
+            state.forward_to_browser(reader, html, mime, is_text);
         });
     }
 
@@ -140,19 +179,24 @@ impl SelectionHandler for State {
 
 impl State {
     /// Read clipboard data from `reader` (filled by an app) and send it to
-    /// the browser. Reads on a thread so a slow app can't block us.
-    fn forward_to_browser(&mut self, reader: std::io::PipeReader, mime: String, is_text: bool) {
+    /// the browser; `html` is the same text, formatted. Reads on a thread so
+    /// a slow app can't block us.
+    fn forward_to_browser(&mut self, reader: std::io::PipeReader, html: Option<std::io::PipeReader>, mime: String, is_text: bool) {
         // (A browser only lets the tab in front have its clipboard.)
         let Some((_, tx)) = &self.viewer(self.who_uses()).web else { return };
         let tx = tx.clone();
         std::thread::spawn(move || {
-            let mut data = Vec::new();
-            if let Err(e) = reader.take(MAX_BYTES).read_to_end(&mut data) {
-                return tracing::warn!("clipboard read: {e}");
-            }
+            // (Together: an app may write both at once.)
+            let html = html.map(|r| std::thread::spawn(move || read_all(r)));
+            let Some(data) = read_all(reader) else { return };
+            let html = html.and_then(|t| t.join().ok().flatten()).map(|d| html_text(&d)).filter(|h| !h.is_empty());
             tracing::debug!("app copied {} bytes of {mime}", data.len());
             let msg = if is_text {
-                web::text(json!({"t": "clipboard", "text": String::from_utf8_lossy(&data)}).to_string())
+                let mut m = json!({"t": "clipboard", "text": String::from_utf8_lossy(&data)});
+                if let Some(html) = html {
+                    m["html"] = html.into();
+                }
+                web::text(m.to_string())
             } else {
                 // u8 kind=3 | PNG bytes
                 let mut b = Vec::with_capacity(data.len() + 1);
@@ -166,20 +210,58 @@ impl State {
         let _ = self.dh.flush_clients();
     }
 
-    /// Make browser clipboard content the clipboard selection for every app.
-    pub fn set_clipboard_from_browser(&mut self, text: Option<String>, png: Option<Vec<u8>>) {
-        let mut items = Vec::new();
-        if let Some(text) = text {
-            for m in TEXT_MIMES {
-                items.push((m.to_string(), text.clone().into_bytes()));
-            }
+    /// Text on the browser's clipboard; `html` is the same, formatted.
+    pub fn set_clipboard_text(&mut self, text: String, html: Option<String>) {
+        let mut items: Vec<(String, Vec<u8>)> = TEXT_MIMES.iter().map(|m| (m.to_string(), text.clone().into_bytes())).collect();
+        if let Some(html) = html {
+            items.push((HTML_MIME.into(), format!("{HTML_CHARSET}{html}").into_bytes()));
         }
-        if let Some(png) = png {
-            items.push((IMAGE_MIME.to_string(), png));
+        self.set_clipboard(items);
+    }
+
+    /// A picture (PNG) on the browser's clipboard.
+    pub fn set_clipboard_image(&mut self, png: Vec<u8>) {
+        self.set_clipboard(vec![(IMAGE_MIME.into(), png)]);
+    }
+
+    /// Files are pasted in the browser: their contents follow (binary kind
+    /// 4), then `paste_end`.
+    pub fn paste_begin(&mut self, files: Vec<UploadFile>) {
+        self.pasted = Some(Upload::begin(&self.config.session.drop_dir, &files));
+    }
+
+    pub fn paste_data(&mut self, data: &[u8]) {
+        if let Some(up) = self.pasted.as_mut() {
+            up.data(data);
         }
-        if items.is_empty() {
+    }
+
+    /// They're all here: on the clipboard as a file manager puts them.
+    pub fn paste_end(&mut self) {
+        let Some(mut up) = self.pasted.take() else { return };
+        up.end();
+        if up.files.is_empty() {
             return;
         }
+        let uris = up.uri_list();
+        let mut items: Vec<(String, Vec<u8>)> = vec![
+            ("text/uri-list".into(), uris.clone().into_bytes()),
+            // GNOME's and most other file managers; KDE's goes by the first.
+            ("x-special/gnome-copied-files".into(), format!("copy\n{}", uris.trim_end().replace("\r\n", "\n")).into_bytes()),
+        ];
+        // A single picture can be pasted as one, too.
+        if let [path] = &up.files[..]
+            && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"))
+            && std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_BYTES)
+            && let Ok(png) = std::fs::read(path) {
+            items.push((IMAGE_MIME.into(), png));
+        }
+        items.extend(TEXT_MIMES.iter().map(|m| (m.to_string(), up.paths().into_bytes())));
+        self.set_clipboard(items);
+    }
+
+    /// Make what came from the browser the clipboard selection for every app.
+    fn set_clipboard(&mut self, items: Vec<(String, Vec<u8>)>) {
         let mimes: Vec<String> = items.iter().map(|(m, _)| m.clone()).collect();
         set_data_device_selection(&self.dh, &self.seat, mimes.clone(), ClipSource::Browser(Arc::new(ClipData { items })));
         if let Some(xwm) = self.xwm.as_mut() {
@@ -216,12 +298,19 @@ impl State {
             return;
         }
         let Some((mime, is_text)) = browser_mime(&mimes) else { return };
-        let Ok((reader, writer)) = std::io::pipe() else { return };
-        let Some(xwm) = self.xwm.as_mut() else { return };
-        match xwm.send_selection(ty, mime.clone(), OwnedFd::from(writer), self.loop_handle.clone()) {
-            Ok(()) => self.forward_to_browser(reader, mime, is_text),
-            Err(e) => tracing::warn!("X11 clipboard read: {e:?}"),
-        }
+        let mut ask = |mime: &str| {
+            let (reader, writer) = std::io::pipe().ok()?;
+            match self.xwm.as_mut()?.send_selection(ty, mime.into(), OwnedFd::from(writer), self.loop_handle.clone()) {
+                Ok(()) => Some(reader),
+                Err(e) => {
+                    tracing::warn!("X11 clipboard read: {e:?}");
+                    None
+                }
+            }
+        };
+        let Some(reader) = ask(&mime) else { return };
+        let html = if is_text && mimes.iter().any(|m| m == HTML_MIME) { ask(HTML_MIME) } else { None };
+        self.forward_to_browser(reader, html, mime, is_text);
     }
 
     /// An X11 app is pasting; the data lives on the Wayland side.
@@ -276,3 +365,16 @@ impl WlrDataControlHandler for State {
 
 delegate_ext_data_control!(State);
 delegate_data_control!(State);
+
+#[cfg(test)]
+mod tests {
+    use super::html_text;
+
+    #[test]
+    fn html_in_either_encoding() {
+        assert_eq!(html_text("<b>é</b>".as_bytes()), "<b>é</b>");
+        assert_eq!(html_text(&[0xff, 0xfe, b'<', 0, 0xe9, 0, 0, 0]), "<é");
+        assert_eq!(html_text(&[0xfe, 0xff, 0, b'<', 0, 0xe9]), "<é");
+        assert_eq!(html_text(b""), "");
+    }
+}

@@ -46,6 +46,7 @@ export class WebDE {
       // (WebDE keeps shaders there: not in the user's.)
       XDG_DATA_HOME: `${folder}/share`,
       WEBDE__SESSION__SCREENSHOT_DIR: `${folder}/screenshots`,
+      WEBDE_DROP_DIR: `${folder}/dropped`,
       WEBDE_LOG: 'debug',
       WEBDE_TLS: 'true',
       WEBDE_GPU: 'false',
