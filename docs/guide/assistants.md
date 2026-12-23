@@ -28,6 +28,11 @@ WebDE accepts a key only over HTTPS there, and that device has to trust WebDE's 
 [Tailscale](vpn.md) can get you a real one. Assistants that run on a website, such as Claude.ai's
 connectors, can't be added yet.
 
+Under **Apps they should use** you can choose the browser, music player and so on that assistants open.
+Every assistant is told, the chat too, and "open the browser" then means that one. You can still ask for
+another by name. Nothing else in WebDE goes by these choices, nor do links opened in apps. A
+conversation or assistant that's already running may only notice a change when it next looks for an app.
+
 **Remove** ends an assistant's key at once. A key also ends when it goes unused for 90 days (**Forget
 unused assistants after**).
 

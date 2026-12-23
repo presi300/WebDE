@@ -97,6 +97,23 @@ pub struct Assistants {
     pub chat: String,
     /// The folder the chat's program starts in.
     pub chat_folder: PathBuf,
+    pub apps: AssistantApps,
+}
+
+/// The app an assistant opens for each kind, by its id (the desktop file's
+/// name without `.desktop`). Empty: it chooses. What each is called:
+/// server/mcp.rs's `KINDS`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AssistantApps {
+    pub browser: String,
+    pub email: String,
+    pub files: String,
+    pub editor: String,
+    pub terminal: String,
+    pub music: String,
+    pub video: String,
+    pub pictures: String,
 }
 
 impl Default for Assistants {
@@ -105,7 +122,7 @@ impl Default for Assistants {
         let documents = user_folder(&home, "XDG_DOCUMENTS_DIR", "Documents");
         // (Not everyone has one.)
         let chat_folder = if documents.is_dir() { documents } else { home };
-        Assistants { enabled: false, wait_secs: 5, expire_days: 90, chat: String::new(), chat_folder }
+        Assistants { enabled: false, wait_secs: 5, expire_days: 90, chat: String::new(), chat_folder, apps: AssistantApps::default() }
     }
 }
 

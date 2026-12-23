@@ -159,6 +159,31 @@ def test_an_unused_key_ends(own_webde, helper):
 
 # -- the tools
 
+def test_the_users_choice_of_apps(own_webde, helper):
+    folder = f"{own_webde.folder}/share/applications"
+    os.makedirs(folder, exist_ok=True)
+    for id, name in (("test-tunes", "Tunes"), ("test-other", "Music")):
+        with open(f"{folder}/{id}.desktop", "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nGenericName=Testsound\nExec={PROBE} {own_webde.folder}/{id}\n")
+
+    def told():
+        return helper.ask("server/discover")[2]["result"]["instructions"]
+
+    def choose(**apps):
+        own_webde.request("PATCH", "/api/config", {"assistants": {"apps": apps}}, cookie=own_webde.owner)
+
+    assert "chose" not in told() and "choice" not in helper.do("find_apps", query="testsound")
+    choose(music="test-tunes", video="test-gone")
+    assert "music player: Tunes (id test-tunes)." in told() and "test-gone" not in told()
+    # First in what's found, by the kind's name as well.
+    assert helper.do("find_apps", query="testsound").splitlines()[0] == "Tunes (id test-tunes): Testsound [the user's choice: music player]"
+    assert helper.do("find_apps", query="music player").startswith("Tunes")
+    # Opened by the kind, before an app that's called just that.
+    helper.do("launch_app", app="Music")
+    assert os.path.exists(f"{own_webde.folder}/test-tunes") and not os.path.exists(f"{own_webde.folder}/test-other")
+    assert "No app" in helper.call("launch_app", app="video player")[0]
+
+
 def test_an_app_from_start_to_end(own_webde, helper):
     """As an assistant would use one, in a session of its own."""
     folder = f"{own_webde.folder}/share/applications"

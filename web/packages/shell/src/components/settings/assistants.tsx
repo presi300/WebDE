@@ -3,9 +3,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, Copy, Plus } from 'lucide-react';
-import { api, getPath, toasts, type AssistantAddresses, type AssistantInfo, type ChatPrograms, type PasswordSource } from '@webde/client';
+import { api, getPath, toasts, type AssistantAddresses, type App, type AssistantInfo, type ChatPrograms, type PasswordSource } from '@webde/client';
 import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '../../kit';
 import { ago, PasswordConfirm } from '../login/Devices';
+import { useInstalledApps } from '../monitor/data';
 import { ask, confirmDialog } from '../ui';
 import { serverNumber, serverText, serverToggle } from './controls';
 import type { SettingDef } from './model';
@@ -165,6 +166,49 @@ function ChatWith() {
   );
 }
 
+/** The kinds of app one can be chosen for (`assistants.apps`), and which apps
+ * are offered for each: `is` goes by their categories. */
+const KINDS: { key: string; label: string; is: (has: (category: string) => boolean) => boolean }[] = [
+  { key: 'browser', label: 'Web browser', is: (has) => has('WebBrowser') },
+  { key: 'email', label: 'Email', is: (has) => has('Email') },
+  { key: 'files', label: 'File manager', is: (has) => has('FileManager') },
+  { key: 'editor', label: 'Text editor', is: (has) => has('TextEditor') },
+  { key: 'terminal', label: 'Terminal', is: (has) => has('TerminalEmulator') },
+  { key: 'music', label: 'Music player', is: (has) => has('Music') || (has('Audio') && has('Player')) },
+  { key: 'video', label: 'Video player', is: (has) => has('Video') || (has('AudioVideo') && has('Player') && !has('Audio')) },
+  { key: 'pictures', label: 'Picture viewer', is: (has) => has('Photography') || (has('Graphics') && has('Viewer')) },
+];
+
+/** Which app an assistant opens, by kind. */
+function AppChoices() {
+  const apps = useInstalledApps();
+  return <div className="set-kinds">{KINDS.map((k) => <AppChoice key={k.key} kind={k} apps={apps} />)}</div>;
+}
+
+function AppChoice({ kind, apps }: { kind: (typeof KINDS)[number]; apps: App[] }) {
+  const server = useLoaded().server;
+  // (Any app will do: not every one says what it's for.)
+  const [all, setAll] = useState(false);
+  if (!server) return null;
+  const key = `assistants.apps.${kind.key}`;
+  const chosen = String(getPath(server.draft, key) ?? '');
+  const offered = apps.filter((a) => all || a.id === chosen || kind.is((c) => a.categories.includes(c))).sort((a, b) => a.name.localeCompare(b.name));
+  const gone = !!chosen && apps.length > 0 && !offered.some((a) => a.id === chosen);
+  const options: [string, string][] = [
+    ['', 'No preference'],
+    ...offered.map((a): [string, string] => [a.id, a.name]),
+    ...(gone || (chosen && !apps.length) ? [[chosen, gone ? `${chosen} (not installed)` : chosen] as [string, string]] : []),
+    // (An app's id is a file's name: it has no slash.)
+    ...(all ? [] : [['/', 'Another app…'] as [string, string]]),
+  ];
+  return (
+    <div className="set-kind">
+      <span>{kind.label}</span>
+      <Select value={chosen} label={kind.label} options={options} onChange={(v) => { if (v === '/') setAll(true); else server.set(key, v); }} />
+    </div>
+  );
+}
+
 const GROUP = 'Assistants';
 
 export const assistants: SettingDef[] = [
@@ -175,6 +219,11 @@ export const assistants: SettingDef[] = [
   {
     id: 'assistants', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Your assistants',
     words: 'ai mcp claude agent bot key token add remove', Control: Assistants,
+  },
+  {
+    id: 'assistants.apps', section: 'devices', group: GROUP, scope: 'server', keys: KINDS.map((k) => `assistants.apps.${k.key}`), layout: 'stacked', label: 'Apps they should use',
+    description: 'What an assistant opens when you ask for “some music” or “the browser”. Without a preference it picks one itself. Only assistants go by this.',
+    words: 'ai mcp default preferred app browser email mail files editor terminal music video pictures photos player', Control: AppChoices,
   },
   {
     id: 'assistants.chat', section: 'devices', group: GROUP, scope: 'server', keys: ['assistants.chat'], label: 'Chat with',

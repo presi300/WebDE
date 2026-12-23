@@ -30,6 +30,27 @@ const add = (page: Page, userSessions: boolean) => page.evaluate(async ({ passwo
 
 const PROBE = `env GDK_BACKEND=wayland python3 ${ROOT}/tests/apps/probe.py`;
 
+test('the apps they should use are chosen in Settings', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  // (The server looks for new apps every 30 s only: the page is told of these.)
+  const app = (id: string, name: string, categories: string[]) => ({ id, name, exec: 'true', icon: '', comment: '', generic_name: '', keywords: [], categories, terminal: false });
+  await page.route('**/api/apps', (route) => route.fulfill({ json: { apps: [app('test-tunes', 'Test Tunes', ['AudioVideo', 'Audio', 'Player']), app('test-plain', 'Test Plain', [])] } }));
+  await desktop.reload();
+  await desktop.openSettings('devices', 'assistants.apps');
+  const music = settings.window.getByLabel('Music player');
+  await expect(music.locator('option', { hasText: 'Test Tunes' })).toHaveCount(1);
+  await expect(music.locator('option', { hasText: 'Test Plain' })).toHaveCount(0);
+  await music.selectOption('Test Tunes');
+  // One that doesn't say what it's for.
+  const editor = settings.window.getByLabel('Text editor');
+  await editor.selectOption('Another app…');
+  await editor.selectOption('Test Plain');
+  if (process.env.KINDS_SHOT) await page.screenshot({ path: process.env.KINDS_SHOT });
+  await settings.window.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => fetch('/api/config').then((r) => r.json()).then((r) => r.effective.assistants.apps)))
+    .toMatchObject({ music: 'test-tunes', editor: 'test-plain', browser: '' });
+});
+
 test('one is added in Settings, and removed', async ({ desktop }) => {
   const { page, settings } = desktop;
   await desktop.openSettings('devices', 'assistants');

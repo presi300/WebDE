@@ -222,6 +222,10 @@
   font-size: var(--text-sm); white-space: pre-wrap; word-break: break-word; user-select: all;
 }
 .set-command .k-btn { flex: none; }
+/* Which app for each kind: as many beside each other as fit. */
+.set-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--font-size) * 20)), 1fr)); gap: var(--space-2) var(--space-5); }
+.set-kind { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.set-kind > .k-field, .set-kind > :last-child { width: calc(var(--font-size) * 12); flex: none; }
 .set-chat { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); max-width: calc(var(--font-size) * 24); }
 .set-chat p { margin: 0; text-align: right; }
 .set-chat > .k-field { width: 100%; }
