@@ -137,7 +137,7 @@ impl State {
 }
 
 /// Windows by the pid of the process that owns them.
-fn windows_by_pid(state: &State) -> HashMap<i32, Vec<(u32, String, String)>> {
+pub fn windows_by_pid(state: &State) -> HashMap<i32, Vec<(u32, String, String)>> {
     let mut m: HashMap<i32, Vec<(u32, String, String)>> = HashMap::new();
     for w in &state.windows {
         let (title, app) = match &w.kind {

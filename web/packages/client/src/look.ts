@@ -13,6 +13,11 @@ export interface Look {
   /** An installed cursor theme's name; empty: the browser's own cursors. */
   cursorTheme: string;
   cursorSize: number;
+  /** The colour scheme, for terminals: sixteen colours (#rrggbb) in base16's
+   * order. */
+  colors?: string[];
+  /** Terminals get it, open ones too. */
+  terminals?: boolean;
 }
 
 export const look = new (class extends Emitter {

@@ -71,6 +71,11 @@ export const appearance: SettingDef[] = [
     ...shellSlider((c) => c.theme.radius, (c, v) => { c.theme.radius = v; }, 0, 16, 1, (v) => `${v} px`),
   },
   {
+    id: 'theme.terminals', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Colour terminals',
+    description: 'In the colour scheme. Open ones change at once, and their own settings stay as they are.', words: 'terminal console theme color scheme foot kitty konsole ansi',
+    ...shellToggle((c) => c.theme.terminals, (c, v) => { c.theme.terminals = v; }),
+  },
+  {
     id: 'theme.clock', section: 'appearance', group: 'Clock', scope: 'shell', label: 'Time format', words: '24 hour 12 hour am pm clock',
     ...shellSelect((c) => c.theme.clock || 'auto', (c, v) => { c.theme.clock = v; },
       [['auto', `Automatic (${clockSample})`], ['24', '24-hour (15:05)'], ['12', '12-hour (3:05 PM)']]),

@@ -15,6 +15,7 @@ pub mod screens;
 pub mod shared;
 pub mod slow;
 pub mod state;
+pub mod terminals;
 pub mod viewers;
 pub mod watchdog;
 
@@ -52,7 +53,7 @@ use crate::picture::{encoder, gpu, net, surfaces, video};
 use crate::services::{dbus, media, portal, tray};
 use crate::sound::{audio, mixer};
 use crate::wayland::{app_sessions, extras, sandbox, timing, toplevel_drag, toplevel_icon, xwayland, yuv};
-use crate::{config, icons, logging, sessions, web};
+use crate::{config, icons, logging, sessions, settings, web};
 use state::State;
 
 /// How often the page gets link statistics.
@@ -332,6 +333,8 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         to_page: None,
         portal: None,
         portal_env: Vec::new(),
+        appearance: Default::default(),
+        terminals: Default::default(),
         cursor_env: Vec::new(),
         pads: Default::default(),
         mobile,
@@ -345,6 +348,8 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         config,
         session: own,
     };
+    // (Until a page says: apps can start before one is there.)
+    browser::set_appearance(&mut state, portal::Appearance::saved(&settings::shell_settings(&cli)));
     watchdog::start(&state.session.dir, &state.session.id);
     state.report_session();
     // The session's own portal setup (XDG_CURRENT_DESKTOP=WebDE…), for its
@@ -450,7 +455,7 @@ pub fn start_bus(state: &mut State) {
     state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, launch::ENV_REMOVE, &block);
     let (Some(bus), Some(tx), Some(ptx)) = (&state.bus, state.to_page.clone(), state.portal_events.clone()) else { return };
     dbus::forward(&bus.address, &forward);
-    state.portal = portal::Portal::start(&bus.address, tx.clone(), ptx);
+    state.portal = portal::Portal::start(&bus.address, state.appearance.clone(), tx.clone(), ptx);
     state.media = media::Media::start(&bus.address, tx.clone());
     state.tray = tray::Tray::start(&bus.address, tx);
 }

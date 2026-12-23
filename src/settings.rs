@@ -283,6 +283,17 @@ pub fn migrate(path: &Path) -> Result<bool, String> {
 
 // ------------------------------------------------------------ layers
 
+/// The default shell's settings: the system's, with yours (shell.json, next
+/// to the config file) over them. Without the built-in ones, which its page has.
+pub fn shell_settings(cli: &Cli) -> Value {
+    let mut all = Layers::load_system(cli).map(|l| l.shell_defaults(None)).unwrap_or_else(|_| Value::Object(Map::new()));
+    let user = std::fs::read(cli.config_path().with_file_name("shell.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    if let Some(user) = user.filter(Value::is_object) {
+        merge(&mut all, &user);
+    }
+    all
+}
+
 impl Layers {
     /// All layers, from the files, environment and command line.
     pub fn load(cli: &Cli) -> Result<Layers, String> {

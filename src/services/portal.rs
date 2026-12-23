@@ -170,22 +170,30 @@ pub struct Appearance {
     pub animations: bool,
     pub cursor_theme: String,
     pub cursor_size: i32,
+    /// The colour scheme's sixteen, `#rrggbb` (web/packages/shell/src/shell/schemes.ts);
+    /// none: the page hasn't said.
+    pub colors: Vec<String>,
+    /// Terminals get them.
+    pub terminals: bool,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24 }
+        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24, colors: Vec::new(), terminals: false }
     }
 }
 
 impl Appearance {
-    /// The shell's saved appearance (shell.json next to config.toml).
-    pub fn saved() -> Appearance {
+    /// The shell's, as it's saved (`settings::shell_settings`).
+    pub fn saved(shell: &Json) -> Appearance {
         let mut a = Appearance::default();
-        let path = beside_config("shell.json");
-        let Some(v) = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Json>(&s).ok()) else { return a };
-        let t = &v["theme"];
-        a.dark = t["mode"].as_str() != Some("light");
+        let t = &shell["theme"];
+        a.colors = scheme(&t["scheme"]["colors"]);
+        a.dark = match (a.colors.first().and_then(|c| parse_hex(c)), a.colors.get(5).and_then(|c| parse_hex(c))) {
+            // By its background and its text.
+            (Some(b), Some(t)) => b.0 + b.1 + b.2 < t.0 + t.1 + t.2,
+            _ => t["mode"].as_str() != Some("light"),
+        };
         if let Some(c) = t["accent"].as_str().and_then(parse_hex) {
             a.accent = c;
         }
@@ -196,6 +204,7 @@ impl Appearance {
         if let Some(n) = t["cursorSize"].as_i64() {
             a.cursor_size = n as i32;
         }
+        a.terminals = t["terminals"].as_bool() == Some(true);
         a
     }
 
@@ -207,6 +216,8 @@ impl Appearance {
             animations: v["animations"].as_bool().unwrap_or(d.animations),
             cursor_theme: v["cursor_theme"].as_str().unwrap_or("").into(),
             cursor_size: v["cursor_size"].as_i64().map_or(d.cursor_size, |n| n as i32),
+            colors: scheme(&v["colors"]),
+            terminals: v["terminals"].as_bool().unwrap_or(d.terminals),
         }
     }
 
@@ -228,9 +239,15 @@ impl Appearance {
     }
 }
 
+/// A scheme's sixteen colours, all of them good, or none.
+fn scheme(v: &Json) -> Vec<String> {
+    let colors: Vec<String> = v.as_array().into_iter().flatten().filter_map(Json::as_str).filter(|c| parse_hex(c).is_some()).map(String::from).collect();
+    if colors.len() == 16 { colors } else { Vec::new() }
+}
+
 fn parse_hex(s: &str) -> Option<(f64, f64, f64)> {
     let s = s.strip_prefix('#')?;
-    if s.len() != 6 {
+    if s.len() != 6 || !s.is_ascii() {
         return None;
     }
     let c = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).ok().map(|v| v as f64 / 255.0);
@@ -310,8 +327,8 @@ pub struct Portal {
 }
 
 impl Portal {
-    pub fn start(address: &str, to_page: LoopSender<Json>, events: LoopSender<Event>) -> Option<Portal> {
-        let shared = Arc::new(Mutex::new(Shared { appearance: Appearance::saved(), next: 1, shortcuts: load_store(), ..Default::default() }));
+    pub fn start(address: &str, appearance: Appearance, to_page: LoopSender<Json>, events: LoopSender<Event>) -> Option<Portal> {
+        let shared = Arc::new(Mutex::new(Shared { appearance, next: 1, shortcuts: load_store(), ..Default::default() }));
         let ctx = Ctx { shared: shared.clone(), to_page: to_page.clone(), events };
         let conn = zbus::blocking::connection::Builder::address(address)
             .and_then(|b| b.name(NAME))

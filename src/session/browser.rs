@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::{camera, screens, shared};
+use crate::session::{camera, screens, shared, terminals};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::wayland::xdnd::Held;
@@ -204,6 +204,21 @@ fn heeded(state: &State, who: Who, msg: &In) -> bool {
     state.win(id).is_none() || state.who_sees(id) == who
 }
 
+/// The shell's look, for apps: those running through the Settings portal,
+/// terminals by their colours, new ones also by their environment.
+pub fn set_appearance(state: &mut State, a: crate::services::portal::Appearance) {
+    // (XCURSOR_* are for Qt, X11, Electron…)
+    state.cursor_env = vec![("XCURSOR_SIZE".into(), a.cursor_size.to_string())];
+    if !a.cursor_theme.is_empty() {
+        state.cursor_env.push(("XCURSOR_THEME".into(), a.cursor_theme.clone()));
+    }
+    terminals::set(state, a.terminals.then_some(a.colors.as_slice()));
+    if let Some(p) = &state.portal {
+        p.send(crate::services::portal::Cmd::Appearance(a.clone()));
+    }
+    state.appearance = a;
+}
+
 pub fn handle_msg(state: &mut State, who: Who, msg: In) {
     if !heeded(state, who, &msg) {
         return;
@@ -377,23 +392,7 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             }
             state.pads.update(i, &b, &a);
         }
-        In::Appearance(v) => {
-            // New apps get the cursor theme (XCURSOR_* for Qt, X11, Electron…).
-            state.cursor_env = [("cursor_theme", "XCURSOR_THEME"), ("cursor_size", "XCURSOR_SIZE")]
-                .iter()
-                .filter_map(|(k, var)| {
-                    let val = match &v[*k] {
-                        Json::String(s) if !s.is_empty() => s.clone(),
-                        Json::Number(n) => n.to_string(),
-                        _ => return None,
-                    };
-                    Some((var.to_string(), val))
-                })
-                .collect();
-            if let Some(p) = &state.portal {
-                p.send(crate::services::portal::Cmd::Appearance(crate::services::portal::Appearance::from_page(&v)));
-            }
-        }
+        In::Appearance(v) => set_appearance(state, crate::services::portal::Appearance::from_page(&v)),
         In::FileChooserDone { id, paths, choices, filter } => {
             if let Some(p) = &state.portal {
                 let uris: Option<Vec<String>> = paths.map(|p| p.iter().map(|p| crate::session::files::file_uri(p)).collect());

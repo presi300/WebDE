@@ -202,6 +202,9 @@ pub struct State {
     /// WebDE's portal backend, and the session's portal environment.
     pub portal: Option<crate::services::portal::Portal>,
     pub portal_env: Vec<(String, String)>,
+    /// The shell's look, for apps.
+    pub appearance: crate::services::portal::Appearance,
+    pub terminals: crate::session::terminals::Terminals,
     /// XCURSOR_THEME/SIZE for new apps (Settings → Appearance).
     pub cursor_env: Vec<(String, String)>,
     /// Virtual game controllers, from the browser's.
@@ -356,6 +359,10 @@ impl State {
     }
 
     pub fn add_window(&mut self, kind: WinKind, wl: WlSurface) -> u32 {
+        // (One that had its pty before its window.)
+        if !matches!(kind, WinKind::Popup { .. }) {
+            crate::session::terminals::look_soon(self);
+        }
         let id = self.next_id;
         self.next_id += 1;
         self.windows.push(Win {

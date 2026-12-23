@@ -116,11 +116,7 @@ const LOGIN_THEME: [&str; 9] = ["accent", "animations", "clock", "fontFamily", "
 /// The login screen's look, from the default shell's settings (the system's
 /// and yours; the page has the built-in defaults).
 fn login_look(server: &Server) -> Value {
-    let mut all = Layers::load_system(&server.cli).map(|l| l.shell_defaults(None)).unwrap_or_else(|_| json!({}));
-    let user = std::fs::read(shell_path(server, None)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-    if let Some(user) = user.filter(Value::is_object) {
-        settings::merge(&mut all, &user);
-    }
+    let all = settings::shell_settings(&server.cli);
     let mut look = json!({"theme": {}, "login": {}});
     for key in LOGIN_THEME {
         if let Some(v) = settings::get(&all, "theme").and_then(|t| t.get(key)) {

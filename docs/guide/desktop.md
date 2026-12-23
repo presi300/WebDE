@@ -191,6 +191,9 @@ address; while you look for a place, it also gets what you type.
   colour; choose another of its colours, or any, under **Accent colour**. Text is made lighter or
   darker where a scheme's own couldn't be read. Apps follow dark or light, and the accent (the
   [Settings portal](../reference/dbus.md#settings)).
+- **Colour terminals** (off until you turn it on): terminals get the scheme's colours, open ones at
+  once. Nothing in their own settings changes, and they get their own colours back when it's turned
+  off. One in a sandbox (a Flatpak) keeps its own.
 - **Wallpaper:** a list of saved ones to choose from, the same in every browser; a card's ✕ (or
   Delete) removes one. Add more with:
   - *Add from the server*: the pictures installed there (the `backgrounds` and `wallpapers` folders of

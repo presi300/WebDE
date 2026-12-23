@@ -55,6 +55,8 @@ Commands:
   entry TEXT         a window ("entry") with a text field, TEXT in it and the
                      caret at its end; logs "text <all of it>" when it
                      changes (a "|" where the caret is)
+  terminal           a terminal, but for its window: a pty with a program in
+                     it; logs what's written to it, "terminal <it, quoted>"
   hang SECONDS       does nothing at all for so long, as a busy app
   title TEXT         changes the window's title
   quit
@@ -68,8 +70,11 @@ window: "button <n>" (GTK's numbering: 8 and 9 are back and forward),
 begin" / "touch end".
 """
 
+import fcntl
 import os
+import subprocess
 import sys
+import termios
 import time
 
 import gi
@@ -438,6 +443,16 @@ COMMANDS = {
 }
 
 
+def terminal():
+    ours, theirs = os.openpty()
+    # (With the pty as its own terminal, as a shell has it.)
+    child = subprocess.Popen(["sleep", "60"], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True,
+                             preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+    os.close(theirs)
+    win.connect("destroy", lambda _w: child.kill())
+    GLib.io_add_watch(ours, GLib.IO_IN, lambda *_: log("terminal", repr(os.read(ours, 4096).decode())) or True)
+
+
 def run(line):
     cmd, _, arg = line.strip().partition(" ")
     if cmd == "title":
@@ -447,6 +462,8 @@ def run(line):
         win.present()
     elif cmd == "entry":
         entry(line.rstrip("\n").partition(" ")[2])
+    elif cmd == "terminal":
+        terminal()
     elif cmd == "hang":
         time.sleep(float(arg))
     elif cmd == "files":
