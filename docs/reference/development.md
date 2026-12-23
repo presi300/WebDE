@@ -43,4 +43,12 @@ Chromium. CI runs the same for each push ([CI and releases](../RELEASING.md)). [
 ## Fuzz targets
 
 The fuzz targets (`fuzz/`, `crates/webde-ticket/fuzz/`) run with cargo-fuzz; with Nix's stable Rust:
-`cd fuzz && RUSTC_BOOTSTRAP=1 cargo fuzz run -s none http`.
+`cd fuzz && RUSTC_BOOTSTRAP=1 nix shell nixpkgs#cargo-fuzz -c cargo fuzz run -s none http` (inside
+`nix develop`; `-- -max_total_time=60` stops it after a minute). The others are `pairing` and
+`verify`, in `crates/webde-ticket/fuzz`.
+
+## Known holes in the dependencies
+
+`nix develop -c ./tests/audit.sh` looks for them (RustSec's advisories and npm's; it needs the
+internet, so `all.sh` doesn't). CI runs it every week. For one it finds, `cargo update -p <name>` or
+`npm update <name>` usually is enough; run all the checks after.

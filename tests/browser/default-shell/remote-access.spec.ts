@@ -2,7 +2,7 @@
 // networks WebDE is served on. Tailscale's state is made up here (the test
 // servers never touch the real one); the networks are the machine's own.
 
-import type { NetworkInfo, TailscaleStatus, VpnInfo } from '../../../web/packages/client/src/index.ts';
+import type { Certificate, NetworkInfo, TailscaleStatus, VpnInfo } from '../../../web/packages/client/src/index.ts';
 import { expect, test } from '../support/test.ts';
 
 const LOGGED_OUT: TailscaleStatus = {
@@ -43,6 +43,27 @@ test('turning off the network this browser came by asks first', async ({ desktop
   await expect(dialog).toContainText('This browser reaches WebDE through it');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
+});
+
+test('says when the browser can’t tell that it’s the server', async ({ desktop }) => {
+  const { page } = desktop;
+  const row = page.locator('[data-setting="remote.connection"]');
+  await desktop.openSettings('remote', 'remote.connection');
+  await expect(row).toContainText('This browser is on the server itself');
+  let certificate: Certificate = 'self-signed';
+  let kind: NetworkInfo['kind'] = 'network';
+  await page.route('**/api/networks', (route) => route.fulfill({
+    json: { networks: [{ name: 'net0', addrs: ['192.0.2.5'], kind }] satisfies NetworkInfo[], here: 'net0', listen: false, certificate },
+  }));
+  await expect(row.getByRole('status')).toContainText('can’t check that this is your server');
+  certificate = 'none';
+  await expect(row.getByRole('status')).toContainText('Not encrypted');
+  // A VPN does the checking and encrypting itself.
+  kind = 'wireguard';
+  await expect(row).toContainText('Private: it goes through WireGuard');
+  await expect(row.getByRole('status')).toHaveCount(0);
+  certificate = 'tailscale';
+  await expect(row).toContainText('a certificate browsers trust');
 });
 
 test.describe('VPNs', () => {

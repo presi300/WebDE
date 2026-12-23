@@ -451,7 +451,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 icons::by_name(&name).or_else(|| icons::for_app(&name))
             };
             match icon {
-                Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600")]),
+                Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600"), ("Content-Security-Policy", WALLPAPER_CSP)]),
                 None => respond(stream, "404 Not Found", "text/plain", b"no icon", &[("Cache-Control", "public, max-age=600")]),
             }
         }

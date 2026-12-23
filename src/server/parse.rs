@@ -44,6 +44,19 @@ pub fn parse_head(buf: &[u8]) -> Option<Req> {
     Some(Req { method, path: path.into(), query: query.into(), headers, head_len: end + 4 })
 }
 
+/// Whether a request's path is one: `/…`. (Not a whole address, as proxies
+/// are asked, nor `*`: who reads it next could take it for another path.)
+pub fn path_ok(path: &str) -> bool {
+    path.starts_with('/')
+}
+
+/// The WebSocket paths there are: a session's, the oldest session's (`/`)
+/// and a shared device's.
+pub fn socket_path_ok(path: &str) -> bool {
+    let session = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    path == "/" || path == "/share" || path.strip_prefix("/s/").is_some_and(|id| session(id.strip_suffix('/').unwrap_or(id)))
+}
+
 /// `%XX` escapes decoded (invalid ones kept as they are); the result is
 /// made valid UTF-8.
 pub fn percent_decode(s: &str) -> String {
@@ -129,6 +142,13 @@ mod tests {
         let r = parse_head(b"GET /a?b=c HTTP/1.1\r\nHost: x\r\nX-A:  1 \r\n\r\nbody").unwrap();
         assert_eq!((r.method.as_str(), r.path.as_str(), r.query.as_str(), r.header("x-a"), r.head_len), ("GET", "/a", "b=c", Some("1"), 42));
         assert!(parse_head(b"GET / HTTP/1.1\r\n").is_none());
+        assert!(path_ok("/a") && !path_ok("http://x/a") && !path_ok("*") && !path_ok(""));
+        for good in ["/", "/share", "/s/1a2b", "/s/1a2b/"] {
+            assert!(socket_path_ok(good), "{good:?}");
+        }
+        for bad in ["", "/s/", "/s//", "/s/a/b", "/s/../x", "/.webde-control", "//.webde-control", "/x"] {
+            assert!(!socket_path_ok(bad), "{bad:?}");
+        }
     }
 
     /// Random and mangled input (the fuzz target's work, a little of it

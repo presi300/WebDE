@@ -57,7 +57,8 @@ nix develop -c ./tests/wire.sh --lf                 # those that failed last tim
 tests/wire/
   conftest.py   what a test can ask for: page, session, webde, own_webde, …
   harness/      the helpers: the server, the page, the test apps
-  server/       logging in, security, settings, serving a shell, remote access
+  server/       logging in, attacks (test_attacks.py: a new endpoint is covered once it's in
+                docs/reference/http-api.md), login services, security, settings, serving a shell, remote access
   session/      what a session does for apps, a file per topic
   recovery/     what happens when something crashes or hangs
 ```

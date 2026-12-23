@@ -26,3 +26,5 @@ if [ "$1" = example ] && older $example/dist/index.html $library $(find $example
     (cd web && npm run build --silent -w @webde/minimal-shell >/dev/null)
 fi
 cargo build --release --quiet
+# The stand-in login service (test_login_services.py).
+cargo build --release --quiet -p webde-ticket --example fake_auth

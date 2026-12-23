@@ -21,7 +21,13 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             Ok(url) => json_response(stream, "200 OK", &json!({"url": url})),
             Err(e) => failed(stream, e),
         },
-        ("GET", ["networks"]) => json_response(stream, "200 OK", &networks(server, req)),
+        ("GET", ["networks"]) => {
+            let mut v = networks(server, req);
+            let tls = (!proxied(req)).then_some(ctx.secure);
+            // (hsts: with a certificate of the user's own.)
+            v["certificate"] = json!(crate::server::tls::certificate_kind(req.header("host"), tls, server.hsts, |name| server.tailscale.certified(name)));
+            json_response(stream, "200 OK", &v)
+        }
         _ if parts.first() == Some(&"vpns") && !ctx.config.network_manager => {
             json_response(stream, "409 Conflict", &json!({"error": "WebDE doesn't manage VPNs (network_manager is off)"}))
         }

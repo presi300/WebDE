@@ -83,10 +83,24 @@ pub fn default_dir() -> PathBuf {
     }
 }
 
-/// Create the runtime directory, private to this user.
+/// Create the runtime directory, private to this user. One that's there
+/// must be ours: whoever owns it can log in (login links are files in it),
+/// and without `$XDG_RUNTIME_DIR` it's in /tmp, where anyone can make one.
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    let failed = |e: std::io::Error| std::io::Error::other(format!("the runtime folder {}: {e}", dir.display()));
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(failed)?;
+    // The folder, and a link to it: its owner could lead it elsewhere.
+    let (link, folder) = (std::fs::symlink_metadata(dir).map_err(failed)?, std::fs::metadata(dir).map_err(failed)?);
+    // SAFETY: geteuid can't fail.
+    let me = unsafe { libc::geteuid() };
+    if folder.uid() != me || ![me, 0].contains(&link.uid()) {
+        return Err(std::io::Error::other(format!("the runtime folder {} belongs to another user: set XDG_RUNTIME_DIR, or use another one (--runtime-dir)", dir.display())));
+    }
+    if folder.mode() & 0o077 != 0 {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(failed)?;
+    }
+    Ok(())
 }
 
 pub fn sock_path(dir: &Path, id: &str) -> PathBuf {
@@ -257,6 +271,8 @@ fn start(dir: &Path, id: &str, name: &str, mobile: bool, config: &Config, restor
     crate::logging::prune_sessions(&list(dir).into_iter().map(|s| s.meta.id).collect::<Vec<_>>());
     let log_file = crate::logging::session_log(&id);
     let log = crate::logging::open_append(&log_file)?;
+    // (The password is the server's to check.)
+    let config = &Config { password_hash: String::new(), ..config.clone() };
     let toml = toml::to_string(config).map_err(std::io::Error::other)?;
     let mut cmd = std::process::Command::new(exe()?);
     cmd.arg("--session-id")

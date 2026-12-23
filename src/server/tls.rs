@@ -94,6 +94,25 @@ impl ResolvesServerCert for Certs {
     }
 }
 
+/// What the browser at `host` (a Host header) knows this server by, for the
+/// page to warn about: `tailscale` (a real certificate, by Tailscale),
+/// `own` (the user's: tls_cert), `self-signed`, `none` (plain HTTP) or
+/// `local` (this machine's own address: nothing goes over a network).
+/// `tls`: whether it came over HTTPS; `None`: through a proxy, whose
+/// certificate it is (`proxy`).
+pub fn certificate_kind(host: Option<&str>, tls: Option<bool>, own: bool, certified: impl Fn(&str) -> bool) -> &'static str {
+    let host = host.unwrap_or("");
+    let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(h, _)| h);
+    match tls {
+        None => "proxy",
+        _ if crate::server::parse::is_loopback_host(Some(host)) => "local",
+        Some(false) => "none",
+        Some(true) if certified(name.trim_end_matches('.')) => "tailscale",
+        Some(true) if own => "own",
+        Some(true) => "self-signed",
+    }
+}
+
 /// This machine's names and addresses, for the certificate.
 pub fn local_names() -> Vec<String> {
     let mut names = vec!["localhost".to_string(), "127.0.0.1".into(), "::1".into()];
@@ -247,3 +266,18 @@ fn inbound(conn: &Mutex<rustls::ServerConnection>, mut tcp: &TcpStream, plain: &
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn which_certificate_a_browser_gets() {
+        let kind = |host: &str, tls, own| certificate_kind(Some(host), tls, own, |n| n == "box.tail1.ts.net");
+        assert_eq!(kind("box.tail1.ts.net:8080", Some(true), false), "tailscale");
+        assert_eq!(kind("192.168.1.5:8080", Some(true), false), "self-signed");
+        assert_eq!(kind("box.example:8080", Some(true), true), "own");
+        assert_eq!(kind("192.168.1.5:8080", Some(false), false), "none");
+        assert_eq!(kind("[::1]:8080", Some(true), false), "local");
+        assert_eq!(kind("webde.example", None, false), "proxy");
+    }
+}

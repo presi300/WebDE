@@ -35,6 +35,16 @@ impl std::fmt::Display for NoRoute {
 
 impl std::error::Error for NoRoute {}
 
+/// The answer to what the page asks for when it opens and now and then: with
+/// a new login cookie when it's time for one (see access.rs).
+fn json_renewing(stream: &mut Conn, a: &Api, v: &Value) -> Answer {
+    // (http://localhost, where the same browser may come too, has to keep it.)
+    let secure = a.ctx.secure && !is_loopback_host(a.req.header("host"));
+    let set = a.server.access.renew(a.req.header("cookie"), secure);
+    let extra: Vec<(&str, &str)> = set.iter().map(|s| ("Set-Cookie", s.as_str())).collect();
+    respond(stream, "200 OK", "application/json", v.to_string().as_bytes(), &extra)
+}
+
 pub(super) type Answer = Result<(), Box<dyn std::error::Error>>;
 
 pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str, device: &crate::login::access::Device, ctx: &Ctx) -> Result<(), Box<dyn std::error::Error>> {
@@ -43,7 +53,8 @@ pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str
     // script can set (which a cross-site form or image can't send, and a
     // cross-site script can't without CORS approval we never give).
     // Authentication prompts are for our page only, reading included.
-    let private = api.starts_with("auth");
+    let parts: Vec<&str> = api.split('/').filter(|p| !p.is_empty()).collect();
+    let private = parts.first() == Some(&"auth");
     if (!reading || private) && (!web::origin_ok(req.header("origin"), req.header("host")) || req.header("x-webde").is_none()) {
         return json_response(stream, "403 Forbidden", &json!({"error": "forbidden"}));
     }
@@ -69,7 +80,6 @@ pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str
             Err(e) => return json_response(stream, "400 Bad Request", &json!({"error": e})),
         }
     };
-    let parts: Vec<&str> = api.split('/').filter(|p| !p.is_empty()).collect();
     let a = Api { server, req, parts: &parts, body: &body, device, ctx };
     // Each area answers its own routes, or says it has none by that name.
     for route in [account::route, session::route, downloads::route, system::route, remote::route] {

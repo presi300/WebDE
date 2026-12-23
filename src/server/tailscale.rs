@@ -147,6 +147,11 @@ pub struct Tailscale {
 }
 
 impl Tailscale {
+    /// Whether a browser asking for `name` gets Tailscale's certificate.
+    pub fn certified(&self, name: &str) -> bool {
+        self.certs.as_ref().is_some_and(|c| c.has(name))
+    }
+
     pub fn new(certs: Option<Arc<Certs>>, dir: PathBuf) -> Tailscale {
         Tailscale { status: Mutex::default(), certs, dir, cert: Mutex::default(), whois: Arc::default(), seen: Mutex::default(), woken: Default::default(), refused: Mutex::default() }
     }

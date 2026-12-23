@@ -17,7 +17,9 @@ service's calls (`/api/pair`, `/api/auth/drop`) and the server's own pages (`/lo
 ## What a request needs
 
 - **A login cookie** (see [Logging in](../guide/logging-in.md)), but for the
-  [requests without a login](#without-a-login).
+  [requests without a login](#without-a-login). `GET /api/me` and `GET /api/sessions` answer with a
+  new one (`Set-Cookie`) when it's over a day old; the old one works for an hour after the new one
+  is first used, and later logs the device out.
 - **For a request that changes something, and all of `/api/auth/`:** the header `X-WebDE: 1` and a
   same-origin `Origin` (otherwise `403 {error: "forbidden"}`).
 - **On a loopback address:** a loopback host name (against DNS rebinding).
@@ -144,7 +146,7 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 
 | Request | What it does |
 |---|---|
-| `GET /api/networks` | the machine's networks but loopback: `{networks: [{name, addrs, kind}], here, listen}`. `kind`: `tailscale`, `wireguard`, `network`, `virtual`; `here`: the one this request came by (by its Host); `listen`: whether `listen` covers every address |
+| `GET /api/networks` | the machine's networks but loopback: `{networks: [{name, addrs, kind}], here, listen, certificate}`. `kind`: `tailscale`, `wireguard`, `network`, `virtual`; `here`: the one this request came by (by its Host); `listen`: whether `listen` covers every address; `certificate`: what this browser knows the server by: `tailscale`, `own` (`tls_cert`), `self-signed`, `proxy` (a proxy's), `none` (plain HTTP), or `local` (it's on the server) |
 | `GET /api/tailscale` | Tailscale's state (below) |
 | `POST /api/tailscale/allow` | make WebDE's user tailscaled's operator, through pkexec (waits for the password prompt to be answered) |
 | `POST /api/tailscale/login` | start `tailscale login`; `{url}` is Tailscale's login page (`""` when already logged in) |

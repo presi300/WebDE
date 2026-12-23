@@ -55,6 +55,9 @@ pub struct Trust {
     saved: Mutex<Saved>,
     replay: Mutex<ReplayCache>,
     failures: Mutex<u32>,
+    /// When this server started: it doesn't know which tickets were used
+    /// before.
+    started: u64,
 }
 
 fn codes_dir(runtime_dir: &Path) -> PathBuf {
@@ -80,7 +83,7 @@ impl Trust {
         if fresh {
             saved.instance = webde_ticket::random_id();
         }
-        let t = Trust { path, codes: codes_dir(runtime_dir), saved: Mutex::new(saved), replay: Mutex::default(), failures: Mutex::new(0) };
+        let t = Trust { path, codes: codes_dir(runtime_dir), saved: Mutex::new(saved), replay: Mutex::default(), failures: Mutex::new(0), started: now() };
         if fresh {
             t.save(&t.saved.lock().unwrap());
         }
@@ -112,6 +115,9 @@ impl Trust {
         };
         let t = now();
         let msg = webde_ticket::verify(token, &keys, &instance, t).map_err(|e| e.to_string())?;
+        if msg.typ == webde_ticket::Kind::Ticket && msg.iat <= self.started {
+            return Err("this ticket is from before WebDE started".into());
+        }
         if !self.replay.lock().unwrap().first_use(&msg, t) {
             return Err("this ticket was used already".into());
         }
@@ -188,7 +194,8 @@ mod tests {
         let d = std::env::temp_dir().join(format!("webde-trust-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        let trust = Trust::open(&d, &d);
+        let mut trust = Trust::open(&d, &d);
+        trust.started -= 1;
         let s = Signer::generate();
         // A wrong code doesn't pair.
         let code = new_code(&d).unwrap();
@@ -205,7 +212,12 @@ mod tests {
         assert!(trust.verify(&t).is_ok());
         assert!(trust.verify(&t).is_err());
         // Survives a restart, and unpairing ends it.
-        let again = Trust::open(&d, &d);
+        let mut again = Trust::open(&d, &d);
+        // One from before the start may have been used: refused.
+        let before = s.sign(&Message::ticket(&trust.instance(), "anna", "passkey", "d1", "", now(), 300));
+        assert!(again.verify(&before).unwrap_err().contains("before WebDE started"));
+        assert!(again.verify(&s.sign(&Message::drop_device(&trust.instance(), "d1", now()))).is_ok(), "logging out is no risk");
+        again.started -= 60;
         assert_eq!(again.instance(), trust.instance());
         let t = s.sign(&Message::ticket(&trust.instance(), "anna", "passkey", "d1", "", now(), 300));
         assert!(again.unpair(&s.key_id()));

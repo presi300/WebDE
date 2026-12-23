@@ -258,14 +258,10 @@ pub fn read_user(path: &Path) -> Result<Value, String> {
 
 /// Save your choices (only differences, so no nulls).
 pub fn write_user(path: &Path, user: &Value) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     let table = toml::Value::try_from(user).map_err(std::io::Error::other)?;
     let text = toml::to_string_pretty(&table).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("toml.tmp");
-    std::fs::write(&tmp, format!("{HEADER}{text}"))?;
-    std::fs::rename(tmp, path)
+    // (It may have the password's hash in it.)
+    crate::login::access::write_private(path, format!("{HEADER}{text}").as_bytes())
 }
 
 /// Once: a config.toml from an older version held every setting, so none

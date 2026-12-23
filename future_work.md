@@ -30,8 +30,8 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
      - WebDE-auth must only send tickets back to addresses registered for that WebDE (the login page passes `return=<origin>`; never trust it unchecked), and should record the address it paired with.
      - Decided: the one-time-link pairing (device links) stays as an option after WebDE-auth exists (good for kiosk systems and simple setups), not removed; it can be turned off.
    - Follow-ups from the security review (2026-12-09). Verdict: fine on a LAN or VPN, not for the open internet yet. Kiosk-side fixes left out on purpose.
-     - Cookie rotation: renew the device cookie regularly so a stolen copy goes stale, instead of one bearer cookie for a year. Backend only.
-     - Self-signed certificate: a warning in Settings when the certificate isn't trusted, and getting a real one automatically with `tailscale cert` (with 27).
+     - Both done 2026-12-23 (cookie renewal, the certificate warning, and a second review with tests): see done_work.md.
+     - Still open from the second review: someone who copies a cookie and keeps using it from the start isn't noticed (both get the same new cookie; it would take binding the login to the browser's key, WebCrypto, or Device Bound Session Credentials once browsers have them). `cgmath` (Smithay's) and `zvariant`/`zbus_names` are unmaintained. Nobody outside has tested WebDE's security.
 *Reordered 2026-12-10: streaming comes before the rest of the shell work.*
 
 4. **Streaming:** 18 (2 and 17 are done; the bugs pinned for this pass, 10–15, closed 2026-12-17). *Protocols (15) and zero-copy (8) are done.*

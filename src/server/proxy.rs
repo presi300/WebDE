@@ -69,10 +69,6 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "403 Forbidden", "text/plain", b"bad origin", &[]);
     }
-    if req.path.starts_with(web::CONTROL_PATH) {
-        consume(&mut stream, req.head_len)?;
-        return respond(&mut stream, "404 Not Found", "text/plain", b"not found", &[]);
-    }
     let id = match req.path.strip_prefix("/s/") {
         Some(id) => Some(id.trim_end_matches('/').to_string()).filter(|id| sessions::get(&server.dir, id).is_some()),
         None => default_session(server).ok(),

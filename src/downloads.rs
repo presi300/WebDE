@@ -107,7 +107,8 @@ fn local_files(uri_list: &[u8]) -> Vec<PathBuf> {
         .filter_map(|line| line.trim().strip_prefix("file://"))
         // (A host name may come before the path; ours, as it's an app here.)
         .filter_map(|rest| rest.find('/').map(|i| PathBuf::from(std::ffi::OsString::from_vec(percent_bytes(&rest[i..])))))
-        .filter(|p| p.exists())
+        // (Not a pipe or device: reading one may never end.)
+        .filter(|p| p.is_file() || p.is_dir())
         .collect()
 }
 
@@ -130,6 +131,7 @@ mod tests {
         assert_eq!(take(&dir, id), None);
         assert_eq!(take(&dir, "../../etc/passwd"), None);
         assert!(offers.offer(b"https://example.org/\r\n").is_none(), "links aren't files");
+        assert!(offers.offer(b"file:///dev/zero\r\n").is_none(), "nor are devices");
 
         // Only the latest are kept, and none past its time.
         let ids: Vec<String> = (0..=OFFERS_KEPT).map(|_| offers.offer(list.as_bytes()).unwrap()["id"].as_str().unwrap().into()).collect();

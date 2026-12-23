@@ -23,9 +23,17 @@
 //! changed since it last unlocked. A locked device stays paired; the
 //! password unlocks it. Logins through a login service don't lock (it
 //! renews them itself).
+//!
+//! A cookie is renewed about once a day, while the browser is in use
+//! (`renew`), so that a copy of one is worth nothing soon. The new one
+//! counts once the browser uses it; the old one still works for an hour
+//! after that (requests on their way, an answer that was lost). Used later
+//! than that, it's a copy: the device is logged out. (A copy that's kept in
+//! use all along isn't noticed: it's renewed like the browser's own.)
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::net::IpAddr;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -39,10 +47,16 @@ use crate::server::parse::cookie;
 pub const LINK_TTL: Duration = Duration::from_secs(600);
 /// How long a browser stays logged in without being used.
 const COOKIE_DAYS: u64 = 365;
-/// Failed logins allowed per `FAILURE_WINDOW` (all together; a link can't
-/// be guessed, this only keeps the log quiet).
+/// How old a cookie gets before it's renewed (seconds), and how long the
+/// one before still works.
+const RENEW_AFTER: u64 = 86400;
+const OLD_COOKIE_GRACE: u64 = 3600;
+/// Failed logins allowed per `FAILURE_WINDOW`, for each address (together,
+/// anyone could keep everyone else from logging in).
 const MAX_FAILURES: u32 = 30;
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
+/// Addresses with failed logins remembered at most.
+const MAX_FAILING: usize = 4096;
 /// Wrong passwords before a device is unpaired (not the kiosk: it waits).
 pub const MAX_UNLOCK_FAILURES: u32 = 5;
 /// The shortest and longest lock time a device can have (seconds).
@@ -77,6 +91,23 @@ pub struct Device {
     pub kind: Kind,
     /// SHA-256 of the cookie, hex.
     hash: String,
+    /// When it got this cookie (0: before cookies were renewed).
+    #[serde(default)]
+    issued: u64,
+    /// While a new cookie is offered: its hash, and what it's made with
+    /// from this one (`next_cookie`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    next: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    salt: String,
+    /// The cookie before this one: its hash, what this one was made with
+    /// from it, and until when it still works.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    old: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    old_salt: String,
+    #[serde(default)]
+    old_until: u64,
     pub created: u64,
     pub last_seen: u64,
     /// The browser it logged in with (User-Agent, shortened).
@@ -139,6 +170,12 @@ pub enum State {
 }
 
 impl Device {
+    /// The login has ended by itself: unused for a year, or a login
+    /// service's that wasn't renewed there.
+    pub fn expired(&self, now: u64) -> bool {
+        now > self.last_seen + COOKIE_DAYS * 86400 || (self.expires != 0 && now > self.expires)
+    }
+
     /// Its lock time (seconds).
     pub fn lock_secs(&self, lock: &Lock) -> u64 {
         match (self.lock_after, self.kind) {
@@ -181,13 +218,27 @@ struct Link {
     lock_after: u64,
 }
 
+/// Where a login comes from, for counting failed ones: an address, or this
+/// machine itself (`None`; not a proxy on it).
+type Source = Option<IpAddr>;
+
+/// The address to count: one IPv6 network is one source (a host has as
+/// many addresses in it as it likes).
+fn source(addr: Source) -> Source {
+    addr.map(|a| match a.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) >> 64 << 64).into()),
+        v4 => v4,
+    })
+}
+
 pub struct Access {
     path: PathBuf,
     links: PathBuf,
     devices: Mutex<Vec<Device>>,
     /// Last saved `last_seen` per device (saved at most every few minutes).
     saved_seen: Mutex<HashMap<String, u64>>,
-    failures: Mutex<(Instant, u32)>,
+    /// Failed logins by where they came from (see `Source`).
+    failures: Mutex<HashMap<Source, (Instant, u32)>>,
     /// The cookie's name (the port in it: cookies don't tell ports apart,
     /// and two WebDEs on one machine are separate logins). Over HTTPS it
     /// has the `__Host-` prefix (see `cookie_name`).
@@ -213,6 +264,14 @@ pub fn sha256(s: &str) -> String {
     hex(ring::digest::digest(&ring::digest::SHA256, s.as_bytes()).as_ref())
 }
 
+/// The cookie that follows `cookie`. Made from it, so that every request
+/// (tabs asking at once, or again after a lost answer) is given the same
+/// one, though neither is kept.
+fn next_cookie(cookie: &str, salt: &str) -> String {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, salt.as_bytes());
+    hex(ring::hmac::sign(&key, cookie.as_bytes()).as_ref())
+}
+
 /// A secret is 64 hex digits; anything else is refused before hashing
 /// (and can't name a file outside the links folder).
 fn well_formed(token: &str) -> bool {
@@ -223,7 +282,8 @@ fn well_formed(token: &str) -> bool {
 /// another.
 const CODE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 /// Its length: 31^12, about 2^59 codes. Guessing is held to
-/// `MAX_FAILURES` a minute, about 300 tries in a code's 10 minutes.
+/// `MAX_FAILURES` a minute from each address, about 300 tries in a code's
+/// 10 minutes: hopeless from a million addresses too.
 const CODE_LEN: usize = 12;
 
 fn new_code() -> String {
@@ -337,45 +397,51 @@ impl Access {
             links: links_dir(runtime_dir),
             devices: Mutex::new(devices),
             saved_seen: Mutex::new(saved_seen),
-            failures: Mutex::new((Instant::now(), 0)),
+            failures: Mutex::default(),
             cookie: format!("webde_{port}"),
         }
     }
 
-    fn save(&self, devices: &[Device]) {
+    /// False (and logged) if it couldn't be saved.
+    fn save(&self, devices: &[Device]) -> bool {
         let data = serde_json::to_vec_pretty(devices).unwrap_or_default();
-        if let Err(e) = write_private(&self.path, &data) {
+        let saved = write_private(&self.path, &data);
+        if let Err(e) = &saved {
             tracing::error!("can't save {}: {e}", self.path.display());
         }
+        saved.is_ok()
     }
 
-    /// Count a failed login; false once there have been too many this minute.
-    fn failed(&self) -> bool {
-        let mut f = self.failures.lock().unwrap();
-        if f.0.elapsed() > FAILURE_WINDOW {
-            *f = (Instant::now(), 0);
+    /// Count a failed login.
+    fn failed(&self, from: Source) {
+        let mut all = self.failures.lock().unwrap();
+        all.retain(|_, f| f.0.elapsed() <= FAILURE_WINDOW);
+        if all.len() >= MAX_FAILING {
+            all.clear();
         }
+        let f = all.entry(source(from)).or_insert((Instant::now(), 0));
         f.1 += 1;
         if f.1 == MAX_FAILURES + 1 {
-            tracing::warn!("many failed logins this minute; refusing more for now");
+            let who = from.map_or("this machine".into(), |a| a.to_canonical().to_string());
+            tracing::warn!("many failed logins this minute from {who}; refusing more for now");
         }
-        f.1 <= MAX_FAILURES
     }
 
-    fn too_many_failures(&self) -> bool {
-        let f = self.failures.lock().unwrap();
-        f.0.elapsed() <= FAILURE_WINDOW && f.1 > MAX_FAILURES
+    fn too_many_failures(&self, from: Source) -> bool {
+        self.failures.lock().unwrap().get(&source(from)).is_some_and(|f| f.0.elapsed() <= FAILURE_WINDOW && f.1 > MAX_FAILURES)
     }
 
     /// Use a login link. Returns the new cookie's value and the device.
     /// `epoch`: the password's (a new device starts unlocked, except the
-    /// kiosk). `lock_after`: its own lock time, if any (the hand-off).
-    pub fn redeem(&self, token: &str, local: bool, device_links: bool, user_agent: &str, epoch: u64) -> Result<(String, Device), &'static str> {
-        if self.too_many_failures() {
+    /// kiosk). `from`: the address asking, `None` for a local request (a
+    /// link for this machine works only for those).
+    pub fn redeem(&self, token: &str, from: Option<IpAddr>, device_links: bool, user_agent: &str, epoch: u64) -> Result<(String, Device), &'static str> {
+        let local = from.is_none();
+        if self.too_many_failures(from) {
             return Err("Too many failed logins. Try again in a minute.");
         }
         let fail = |msg| {
-            self.failed();
+            self.failed(from);
             Err(msg)
         };
         let Some(token) = normalize(token) else { return fail("This login link or code is not valid.") };
@@ -408,6 +474,7 @@ impl Access {
             name,
             kind: link.kind,
             hash: sha256(&cookie),
+            issued: t,
             created: t,
             last_seen: t,
             active: t,
@@ -431,22 +498,32 @@ impl Access {
     /// Using an unlocked device keeps it unlocked (not the kiosk: input
     /// does, see `touch`).
     pub fn check(&self, cookie_header: Option<&str>, local: bool, lock: &Lock) -> Option<(Device, State)> {
-        let header = cookie_header?;
-        // The older name, without the prefix, is still accepted: browsers
-        // that logged in over HTTPS before it existed stay logged in.
-        let value = cookie(header, &self.cookie_name(true)).or_else(|| cookie(header, &self.cookie))?;
-        if !well_formed(value) {
-            return None;
-        }
-        let hash = sha256(value);
+        let hash = sha256(self.presented(cookie_header?)?.1);
         let mut devices = self.devices.lock().unwrap();
-        let d = devices.iter_mut().find(|d| d.hash == hash)?;
+        let i = devices.iter().position(|d| d.hash == hash || d.next == hash || d.old == hash)?;
+        let d = &mut devices[i];
         if d.kind.local_only() && !local {
             return None;
         }
         let t = now();
-        if t > d.last_seen + COOKIE_DAYS * 86400 || (d.expires != 0 && t > d.expires) {
+        if d.expired(t) {
             return None;
+        }
+        if d.old == hash && t > d.old_until {
+            // The browser has had its new one for long: this is a copy, or
+            // the browser's own and the new one went to someone else.
+            tracing::warn!("{} used an old cookie, which may be a stolen copy: logged out", d.name);
+            devices.remove(i);
+            self.save(&devices);
+            return None;
+        }
+        // The new cookie has arrived.
+        let renewed = d.next == hash;
+        if renewed {
+            d.old = std::mem::replace(&mut d.hash, std::mem::take(&mut d.next));
+            d.old_salt = std::mem::take(&mut d.salt);
+            d.old_until = t + OLD_COOKIE_GRACE;
+            d.issued = t;
         }
         let state = d.state(lock, t);
         d.last_seen = t;
@@ -456,11 +533,54 @@ impl Access {
         let d = d.clone();
         // Keep last_seen on disk, but don't write on every request.
         let mut saved = self.saved_seen.lock().unwrap();
-        if saved.get(&d.id).is_none_or(|s| t > s + 300) {
+        if renewed || saved.get(&d.id).is_none_or(|s| t > s + 300) {
             saved.insert(d.id.clone(), t);
             self.save(&devices);
         }
         Some((d, state))
+    }
+
+    /// The login cookie in a Cookie header: whether it's by its `__Host-`
+    /// name, and its value.
+    fn presented<'a>(&self, header: &'a str) -> Option<(bool, &'a str)> {
+        // The older name, without the prefix, is still accepted: browsers
+        // that logged in over HTTPS before it existed stay logged in.
+        let found = cookie(header, &self.cookie_name(true)).map(|v| (true, v)).or_else(|| cookie(header, &self.cookie).map(|v| (false, v)))?;
+        well_formed(found.1).then_some(found)
+    }
+
+    /// The Set-Cookie header with a new cookie for a request that `check`
+    /// let in, if it's time for one (see the module docs). `secure`: it's
+    /// only for HTTPS from now on.
+    pub fn renew(&self, cookie_header: Option<&str>, secure: bool) -> Option<String> {
+        let (prefixed, value) = self.presented(cookie_header?)?;
+        let hash = sha256(value);
+        let mut devices = self.devices.lock().unwrap();
+        let i = devices.iter().position(|d| d.hash == hash || d.old == hash)?;
+        let d = &mut devices[i];
+        let new = if d.old == hash {
+            // It has the new one, but this came without: a request sent
+            // before, or a browser that ended before keeping it.
+            next_cookie(value, &d.old_salt)
+        } else if !d.next.is_empty() {
+            next_cookie(value, &d.salt)
+        } else if now() > d.issued + RENEW_AFTER {
+            let salt = random_hex(32);
+            let new = next_cookie(value, &salt);
+            d.next = sha256(&new);
+            d.salt = salt;
+            // Only one that's still known after a restart.
+            if !self.save(&devices) {
+                devices[i].next.clear();
+                devices[i].salt.clear();
+                return None;
+            }
+            new
+        } else {
+            return None;
+        };
+        // By the name it came with, or the browser would send both.
+        Some(self.cookie_header(&self.cookie_name(prefixed), &new, prefixed || secure))
     }
 
     /// Change one device, saving at once.
@@ -547,6 +667,7 @@ impl Access {
             name,
             kind: Kind::Ticket,
             hash: sha256(&cookie),
+            issued: t,
             created: t,
             last_seen: t,
             browser,
@@ -616,9 +737,12 @@ impl Access {
 
     /// The Set-Cookie header for a new login.
     pub fn set_cookie(&self, value: &str, secure: bool) -> String {
+        self.cookie_header(&self.cookie_name(secure), value, secure)
+    }
+
+    fn cookie_header(&self, name: &str, value: &str, secure: bool) -> String {
         format!(
-            "{}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}",
-            self.cookie_name(secure),
+            "{name}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}",
             COOKIE_DAYS * 86400,
             if secure { "; Secure" } else { "" }
         )
@@ -643,6 +767,8 @@ pub fn qr_svg(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// Another device's address.
+    const AWAY: Option<IpAddr> = Some(IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 7)));
     const LOCK: Lock = Lock { epoch: 1, has_password: true, device_secs: 86400, kiosk_secs: 600 };
 
     #[test]
@@ -652,9 +778,9 @@ mod tests {
         let t = new_link(&d, "Phone", Kind::Device).unwrap();
         assert!(t.len() == CODE_LEN && t.bytes().all(|b| CODE_ALPHABET.contains(&b)));
         let typed = show_code(&t).to_lowercase().replace('-', " - ");
-        assert!(a.redeem(&typed, false, true, "", 1).is_ok(), "any case, dashes and spaces");
-        assert!(a.redeem(&t, false, true, "", 1).is_err(), "once");
-        assert!(a.redeem("K7QM-4XPA-9TZ0", false, true, "", 1).is_err(), "not a code: 0 isn't in it");
+        assert!(a.redeem(&typed, AWAY, true, "", 1).is_ok(), "any case, dashes and spaces");
+        assert!(a.redeem(&t, AWAY, true, "", 1).is_err(), "once");
+        assert!(a.redeem("K7QM-4XPA-9TZ0", AWAY, true, "", 1).is_err(), "not a code: 0 isn't in it");
         assert!(well_formed(&new_link(&d, "", Kind::Local).unwrap()), "the machine's own links stay long");
     }
 
@@ -663,7 +789,7 @@ mod tests {
         let d = temp("lock");
         let a = Access::open(&d, &d, 4);
         let t = new_link(&d, "Phone", Kind::Device).unwrap();
-        let (cookie, dev) = a.redeem(&t, false, true, "", 1).unwrap();
+        let (cookie, dev) = a.redeem(&t, AWAY, true, "", 1).unwrap();
         let header = format!("webde_4={cookie}");
         assert_eq!(a.check(Some(&header), false, &LOCK).unwrap().1, State::Ok);
         // No password yet: set one first.
@@ -685,7 +811,7 @@ mod tests {
         assert_eq!(a.get(&dev.id).unwrap().lock_after, MIN_LOCK);
         // The kiosk starts locked, and waits after wrong passwords.
         let t = new_link(&d, "", Kind::Kiosk).unwrap();
-        let (_, k) = a.redeem(&t, true, true, "", 2).unwrap();
+        let (_, k) = a.redeem(&t, None, true, "", 2).unwrap();
         assert_eq!(k.state(&changed, now()), State::Locked);
         for _ in 0..4 {
             a.unlock_failed(&k.id);
@@ -708,9 +834,9 @@ mod tests {
         let d = temp("once");
         let a = Access::open(&d, &d, 1);
         let t = new_link(&d, "Phone", Kind::Device).unwrap();
-        let (cookie, dev) = a.redeem(&t, false, true, "Mozilla/5.0 (iPhone) Safari/1", 1).unwrap();
+        let (cookie, dev) = a.redeem(&t, AWAY, true, "Mozilla/5.0 (iPhone) Safari/1", 1).unwrap();
         assert_eq!(dev.name, "Phone");
-        assert!(a.redeem(&t, false, true, "", 1).is_err());
+        assert!(a.redeem(&t, AWAY, true, "", 1).is_err());
         let header = format!("other=1; webde_1={cookie}");
         assert_eq!(a.check(Some(&header), false, &LOCK).unwrap().0.id, dev.id);
         assert!(a.check(Some("webde_1=00"), false, &LOCK).is_none());
@@ -726,15 +852,15 @@ mod tests {
         let d = temp("local");
         let a = Access::open(&d, &d, 2);
         let t = new_link(&d, "", Kind::Local).unwrap();
-        assert!(a.redeem(&t, false, true, "", 1).is_err());
+        assert!(a.redeem(&t, AWAY, true, "", 1).is_err());
         let t = new_link(&d, "", Kind::Kiosk).unwrap();
-        let (cookie, _) = a.redeem(&t, true, true, "", 1).unwrap();
+        let (cookie, _) = a.redeem(&t, None, true, "", 1).unwrap();
         let header = format!("webde_2={cookie}");
         assert!(a.check(Some(&header), true, &LOCK).is_some());
         assert!(a.check(Some(&header), false, &LOCK).is_none());
         // A second kiosk login replaces the first.
         let t = new_link(&d, "", Kind::Kiosk).unwrap();
-        a.redeem(&t, true, true, "", 1).unwrap();
+        a.redeem(&t, None, true, "", 1).unwrap();
         assert!(a.check(Some(&header), true, &LOCK).is_none());
     }
 
@@ -742,8 +868,71 @@ mod tests {
     fn bad_tokens() {
         let d = temp("bad");
         let a = Access::open(&d, &d, 3);
-        assert!(a.redeem("../../etc/passwd", true, true, "", 1).is_err());
-        assert!(a.redeem(&"0".repeat(64), true, true, "", 1).is_err());
+        assert!(a.redeem("../../etc/passwd", None, true, "", 1).is_err());
+        assert!(a.redeem(&"0".repeat(64), None, true, "", 1).is_err());
         assert_eq!(browser_name("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"), "Firefox on Linux");
+    }
+
+    #[test]
+    fn failed_logins_count_by_address() {
+        let d = temp("failures");
+        let a = Access::open(&d, &d, 5);
+        let v6 = |last: u16| Some(IpAddr::V6(std::net::Ipv6Addr::new(0x2001, 0xdb8, 1, 2, 0, 0, 0, last)));
+        for n in 0..=MAX_FAILURES {
+            assert!(!a.too_many_failures(v6(1)));
+            a.failed(v6(n as u16));
+        }
+        assert!(a.too_many_failures(v6(999)), "one network is one source");
+        assert!(!a.too_many_failures(AWAY) && !a.too_many_failures(None), "others aren't held up");
+        assert_eq!(source(Some("::ffff:192.0.2.7".parse().unwrap())), AWAY);
+    }
+
+    #[test]
+    fn cookies_are_renewed() {
+        let d = temp("renew");
+        let a = Access::open(&d, &d, 6);
+        let (first, dev) = a.redeem(&new_link(&d, "Phone", Kind::Device).unwrap(), AWAY, true, "", 1).unwrap();
+        let header = |c: &str| format!("webde_6={c}");
+        let ok = |a: &Access, c: &str| a.check(Some(&header(c)), false, &LOCK).is_some();
+        let renew = |a: &Access, c: &str| a.renew(Some(&header(c)), false).map(|h| cookie(&h, "webde_6").unwrap().to_string());
+        assert!(renew(&a, &first).is_none(), "it's new");
+        a.update(&dev.id, |d| d.issued -= RENEW_AFTER + 1);
+        let second = renew(&a, &first).unwrap();
+        assert!(second != first && well_formed(&second));
+        // Not used yet: the first one is still the one, and gets the same.
+        let a = Access::open(&d, &d, 6);
+        assert!(ok(&a, &first) && renew(&a, &first).as_ref() == Some(&second));
+        assert!(ok(&a, &second) && ok(&a, &first), "both, for a while");
+        assert_eq!(renew(&a, &first).as_ref(), Some(&second));
+        assert!(renew(&a, &second).is_none());
+        let kept = std::fs::read_to_string(d.join("devices.json")).unwrap();
+        assert!(!kept.contains(&first) && !kept.contains(&second), "only hashes are kept");
+        // Later the first one is a copy: it ends the login.
+        a.update(&dev.id, |d| d.old_until = 1);
+        assert!(ok(&a, &second) && !ok(&a, &first) && !ok(&a, &second));
+        // An empty hash (no cookie before or after this one) matches none.
+        assert!(a.check(Some("webde_6="), false, &LOCK).is_none());
+    }
+
+    #[test]
+    fn a_cookie_that_cant_be_saved_isnt_given() {
+        let d = temp("unsaved");
+        let a = Access::open(&d.join("config"), &d, 7);
+        let (first, dev) = a.redeem(&new_link(&d, "", Kind::Local).unwrap(), None, true, "", 1).unwrap();
+        a.update(&dev.id, |d| d.issued = 0);
+        // (A file where its folder was: it can't be written, as root either.)
+        std::fs::remove_dir_all(d.join("config")).unwrap();
+        std::fs::write(d.join("config"), "").unwrap();
+        let header = format!("webde_7={first}");
+        assert!(a.renew(Some(&header), false).is_none());
+        assert!(a.check(Some(&header), true, &LOCK).is_some());
+    }
+
+    #[test]
+    fn a_login_services_login_ends() {
+        let d = Device { kind: Kind::Ticket, last_seen: 1000, expires: 2000, ..Default::default() };
+        assert!(!d.expired(2000) && d.expired(2001));
+        let d = Device { last_seen: 1000, ..Default::default() };
+        assert!(!d.expired(2001) && d.expired(1001 + COOKIE_DAYS * 86400));
     }
 }
