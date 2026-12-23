@@ -53,6 +53,11 @@ settle. `--check-damage` also compares each frame the GPU draws with what the CP
 session's log (at `debug`) says how many of a window's frames were read back and how many the GPU
 composed.
 
+FFmpeg gives the GPU's encoders another bitrate only with a full picture (a keyframe), which for a
+big, detailed window can be a second's worth of data. So the bitrate follows the connection only when
+it has been well off for a while (2 s to lower it, 5 s to raise it, 20 s after it was lowered), and
+only if the video uses what it has, or sends more than it should. x264 changes it as it runs.
+
 ## Quality
 
 `stream.quality` says how much video may use, if the link has it:

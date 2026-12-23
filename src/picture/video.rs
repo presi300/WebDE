@@ -93,6 +93,12 @@ pub fn init_logging() {
     unsafe { ff::av_log_set_level(ff::AV_LOG_ERROR as i32) };
 }
 
+fn set_kbps(c: &mut ff::AVCodecContext, kbps: u32) {
+    c.bit_rate = kbps as i64 * 1000;
+    c.rc_max_rate = kbps as i64 * 1500;
+    c.rc_buffer_size = (kbps as i32).saturating_mul(500);
+}
+
 impl Encoder {
     /// `render_node` is used for VAAPI. Sizes are rounded up to even.
     /// `src`: the frames' size; `size`: the video's (smaller when scaling
@@ -139,9 +145,7 @@ impl Encoder {
             c.framerate = ff::AVRational { num: fps as i32, den: 1 };
             c.gop_size = i32::MAX; // keyframes on demand only
             c.max_b_frames = 0;
-            c.bit_rate = kbps as i64 * 1000;
-            c.rc_max_rate = kbps as i64 * 1500;
-            c.rc_buffer_size = (kbps as i32).saturating_mul(500);
+            set_kbps(c, kbps);
             c.color_range = ff::AVColorRange::AVCOL_RANGE_MPEG;
             c.colorspace = MATRIX;
             c.color_primaries = ff::AVColorPrimaries::AVCOL_PRI_BT709;
@@ -229,6 +233,19 @@ impl Encoder {
             e.pkt = ff::av_packet_alloc();
         }
         Ok(e)
+    }
+
+    /// Whether it takes another bitrate while it runs. (FFmpeg gives VAAPI's
+    /// encoders theirs with keyframes only, always the first one.)
+    pub fn can_change_kbps(&self) -> bool {
+        self.kind == Kind::X264
+    }
+
+    /// Another bitrate from the next frame on, if it `can_change_kbps`.
+    pub fn change_kbps(&mut self, kbps: u32) {
+        self.kbps = kbps;
+        // SAFETY: the context is open, and only used from this thread.
+        set_kbps(unsafe { &mut *self.ctx }, kbps);
     }
 
     /// Encode one RGBA frame (`stride` bytes per row, at least the
@@ -549,6 +566,30 @@ mod tests {
             ff::avcodec_free_context(&mut ctx);
             out
         }
+    }
+
+    #[test]
+    fn x264_takes_another_bitrate_as_it_runs() {
+        let (w, h) = (640, 480);
+        let mut e = Encoder::new(Kind::X264, false, (w, h), (w, h), 60, 8000, "").unwrap();
+        // Noise: it takes all it may.
+        let mut seed = 1u32;
+        let mut second = |e: &mut Encoder, from: i64| {
+            let mut bytes = 0;
+            for n in from..from + 60 {
+                let px: Vec<u8> = (0..w * h * 4).map(|_| { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 }).collect();
+                let (data, key) = e.encode(&px, w, h, w as usize * 4, n * 16, n == 0).unwrap();
+                assert_eq!(key, n == 0, "no keyframe but the first");
+                bytes += data.len();
+            }
+            bytes
+        };
+        second(&mut e, 0);
+        let before = second(&mut e, 60);
+        e.change_kbps(2000);
+        second(&mut e, 120); // it settles
+        let after = second(&mut e, 180);
+        assert!(after * 2 < before, "{before} bytes a second, then {after}");
     }
 
     #[test]

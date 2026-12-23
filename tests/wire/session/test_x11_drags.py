@@ -150,10 +150,10 @@ def test_a_file_of_the_devices_dropped_on_an_x11_app(page, webde):
     for step in range(4):
         page.send({"t": "motion", "id": probe.id, "x": x + step, "y": y, "dx": 0, "dy": 0})
         page.pump(0.05)
-    page.send({"t": "drop_begin", "files": [{"name": "a drop.txt"}], "text": None, "uris": None})
+    page.send({"t": "drop_begin", "files": [{"name": "an x11 drop.txt"}], "text": None, "uris": None})
     page.send(b"\x03" + (0).to_bytes(4, "little") + b"dropped text")
     page.send({"t": "drop_end"})
     line = probe.wait_log(lambda line: line.startswith("dropped"), 5, "the file to reach the app")
-    assert line.endswith("a%20drop.txt")
+    assert line.endswith("an%20x11%20drop.txt")
     with open(line.removeprefix("dropped file://").replace("%20", " "), "rb") as f:
         assert f.read() == b"dropped text"

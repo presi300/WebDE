@@ -329,6 +329,7 @@ In `src/picture/`:
 | `net.rs` | what the connection can carry: bandwidth, latency, congestion |
 | `lossy.rs` | which parts of a window the page has only roughly, to be sent exactly once they hold still |
 | `shape.rs` | the see-through parts of windows sent as video, which go as a picture of their own |
+| `bitrate.rs` | when a window's video gets another bitrate, which costs the GPU's encoders a keyframe |
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 through FFmpeg |

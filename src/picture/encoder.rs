@@ -10,13 +10,10 @@ use smithay::reexports::calloop::channel::Sender as LoopSender;
 use tungstenite::Message;
 
 use crate::config::VideoEncoder;
+use crate::picture::bitrate::{Bitrate, worth_it_free};
 use crate::picture::frame::Shot;
 use crate::picture::pixels::{Image, unpremultiply};
 use crate::picture::video;
-
-/// A video stream is reopened for a new bit rate at most this often
-/// (reopening costs a key frame).
-const REOPEN_AFTER: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -208,7 +205,7 @@ fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, Strin
 /// The encoder thread of one window.
 pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
     let mut enc: Option<video::Encoder> = None;
-    let mut opened: Option<Instant> = None;
+    let mut bitrate: Option<Bitrate> = None;
     while let Ok(job) = jobs.recv() {
         for m in job.pre {
             let _ = job.out.send(m);
@@ -230,22 +227,25 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 let (w, h) = img.size();
                 let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
-                // A new size needs a new encoder (and so a keyframe); so
-                // does a new bitrate, but that costs a keyframe, so only for
-                // big lasting changes. (Smaller swings sort themselves out:
-                // a saturated link lowers the frame rate, and the encoder
-                // spends its bits per frame.)
-                let ratio = enc.as_ref().map_or(1.0, |e| kbps as f64 / e.kbps as f64);
-                // (Upwards from 1.4×: the quality tiers are about 1.5–2×
-                // apart, and a stream that started while the link estimate
-                // was still low must catch up.)
-                let rate_change = !(0.6..1.4).contains(&ratio) && opened.is_none_or(|t: Instant| t.elapsed() > REOPEN_AFTER);
+                // A new size needs a new encoder (and so a keyframe). So
+                // does a new bitrate, unless the encoder can change it.
+                let changed = match (enc.as_mut(), bitrate.as_mut()) {
+                    (Some(e), _) if e.can_change_kbps() => {
+                        if worth_it_free(e.kbps, kbps) {
+                            e.change_kbps(kbps);
+                        }
+                        None
+                    }
+                    (Some(_), Some(b)) => b.change(kbps, key, t0),
+                    _ => None,
+                };
+                let kbps = changed.unwrap_or(kbps);
                 // A new codec too (only the GPU encodes HEVC: x264 stays).
                 let hevc = hevc && !HEVC_BROKEN.load(Ordering::Relaxed);
                 let other_codec = |e: &video::Encoder| e.hevc != hevc && (e.kind == video::Kind::Vaapi || !hevc);
-                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || rate_change;
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some();
                 if reopen {
-                    opened = Some(Instant::now());
+                    bitrate = Some(Bitrate::new(kbps, fps, bitrate.as_ref(), t0));
                     enc = None;
                     for &kind in video::candidates(encoder) {
                         if broken(kind).load(Ordering::Relaxed) {
@@ -277,6 +277,9 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 let codec = if enc.as_ref().is_some_and(|e| e.hevc) { Codec::Hevc } else { Codec::H264 };
                 match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
                     Some(Ok((au, is_key))) => {
+                        if let Some(b) = &mut bitrate {
+                            b.sent(au.len());
+                        }
                         let part = |codec, at, data: &[u8]| {
                             let mut m = frame_msg(job.id, job.seq, job.buf_w, job.buf_h, codec, false, at, data);
                             m[FLAGS_AT] |= FLAG_SHAPE;
