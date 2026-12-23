@@ -869,6 +869,13 @@ impl State {
     pub fn let_go_on_x11(&mut self) {
         if let Some(held) = self.xdnd.as_mut().and_then(|b| b.to.as_mut()).and_then(|t| t.held.take()) {
             self.release_held(held);
+            // The pointer has moved on since, with only WebDE knowing. (A
+            // click would go to no window, and be lost.)
+            let focus = self.pointer.focus.clone().filter(|(surface, _)| surface.is_alive());
+            let (serial, time) = (SERIAL_COUNTER.next_serial(), self.time());
+            let ptr = self.seat.get_pointer().unwrap();
+            ptr.motion(self, focus, &MotionEvent { location: self.pointer.loc, serial, time });
+            ptr.frame(self);
         }
     }
 

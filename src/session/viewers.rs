@@ -113,9 +113,9 @@ impl Viewer {
 /// the page at 2924x1830, the browser went full screen (2940x1846), and
 /// Alt+Tab, where the game puts the old size back, was its end. With
 /// multiples of 16 it always fits: up to 10922 pixels at 96 DPI, 5461 at
-/// 192. (Not needed once Proton has Wine's `make_ratio`.) Windows still get
-/// the page's exact size, and X11 the exact screen: X takes no input outside
-/// it.
+/// 192. The sizes Proton offers games fit as well. (Not needed once Proton
+/// has Wine's `make_ratio`.) Windows still get the page's exact size, and X11
+/// the exact screen: X takes no input outside it.
 pub const SCREEN_STEP: i32 = 16;
 
 /// A window in a tab of its own.

@@ -55,6 +55,7 @@ Commands:
   entry TEXT         a window ("entry") with a text field, TEXT in it and the
                      caret at its end; logs "text <all of it>" when it
                      changes (a "|" where the caret is)
+  hang SECONDS       does nothing at all for so long, as a busy app
   title TEXT         changes the window's title
   quit
 
@@ -69,6 +70,7 @@ begin" / "touch end".
 
 import os
 import sys
+import time
 
 import gi
 
@@ -445,6 +447,8 @@ def run(line):
         win.present()
     elif cmd == "entry":
         entry(line.rstrip("\n").partition(" ")[2])
+    elif cmd == "hang":
+        time.sleep(float(arg))
     elif cmd == "files":
         files(arg.split())
     elif cmd in COMMANDS:

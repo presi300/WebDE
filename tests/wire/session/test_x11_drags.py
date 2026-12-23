@@ -101,6 +101,27 @@ def test_a_drag_let_go_over_nothing(page, apps, kinds):
     target.wait_log("button 1", 5, "a click", since)
 
 
+@pytest.mark.parametrize("by", ["mouse", "finger"])
+def test_going_on_before_an_x11_app_has_taken_a_drop(page, apps, by):
+    """An app that's slow to answer has the drop for a while. A click or tap
+    elsewhere meanwhile isn't lost."""
+    source, target = apps("wayland", "x11")
+    drag = Drag(page, source, by)
+    drag.over(target)
+    target.do("hang 3")
+    page.pump(0.3)
+    drag.let_go()
+    since = source.mark()
+    x, y = Probe.BODY
+    if by == "mouse":
+        page.click(source.id, source.BODY, LEFT)
+        source.wait_log("button 1", 2, "the click", since)
+    else:
+        page.send({"t": "touch", "kind": "down", "id": source.id, "slot": 0, "x": x, "y": y})
+        page.send({"t": "touch", "kind": "up", "slot": 0})
+        source.wait_log("touch begin", 2, "the tap", since)
+
+
 def test_a_drag_past_other_windows(page, apps):
     """From an X11 app over Wayland and X11 ones by turns: the last gets it."""
     source, wayland, x11 = apps("x11", "wayland", "x11")

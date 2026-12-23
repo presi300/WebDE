@@ -605,6 +605,8 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             let slot = TouchSlot::from(Some(slot));
             match kind {
                 TouchKind::Down => {
+                    // (As with a button: the user goes on.)
+                    state.let_go_on_x11();
                     let Some(w) = state.win(id) else { return };
                     let focus = surface_at(w.surface(), x, y);
                     t.down(state, focus, &touch::DownEvent { slot, location, serial, time });
