@@ -13,4 +13,4 @@
 
 /* Takes the keyboard while an app window is focused (so the browser sends
    real paste events and input methods compose here); never seen. */
-#keysink { position: fixed; left: -1000px; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; }
+#keysink { position: fixed; left: -1000px; top: 0; width: 1px; height: 1px; overflow: hidden; white-space: pre; opacity: 0; border: 0; padding: 0; resize: none; }

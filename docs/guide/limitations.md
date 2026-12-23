@@ -13,9 +13,9 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - macOS and the browser keep some shortcuts: Cmd+Q, Cmd+Tab, Cmd+Space, and Cmd+W/T/N outside full
   screen (Chromium-based browsers hand over more in full screen).
 - Pointer lock: the browser grants it only after a click in the window, and Esc always releases it;
-  the game gets the pointer back on the next click.
-- IME: the app's surrounding text isn't given to the browser's input method, so reconversion and
-  context-aware suggestions don't work.
+  the game gets the pointer back on the next click or key press.
+- IME: in apps that don't say what text is around their caret (X11 apps, terminals), the browser's
+  input method can't correct words that are there already or go by them.
 
 ## Sessions and windows
 

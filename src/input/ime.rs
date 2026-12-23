@@ -8,6 +8,12 @@
 //! in the right spot) and sends the preedit and committed text, which go to
 //! the app as text-input events.
 //!
+//! The textarea holds the text around the app's caret, if the app says it
+//! (`set_surrounding_text`), so an input method can go by it and change words
+//! that are there already: phone keyboards correct and complete them, others
+//! convert them again. What goes away that way is deleted in the app
+//! (`delete_surrounding_text`).
+//!
 //! smithay's own text-input only relays to an input-method client
 //! (input-method-v2) and drops everything without one, so this is a
 //! minimal implementation of the protocol on its own.
@@ -31,8 +37,64 @@ pub struct Ime {
     inputs: Vec<TextInput>,
     /// Surface with keyboard focus.
     focus: Option<WlSurface>,
-    /// What the page was last told: (window, caret rect in the window).
-    sent: Option<(u32, (i32, i32, i32, i32))>,
+    /// What the page was last told.
+    sent: Option<Field>,
+    /// The page's last edit that was handed to the app: what the app says
+    /// from then on has it in it.
+    edit: u32,
+}
+
+/// Where the user types, as the page is told.
+#[derive(Clone, PartialEq)]
+struct Field {
+    window: u32,
+    /// The caret, in the window.
+    rect: (i32, i32, i32, i32),
+    around: Option<Around>,
+}
+
+/// The text around the caret. The selection goes from `anchor` to `cursor`
+/// (byte offsets), either way round.
+#[derive(Clone, Debug, PartialEq)]
+struct Around {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+}
+
+/// What the page gets of it, on either side of the caret, in characters: some
+/// sentences. (Apps may send up to 4000 bytes, with every key.)
+const AROUND: usize = 200;
+
+impl Around {
+    /// As an app sent it; None if its offsets are wrong.
+    fn new(text: String, cursor: i32, anchor: i32) -> Option<Around> {
+        let at = |i: i32| usize::try_from(i).ok().filter(|&i| text.is_char_boundary(i));
+        let (cursor, anchor) = (at(cursor)?, at(anchor)?);
+        Some(Around { text, cursor, anchor })
+    }
+
+    /// The part near the caret.
+    fn near(&self) -> Around {
+        let from = self.text[..self.cursor].char_indices().rev().nth(AROUND - 1).map_or(0, |(i, _)| i);
+        let to = self.text[self.cursor..].char_indices().nth(AROUND).map_or(self.text.len(), |(i, _)| self.cursor + i);
+        Around { text: self.text[from..to].into(), cursor: self.cursor - from, anchor: self.anchor.clamp(from, to) - from }
+    }
+
+    /// For the page, which counts in UTF-16 units.
+    fn json(&self) -> serde_json::Value {
+        let at = |i: usize| self.text[..i].encode_utf16().count();
+        json!({"text": self.text, "cursor": at(self.cursor), "anchor": at(self.anchor)})
+    }
+
+    /// How much of what's to be deleted beside the selection is there. (The
+    /// text may have changed since the page saw it.)
+    fn within(&self, (before, after): (u32, u32)) -> (u32, u32) {
+        let (start, end) = (self.cursor.min(self.anchor), self.cursor.max(self.anchor));
+        let (b, a) = (before as usize, after as usize);
+        let fits = b <= start && self.text.is_char_boundary(start - b) && self.text.is_char_boundary(end + a);
+        if fits { (before, after) } else { (0, 0) }
+    }
 }
 
 struct TextInput {
@@ -43,8 +105,34 @@ struct TextInput {
     entered: Option<WlSurface>,
     pending_enable: Option<bool>,
     pending_rect: Option<(i32, i32, i32, i32)>,
+    pending_around: Option<Option<Around>>,
+    /// A password or the like: its text stays in the app.
+    pending_secret: Option<bool>,
     enabled: bool,
     rect: (i32, i32, i32, i32),
+    around: Option<Around>,
+    secret: bool,
+}
+
+impl TextInput {
+    /// Delete text beside the selection, as part of the next `done`.
+    fn delete(&mut self, around: (u32, u32)) {
+        let (before, after) = self.around.as_ref().map_or((0, 0), |a| a.within(around));
+        if (before, after) == (0, 0) {
+            return;
+        }
+        self.obj.delete_surrounding_text(before, after);
+        // Until the app says it again: the page may go on before that. (The
+        // same when text is committed.)
+        if let Some(a) = &mut self.around {
+            let (start, end) = (a.cursor.min(a.anchor), a.cursor.max(a.anchor));
+            let (b, n) = (before as usize, after as usize);
+            a.text.replace_range(end..end + n, "");
+            a.text.replace_range(start - b..start, "");
+            a.cursor -= b;
+            a.anchor -= b;
+        }
+    }
 }
 
 pub fn init(dh: &DisplayHandle) {
@@ -87,13 +175,15 @@ impl State {
             // to the window's root surface.
             let (_, loc) = surfaces::surface_tree(self.win(id)?.surface()).into_iter().find(|(s, _)| s == surface)?;
             let (x, y, w, h) = ti.rect;
-            Some((id, (x + loc.x, y + loc.y, w, h)))
+            let around = ti.around.as_ref().filter(|_| !ti.secret).map(Around::near);
+            Some(Field { window: id, rect: (x + loc.x, y + loc.y, w, h), around })
         });
         if want != self.ime.sent {
-            self.ime.sent = want;
+            self.ime.sent = want.clone();
             match want {
-                Some((id, (x, y, w, h))) => {
-                    let on = json!({"t": "ime", "on": true, "id": id, "x": x, "y": y, "w": w, "h": h});
+                Some(Field { window: id, rect: (x, y, w, h), around }) => {
+                    let on = json!({"t": "ime", "on": true, "id": id, "x": x, "y": y, "w": w, "h": h,
+                                    "around": around.map(|a| a.json()), "edit": self.ime.edit});
                     self.send_only(self.who_sees(id), on, json!({"t": "ime", "on": false}));
                 }
                 None => self.send_only(None, json!({"t": "ime", "on": false}), json!({"t": "ime", "on": false})),
@@ -101,9 +191,16 @@ impl State {
         }
     }
 
-    /// Composition in progress. `cursor` is a char range in `text`.
-    pub fn ime_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
+    /// The page's edits are numbered (see `Ime::edit`).
+    pub fn ime_edit(&mut self, n: Option<u32>) {
+        self.ime.edit = n.unwrap_or(self.ime.edit);
+    }
+
+    /// Composition in progress. `cursor` is a char range in `text`;
+    /// `replaces`: how many bytes before and after the caret it stands for.
+    pub fn ime_preedit(&mut self, text: String, cursor: Option<(usize, usize)>, replaces: (u32, u32)) {
         let Some(ti) = self.ime_active() else { return };
+        ti.delete(replaces);
         // The protocol counts bytes; -1, -1 hides the cursor.
         let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |(b, _)| b) as i32;
         let (b, e) = cursor.map_or((-1, -1), |(b, e)| (byte(b), byte(e)));
@@ -111,12 +208,19 @@ impl State {
         ti.obj.done(ti.serial);
     }
 
-    /// Finished text.
-    pub fn ime_commit(&mut self, text: String) {
+    /// Finished text, in place of `replaces` (as for `ime_preedit`).
+    pub fn ime_commit(&mut self, text: String, replaces: (u32, u32)) {
         let Some(ti) = self.ime_active() else { return };
+        ti.delete(replaces);
         ti.obj.preedit_string(None, 0, 0);
-        ti.obj.commit_string(Some(text));
+        ti.obj.commit_string(Some(text.clone()));
         ti.obj.done(ti.serial);
+        if let Some(a) = &mut ti.around {
+            let (start, end) = (a.cursor.min(a.anchor), a.cursor.max(a.anchor));
+            a.text.replace_range(start..end, &text);
+            a.cursor = start + text.len();
+            a.anchor = a.cursor;
+        }
     }
 }
 
@@ -145,8 +249,12 @@ impl Dispatch<ZwpTextInputManagerV3, ()> for State {
                 entered: None,
                 pending_enable: None,
                 pending_rect: None,
+                pending_around: None,
+                pending_secret: None,
                 enabled: false,
                 rect: (0, 0, 0, 0),
+                around: None,
+                secret: false,
             };
             if let Some(f) = state.ime.focus.clone().filter(|s| s.id().same_client_as(&ti.obj.id())) {
                 ti.obj.enter(&f);
@@ -173,18 +281,33 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
             R::Enable => ti.pending_enable = Some(true),
             R::Disable => ti.pending_enable = Some(false),
             R::SetCursorRectangle { x, y, width, height } => ti.pending_rect = Some((x, y, width, height)),
+            R::SetSurroundingText { text, cursor, anchor } => ti.pending_around = Some(Around::new(text, cursor, anchor)),
+            R::SetContentType { hint, purpose } => {
+                use zwp_text_input_v3::{ContentHint as Hint, ContentPurpose as Purpose};
+                let hidden = hint.into_result().is_ok_and(|h| h.intersects(Hint::HiddenText | Hint::SensitiveData));
+                ti.pending_secret = Some(hidden || matches!(purpose.into_result(), Ok(Purpose::Password | Purpose::Pin)));
+            }
             R::Commit => {
                 ti.serial = ti.serial.wrapping_add(1);
                 if let Some(on) = ti.pending_enable.take() {
                     ti.enabled = on && ti.entered.is_some();
+                    // A field starts anew.
+                    ti.around = None;
+                    ti.secret = false;
+                }
+                if let Some(around) = ti.pending_around.take() {
+                    ti.around = around;
+                }
+                if let Some(secret) = ti.pending_secret.take() {
+                    ti.secret = secret;
                 }
                 if let Some(r) = ti.pending_rect.take() {
                     ti.rect = r;
                 }
                 state.ime_update();
             }
-            // Surrounding text, content type, change cause: the browser's
-            // IME works on its own (empty) textarea, so they can't be used.
+            // (Why the text changed doesn't matter: the page sees whether
+            // it's what its own edits made of it.)
             _ => {}
         }
     }
@@ -212,7 +335,7 @@ impl State {
     /// otherwise. Characters the keymap can't make are dropped.
     pub fn type_text(&mut self, text: String) {
         if self.ime_active().is_some() {
-            return self.ime_commit(text);
+            return self.ime_commit(text, (0, 0));
         }
         let kb = self.seat.get_keyboard().unwrap();
         // (evdev code, level) per character, from the current layout.
@@ -259,5 +382,32 @@ impl State {
             press(self, code, false);
             for &m in mods.iter().rev() { press(self, m, false); }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_gets_the_text_near_the_caret() {
+        // "é" is 2 bytes and one UTF-16 unit, the emoji 4 and two.
+        let a = Around::new("é😀 word".into(), 7, 11).unwrap();
+        assert_eq!(a.near(), a);
+        assert_eq!(a.json(), json!({"text": "é😀 word", "cursor": 4, "anchor": 8}));
+        assert_eq!(Around::new("é".into(), 1, 0), None, "inside a character");
+        assert_eq!(Around::new("a".into(), 2, 0), None);
+
+        let long = Around::new("é".repeat(1000), 1000, 0).unwrap().near();
+        assert_eq!((long.text.chars().count(), long.cursor, long.anchor), (2 * AROUND, 2 * AROUND, 0));
+    }
+
+    #[test]
+    fn only_what_is_there_is_deleted() {
+        let a = Around::new("aé|é".into(), 3, 4).unwrap();
+        assert_eq!(a.within((2, 2)), (2, 2));
+        assert_eq!(a.within((1, 0)), (0, 0), "half a character");
+        assert_eq!(a.within((4, 0)), (0, 0), "more than there is");
+        assert_eq!(a.within((0, 3)), (0, 0));
     }
 }

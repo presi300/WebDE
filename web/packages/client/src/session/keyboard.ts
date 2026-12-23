@@ -8,7 +8,8 @@ import { isMac, macShortcut, sentCode, type Shortcut } from './keys';
 import { MEDIA_KEYS } from './media';
 import { reportError } from '../log';
 import { filesOf, PASTED_FILE, Pointer } from './pointer';
-import { isTyping, keysink, resetKeysink, viewHeight } from './page';
+import { fillKeysink, isTyping, keysink, viewHeight } from './page';
+import { editBetween, isBackspace, replacedBytes, type FieldText } from './textEdit';
 import type { MediaPlayer } from './types';
 
 const MODIFIERS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock'].map((c) => EVDEV[c]));
@@ -24,6 +25,9 @@ const MAX_CLIP_HTML = 2 << 20;
 const PASTE_WAIT = 200;
 /** keyCode for "the input method has this key". */
 const IME_KEYCODE = 229;
+/** An app says what its text is this long after an edit (ms), or it left it
+ * as it was. */
+const EDIT_ANSWER = 1000;
 /** The on-screen keyboard is up once the view shrank by KBD_SHOWN px, and
  * gone once it's back within KBD_GONE px. */
 const KBD_SHOWN = 100;
@@ -49,7 +53,15 @@ export abstract class Keyboard extends Pointer {
   /** The last key went to the app as a key though the input method had
    * it (keyCode 229): the text it puts in the keysink isn't for typing. */
   private swallowText = false;
-  private ime = { on: false, id: null as number | null, rect: null as number[] | null };
+  private ime = { on: false, id: null as number | null, rect: null as number[] | null, around: null as FieldText | null };
+  /** What the app's text is as far as the keysink knows: what the next change
+   * in it is measured against. */
+  private known: FieldText = { text: ' ', start: 1, end: 1 };
+  private composing = false;
+  /** Edits sent, by number: the host says which one the app had when it told
+   * of its text. */
+  private edits = 0;
+  private editTimer = 0;
 
   // From the Session.
   abstract media: MediaPlayer[];
@@ -191,8 +203,15 @@ export abstract class Keyboard extends Pointer {
     // keyboards, emoji pickers). Keys forwarded as keycodes never get
     // here: their keydown is cancelled. Text goes to a text-input app as
     // text, and is typed as keys for others (by the host, in its keymap).
-    if (e.isComposing || e.inputType === 'insertCompositionText') return;
-    if (this.swallowText) { resetKeysink(); return; }
+    if (e.isComposing || e.inputType === 'insertCompositionText') {
+      if (this.composing && this.ime.around && this.keyTarget && !this.swallowText) this.sendEdit('composing');
+      return;
+    }
+    if (this.swallowText) { this.refillKeysink(); return; }
+    if (this.keyTarget && this.ime.around && e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') {
+      this.sendEdit('edited');
+      return;
+    }
     if (this.keyTarget) {
       switch (e.inputType) {
         case 'insertText':
@@ -213,7 +232,7 @@ export abstract class Keyboard extends Pointer {
           break;
       }
     }
-    resetKeysink();
+    this.refillKeysink();
   }
 
   private tapKey(code: number) {
@@ -235,6 +254,7 @@ export abstract class Keyboard extends Pointer {
 
   onCompositionStart() {
     this.composed = '';
+    this.composing = true;
     this.placeKeysink();
   }
 
@@ -247,7 +267,7 @@ export abstract class Keyboard extends Pointer {
     this.vkbdAuto = on && auto;
     const k = keysink();
     k.inputMode = on ? 'text' : 'none';
-    resetKeysink();
+    this.refillKeysink();
     this.vkbdView = { base: viewHeight(), shrunk: false, refocusing: true };
     if (document.activeElement === k || on) {
       k.blur();
@@ -449,17 +469,67 @@ export abstract class Keyboard extends Pointer {
   // When the focused app enables text-input, the browser's IME composes in
   // the hidden textarea, which is moved to the app's caret so candidate
   // windows appear next to it. Preedit and result go to the app as text.
+  //
+  // Apps that say what's around their caret get more: the textarea holds that
+  // text, so the IME can go by it, correct a word that's there or compose it
+  // anew. What it made of the text is compared with what it was
+  // (textEdit.ts), and the difference goes to the app.
 
   protected setIme(m: any) {
     const was = this.ime.on;
     this.ime.on = m.on;
     this.ime.id = m.on ? m.id : null;
     this.ime.rect = m.on ? [m.x, m.y, m.w, m.h] : null;
+    const a = m.on ? m.around : null;
+    this.ime.around = a ? { text: a.text, start: Math.min(a.cursor, a.anchor), end: Math.max(a.cursor, a.anchor) } : null;
+    // (Said before the last edit reached the app: more is coming.)
+    if (!m.on || !this.editTimer || m.edit >= this.edits) this.refillKeysink();
     this.placeKeysink();
     // On touch screens, a text field taking focus brings up the keyboard
     // (and leaving it puts away a keyboard that came up that way).
     if (m.on && !was && this.lastTouch && this.isActive) this.showKeyboard(true, true);
     else if (!m.on && was && this.vkbdAuto) this.showKeyboard(false);
+  }
+
+  /** The keysink holds what the app has around its caret, as it last said.
+   * Not while composing: that would end it. */
+  private refillKeysink() {
+    clearTimeout(this.editTimer);
+    this.editTimer = 0;
+    // (Safari gives a field the focus with its selection.)
+    if (this.composing || document.activeElement !== keysink()) return;
+    const a = this.ime.around;
+    // At the very start, Backspace may still do something (join two lines).
+    this.known = !a ? { text: ' ', start: 1, end: 1 } : a.start ? a : { text: `\n${a.text}`, start: 1, end: a.end + 1 };
+    fillKeysink(this.known.text, this.known.start, this.known.end);
+  }
+
+  /** The keyboard is on the keysink (again). */
+  onKeysinkFocus() { this.refillKeysink(); }
+
+  /** Give the app what changed in the keysink: typed or edited at once, being
+   * composed, or what was composed. */
+  private sendEdit(how: 'edited' | 'composing' | 'composed') {
+    const k = keysink(), was = this.known, edit = editBetween(was, k.value);
+    const at = was.start - edit.before, { text } = edit;
+    const replaces = replacedBytes(was, edit), beside = !!(edit.before || edit.after);
+    if (how === 'composing') {
+      const chars = (to: number) => [...text.slice(0, Math.max(0, to - at))].length;
+      this.send({ t: 'ime_preedit', text, cursor: [chars(k.selectionStart), chars(k.selectionEnd)], replaces, n: ++this.edits });
+      // What it replaces is gone from the app's text; what's composed isn't
+      // in it yet.
+      this.known = { text: was.text.slice(0, at) + was.text.slice(was.end + edit.after), start: at, end: at };
+      return;
+    }
+    // (Nothing is left of what was composed if it was cancelled: the app has
+    // to hear that too.)
+    if (how === 'composed' || beside && !isBackspace(was, edit)) this.send({ t: 'ime_commit', text, replaces, n: ++this.edits });
+    else if (text) this.send({ t: 'text', text, n: ++this.edits });
+    else if (isBackspace(was, edit)) this.tapKey(EVDEV.Backspace);
+    this.known = { text: k.value, start: at + text.length, end: at + text.length };
+    // The app says what its text is now, unless it had other ideas.
+    clearTimeout(this.editTimer);
+    this.editTimer = window.setTimeout(() => this.refillKeysink(), EDIT_ANSWER);
   }
 
   placeKeysink() {
@@ -483,20 +553,24 @@ export abstract class Keyboard extends Pointer {
       if (this.keyTarget) this.typeComposition(e.data || '');
       return;
     }
+    // (With the app's text: once it's in the keysink, onKeysinkInput.)
+    if (this.ime.around) return;
     const n = [...(e.data || '')].length;
     this.send({ t: 'ime_preedit', text: e.data || '', cursor: [n, n] });
   }
 
   onCompositionEnd(e: CompositionEvent) {
-    if (this.swallowText) { this.composed = ''; setTimeout(resetKeysink); return; }
-    if (!this.ime.on) {
+    this.composing = false;
+    if (this.swallowText) this.composed = '';
+    else if (this.ime.around) { this.sendEdit('composed'); return; }
+    else if (!this.ime.on) {
       if (this.keyTarget) this.typeComposition(e.data || '');
       this.composed = '';
     } else if (e.data) this.send({ t: 'ime_commit', text: e.data });
     else this.send({ t: 'ime_preedit', text: '' });
     // Only after the event: changing the field mid-composition confuses
     // some keyboards.
-    setTimeout(resetKeysink);
+    setTimeout(() => this.refillKeysink());
   }
 }
 

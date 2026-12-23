@@ -171,10 +171,12 @@ pub enum In {
     /// A touch point (slot) went down on, moved over or left a window;
     /// x/y like Motion. `cancel` cancels all touch points.
     /// Input method: text being composed (cursor = char range), or done.
-    ImePreedit { text: String, #[serde(default)] cursor: Option<(usize, usize)> },
-    ImeCommit { text: String },
+    /// `replaces`: bytes before and after the caret it stands for. `n`: the
+    /// page's number for this edit.
+    ImePreedit { text: String, #[serde(default)] cursor: Option<(usize, usize)>, #[serde(default)] replaces: (u32, u32), #[serde(default)] n: Option<u32> },
+    ImeCommit { text: String, #[serde(default)] replaces: (u32, u32), #[serde(default)] n: Option<u32> },
     /// Text from a phone keyboard: committed, or typed as keys.
-    Text { text: String },
+    Text { text: String, #[serde(default)] n: Option<u32> },
     /// The browser drags files, text or a link over a window.
     DragStart { #[serde(default)] files: bool, #[serde(default)] text: bool, #[serde(default)] uri: bool },
     DragCancel,

@@ -35,6 +35,7 @@ export function installGlobalInput() {
   sink.addEventListener('compositionstart', () => s()?.onCompositionStart());
   sink.addEventListener('compositionupdate', (e) => s()?.onCompositionUpdate(e));
   sink.addEventListener('compositionend', (e) => s()?.onCompositionEnd(e));
+  sink.addEventListener('focus', () => s()?.onKeysinkFocus());
   sink.addEventListener('blur', () => s()?.onKeysinkBlur());
   window.visualViewport?.addEventListener('resize', () => s()?.onViewportResize());
 

@@ -17,6 +17,12 @@ textarea, which is moved to the app's caret so candidate windows appear in the r
 and committed text go to the app. GTK and Qt use it by default; Chromium needs
 `--enable-wayland-ime --wayland-text-input-version=3`. X11 apps only get keys.
 
+If the app says what text is around its caret, the textarea holds it (up to 200 characters on
+either side; never a password's). So the input method can go by it, correct a word that's there, or
+compose it anew. The page compares what the input method made of the text with what it was
+(`textEdit.ts`) and sends the difference: text, and how much it replaces on either side of the
+caret (`delete_surrounding_text`). Backspace stays a key.
+
 ## Mouse buttons
 
 Left, middle, right and the two side buttons (back and forward, sent as `BTN_SIDE`/`BTN_EXTRA`, X

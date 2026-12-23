@@ -556,9 +556,16 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
         }
         In::Active => {}
         In::OwnTabEnd { id } => state.own_tab_end(id),
-        In::ImePreedit { text, cursor } => state.ime_preedit(text, cursor),
-        In::ImeCommit { text } => state.ime_commit(text),
-        In::Text { text } => {
+        In::ImePreedit { text, cursor, replaces, n } => {
+            state.ime_edit(n);
+            state.ime_preedit(text, cursor, replaces);
+        }
+        In::ImeCommit { text, replaces, n } => {
+            state.ime_edit(n);
+            state.ime_commit(text, replaces);
+        }
+        In::Text { text, n } => {
+            state.ime_edit(n);
             state.user_activity();
             state.type_text(text);
         }

@@ -49,6 +49,9 @@ Commands:
                      given (as apps should)
   copy               copies formatted text: "bold word", and as HTML
                      "<b>bold</b> word" (after a click or key in the window)
+  entry TEXT         a window ("entry") with a text field, TEXT in it and the
+                     caret at its end; logs "text <all of it>" when it
+                     changes (a "|" where the caret is)
   title TEXT         changes the window's title
   quit
 
@@ -275,6 +278,23 @@ def active():
     log("active", "none" if not w else "me" if w == GdkX11.X11Window.get_xid(win.get_window()) else "other")
 
 
+def entry(text):
+    global field
+    w, field = Gtk.Window(title="entry"), Gtk.Entry(text=text)
+    w.set_default_size(300, 80)
+    w.add(field)
+
+    def tell(*_):
+        at = field.get_position()
+        log("text", field.get_text()[:at] + "|" + field.get_text()[at:])
+
+    # (Once the caret has moved too.)
+    field.connect("changed", lambda *_: GLib.idle_add(tell))
+    w.show_all()
+    field.grab_focus()
+    field.set_position(-1)
+
+
 def xid():
     from gi.repository import GdkX11
     return GdkX11.X11Window.get_xid(win.get_window())
@@ -409,6 +429,8 @@ def run(line):
     elif cmd == "present" and arg:
         win.set_startup_id(arg)
         win.present()
+    elif cmd == "entry":
+        entry(line.rstrip("\n").partition(" ")[2])
     elif cmd in COMMANDS:
         COMMANDS[cmd]()
     elif cmd:

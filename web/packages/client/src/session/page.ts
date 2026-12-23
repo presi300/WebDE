@@ -21,13 +21,14 @@ export function keysink(): HTMLTextAreaElement {
 
 export const viewHeight = () => window.visualViewport?.height ?? window.innerHeight;
 
-/** Empty the hidden textarea but for one space before the caret: phone
- * keyboards only report Backspace when there's something to delete. */
-export function resetKeysink() {
+/** What the hidden textarea holds: the text around the app's caret, or
+ * nothing but one space before its own (phone keyboards only report Backspace
+ * when there's something to delete). */
+export function fillKeysink(text = ' ', start = text.length, end = start) {
   const k = keysink();
-  if (k.value === ' ' && k.selectionStart === 1) return;
-  k.value = ' ';
-  k.setSelectionRange(1, 1);
+  // (Not when it's so already: that would disturb some input methods.)
+  if (k.value !== text) k.value = text;
+  if (k.selectionStart !== start || k.selectionEnd !== end) k.setSelectionRange(start, end);
 }
 
 /** Animations wanted (the Appearance setting, and the system's). */

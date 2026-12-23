@@ -133,9 +133,9 @@ Coordinates are relative to the window.
 |---|---|---|
 | `key` | `code`, `pressed` | a key (evdev code) |
 | `send_keys` | `id`, `codes` | up to 8 evdev codes, pressed in order then released backwards, with the keyboard lent to that window meanwhile |
-| `ime_preedit` | `text`, `cursor` | text being composed |
-| `ime_commit` | `text` | composed text, done |
-| `text` | `text` | from a phone keyboard: committed to a text-input app, typed as keys otherwise |
+| `ime_preedit` | `text`, `cursor`, `replaces`, `n` | text being composed. `replaces`: `[before, after]`, the bytes of the app's text it takes the place of, on either side of the caret; `n`: the page's number for this edit |
+| `ime_commit` | `text`, `replaces`, `n` | composed text, done, or a correction |
+| `text` | `text`, `n` | from a phone keyboard: committed to a text-input app, typed as keys otherwise (`n` as above) |
 
 ### Clipboard and drag and drop
 
@@ -276,7 +276,7 @@ Coordinates are relative to the window.
 |---|---|---|
 | `cursor` | `name` | the CSS name of the cursor, or `none` (its own image: [binary](#cursor-and-drag-icon)) |
 | `pointer_lock` | `id`, `on` | an app locks the pointer, or lets go |
-| `ime` | `on`, `id`, `x`, `y`, `w`, `h` | an app takes text input, and where its caret is |
+| `ime` | `on`, `id`, `x`, `y`, `w`, `h`, `around`, `edit` | an app takes text input, and where its caret is. `around`: `{text, cursor, anchor}`, the text there and its selection, in UTF-16 units (`null`: the app didn't say); `edit`: the last of the page's edits it has in it |
 | `clipboard` | `text`, `html` | an app copied text, and the same formatted if it gave that (images: [binary](#clipboard-image-and-window-icon)) |
 | `clipboard_cleared` |  | nothing is on the apps' clipboard |
 | `dnd` | `on` | an app's drag started or ended |

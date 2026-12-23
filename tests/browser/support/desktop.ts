@@ -172,6 +172,14 @@ export class Desktop {
     return app;
   }
 
+  /** Start tests/apps/probe.py, a GTK app; its commands are listed there. */
+  async startProbe(title: string): Promise<TestApp> {
+    const app = new TestApp(this, `${this.webde.folder}/${title}`);
+    await this.spawn(`env GDK_BACKEND=wayland python3 ${ROOT}/tests/apps/probe.py ${app.folder} ${title}`);
+    await app.waitLog('ready');
+    return app;
+  }
+
   /** Wait until an app has made a file with something in it; what's in it. */
   async waitFile(path: string): Promise<string> {
     const read = () => existsSync(path) ? readFileSync(path, 'utf8') : null;

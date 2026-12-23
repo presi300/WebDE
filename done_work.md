@@ -358,3 +358,4 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *A game gets the mouse back after Esc with the next key press, not only with a click.*
     - *Tests have a drop folder of their own, and dropping files is tested.*
     - *The file dialog is on the window that asked, and moves with it; the other windows can be used meanwhile. (An app that doesn't say which window it is still gets one over the whole desktop, as do phones.)*
+    - *The browser's input method sees the text around the app's caret: it can correct and complete words that are there, or convert them again. Tried with GTK and Chromium's composition; not yet with a real phone keyboard or fcitx.*
