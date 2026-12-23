@@ -163,3 +163,6 @@ test('Escape stays on the same window', async ({ desktop }) => {
 `mode = "session"` (`nix/test-session-mode.nix`): WebDE starts at boot, runs an app in a login
 session of its own, and keeps it through a restart of the service. Not part of `all.sh` (it builds
 the package and needs KVM): run it after changing `nix/module.nix`.
+
+`nix build .#checks.x86_64-linux.stylix` checks what the module takes from Stylix (`nix/stylix.nix`), with
+a stand-in for it (`nix/test-stylix.nix`). It only evaluates, so it's quick.

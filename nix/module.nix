@@ -7,7 +7,7 @@
 #   own, started at boot (headless servers).
 # - mode "user": a systemd user service for `user`, next to their desktop.
 { self }:
-{ config, lib, pkgs, ... }:
+{ config, lib, options, pkgs, ... }:
 
 let
   cfg = config.services.webde;
@@ -33,6 +33,9 @@ let
     // cfg.environment;
 
   args = lib.escapeShellArgs cfg.extraArgs;
+
+  # Stylix's NixOS module, if the configuration has it.
+  hasStylix = options ? stylix.enable;
 in
 {
   options.services.webde = {
@@ -254,6 +257,18 @@ in
       '';
     };
 
+    stylix.enable = mkOption {
+      type = types.bool;
+      default = hasStylix && config.stylix.enable && config.stylix.autoEnable;
+      defaultText = lib.literalExpression "config.stylix.enable && config.stylix.autoEnable";
+      description = ''
+        Take the desktop's look from [Stylix](https://nix-community.github.io/stylix):
+        its colours, wallpaper, fonts, icons and cursor. They're system
+        defaults, as in `settings` (which wins over them): each can be
+        changed in Settings. Needs Stylix's NixOS module.
+      '';
+    };
+
     environment = mkOption {
       type = types.attrsOf types.str;
       default = { };
@@ -291,6 +306,14 @@ in
       # The polkit agent is WebDE's (see `mode`).
       security.polkit.enable = mkDefault true;
     }
+
+    (mkIf cfg.stylix.enable {
+      assertions = [{
+        assertion = hasStylix;
+        message = "services.webde.stylix.enable needs Stylix's NixOS module (stylix.nixosModules.stylix).";
+      }];
+      services.webde.settings.shell.theme = lib.optionalAttrs hasStylix (import ./stylix.nix { inherit config lib; });
+    })
 
     (mkIf cfg.tailscale.enable {
       assertions = [{

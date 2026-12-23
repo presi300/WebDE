@@ -79,6 +79,7 @@
 
         # The NixOS module's `session` mode in a virtual machine (tests/README.md).
         checks.session-mode = pkgs.callPackage ./nix/test-session-mode.nix { module = self.nixosModules.default; };
+        checks.stylix = pkgs.callPackage ./nix/test-stylix.nix { inherit (nixpkgs.lib) nixosSystem; inherit system; module = self.nixosModules.default; };
 
         devShells.default = shell (with pkgs; [ rustfmt rust-analyzer steam ]);
         # What the build and the tests need: CI's (.github/workflows).

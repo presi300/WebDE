@@ -63,6 +63,17 @@ On NixOS, add the flake as an input and enable WebDE:
 }
 ```
 
+### Stylix
+
+With [Stylix](https://nix-community.github.io/stylix)'s NixOS module in the configuration and turned
+on, WebDE takes its look from it: the colours (as the scheme "Stylix"), wallpaper, font, text size and
+cursor. There's nothing to set. They're system defaults: Settings → Appearance can change each, and
+choosing the scheme "Stylix" there goes back to its colours, also to new ones after a rebuild.
+
+`services.webde.stylix.enable = false` leaves WebDE's own look. To take only some of it, set the others
+yourself: `services.webde.settings.shell.theme.fontFamily = "Inter"`. Stylix as a Home Manager module
+only isn't seen: WebDE's module is the system's.
+
 ### WebDE on the login screen
 
 By default (`mode = "login"`) that adds **WebDE to the login screen** (SDDM, GDM, ly or any display
@@ -137,6 +148,7 @@ All under `services.webde`.
 | `controllers.enable` | `true` | `hardware.uinput`, access for whoever is logged in at the machine, and the `uinput` group for `user` |
 | `portals.enable` | `true` | xdg-desktop-portal with the GTK backend (WebDE's own backend comes first in its sessions) |
 | `settings` | `{ }` | system defaults for any setting, as in config.toml, plus `shell` (see [Options](options.md)): e.g. `{ keyboard.layout = "de"; stream.quality = "balanced"; }`. Users change them in Settings; deployment settings set here are fixed |
+| `stylix.enable` | Stylix's | take the look from [Stylix](#stylix): on with `stylix.enable` and `stylix.autoEnable` |
 | `environment` | `{ }` | extra environment (`WEBDE__STREAM__QUALITY`, … see [Options](options.md)) |
 | `extraArgs` | `[ ]` | extra command-line options |
 | `shell` | `null` | a shell to serve instead of the package's own: a folder or package with a shell's build output (sets `shell_dir`; see [SHELLS.md](../SHELLS.md)). Required with `webde-server` |
