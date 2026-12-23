@@ -28,6 +28,11 @@ const APART: Duration = Duration::from_secs(5);
 /// Lowered after the link has been too slow for this long: what's sent
 /// meanwhile queues, but the estimate also dips for a moment.
 const LOWER_AFTER: Duration = Duration::from_secs(2);
+/// Only while it moves, though: frames further apart than this are a pause.
+/// (With the pauses counted, a page scrolled now and then was lowered just as
+/// the next scroll began, for a choke in the one before. Shorter ones, or
+/// any while data queues, are the link's doing.)
+const PAUSE: Duration = Duration::from_secs(1);
 /// Raised after it has had room for this long. (A stream that started before
 /// the link was known has to catch up.)
 const RAISE_AFTER: Duration = Duration::from_secs(5);
@@ -48,6 +53,9 @@ const SOFT_BPP: f64 = 0.03;
 struct Off {
     higher: bool,
     since: Instant,
+    /// For how long the video has moved since, and its latest frame.
+    moved: Duration,
+    last: Instant,
     /// The closest it came to the bitrate meanwhile.
     kbps: u32,
     /// Sent since.
@@ -114,15 +122,17 @@ impl Bitrate {
             return None;
         }
         let higher = ratio > 1.0;
-        let fresh = Off { higher, since: now, kbps: want, bytes: 0, frames: 0, queued: false };
+        let fresh = Off { higher, since: now, moved: Duration::ZERO, last: now, kbps: want, bytes: 0, frames: 0, queued: false };
         let off = match &mut self.off {
             Some(o) if o.higher == higher => o,
             o => o.insert(fresh),
         };
         off.queued |= congested;
         off.kbps = if higher { off.kbps.min(want) } else { off.kbps.max(want) };
-        let lasted = now.saturating_duration_since(off.since);
-        if lasted < if higher { self.raise_after } else { LOWER_AFTER } || now.saturating_duration_since(self.since) < APART {
+        let apart = now.saturating_duration_since(std::mem::replace(&mut off.last, now));
+        off.moved += if apart < PAUSE || congested { apart } else { Duration::ZERO };
+        let (lasted, long_enough) = if higher { (now.saturating_duration_since(off.since), self.raise_after) } else { (off.moved, LOWER_AFTER) };
+        if lasted < long_enough || now.saturating_duration_since(self.since) < APART {
             return None;
         }
         let kbit = off.bytes as f64 * 8.0 / 1000.0;
@@ -219,6 +229,19 @@ mod tests {
             b.change(if at < 10.0 { 15_000 } else if at < 11.0 { 7500 } else { 2500 }, false, at > 10.0, t0 + Duration::from_secs_f64(at)).map(|kbps| (at.round() as u32, kbps))
         });
         assert!(lowered.is_some_and(|(at, kbps)| at == 12 && (4000..4600).contains(&kbps)), "to what got through: {lowered:?}");
+    }
+
+    #[test]
+    fn pauses_dont_lower_it() {
+        // A page scrolled for half a second, every four; the link seems slow
+        // at first. It's lowered after 2 s of scrolling, the fifth time.
+        let t0 = Instant::now();
+        let mut b = Bitrate::new(20_000, 60, None, t0);
+        let lowered = (0..60 * 60).map(|n| n as f64 / 60.0).filter(|at| at % 4.0 < 0.5).find(|at| {
+            b.sent(20_000_000 / 8 / 60);
+            b.change(5000, false, false, t0 + Duration::from_secs_f64(*at)).is_some()
+        });
+        assert!(lowered.is_some_and(|at| (12.0..17.0).contains(&at)), "{lowered:?}");
     }
 
     #[test]

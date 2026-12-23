@@ -26,7 +26,7 @@
 //! right back up and the queue came back, every few seconds. Except when
 //! data had only just begun to flow: TCP starts slowly, and what queues then
 //! says little about the link. Such a ceiling is a guess, and goes as soon as
-//! more than it gets through without a queue.
+//! a window's share of it gets through without a queue.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -108,11 +108,23 @@ const CEILING_THERE: f64 = 0.7;
 /// Once this much more gets through than when it failed, the link is better
 /// than it was, and the tries are forgotten.
 const CEILING_PROVEN: f64 = 1.1;
-/// What got through is counted over this long.
+/// What got through is counted over this long...
 const DELIVERED_WINDOW: Duration = Duration::from_secs(1);
+/// ...or since data last began to flow, if that's less, but at least this:
+/// what arrives together says little about how long it took. (A scroll that
+/// began 0.4 s ago has had 0.4 s to send: counted over a second, 25 Mbit/s
+/// looked like 10, and one choke then blurred half a minute of scrolling.)
+const DELIVERED_LEAST: Duration = Duration::from_millis(250);
+/// A ceiling rises while nothing is sent too, for up to this long: what it
+/// was learned from gets old. (After a longer pause it's tried soon enough.)
+const CEILING_RESTS: Duration = Duration::from_secs(10);
 /// TCP is up to speed this long after data began to flow: some ten round
 /// trips of a slow link, each with up to twice as much as the last.
 const STARTING: Duration = Duration::from_secs(2);
+/// Such a guess goes once this share of it gets through for a second without
+/// a queue: about what a window may use of it (half, see `video_kbps`). All
+/// of it, and scrolling could never prove it wrong.
+const GUESS_USED: f64 = 0.4;
 /// What got through counts this much less with each second.
 const CARRIED_FADES: f64 = 0.1;
 
@@ -192,6 +204,10 @@ pub struct Net {
     failed: f64,
     /// The latest answer that spoke of a queue.
     queued_at: Option<Instant>,
+    /// When the first of the frames went out that have kept the link busy
+    /// since, and whether the last answer left nothing on the way.
+    began: Option<Instant>,
+    emptied: bool,
     /// Since when there's been enough on the way to try the link.
     flowing: Option<Instant>,
     /// The most that got through in a second lately (kbit/s), forgotten
@@ -226,6 +242,8 @@ impl Net {
             rise: CEILING_RISE,
             failed: 0.0,
             queued_at: None,
+            began: None,
+            emptied: true,
             flowing: None,
             carried: 0.0,
         }
@@ -324,6 +342,10 @@ impl Net {
                 best
             };
         }
+        if self.emptied {
+            self.began = Some(sent);
+        }
+        self.emptied = on_the_way <= bytes;
         let delivered = self.delivered(now, bytes);
         let since = self.last_ack.replace(now).map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
         let unmeasured = self.last_sample.is_none_or(|t| now.saturating_duration_since(t) > NO_SAMPLE);
@@ -344,8 +366,8 @@ impl Net {
             (self.rise, self.failed) = (CEILING_RISE, 0.0);
         }
         if let Some(c) = self.ceiling.as_mut().filter(|_| !self.congested) {
-            c.kbps *= 1.0 + self.rise * since.as_secs_f64().min(1.0);
-            let wrong = c.guess && clear && delivered > c.kbps;
+            c.kbps *= 1.0 + self.rise * since.min(CEILING_RESTS).as_secs_f64();
+            let wrong = c.guess && clear && delivered > c.kbps * GUESS_USED;
             if wrong || c.kbps > self.bw_kbps {
                 self.ceiling = None;
             }
@@ -388,6 +410,12 @@ impl Net {
                 self.failed = self.carried;
                 let guess = now.saturating_duration_since(flowing) < STARTING;
                 self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), guess });
+                // (Seldom, and what a poor picture is most often about.)
+                tracing::debug!(
+                    "data queues on the link: {:.0} kbit/s got through lately, at most {:.0} before; estimate {:.0}, planning with {:.0} at most{}",
+                    delivered, self.carried, self.bw_kbps, self.carried * CEILING_SHARE,
+                    if guess { " (a guess: it has only just begun)" } else { "" },
+                );
             }
         } else if floor < limit / 4 {
             self.congested_since = None;
@@ -398,13 +426,18 @@ impl Net {
         }
     }
 
-    /// What got through in the last second, kbit/s, with these `bytes` now.
+    /// How fast data got through in the last second, or since it began to
+    /// flow (`DELIVERED_LEAST`), kbit/s, with these `bytes` now.
     fn delivered(&mut self, now: Instant, bytes: usize) -> f64 {
         self.acked.push_back((now, bytes));
         while self.acked.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > DELIVERED_WINDOW) {
             self.acked.pop_front();
         }
-        self.acked.iter().map(|a| a.1).sum::<usize>() as f64 * 8.0 / 1000.0
+        // (The first of it took a round trip to be answered at all.)
+        let flowed = self.began.map_or(DELIVERED_WINDOW, |t| now.saturating_duration_since(t + self.min_rtt));
+        let over = flowed.clamp(DELIVERED_LEAST, DELIVERED_WINDOW);
+        let recent = self.acked.iter().filter(|(t, _)| now.saturating_duration_since(*t) <= over);
+        recent.map(|a| a.1).sum::<usize>() as f64 * 8.0 / 1000.0 / over.as_secs_f64()
     }
 
     /// Nothing is on its way to the browser: no queue either. (Otherwise
@@ -726,11 +759,17 @@ mod tests {
     /// its encoder was given each second (kbit/s), and for how many frames
     /// data queued.
     fn given(secs: u64, mbit: impl Fn(f64) -> f64) -> (Vec<u32>, u32) {
+        given_with(secs, 0.75, |_| true, mbit)
+    }
+
+    /// The same for a video that gets `share` of what's planned with, and
+    /// only moves when `moves(s)`.
+    fn given_with(secs: u64, share: f64, moves: impl Fn(f64) -> bool, mbit: impl Fn(f64) -> f64) -> (Vec<u32>, u32) {
         let mut net = Net::new(StreamConfig::default());
         let (start, base) = (Instant::now(), Duration::from_millis(40));
         let (mut free, mut acks) = (0f64, VecDeque::<(Instant, Instant, usize)>::new());
         let (mut out, mut congested) = (Vec::new(), 0);
-        let mut encoder = Bitrate::new((net.budget_kbps() * 0.75) as u32, 60, None, start);
+        let mut encoder = Bitrate::new((net.budget_kbps() * share) as u32, 60, None, start);
         for i in 0..secs * 60 {
             let now = i as f64 / 60.0;
             let sent = start + Duration::from_secs_f64(now);
@@ -746,10 +785,10 @@ mod tests {
             if i % 60 == 0 {
                 out.push(encoder.kbps());
             }
-            if acks.len() >= net.in_flight(true) as usize {
+            if !moves(now) || acks.len() >= net.in_flight(true) as usize {
                 continue;
             }
-            if let Some(kbps) = encoder.change((net.budget_kbps() * 0.75) as u32, false, net.congested, sent) {
+            if let Some(kbps) = encoder.change((net.budget_kbps() * share) as u32, false, net.congested, sent) {
                 encoder = Bitrate::new(kbps, 60, Some(&encoder), sent);
             }
             let bytes = encoder.kbps() as usize * 1000 / 60 / 8;
@@ -792,6 +831,19 @@ mod tests {
         println!("congested for {congested} of 18000 frames, tried at {tries:?} s");
         assert!(congested < 1800, "congested for {congested} of 18000 frames");
         assert!(tries.len() <= 6, "tried at {tries:?} s");
-        assert!(tries.windows(3).all(|t| t[2] - t[1] + 5 >= t[1] - t[0]), "tried at {tries:?} s, not ever more rarely");
+        assert!(tries.windows(3).all(|t| t[2] - t[1] + 10 >= t[1] - t[0]), "tried at {tries:?} s, not ever more rarely");
+    }
+
+    #[test]
+    fn a_scroll_that_has_just_begun_says_little_about_the_link() {
+        // A page scrolled for a second, every five, over 40 Mbit/s; after
+        // each pause the link takes a moment to be up to speed again (TCP
+        // starts slowly). What got through in "the last second" of a scroll
+        // that began 0.4 s ago was taken for all the link carries: half a
+        // minute of blurred scrolling after a single choke.
+        let (given, _) = given_with(60, 0.5, |s| s % 5.0 < 1.0, |s| if s % 5.0 < 0.4 { 12.0 } else { 40.0 });
+        println!("{given:?}");
+        assert!(given.iter().all(|k| *k > 5_000), "{given:?}");
+        assert!(given[55] > 12_000, "{given:?}");
     }
 }

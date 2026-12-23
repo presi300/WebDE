@@ -184,6 +184,21 @@ Environment=WEBDE_LISTEN=0.0.0.0:8080
 - **WebDE on the login screen**, and the kiosk, only come with Nix for now.
 - **Updates:** install the next release's `.deb` the same way. Nothing updates it by itself.
 
+## Smooth scrolling from afar
+
+For browsers on another network (a VPN, a trip of some 20 ms or more), turn off a rule of Linux's
+that slows a connection down whenever it paused for a moment. A page scrolled now and then runs into
+it each time, so scrolling starts choppy; games, which never pause, don't:
+
+```sh
+echo 'net.ipv4.tcp_slow_start_after_idle = 0' | sudo tee /etc/sysctl.d/60-webde.conf
+sudo sysctl --system
+```
+
+It's for the whole machine, for sending only, and needs no restart. The NixOS module does it for you
+(`boot.kernel.sysctl."net.ipv4.tcp_slow_start_after_idle" = 1;` keeps Linux's own way). WebDE's
+`server.log` says at its start if the rule is on.
+
 ## From source
 
 ```sh

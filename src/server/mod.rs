@@ -238,6 +238,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     tracing::info!("serving {}", server.shell.describe());
+    link::check_system();
     if server.tls.is_some() {
         tracing::info!("web client at https://{0} (and http://{0}; other devices are sent to https)", config.listen);
     } else {

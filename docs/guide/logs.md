@@ -41,7 +41,10 @@ tab disconnects. Compare the times with the session log's `slow` lines:
 - Packets sent again: the link loses some, and everything behind one waits for it.
 - A round trip far above the best, with nothing sent again: data queues up on a slow link, or the
   link answers unevenly (mobile data).
-- Both in the same second: most likely a queue that overflowed, not a link that loses packets.
+- Few packets allowed (10 to 40) and data not sent yet, right after a quiet moment: Linux slowed the
+  connection down for having paused
+  ([how to turn that off](install.md#smooth-scrolling-from-afar)).
+- Packets sent again and a long round trip in the same second: most likely a queue that overflowed, not a link that loses packets.
 
 An app that breaks a rule of Wayland's is cut off, and often ends without a word. The session's log
 says which rule: `app disconnected, protocol error: …`.

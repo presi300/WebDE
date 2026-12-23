@@ -283,6 +283,11 @@ in
       }];
       environment.systemPackages = [ cfg.package ];
       networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ port ];
+      # Linux takes a connection that paused for a moment back to 14 kB a round
+      # trip, for it to work its way up again: every scroll after a pause began
+      # with that (docs/guide/install.md, "Smooth scrolling from afar"). It's the
+      # whole machine's setting; `= 1` in the configuration keeps Linux's own.
+      boot.kernel.sysctl."net.ipv4.tcp_slow_start_after_idle" = mkDefault 0;
       # The polkit agent is WebDE's (see `mode`).
       security.polkit.enable = mkDefault true;
     }

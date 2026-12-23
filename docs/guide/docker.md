@@ -12,6 +12,7 @@ own apps and files, [install WebDE](install.md) instead.
 docker run -d --name webde -p 8080:8080 \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   --shm-size 1g -v webde-home:/home/webde \
+  --sysctl net.ipv4.tcp_slow_start_after_idle=0 \
   ghcr.io/presi300/webde
 ```
 
@@ -20,6 +21,8 @@ docker run -d --name webde -p 8080:8080 \
 - `--device` and `--group-add` give it the GPU (AMD and Intel). Without them it works, but apps are
   drawn, and video is encoded, by the processor.
 - `--shm-size`: browsers in it crash with Docker's usual 64 MB.
+- `--sysctl` keeps [scrolling smooth from afar](install.md#smooth-scrolling-from-afar); it's for the
+  container only.
 - `webde-home` keeps the settings, the logins and the apps' files when the container is replaced.
 
 [Options](options.md) go after the image's name (`ghcr.io/presi300/webde --max-fps 30`) or in as

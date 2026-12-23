@@ -38,6 +38,9 @@ testers.runNixOSTest {
         machine.succeed(f"grep -E 'session-[^/]+[.]scope' /proc/{first}/cgroup")
         machine.wait_until_succeeds("grep -r 'prompts for login session .* come to WebDE' /home/alice/.local/state/webde/logs", timeout=30)
 
+    with subtest("connections keep their speed over a pause"):
+        assert machine.succeed("cat /proc/sys/net/ipv4/tcp_slow_start_after_idle").strip() == "0"
+
     with subtest("sessions outlive a restart"):
         machine.succeed("systemctl restart webde")
         answers()

@@ -55,8 +55,8 @@ composed.
 
 FFmpeg gives the GPU's encoders another bitrate only with a full picture (a keyframe), which for a
 big, detailed window can be a second's worth of data. So the bitrate follows the connection only when
-it has been well off for a while (2 s to lower it, 5 s to raise it, 20 s after it was lowered), and
-only if the video uses what it has, or sends more than it should. If data queued on the connection
+it has been well off for a while (2 s of motion to lower it, 5 s to raise it, 20 s after it was
+lowered), and only if the video uses what it has, or sends more than it should. If data queued on the connection
 meanwhile, little may have got through because the connection held it back: then it's lowered anyway,
 to about 85 % of what did get through. x264 changes it as it runs.
 
@@ -145,6 +145,11 @@ link.
 Until the app has drawn the size shown, the window shows its last frame stretched to that size,
 dimmed, with the app's icon. WebDE's own windows (Settings) always resize live.
 
+Maximized, snapped and full-screen windows follow the desktop's size. When it changes (the browser's
+window is resized), they're told live too, or else once it has held still for 150 ms. If only the
+height changes, by up to 80 px, it has to last 700 ms: that's most often a browser in full screen
+sliding its bar in and out as the pointer touches the top edge.
+
 ## Flow control
 
 ### Frames in flight
@@ -177,8 +182,11 @@ before is remembered: for a while no more than 85 % of that is planned with, ris
 and half as fast each time the link chokes again at about the same rate. If it chokes with much less
 (under 70 %), it got slower, and the rise starts at 4 % again: so a bad spell, in which a link chokes
 many times in a few seconds, is left behind about half a minute after it ends. If data had flowed for less than 2 seconds, that's
-only a guess (TCP starts slowly, so data queues on a fast link too): it's dropped as soon as more
-gets through for a second without a queue.
+only a guess (TCP starts slowly, so data queues on a fast link too): it's dropped as soon as a
+window's share of it (40 %) gets through for a second without a queue. What gets through is counted
+over the last second, or since data began to flow if that's less (at least 250 ms): a scroll that
+began 0.4 s ago hasn't had a second to send. The session's log says at `debug` when data queues, with
+what got through and what's planned with.
 
 ## Pacing
 
