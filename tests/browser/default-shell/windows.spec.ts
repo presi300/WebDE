@@ -313,3 +313,48 @@ test('the browser stays full screen while a game leaves it for a moment', async 
   await page.waitForTimeout(1500);
   expect(await full()).toBe(true);
 });
+
+test('a browser’s bar sliding in and out doesn’t resize maximized windows', async ({ desktop, page }) => {
+  // (As over a slow link: on this machine, resizing is live.)
+  await page.evaluate(() => { (webde.manager.active as any).resizeMode = () => 'pause'; });
+  const app = await desktop.openTerminal();
+  await page.evaluate((id) => {
+    const s = webde.manager.active! as any;
+    s.maximize(s.wins.get(id), true);
+    const send = s.send.bind(s);
+    (window as any).sizes = [];
+    s.send = (m: any) => { if (m.t === 'configure') (window as any).sizes.push(m.h); return send(m); };
+  }, app.id);
+  const { width, height } = page.viewportSize()!;
+  const slide = async (to: number, step: number) => {
+    for (let h = page.viewportSize()!.height; h !== to;) {
+      h += step;
+      await page.setViewportSize({ width, height: h });
+    }
+  };
+  // The new heights the app was told since the last time. (The same one twice
+  // is nothing new to it.)
+  let seen = 0;
+  const all = () => page.evaluate(() => (window as any).sizes as number[]);
+  const sizes = async () => (await all()).filter((h, i, a) => i >= seen && h !== a[i - 1]);
+  const forget = async () => { seen = (await all()).length; };
+  await page.waitForTimeout(1000);
+  await forget();
+  await slide(height - 30, -5);
+  await slide(height, 5);
+  await page.waitForTimeout(1200);
+  expect(await sizes(), 'undone at once').toEqual([]);
+  await slide(height - 30, -5);
+  await expect.poll(sizes, { message: 'it stays: one resize' }).toHaveLength(1);
+  await forget();
+  // The browser's window itself, made smaller.
+  await slide(height - 330, -30);
+  await page.waitForTimeout(500);
+  const told = await sizes();
+  expect(told.length).toBeGreaterThan(0);
+  expect(told.length, 'not one for each step').toBeLessThan(5);
+  expect(await page.evaluate((id) => {
+    const s = webde.manager.active!, w = s.wins.get(id)!;
+    return w.y + w.sizeOverride!.h <= s.height;
+  }, app.id)).toBe(true);
+});

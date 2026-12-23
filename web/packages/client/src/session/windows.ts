@@ -3,6 +3,7 @@
 // mobile layout, cursors, and keeping the host up to date (positions,
 // what can be seen, how windows are shown for the next tab).
 
+import type { Resize } from '../api';
 import { enterFullscreen } from '../fullscreen';
 import { toasts } from '../store';
 import { outputScale } from './prefs';
@@ -17,6 +18,18 @@ import { TILE_EDGES, TITLEBAR_H, type FileDialogReq, type Rect, type Size, type 
  * A game that's switched to (Alt+Tab) often leaves full screen and is back in
  * it a few tenths of a second later. */
 const FS_LEAVE_DELAY = 800;
+
+/** Apps hear of the desktop's new size once it has held still this long, in
+ * ms, unless resizing is live (`resizeMode`). Each size is a full picture. */
+const DESKTOP_PAUSE = 150;
+/** A browser in full screen slides its own bar in when the pointer gets to
+ * the top edge (on a Mac, the menu bar), and out again soon: the desktop is
+ * this much lower for a moment, at most. Not worth two resizes of every
+ * maximized window, so it's to last this long. (It was a full picture for
+ * each step of the slide, 13 in half a second: switching windows with a bar
+ * at the top was choppy.) */
+const PEEK = 80;
+const PEEK_PAUSE = 700;
 
 /** Size a window gets back when it never had one of its own (restored
  * from maximized or fullscreen before its first frame). */
@@ -80,6 +93,7 @@ export abstract class Windows extends Connection {
   protected zTop = 10;
   private cascade = 0;
   private outputTimer = 0;
+  private outputFrame = 0;
   /** Virtual desktops: how many there are and which is shown (0 first).
    * A window is on one (`w.desk`) or on every one (-1). Kept by the
    * session for the next page. */
@@ -95,6 +109,7 @@ export abstract class Windows extends Connection {
   abstract releaseKeys(): void;
   abstract freeMouse(): void;
   protected abstract readonly lockWin: Win | null;
+  protected abstract resizeMode(w: Win): Exclude<Resize, 'auto'>;
   abstract showKeyboard(on: boolean, auto?: boolean): void;
 
   // ------------------------------------------------------------ desktop
@@ -108,24 +123,42 @@ export abstract class Windows extends Connection {
     this.resizeObs?.disconnect();
     this.desktop = el;
     if (!el) return;
+    let fitted: Size | null = null;
     this.resizeObs = new ResizeObserver(() => {
       if (!el.clientWidth || !el.clientHeight) return; // hidden
-      cancelAnimationFrame(this.outputTimer);
-      this.outputTimer = requestAnimationFrame(() => {
+      cancelAnimationFrame(this.outputFrame);
+      clearTimeout(this.outputTimer);
+      const live = [...this.wins.values()].filter((w) => this.resizeMode(w) === 'live');
+      const all = () => {
+        if (fitted?.w === this.width && fitted.h === this.height) return; // undone meanwhile
+        fitted = { w: this.width, h: this.height };
         this.sendOutput();
-        for (const w of this.wins.values()) {
-          if (w.inOwnTab) continue;
-          if (this.isOwn(w)) this.fillTab(w);
-          else if (w.fullscreen) this.setFullscreen(w, true);
-          else if (w.maximized) this.maximize(w, true);
-          else if (w.tiled && !this.mobile) this.tile(w, w.tiled);
-          else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
-          else this.fitDesktop(w);
-        }
-      });
+        this.fitWindows([...this.wins.values()]);
+      };
+      // (The first time it only says how big the desktop is.)
+      if (!fitted || live.length === this.wins.size) {
+        this.outputFrame = requestAnimationFrame(all);
+        return;
+      }
+      this.outputFrame = requestAnimationFrame(() => this.fitWindows(live));
+      const peek = fitted.w === this.width && Math.abs(fitted.h - this.height) <= PEEK;
+      this.outputTimer = window.setTimeout(all, peek && !this.mobile ? PEEK_PAUSE : DESKTOP_PAUSE);
     });
     this.resizeObs.observe(el);
     this.sendOutput();
+  }
+
+  /** Fit windows to the desktop's size. */
+  private fitWindows(wins: Win[]) {
+    for (const w of wins) {
+      if (w.inOwnTab) continue;
+      if (this.isOwn(w)) this.fillTab(w);
+      else if (w.fullscreen) this.setFullscreen(w, true);
+      else if (w.maximized) this.maximize(w, true);
+      else if (w.tiled && !this.mobile) this.tile(w, w.tiled);
+      else if (this.mobile && w.kind === 'toplevel') this.placeMobile(w);
+      else this.fitDesktop(w);
+    }
   }
 
   /** Desktop area minus layer surfaces' exclusive zones (host's word). */
