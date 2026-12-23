@@ -6,7 +6,8 @@
 //! and shows as a hitch. So the bitrate follows the link's estimate only once
 //! that has lasted, and only if it makes a difference: a video that needs
 //! less than it may use looks no better with more, and doesn't fill the link
-//! any less for being allowed less.
+//! any less for being allowed less. (Unless data queues: then it's the link
+//! that holds it back, however little gets through.)
 
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,8 @@ const LOWER_AFTER: Duration = Duration::from_secs(2);
 const RAISE_AFTER: Duration = Duration::from_secs(5);
 /// ...and once lowered, this long: the link has just shown what it can't do.
 const RAISE_AFTER_FALL: Duration = Duration::from_secs(20);
+/// If data queued, it's lowered to this share of what got through.
+const THROUGH: f64 = 0.85;
 /// Raised only if the video takes at least this share of what it may.
 const USED: f64 = 0.7;
 
@@ -39,6 +42,8 @@ struct Off {
     /// Sent since.
     bytes: usize,
     frames: u32,
+    /// Data has queued on the link meanwhile.
+    queued: bool,
 }
 
 /// The bitrate of a running encoder.
@@ -70,7 +75,8 @@ impl Bitrate {
 
     /// The next frame is to have `want` kbit/s: the bitrate to start the
     /// encoder again with, if it's time. `key`: it's a keyframe anyway.
-    pub fn change(&mut self, want: u32, key: bool, now: Instant) -> Option<u32> {
+    /// `congested`: data queues on the link.
+    pub fn change(&mut self, want: u32, key: bool, congested: bool, now: Instant) -> Option<u32> {
         if key && worth_it_free(self.kbps, want) {
             return Some(want);
         }
@@ -80,25 +86,31 @@ impl Bitrate {
             return None;
         }
         let higher = ratio > 1.0;
-        let fresh = Off { higher, since: now, kbps: want, bytes: 0, frames: 0 };
+        let fresh = Off { higher, since: now, kbps: want, bytes: 0, frames: 0, queued: false };
         let off = match &mut self.off {
             Some(o) if o.higher == higher => o,
             o => o.insert(fresh),
         };
+        off.queued |= congested;
         off.kbps = if higher { off.kbps.min(want) } else { off.kbps.max(want) };
         let lasted = now.saturating_duration_since(off.since);
         if lasted < if higher { self.raise_after } else { LOWER_AFTER } || now.saturating_duration_since(self.since) < APART {
             return None;
         }
         let kbit = off.bytes as f64 * 8.0 / 1000.0;
-        let differs = if higher {
-            // (By the frame: with fewer than `fps`, it can't use all of it.)
-            kbit / off.frames.max(1) as f64 * self.fps as f64 >= self.kbps as f64 * USED
+        let through = kbit / lasted.as_secs_f64();
+        // (With fewer frames than `fps`, it can't use all of its bitrate.)
+        let needs = kbit / off.frames.max(1) as f64 * self.fps as f64;
+        let kbps = off.kbps;
+        let change = if higher {
+            (needs >= self.kbps as f64 * USED).then_some(kbps)
+        } else if off.queued && needs > kbps as f64 {
+            Some(kbps.min(want.max((through * THROUGH) as u32)))
         } else {
-            kbit / lasted.as_secs_f64() > off.kbps as f64
+            (through > kbps as f64).then_some(kbps)
         };
-        if differs {
-            return Some(off.kbps);
+        if change.is_some() {
+            return change;
         }
         // Watched anew: it may need more, or less, from now on.
         self.off = None;
@@ -128,7 +140,7 @@ mod tests {
         for n in 1..secs * 60 {
             let at = n as f64 / 60.0;
             let now = t0 + Duration::from_secs_f64(at);
-            if let Some(kbps) = b.change(want(at), false, now) {
+            if let Some(kbps) = b.change(want(at), false, false, now) {
                 out.push((at.round() as u32, kbps));
                 b = Bitrate::new(kbps, 60, Some(&b), now);
             }
@@ -159,6 +171,28 @@ mod tests {
     }
 
     #[test]
+    fn lowered_when_the_link_holds_it_back() {
+        // 15 Mbit/s for a link that got down to 5: a third of the frames get
+        // through. (That's less than it's to have by an estimate that's
+        // still on its way down.)
+        let t0 = Instant::now();
+        let mut b = Bitrate::new(15_000, 60, None, t0);
+        let lowered = (1..600).find_map(|n| {
+            let at = n as f64 / 20.0;
+            b.sent(15_000_000 / 8 / 60);
+            b.change(if at < 10.0 { 15_000 } else { 7500 }, false, at > 10.0, t0 + Duration::from_secs_f64(at)).map(|kbps| (at.round() as u32, kbps))
+        });
+        assert_eq!(lowered, Some((12, 7500)), "to what it may have");
+        let mut b = Bitrate::new(15_000, 60, None, t0);
+        let lowered = (1..600).find_map(|n| {
+            let at = n as f64 / 20.0;
+            b.sent(15_000_000 / 8 / 60);
+            b.change(if at < 10.0 { 15_000 } else if at < 11.0 { 7500 } else { 2500 }, false, at > 10.0, t0 + Duration::from_secs_f64(at)).map(|kbps| (at.round() as u32, kbps))
+        });
+        assert!(lowered.is_some_and(|(at, kbps)| at == 12 && (4000..4600).contains(&kbps)), "to what got through: {lowered:?}");
+    }
+
+    #[test]
     fn raised_later_once_it_fell() {
         let swings = |t: f64| if t % 20.0 < 10.0 { 10_000 } else { 4000 };
         assert_eq!(run(10_000, 80, 1.0, swings), [(12, 4000)], "a link that swings: the lower");
@@ -169,8 +203,8 @@ mod tests {
     fn at_once_with_a_keyframe() {
         let now = Instant::now();
         let mut b = Bitrate::new(10_000, 60, None, now);
-        assert_eq!(b.change(7000, true, now), Some(7000));
-        assert_eq!(b.change(9000, true, now), None, "hardly another");
-        assert_eq!(b.change(7000, false, now), None);
+        assert_eq!(b.change(7000, true, false, now), Some(7000));
+        assert_eq!(b.change(9000, true, false, now), None, "hardly another");
+        assert_eq!(b.change(7000, false, false, now), None);
     }
 }

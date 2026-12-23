@@ -56,7 +56,9 @@ composed.
 FFmpeg gives the GPU's encoders another bitrate only with a full picture (a keyframe), which for a
 big, detailed window can be a second's worth of data. So the bitrate follows the connection only when
 it has been well off for a while (2 s to lower it, 5 s to raise it, 20 s after it was lowered), and
-only if the video uses what it has, or sends more than it should. x264 changes it as it runs.
+only if the video uses what it has, or sends more than it should. If data queued on the connection
+meanwhile, little may have got through because the connection held it back: then it's lowered anyway,
+to about 85 % of what did get through. x264 changes it as it runs.
 
 ## Quality
 

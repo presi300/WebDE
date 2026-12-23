@@ -52,9 +52,10 @@ pub enum Work {
     Still(Vec<Region>),
     /// The whole window as a video frame (`half`: encoded at half the
     /// width and height; the browser scales it up).
+    /// `congested`: data queues on the link.
     /// `shape`: the window's see-through areas, if there's news (shape.rs).
     /// `hevc`: in HEVC if it can be, else H.264.
-    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, hevc: bool, render_node: String, time_ms: i64, half: bool },
+    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, hevc: bool, render_node: String, time_ms: i64, half: bool, congested: bool },
 }
 
 /// A frame to be encoded as video.
@@ -223,10 +224,8 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                 })
                 .collect(),
-            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half } => {
+            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, congested } => {
                 let (w, h) = img.size();
-                let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
-                let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
                 // A new size needs a new encoder (and so a keyframe). So
                 // does a new bitrate, unless the encoder can change it.
                 let changed = match (enc.as_mut(), bitrate.as_mut()) {
@@ -236,10 +235,12 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                         }
                         None
                     }
-                    (Some(_), Some(b)) => b.change(kbps, key, t0),
+                    (Some(_), Some(b)) => b.change(kbps, key, congested, t0),
                     _ => None,
                 };
                 let kbps = changed.unwrap_or(kbps);
+                let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
+                let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
                 // A new codec too (only the GPU encodes HEVC: x264 stays).
                 let hevc = hevc && !HEVC_BROKEN.load(Ordering::Relaxed);
                 let other_codec = |e: &video::Encoder| e.hevc != hevc && (e.kind == video::Kind::Vaapi || !hevc);
