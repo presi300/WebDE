@@ -23,7 +23,10 @@
 //! The estimate follows a link's good moments, and Wi-Fi has others. So what
 //! got through when data queued is remembered too, and planned with until it
 //! has slowly risen out of the way (`Ceiling`); without it the bitrate went
-//! right back up and the queue came back, every few seconds.
+//! right back up and the queue came back, every few seconds. Except when
+//! data had only just begun to flow: TCP starts slowly, and what queues then
+//! says little about the link. Such a ceiling is a guess, and goes as soon as
+//! more than it gets through without a queue.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -95,6 +98,11 @@ const CEILING_SHARE: f64 = 0.85;
 /// may cost a stutter, but a link that got better should be found out.
 const CEILING_RISE: f64 = 0.04;
 const CEILING_SLOWEST: f64 = 0.005;
+/// What got through is counted over this long.
+const DELIVERED_WINDOW: Duration = Duration::from_secs(1);
+/// TCP is up to speed this long after data began to flow: some ten round
+/// trips of a slow link, each with up to twice as much as the last.
+const STARTING: Duration = Duration::from_secs(2);
 /// What got through counts this much less with each second.
 const CARRIED_FADES: f64 = 0.1;
 
@@ -120,6 +128,8 @@ struct Ceiling {
     kbps: f64,
     /// Its rise, as a share a second.
     rise: f64,
+    /// Data had only just begun to flow (`STARTING`).
+    guess: bool,
 }
 
 /// The least of its pixels a game can be sent with, each way (as the
@@ -167,6 +177,10 @@ pub struct Net {
     congested_since: Option<Instant>,
     pub congested: bool,
     ceiling: Option<Ceiling>,
+    /// The latest answer that spoke of a queue.
+    queued_at: Option<Instant>,
+    /// Since when there's been enough on the way to try the link.
+    flowing: Option<Instant>,
     /// The most that got through in a second lately (kbit/s), forgotten
     /// slowly: one second alone may have been an unlucky one.
     carried: f64,
@@ -196,6 +210,8 @@ impl Net {
             congested_since: None,
             congested: false,
             ceiling: None,
+            queued_at: None,
+            flowing: None,
             carried: 0.0,
         }
     }
@@ -309,7 +325,10 @@ impl Net {
         }
         if let Some(c) = self.ceiling.as_mut().filter(|_| !self.congested) {
             c.kbps *= 1.0 + c.rise * since.as_secs_f64().min(1.0);
-            if c.kbps > self.bw_kbps {
+            // More got through in the last second, all without a queue.
+            let clear = self.queued_at.is_some_and(|t| now.saturating_duration_since(t) > DELIVERED_WINDOW);
+            let wrong = c.guess && clear && delivered > c.kbps;
+            if wrong || c.kbps > self.bw_kbps {
                 self.ceiling = None;
             }
         }
@@ -326,6 +345,10 @@ impl Net {
         }
         self.floor = self.queued.iter().map(|(_, q)| *q).min().unwrap_or(q);
         let floor = self.floor;
+        if on_the_way < QUEUE_BYTES {
+            self.flowing = None;
+        }
+        let flowing = *self.flowing.get_or_insert(now);
         // A lasting queue (not one late frame, nor a radio's swing) is
         // congestion.
         let limit = QUEUE_LIMIT.max(self.min_rtt);
@@ -340,18 +363,22 @@ impl Net {
                     self.bw_kbps = delivered.clamp(1_000.0, self.bw_kbps.max(1_000.0));
                 }
                 let rise = self.ceiling.as_ref().map_or(CEILING_RISE, |c| (c.rise / 2.0).max(CEILING_SLOWEST));
-                self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), rise });
+                let guess = now.saturating_duration_since(flowing) < STARTING;
+                self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), rise, guess });
             }
         } else if floor < limit / 4 {
             self.congested_since = None;
             self.congested = false;
+        }
+        if self.congested || floor >= limit / 4 {
+            self.queued_at = Some(now);
         }
     }
 
     /// What got through in the last second, kbit/s, with these `bytes` now.
     fn delivered(&mut self, now: Instant, bytes: usize) -> f64 {
         self.acked.push_back((now, bytes));
-        while self.acked.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > Duration::from_secs(1)) {
+        while self.acked.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > DELIVERED_WINDOW) {
             self.acked.pop_front();
         }
         self.acked.iter().map(|a| a.1).sum::<usize>() as f64 * 8.0 / 1000.0
@@ -632,6 +659,35 @@ mod tests {
             assert!((0.8..1.2).contains(&(net.bw_kbps / kbps)), "{} of {kbps} kbit/s", net.bw_kbps);
             assert!(!net.congested);
         }
+    }
+
+    #[test]
+    fn a_connection_that_starts_slowly_isnt_a_slow_link() {
+        // A game's video over 30 Mbit/s, 40 ms there and back, on a new
+        // connection: TCP sends some 14 kB in the first round trip, and
+        // half as much again in each one after. What's sent meanwhile queues.
+        let mut net = Net::new(StreamConfig::default());
+        let start = Instant::now();
+        let bytes = 15_000_000 / 60 / 8;
+        let (mut free, mut congested) = (0f64, false);
+        let mut arrivals = Vec::new();
+        for i in 0..180u32 {
+            let at = i as f64 / 60.0;
+            let sent = start + Duration::from_secs_f64(at);
+            let on_the_way = arrivals.iter().filter(|t| **t > sent).count() * bytes;
+            if let Some(n) = net.probe(sent, on_the_way) {
+                net.on_pong(n, start + Duration::from_secs_f64(free.max(at) + 0.04));
+            }
+            free = free.max(at);
+            let rate = (14_000.0 * 8.0 / 0.04 * 1.5f64.powf(free / 0.04)).min(30_000_000.0);
+            free += bytes as f64 * 8.0 / rate;
+            let arrives = start + Duration::from_secs_f64(free + 0.04);
+            arrivals.push(arrives);
+            net.on_ack(sent, bytes, on_the_way + bytes, Duration::ZERO, arrives);
+            congested |= net.congested;
+        }
+        assert!(congested, "it's to start slowly enough to queue");
+        assert!(net.budget_kbps() > 15_000.0, "{} kbit/s after 3 s", net.budget_kbps());
     }
 
     #[test]
