@@ -419,3 +419,9 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *The bar says who's at work, with what it did, Pause and Stop; a mark shows where it pointed. It waits until the user has been still. How long, and when an unused key ends, are settings (the user's wish).*
     - *Fixed on the way: the first app installed for the user, when `~/.local/share` didn't exist at the start, wasn't found until a restart.*
     - *Later, if wanted: Claude.ai's connectors (they need a public HTTPS address and OAuth: security steps C and D, pinned); reading windows as text (accessibility); sound.*
+42. A chat app and a desktop widget for talking to an assistant (asked 2026-12-23; plan and mockup, https://claude.ai/artifact/CgmarS8dpeEF4amBoiZcFF, approved). *Done 2026-12-23; not yet tried by the user:*
+    - *An agent program on the server answers (Claude Code and Codex through an adapter, Copilot CLI, Gemini CLI, Goose, OpenCode, or any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com)), with its own login. WebDE gives it the desktop through `/mcp`, with a key that lives as long as the program (docs/guide/assistants.md).*
+    - *Only there once it's chosen in Settings, with assistants on. A window, a medium widget to ask from and a large one with the answer; the same conversations in every browser, on after a restart.*
+    - *WebDE's tools are asked about once per conversation, a command to start each time. For the rest the program's own rules count: with the user's own Claude Code settings, the trial asked nothing.*
+    - *Tried with Claude Code: it filled in and sent a form, ran a command, and went on after a restart. The other programs weren't tried.*
+    - *Anthropic lets no other product offer Claude's login, so signing in stays Claude Code's own business.*

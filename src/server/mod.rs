@@ -9,6 +9,7 @@
 //!   protocol. (`/` connects to the oldest session, creating one if there
 //!   is none.)
 //! - WebSocket `/share`: a page that shares its device (sharing.rs).
+//! - WebSocket `/chat`: a page that shows the chat (chat/).
 //!
 //! The server holds no desktop state: sessions keep running when it exits,
 //! and it finds them again when it restarts.
@@ -23,6 +24,7 @@
 //! - login.rs: `/login`, `/handoff`, the login service's calls, passwords;
 //! - proxy.rs: a tab's WebSocket to its session;
 //! - sharing.rs: devices that share their microphone and speakers;
+//! - chat/: conversations with an agent program on this machine;
 //! - tls.rs: HTTPS, and which certificate a name gets;
 //! - tailscale.rs: Tailscale's name, certificate, and who's connecting;
 //! - vpn.rs: VPN connections through NetworkManager;
@@ -58,6 +60,7 @@ const MAX_CONNS: usize = 2048;
 const LIMIT_WARN_EVERY: Duration = Duration::from_secs(60);
 
 mod api;
+mod chat;
 pub mod cursors;
 pub mod fonts;
 pub mod hostapps;
@@ -139,6 +142,8 @@ struct Server {
     conns: Mutex<HashMap<String, Vec<(u64, Conn)>>>,
     /// Devices sharing their microphone and speakers.
     sharing: sharing::Sharing,
+    /// Conversations with an agent program.
+    chat: Arc<chat::Chat>,
 }
 
 pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
@@ -195,6 +200,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let start_id = sessions::new_id();
     let server = Arc::new(Server {
         sharing: sharing::Sharing::new(start_id.clone()),
+        chat: chat::Chat::open(port),
         password,
         unlock_failures: Mutex::default(),
         trying_password: Mutex::default(),
@@ -257,6 +263,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         thread::spawn(move || loop {
             thread::sleep(SWEEP_EVERY);
             sweep(&server);
+            server.chat.rest();
         });
     }
 
@@ -454,6 +461,9 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         };
         if req.path == "/share" {
             return sharing::serve(server, stream, &req, &device);
+        }
+        if req.path == "/chat" {
+            return chat::serve(server, stream, &req, &device);
         }
         return connect_session(server, stream, &req, &device, peer);
     }

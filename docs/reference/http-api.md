@@ -86,6 +86,7 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 | `POST /api/assistants {name, password}` | add one: `{id, name, key, addresses}`. `key`: what it logs in with, only said here. A wrong password answers as for `unlock` |
 | `POST /api/assistants/<id> {name?, user_sessions?}` | rename it; whether it may ask to use the user's own sessions |
 | `DELETE /api/assistants/<id>` | remove it: its key opens nothing any more |
+| `GET /api/assistants/programs` | the agent programs [the chat](../guide/assistants.md#chat-with-one-in-webde) knows that are on the server: `{found: [{name, command}], missing: [{name, needs}]}`. `missing`: it's there, but not `needs`, the program that speaks for it |
 
 - `assistants`: each `{id, name, created, used, expires, working, user_sessions}`, the times in
   seconds since 1970. `expires`: when its key ends if it isn't used again; `working`: it asked for
@@ -119,7 +120,7 @@ another device.
 | `POST /api/host-apps/close {names}` | ask single-instance apps outside WebDE to quit (`GET /api/sessions` lists them as `host_apps`) |
 
 `GET /api/sessions` answers
-`{sessions, restorable, build, host_apps, single_instance_apps, shared_devices, server_start}`:
+`{sessions, restorable, build, host_apps, single_instance_apps, shared_devices, server_start, chat}`:
 
 - `sessions`: each
   `{id, name, created, state, responding, pid, wayland_display, x_display, build, attached, viewers, mobile, apps, app_groups, preview_at, assistant_name}`:
@@ -137,10 +138,12 @@ another device.
   `{id, name, this_device, microphone, speakers, camera, used_by}`. `used_by`: the session using it,
   `{id, name}`, or null.
 - `server_start`: different each time the server starts.
+- `chat`: whether [the chat](wire-protocol.md#the-chat) is on.
 
 The session's desktop is the WebSocket `/s/<session id>`, proxied to the session's socket: see
 [Wire protocol](wire-protocol.md). The WebSocket `/share` is for a device that shares its microphone,
-speakers or camera: see [its messages](wire-protocol.md#a-device-that-shares-its-own). `/` connects to the oldest session. The server's own requests to
+speakers or camera: see [its messages](wire-protocol.md#a-device-that-shares-its-own). `/chat` is for
+[the chat with an assistant](wire-protocol.md#the-chat), 404 while it's off. `/` connects to the oldest session. The server's own requests to
 a session use its socket's `/.webde-control` WebSocket (closing apps) and `/.webde-ask` (what an AI
 assistant asks for), which pages can't reach.
 

@@ -37,6 +37,7 @@ export default function AddWidgets({ place }: { place: Place }) {
   const [sizes, setSizes] = useState<Record<string, WidgetSize>>({});
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = Object.entries(WIDGETS).filter(([, d]) => {
+    if (d.when?.() === false) return false;
     const text = `${d.name} ${d.description} ${d.words ?? ''}`.toLowerCase();
     // (Searching looks through all of them.)
     return words.length ? words.every((w) => text.includes(w)) : category === 'all' || d.category === category;

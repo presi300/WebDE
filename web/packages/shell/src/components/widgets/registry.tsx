@@ -2,7 +2,9 @@
 // desktop and the panel over games go by this list. docs/SHELLS.md says how
 // to add one.
 
-import { Activity, CalendarDays, Clock as ClockIcon, CloudSun, Gauge, HardDrive, Music, StickyNote, Timer as TimerIcon } from 'lucide-react';
+import { lazy } from 'react';
+import { Activity, Bot, CalendarDays, Clock as ClockIcon, CloudSun, Gauge, HardDrive, Music, StickyNote, Timer as TimerIcon } from 'lucide-react';
+import { chat } from '@webde/client';
 import type { Widget, WidgetSize } from '../../shell/config';
 import { NowPlaying } from './media';
 import type { WidgetDef } from './model';
@@ -11,6 +13,8 @@ import { Storage, Stream, System, SystemSettings } from './system';
 import { CalendarWidget, Clock, ClockSettings, Timer, TimerSettings } from './time';
 import { TIMER } from './timers';
 import { Weather, WeatherSettings } from './weather';
+
+const Assistant = lazy(() => import('../chat/Widget'));
 
 export const WIDGETS: Record<string, WidgetDef> = {
   clock: {
@@ -41,6 +45,10 @@ export const WIDGETS: Record<string, WidgetDef> = {
   note: {
     name: 'Note', description: 'Text or a checklist, in four colours.', words: 'sticky todo list write', icon: StickyNote, category: 'notes', sizes: ['M', 'S', 'L'],
     props: { text: '', list: false, color: '#f2c94c' }, sampleProps: { list: true, text: '[x] Wrap presents\n[x] Pick up the cake\nCharge the camera\nWrite cards' }, View: Note, Settings: NoteSettings,
+  },
+  assistant: {
+    name: 'Assistant', description: 'Ask for something, and see the answer.', words: 'chat ai talk bot', icon: Bot, category: 'system', sizes: ['M', 'L'],
+    when: () => chat.on, View: Assistant,
   },
   stats: {
     name: 'Stream monitor', description: 'This session’s frame rate, bandwidth and latency.', words: 'fps ping figures bandwidth lag', icon: Gauge, category: 'system', sizes: ['M', 'XS'], View: Stream,

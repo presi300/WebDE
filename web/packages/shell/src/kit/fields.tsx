@@ -40,21 +40,29 @@ export function TextField({ value, onChange, onCommit, icon, invalid, size = 'md
 }
 
 /** Several lines of text (commands, lists). It keeps its own draft and
- * commits when it's left. */
-export function TextArea({ value, onCommit, rows = 3, placeholder, disabled, label }: {
+ * commits when it's left. With `onEnter` it's for writing a message: Enter
+ * sends, Shift+Enter makes a new line, it's in the text's font and grows
+ * with what's written, up to some lines. */
+export function TextArea({ value, onChange, onCommit, onEnter, rows = 3, placeholder, disabled, label, ref }: {
   value: string;
-  onCommit: (v: string) => void;
+  onChange?: (v: string) => void;
+  onCommit?: (v: string) => void;
+  onEnter?: () => void;
   rows?: number;
   placeholder?: string;
   disabled?: boolean;
   label?: string;
+  ref?: React.Ref<HTMLTextAreaElement>;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <span className={cls('k-field', 'k-textarea')}>
-      <textarea rows={rows} value={draft} placeholder={placeholder} disabled={disabled} aria-label={label} spellCheck={false}
-        onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== value) onCommit(draft); }} />
+    <span className={cls('k-field', 'k-textarea', onEnter && 'k-writes')}>
+      <textarea ref={ref} rows={rows} value={draft} placeholder={placeholder} disabled={disabled} aria-label={label} spellCheck={!!onEnter}
+        onChange={(e) => { setDraft(e.target.value); onChange?.(e.target.value); }}
+        // (Enter that ends a word being composed isn't for sending.)
+        onKeyDown={(e) => { if (onEnter && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }}
+        onBlur={() => { if (draft !== value) onCommit?.(draft); }} />
     </span>
   );
 }

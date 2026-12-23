@@ -92,11 +92,20 @@ pub struct Assistants {
     pub wait_secs: u32,
     /// An assistant's key ends when it goes unused for so many days.
     pub expire_days: u32,
+    /// The command of the agent program the chat is with, one that speaks the
+    /// Agent Client Protocol (server/chat/). Empty: there's no chat.
+    pub chat: String,
+    /// The folder the chat's program starts in.
+    pub chat_folder: PathBuf,
 }
 
 impl Default for Assistants {
     fn default() -> Self {
-        Assistants { enabled: false, wait_secs: 5, expire_days: 90 }
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/".into());
+        let documents = user_folder(&home, "XDG_DOCUMENTS_DIR", "Documents");
+        // (Not everyone has one.)
+        let chat_folder = if documents.is_dir() { documents } else { home };
+        Assistants { enabled: false, wait_secs: 5, expire_days: 90, chat: String::new(), chat_folder }
     }
 }
 
@@ -536,11 +545,11 @@ const DEFAULT_SINGLE_INSTANCE_APPS: &[&str] = &[
     "thunderbird", "teams-for-linux",
 ];
 
-/// The user's Pictures folder, which can have another name (in their
-/// language): xdg-user-dirs keeps it in `user-dirs.dirs`.
-fn pictures_dir(home: &Path) -> PathBuf {
+/// One of the user's folders (Pictures), which can have another name (in
+/// their language): xdg-user-dirs keeps it in `user-dirs.dirs`.
+fn user_folder(home: &Path, name: &str, usual: &str) -> PathBuf {
     let conf = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
-    std::fs::read_to_string(conf.join("user-dirs.dirs")).ok().and_then(|text| user_dir(&text, "XDG_PICTURES_DIR", home)).unwrap_or_else(|| home.join("Pictures"))
+    std::fs::read_to_string(conf.join("user-dirs.dirs")).ok().and_then(|text| user_dir(&text, name, home)).unwrap_or_else(|| home.join(usual))
 }
 
 /// A folder in `user-dirs.dirs`: `NAME="$HOME/Folder"` or `NAME="/folder"`.
@@ -570,7 +579,7 @@ impl Default for Session {
                 .map(String::from)
                 .to_vec(),
             drop_dir: home.join("Downloads/WebDE"),
-            screenshot_dir: pictures_dir(&home).join("Screenshots"),
+            screenshot_dir: user_folder(&home, "XDG_PICTURES_DIR", "Pictures").join("Screenshots"),
             single_instance_apps: DEFAULT_SINGLE_INSTANCE_APPS.iter().map(|s| s.to_string()).collect(),
             check_damage: false,
             restore: Restore::Ask,

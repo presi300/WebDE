@@ -219,6 +219,7 @@ function Timer({ s, size, props, set, sample, over }: WidgetProps) { /* … */ }
 - **`props`** are the defaults of what's kept with each widget; `set` changes some of them. They're part
   of the shell's settings, the same in every browser, so keep a browser's own things elsewhere.
 - **`sample`** is set in the picker's pictures: show something made up, and don't ask anybody for data.
+- **`when`** (in the entry) says whether the picker offers it now: for one that needs something switched on.
 - **`over`** is set over a game. A widget pinned there stays while it's played and gets no clicks.
 - One that fails shows a message in its own frame. One of a kind this version doesn't know does too,
   and keeps its settings.
@@ -231,6 +232,7 @@ function Timer({ s, size, props, set, sample, over }: WidgetProps) { /* … */ }
 | Apps' global shortcuts (GlobalShortcuts portal) | `session.appShortcuts`, `shortcutRequests`, `appShortcutsDone`, `setAppShortcut`, `forgetAppShortcuts`; the library catches the keys; `fromXdgTrigger` for an app's suggested keys | `components/dialogs/AppShortcuts.tsx` |
 | Whether an app may use the camera (Access portal). Without it, apps that ask wait for ever | `session.accessRequests`, `accessDone` (`null`: no answer); the answers kept: `askCameraApps`, `cameraApps` | `components/dialogs/AccessRequests.tsx`, `components/settings/sound.tsx` |
 | An AI assistant at work in a session (MCP), and its question whether it may use the user's. Without it, the assistant is told nobody answered | `session.assistant`, `assistantGo`, `assistantMay`; adding them: `api.assistants`, `addAssistant`, `changeAssistant`, `removeAssistant` | `components/Assistant.tsx`, `components/settings/assistants.tsx` |
+| The chat with an assistant, where one is set up | `chat` (`on`, `conversations`, `follow`, `read`, `ask`, `answer`, `stop`, `remove`; an emitter), `api.chatPrograms` | `components/chat/` |
 | Apps that share the screen (ScreenCast portal). Without it, they wait for ever | `session.screenRequests`, `shareScreen` (from a click), `refuseScreen`; `sharesScreen`, `stopScreens`; `canShareScreen` | `components/dialogs/ScreenRequests.tsx`, `components/bar/Sound.tsx` (`ScreenShared`) |
 | A screensaver | `manager.setCovered` (the windows aren't sent while nobody sees them), `session.needsScreen` (a video, a call, a full-screen app: keep it away); the page's `webde-controller` event (a controller is used) | `components/saver/` |
 | Window switcher (Alt+Tab) | `session.appWindows` (most recent first), `focus`, `close`; `shortcuts.grab` to have every key while it's open, `shortcuts.match` to know its own keys | `components/windows/WindowSwitcher.tsx` |

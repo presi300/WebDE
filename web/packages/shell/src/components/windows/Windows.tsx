@@ -2,8 +2,8 @@
 // shell windows like Settings), plus popups and X11 menus.
 
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
-import { CodeXml,
-  Activity as ActivityIcon, AppWindow as AppWindowIcon, Camera as CameraIcon, Expand as ExpandIcon, Gamepad2 as GamepadIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
+import {
+  Activity as ActivityIcon, AppWindow as AppWindowIcon, Bot, CodeXml, Camera as CameraIcon, Expand as ExpandIcon, Gamepad2 as GamepadIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
 import { Icon, TitleBar, type LucideIcon } from '../../kit';
@@ -82,7 +82,7 @@ export function LayerSurface({ s, w }: { s: Session; w: Win }) {
 }
 
 /** Icons of the shell's own windows. */
-export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon, screenshot: CameraIcon, shader: CodeXml };
+export const WEB_ICONS: Record<string, LucideIcon> = { settings: SettingsIcon, monitor: ActivityIcon, screenshot: CameraIcon, shader: CodeXml, chat: Bot };
 
 // xdg_toplevel resize edges: top=1 bottom=2 left=4 right=8
 const EDGES: [string, number][] = [['t', 1], ['b', 2], ['l', 4], ['r', 8], ['tl', 5], ['tr', 9], ['bl', 6], ['br', 10]];

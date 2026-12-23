@@ -429,6 +429,10 @@ export interface AssistantInfo {
   user_sessions: boolean;
 }
 
+/** Agent programs on the server that the chat can be with, and those that
+ * lack what lets it talk to them. */
+export interface ChatPrograms { found: { name: string; command: string }[]; missing: { name: string; needs: string }[] }
+
 /** Where assistants connect: on the server itself, and from other devices
  * (likeliest to work first). */
 export interface AssistantAddresses { here: string; there: string[] }
@@ -522,11 +526,12 @@ export const api = {
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
   assistants: () => call<{ assistants: AssistantInfo[]; addresses: AssistantAddresses; password: PasswordSource }>('GET', 'assistants'),
   /** Let an assistant in: `key` is what it logs in with, told only now. */
+  chatPrograms: () => call<ChatPrograms>('GET', 'assistants/programs'),
   addAssistant: (name: string, password: string) => call<{ id: string; name: string; key: string; addresses: AssistantAddresses }>('POST', 'assistants', { name, password }),
   changeAssistant: (id: string, what: { name?: string; user_sessions?: boolean }) => call('POST', `assistants/${id}`, what),
   removeAssistant: (id: string) => call('DELETE', `assistants/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
-  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[] }>('GET', 'sessions'),
+  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[]; chat?: boolean }>('GET', 'sessions'),
   /** Use a shared device's microphone, speakers and camera in a session (none: stop). */
   useSharedDevice: (id: string, session: string, parts: SharedParts) => call('POST', `shared-devices/${id}/use`, { session, ...parts }),
   /** What each session uses now, by id (it reads every process: ask only while it's shown). */

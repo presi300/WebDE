@@ -7,6 +7,7 @@
 
 import { Emitter, toasts } from '../store';
 import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
+import { chat } from '../chat';
 import type { SharedDevice } from '../sharing';
 import { coverAll, Session } from './Session';
 import { ownTab } from './ownTab';
@@ -105,6 +106,7 @@ class Manager extends Emitter {
       this.build = r.build;
       this.hostApps = r.host_apps || [];
       this.sharedDevices = (r.shared_devices || []).filter((d) => !d.this_device);
+      if (!ownTab) chat.follow(!!r.chat);
       this.singleInstance = new Set(r.single_instance_apps || []);
       // Keep names in step (renamed in another tab).
       for (const info of this.list) {

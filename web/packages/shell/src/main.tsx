@@ -5,7 +5,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
+import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { watchTimers } from './components/widgets/timers';
@@ -14,6 +14,7 @@ import { Unreachable } from './components/login/Unreachable';
 import { PairingScreen, SetupScreen } from './components/login/Devices';
 import { LoginHost } from './components/login/Login';
 import { loginScreen } from './components/login/state';
+import { tellOfAnswers } from './components/chat/tell';
 import { openSettings } from './components/WebApps';
 import { screenshot } from './components/screenshot/state';
 import { BackdropHost } from './components/saver/BackdropHost';
@@ -62,7 +63,7 @@ setWindowPolicy({
   },
 });
 // For debugging from the browser console.
-(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings, sharing, saver };
+(window as unknown as { webde: unknown }).webde = { manager, shell, launch, openSettings, sharing, saver, chat };
 
 // Over plain HTTP from another device, browsers withhold video decoding
 // (WebCodecs), AudioWorklet, the microphone and the clipboard.
@@ -138,6 +139,7 @@ function reportKioskInput() {
 }
 
 function start() {
+  if (!ownTab) tellOfAnswers();
   manager.init();
   if (!ownTab) {
     keepStills();

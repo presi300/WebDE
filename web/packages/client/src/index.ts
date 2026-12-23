@@ -17,7 +17,7 @@
 export {
   api, iconUrl, LoginNeeded, PasswordError, previewUrl, sendPreview, WALLPAPER_URL, wallpaperUrl,
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type Networks, type Certificate, type TailscaleStatus, type VpnInfo, type KioskInfo, type KioskPointer,
-  type KioskSettings, type LogLevel, type LoginOption, type LoginService, type AssistantAddresses, type AssistantInfo, type Logs, type Me,
+  type KioskSettings, type LogLevel, type LoginOption, type LoginService, type AssistantAddresses, type AssistantInfo, type ChatPrograms, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
   type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type SessionViewer, type GamesQuality, type GamesStream, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
 } from './api';
@@ -54,6 +54,9 @@ export { EVDEV } from './session/evdev';
 
 // This device's microphone, speakers and camera, for a session on another device.
 export { named, sharing, type SharedDevice, type SharedParts } from './sharing';
+
+// The chat with an agent program on the server.
+export { chat, type ChatItem, type ChatQuestion, type Conversation } from './chat';
 
 // Files apps copied or drag, for this device.
 export { describeFiles, downloadFiles, type OfferedFiles } from './downloads';

@@ -46,6 +46,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | StatusDot | new | bar, sessions, status menu, devices |
 | TextField, TextArea, SearchField | keep | everywhere |
 | CodeField | built | shaders of one's own |
+| Prose | built | the assistant's answers |
 | Select | keep | settings |
 | Toggle | keep | settings, menus |
 | Slider | keep | settings, sound |
@@ -142,6 +143,18 @@ The selected card gets the accent ring and a check. Keys stay as they are (radio
 arrows), and skip disabled cards. One OptionCards is one setting. Two settings are never
 shown as choices of one (see DESIGN.md). In Settings, `shellCards` (`settings/controls.tsx`)
 makes one for a shell setting, with pictures made from the settings as they are.
+
+### TextArea for messages
+
+*Built, in `kit/fields.tsx`.* With `onEnter`, a TextArea is for writing to someone: Enter sends,
+Shift+Enter starts a new line, and it's in the page's font and grows with what's in it. `onChange` hears
+every key; `onCommit`, as elsewhere, when it's left.
+
+### Prose
+
+*Built, in `kit/prose.tsx`.* Text somebody else wrote, in Markdown: `{ text: string }`. Paragraphs,
+headings, lists, quotes, tables and code. Everything becomes React elements, never HTML, links open in a
+new tab and only to websites, and pictures aren't loaded.
 
 ### CodeField
 

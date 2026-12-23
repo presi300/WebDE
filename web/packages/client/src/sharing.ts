@@ -13,6 +13,7 @@
 // page is there, and it answers.
 
 import { api, LoginNeeded } from './api';
+import { socket } from './socket';
 import { Emitter, toasts } from './store';
 import { Mic, Player, audioContext, audioDevices } from './session/audio';
 import { Camera, canSendCamera, openCamera } from './session/camera';
@@ -64,8 +65,6 @@ const MIC_BACKLOG = 48_000;
 /** The camera's pictures waiting to be sent, in bytes (most of a second):
  * over this, some are skipped. */
 const PICTURE_BACKLOG = 200_000;
-
-const socket = (path: string) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${path}`);
 
 class Sharing extends Emitter {
   /** 'lost': shared, but the server can't be reached. */

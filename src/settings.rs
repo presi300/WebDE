@@ -507,6 +507,8 @@ fn normalise(c: &mut Config) {
     c.stream.resolution = if c.stream.resolution.is_finite() { c.stream.resolution.clamp(0.25, 1.0) } else { 1.0 };
     c.ticket_hours = c.ticket_hours.clamp(1, 24 * 30);
     c.lock_after_days = c.lock_after_days.clamp(1, 90);
+    c.assistants.chat = c.assistants.chat.trim().into();
+    c.assistants.chat_folder = expand(std::mem::take(&mut c.assistants.chat_folder));
     c.assistants.wait_secs = c.assistants.wait_secs.min(60);
     c.assistants.expire_days = c.assistants.expire_days.clamp(1, 365);
     c.kiosk_lock_minutes = c.kiosk_lock_minutes.clamp(1, 24 * 60);

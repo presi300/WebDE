@@ -69,6 +69,8 @@ export function SettingsState({ session, children }: { session: Session; childre
           toasts.show('Saved. New sessions use the new settings.');
           // Streaming defaults apply at once.
           manager.loadDefaults();
+          // (Whether there's a chat comes with the sessions.)
+          manager.refresh();
         } catch (e: any) {
           toasts.show(`Couldn't save: ${e.message || e}`, 5000, 'critical');
         }

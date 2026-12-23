@@ -17,6 +17,10 @@ use super::access::{clean_name, now, random_hex, sha256, well_formed, write_priv
 const PREFIX: &str = "webde_";
 /// How often its last use is written down, in seconds.
 const SAVE_SEEN: u64 = 300;
+/// The chat's assistant: its id, which no other has (those are hex), and what
+/// it's called in the sessions it works in.
+pub const CHAT: &str = "chat";
+pub const CHAT_NAME: &str = "Assistant";
 /// It's at work for this long after it asked for something, in seconds.
 const WORKING: u64 = 60;
 
@@ -36,6 +40,12 @@ pub struct Assistant {
 }
 
 impl Assistant {
+    /// The chat's (server/chat/), which isn't in the list: its keys are its
+    /// own. `user_sessions`: the conversation is about one of the user's.
+    pub fn chat(user_sessions: bool) -> Assistant {
+        Assistant { id: CHAT.into(), name: CHAT_NAME.into(), user_sessions, ..Default::default() }
+    }
+
     /// When its key ends if it isn't used.
     pub fn expires(&self, days: u32) -> u64 {
         self.used.max(self.created) + u64::from(days) * 86400

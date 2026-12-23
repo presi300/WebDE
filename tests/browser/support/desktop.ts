@@ -4,13 +4,14 @@
 
 import { expect, type Locator, type Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import type { manager, Win } from '../../../web/packages/client/src/index.ts';
+import type { chat, manager, Win } from '../../../web/packages/client/src/index.ts';
 import { ROOT, type WebDE } from './webde.ts';
 
 declare global {
   /** The shell's own objects, for use inside `page.evaluate`. */
   const webde: {
     manager: typeof manager;
+    chat: typeof chat;
     shell: { get(): any; update(change: (config: any) => any): void };
     openSettings(section?: string, setting?: string): void;
     saver: { phase: 'off' | 'on' | 'leaving'; start(): Promise<void> };

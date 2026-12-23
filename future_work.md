@@ -22,9 +22,8 @@ More will be added as I use WebDE more.
 
 1. 18, when a real slow connection shows what's left to do.
 2. 16's networking for the kiosk.
-3. 40 (the MCP server). It needs nothing else here first.
-4. 23, then what's under "Prepare for release".
-5. The extra apps, last.
+3. 23, then what's under "Prepare for release".
+4. The extra apps, last.
 
 3, 6, 10, 12, 30 and 31 are filler between larger items.
 
@@ -44,9 +43,6 @@ More will be added as I use WebDE more.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours). Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. 0.7.1 (2026-12-16) has only small fixes, none of which we need. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs can go. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
 31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
-42. A chat app and a desktop widget for talking to an assistant (asked 2026-12-23), only there once an assistant is set up (40, see done_work.md). *Plan and mockup made 2026-12-23, waiting for approval: https://claude.ai/artifact/CgmarS8dpeEF4amBoiZcFF*
-    - **Proposed:** an agent program that's on the server already (Gemini CLI, OpenCode, Copilot CLI; Claude Code and Codex through an adapter) answers. WebDE starts it and talks to it over the [Agent Client Protocol](https://agentclientprotocol.com), and gives it the desktop through `/mcp`. WebDE never has its login or key.
-    - **To check when building:** which of them really use an MCP server they're given over HTTP (`mcpCapabilities.http`; Cursor's didn't), and load an old conversation (`loadSession`). Anthropic lets no other product offer Claude's login, so signing in stays Claude Code's own business.
 
 ## Basic functionality
 

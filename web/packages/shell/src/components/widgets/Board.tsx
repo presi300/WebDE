@@ -45,7 +45,7 @@ export function WidgetLook({ type, def, given }: { type: string; def: WidgetDef;
   useEmitter(manager);
   return (
     <div className={cls('widget', 'k-panel', `kind-${type}`, `size-${given.size}`)} style={given.props.color ? { '--note': given.props.color } as CSSProperties : undefined}>
-      <Guard of={JSON.stringify([given.size, given.props])}><def.View {...given} s={manager.active} /></Guard>
+      <Guard of={JSON.stringify([given.size, given.props])}><Suspense fallback={null}><def.View {...given} s={manager.active} /></Suspense></Guard>
     </div>
   );
 }

@@ -248,6 +248,7 @@ In `src/server/`:
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `sharing.rs` | devices that share their microphone, speakers and camera (`/share`), and which session uses each |
 | `mcp.rs` | `/mcp`: AI assistants use sessions as tools (the Model Context Protocol); what they do there is `session/assistant.rs` |
+| `chat/` | the chat: conversations with an agent program on the server, and the pages' `/chat` (`mod.rs`); that program and the Agent Client Protocol (`agent.rs`); the programs it knows (`known.rs`) |
 | `api/` | the JSON API by area: `account.rs`, `assistants.rs`, `session.rs`, `downloads.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
@@ -403,6 +404,8 @@ In `packages/client/src/`:
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `session/ownTab.ts` | a window's own browser tab: its address, going to it |
 | `sharing.ts` | sharing this device's microphone, speakers and camera with a session open elsewhere |
+| `chat.ts` | the chat with an assistant: its conversations, as the server has them |
+| `socket.ts` | opening a WebSocket to the server, for `sharing.ts` and `chat.ts` |
 | `downloads.ts` | downloading files apps copy or drag to this device |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
@@ -414,7 +417,7 @@ In `packages/shell/src/`:
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
+| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), Markdown as text (`prose.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
 
@@ -448,6 +451,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
 - `Assistant.tsx`: an AI assistant at work in the session: the bar's button with what it did, its mark on
   the windows, its question
+- `chat/`: the chat with an assistant: its window (`Chat.tsx`) and widget (`Widget.tsx`), both loaded on first
+  use, what they share (`parts.tsx`), and the messages about an answer that isn't on screen (`tell.ts`)
 - `share/`: the page that shares this device (`/?share`), without a session in it
 - `login/`: devices, the first password and the plain screen of a device that isn't paired
   (`Devices.tsx`); the login screen of one that's locked, also as a preview (`Login.tsx`; whether it's

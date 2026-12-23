@@ -33,6 +33,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .collect();
             json_response(stream, "200 OK", &json!({"assistants": list, "addresses": addresses(server), "password": ctx.status.source}))
         }
+        // The programs there are for the chat (Settings → Assistants).
+        ("GET", ["assistants", "programs"]) => json_response(stream, "200 OK", &chat::known::found()),
         // {name, password}: it stays logged in, so the password is asked for.
         ("POST", ["assistants"]) => {
             if ctx.status.source == crate::login::password::Source::None {

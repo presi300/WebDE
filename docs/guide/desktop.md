@@ -174,6 +174,7 @@ App shortcuts (from the app menu, "Add to desktop", or any command), arranged by
 | Storage | how full each drive is |
 | Note | text or a checklist, in four colours |
 | Stream monitor | the session's frame rate, bandwidth and latency |
+| Assistant | asks [the chat](assistants.md#chat-with-one-in-webde), the large one also shows the answer. Only there while the chat is on |
 
 Drag a widget to move it. Point at it for its buttons: the handle (the arrow keys move it), its
 settings, and remove. They're the same in every browser. The same widgets can be put

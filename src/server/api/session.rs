@@ -1,6 +1,7 @@
 //! Sessions: list, start, rename, end; closing apps (here or on the host).
 
 use super::*;
+use crate::login::assistants::{CHAT, CHAT_NAME};
 
 /// The largest still taken: a few hundred pixels wide, as WebP it's some
 /// 10–40 KB; this leaves room for PNG (browsers without a WebP encoder).
@@ -40,7 +41,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                     v["attached"] = viewers.as_array().map_or(0, Vec::len).into();
                     v["viewers"] = viewers;
                     // Its assistant's name, while it's still there.
-                    v["assistant_name"] = s.meta.assistant.as_ref().and_then(|id| assistants.iter().find(|a| a.id == *id)).map(|a| a.name.as_str()).into();
+                    v["assistant_name"] = s.meta.assistant.as_ref().and_then(|id| if id == CHAT { Some(CHAT_NAME) } else { assistants.iter().find(|a| a.id == *id).map(|a| a.name.as_str()) }).into();
                     let groups = sessions::apps(&server.dir, &s.meta.id);
                     // All the names, for matching; and per app, for following one.
                     let mut names: Vec<&str> = groups.as_array().into_iter().flatten().flat_map(|g| g["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str())).collect();
@@ -61,7 +62,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .filter(|l| !live.contains(&l.id.as_str()))
                 .map(|l| json!({"id": l.id, "name": l.name, "saved": l.saved, "mobile": l.mobile, "apps": l.apps.iter().map(|a| &a.name).collect::<Vec<_>>()}))
                 .collect();
-            json_renewing(stream, a, &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id, "shared_devices": shared}))
+            json_renewing(stream, a, &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id, "shared_devices": shared, "chat": chat::is_on(&ctx.config)}))
         }
         // Use a shared device's microphone and speakers in a session, or stop.
         ("POST", ["shared-devices", id, "use"]) => {

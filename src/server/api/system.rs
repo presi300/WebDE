@@ -96,6 +96,9 @@ fn save_settings(server: &Server, patch: &Value) -> Result<(), (&'static str, St
     })?;
     settings::write_user(&server.config_path, &user).map_err(|e| ("500 Internal Server Error", e.to_string()))?;
     tracing::info!("settings saved to {}", server.config_path.display());
+    if let Ok(config) = session_config(server) {
+        server.chat.follow(&config);
+    }
     Ok(())
 }
 
@@ -270,6 +273,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // a change only a restart applies.
         ("POST", ["restart"]) => {
             tracing::info!("restarting (asked from the web client)");
+            server.chat.stop();
             let r = json_response(stream, "200 OK", &json!({"ok": true}));
             std::thread::spawn(|| {
                 std::thread::sleep(ANSWER_FIRST);

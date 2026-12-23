@@ -33,13 +33,12 @@ export const toasts = new (class extends Emitter {
     const id = this.next++;
     this.items = [...this.items.filter((t) => t.text !== text), { id, text, tone, action }].slice(-4);
     this.changed();
-    setTimeout(() => {
-      this.items = this.items.filter((t) => t.id !== id);
-      this.changed();
-    }, ms);
+    setTimeout(() => this.dismiss(id), ms);
+    return id;
   }
   /** Takes one away before its time. */
   dismiss(id: number) {
+    if (!this.items.some((t) => t.id === id)) return;
     this.items = this.items.filter((t) => t.id !== id);
     this.changed();
   }

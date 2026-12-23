@@ -10,7 +10,7 @@ import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
   accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
-  Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
+  Popover, Prose, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
@@ -146,6 +146,7 @@ export function Gallery() {
               <SearchField value={search} onChange={setSearch} placeholder="Search settings" />
               <CodeField label="Code" value={code} onChange={setCode} colours={colours} className="gallery-code" />
               <CodeField label="Code with a mistake" value={code} onChange={setCode} colours={colours} errorLine={3} invalid className="gallery-code" />
+              <TextArea label="Message" value="" rows={2} placeholder="A message: Enter sends it" onEnter={() => {}} />
               <TextArea label="Commands" value={'foot\nfirefox'} rows={2} onCommit={() => {}} />
               <div className="gallery-row">
                 <Select label="Quality" value={choice} onChange={setChoice} options={[['auto', 'Automatic'], ['lossless', 'Lossless'], ['low', 'Low bandwidth']]} />
@@ -162,6 +163,12 @@ export function Gallery() {
               <Tabs label="Small" size="sm" value={tab} onChange={setTab} options={[{ value: 'one', label: 'Day' }, { value: 'two', label: 'Week' }, { value: 'three', label: 'Month' }]} />
               <Tabs label="Full width" full value={tab} onChange={setTab} options={[{ value: 'one', label: 'Left' }, { value: 'two', label: 'Right' }]} />
             </div>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Prose" description="What an assistant writes: Markdown, drawn as text.">
+            <Prose text={'### Costs\nDecember comes to **898**, in `D5`. More at https://example.org/costs.\n\n- Rent: 820\n- Power: 78\n\n| Month | Total |\n|---|---|\n| November | 891 |\n| December | 898 |\n\n```\nsoffice --convert-to pdf costs.ods\n```'} />
           </Section>
         </Panel>
 

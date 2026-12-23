@@ -67,7 +67,12 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
         return refuse(stream, "404 Not Found", "Assistants are turned off in WebDE (Settings → Devices & sign-in → Assistants).");
     }
     let key = req.header("authorization").and_then(|a| a.split_once(' ')).filter(|(kind, _)| kind.eq_ignore_ascii_case("bearer")).map(|(_, key)| key.trim());
-    let Some(assistant) = key.and_then(|k| server.assistants.check(k, config.assistants.expire_days)) else {
+    // (The chat's program has a key of its conversation's.)
+    let found = key.and_then(|k| match server.chat.check(k) {
+        Some((a, conversation)) => Some((a, Some(conversation))),
+        None => server.assistants.check(k, config.assistants.expire_days).map(|a| (a, None)),
+    });
+    let Some((assistant, conversation)) = found else {
         let body = json!({"error": "This needs the key WebDE gave when the assistant was added (Settings → Devices & sign-in → Assistants), as \"Authorization: Bearer …\". Keys end when they go unused for long."});
         return respond(stream, "401 Unauthorized", "application/json", body.to_string().as_bytes(), &[("WWW-Authenticate", "Bearer")]);
     };
@@ -82,7 +87,7 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     if msg.is_object() && msg["id"].is_null() && msg["method"].is_string() {
         return respond(stream, "202 Accepted", "application/json", b"", &[]);
     }
-    match answer(server, &assistant, &config, req, &msg) {
+    match answer(server, &assistant, conversation.as_deref(), &config, req, &msg) {
         Ok(result) => json_response(stream, "200 OK", &json!({"jsonrpc": "2.0", "id": msg["id"], "result": result})),
         Err(e) => json_response(stream, e.status, &failure(&msg["id"], &e)),
     }
@@ -147,7 +152,7 @@ fn generation(req: &Req, msg: &Value) -> Result<bool, Fail> {
     Ok(true)
 }
 
-fn answer(server: &Server, assistant: &Assistant, config: &Config, req: &Req, msg: &Value) -> Result<Value, Fail> {
+fn answer(server: &Server, assistant: &Assistant, conversation: Option<&str>, config: &Config, req: &Req, msg: &Value) -> Result<Value, Fail> {
     let (true, Some(method)) = (msg["jsonrpc"] == "2.0" && (msg["id"].is_string() || msg["id"].is_number()), msg["method"].as_str()) else {
         return Err(Fail::new(INVALID_REQUEST, "expected one JSON-RPC request"));
     };
@@ -174,7 +179,7 @@ fn answer(server: &Server, assistant: &Assistant, config: &Config, req: &Req, ms
             let none = json!({});
             let args = if params["arguments"].is_object() { &params["arguments"] } else { &none };
             tracing::debug!("assistant {:?}: {name}", assistant.name);
-            let caller = Caller { server, assistant, config };
+            let caller = Caller { server, assistant, conversation, config };
             match caller.call(name, args) {
                 Ok(content) => json!({"content": content, "isError": false}),
                 Err(text) => json!({"content": [{"type": "text", "text": text}], "isError": true}),
@@ -244,9 +249,17 @@ fn tools() -> Vec<Value> {
     ]
 }
 
+/// Their names, for telling them from a program's own (chat/).
+pub(super) fn tool_names() -> &'static [&'static str] {
+    static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| tools().iter().filter_map(|t| Some(&*t["name"].as_str()?.to_string().leak())).collect())
+}
+
 struct Caller<'a> {
     server: &'a Server,
     assistant: &'a Assistant,
+    /// Of the chat's, whose this is.
+    conversation: Option<&'a str>,
     config: &'a Config,
 }
 
@@ -294,6 +307,9 @@ impl Caller<'_> {
         let (answer, picture) = ask_session(self.server, &session, &ask)?;
         if let Some(e) = answer["error"].as_str() {
             return Err(e.into());
+        }
+        if let (Some(c), Some(did)) = (self.conversation, answer["did"].as_str()) {
+            self.server.chat.did(c, &session, did, answer["app"].as_str().filter(|a| !a.is_empty()).map(String::from));
         }
         let mut out = vec![text(told(tool, &session, &answer))];
         if let Some(p) = picture {

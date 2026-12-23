@@ -95,6 +95,8 @@ from the built-in defaults, and the original is kept as `config.toml.bak` (`shel
 | | | `assistants.enabled` | `false` (AI assistants added in Settings may use WebDE, over MCP) |
 | | | `assistants.wait_secs` | `5` (how long an assistant waits after you clicked or typed in its session, 0–60) |
 | | | `assistants.expire_days` | `90` (an assistant's key ends after this long unused, 1–365) |
+| | | `assistants.chat` | `""` (the command of the agent program that answers in [the chat](assistants.md#chat-with-one-in-webde), such as `gemini --acp`; empty: no chat. Needs `assistants.enabled`) |
+| | | `assistants.chat_folder` | your Documents folder, or your home folder without one (where that program starts) |
 
 ## Sessions and apps
 

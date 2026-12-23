@@ -41,6 +41,9 @@ export interface WidgetDef {
   props?: Record<string, unknown>;
   /** What it shows as a sample, over its defaults. */
   sampleProps?: Record<string, unknown>;
+  /** Whether it's offered here. One that was added stays, and says itself
+   * what's missing. */
+  when?: () => boolean;
   View: ComponentType<WidgetProps>;
   /** Its settings, besides its size. */
   Settings?: ComponentType<WidgetProps>;

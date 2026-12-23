@@ -879,6 +879,13 @@ fn finish(state: &mut State, job: Job) {
         _ => {}
     }
     let mut m = json!({"ok": true});
+    // What the user sees it did, for its conversation too (server/chat/).
+    if let Some(last) = state.assistant.log.back() {
+        m["did"] = last["text"].clone();
+    }
+    if let Some(id) = new.last().copied().or(ask.what.window()) {
+        m["app"] = describe(state, id)["app"].clone();
+    }
     match &ask.what {
         What::Windows => m["windows"] = now.iter().map(|id| describe(state, *id)).collect(),
         What::Clipboard => return clipboard(state, reply),
@@ -928,9 +935,10 @@ fn finish(state: &mut State, job: Job) {
 }
 
 fn clipboard(state: &mut State, reply: Sender<Answer>) {
-    say(state, "Read the clipboard".into());
+    const DID: &str = "Read the clipboard";
+    say(state, DID.into());
     let Some(pipe) = state.clipboard_text() else {
-        let _ = reply.send(Answer { json: json!({"ok": true, "text": null}), picture: None });
+        let _ = reply.send(Answer { json: json!({"ok": true, "did": DID, "text": null}), picture: None });
         return;
     };
     // (Its app may never write it: then this thread waits for it, not us.)
@@ -942,7 +950,7 @@ fn clipboard(state: &mut State, reply: Sender<Answer>) {
         };
         let data = data.unwrap_or_default();
         let text = String::from_utf8_lossy(&data[..data.len().min(MOST_CLIPBOARD)]);
-        let _ = reply.send(Answer { json: json!({"ok": true, "text": text, "cut": data.len() > MOST_CLIPBOARD}), picture: None });
+        let _ = reply.send(Answer { json: json!({"ok": true, "did": DID, "text": text, "cut": data.len() > MOST_CLIPBOARD}), picture: None });
     });
 }
 

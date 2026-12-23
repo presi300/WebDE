@@ -51,10 +51,10 @@ pub fn path_ok(path: &str) -> bool {
 }
 
 /// The WebSocket paths there are: a session's, the oldest session's (`/`)
-/// and a shared device's.
+/// a shared device's and the chat's.
 pub fn socket_path_ok(path: &str) -> bool {
     let session = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    path == "/" || path == "/share" || path.strip_prefix("/s/").is_some_and(|id| session(id.strip_suffix('/').unwrap_or(id)))
+    path == "/" || path == "/share" || path == "/chat" || path.strip_prefix("/s/").is_some_and(|id| session(id.strip_suffix('/').unwrap_or(id)))
 }
 
 /// `%XX` escapes decoded (invalid ones kept as they are); the result is
@@ -143,7 +143,7 @@ mod tests {
         assert_eq!((r.method.as_str(), r.path.as_str(), r.query.as_str(), r.header("x-a"), r.head_len), ("GET", "/a", "b=c", Some("1"), 42));
         assert!(parse_head(b"GET / HTTP/1.1\r\n").is_none());
         assert!(path_ok("/a") && !path_ok("http://x/a") && !path_ok("*") && !path_ok(""));
-        for good in ["/", "/share", "/s/1a2b", "/s/1a2b/"] {
+        for good in ["/", "/share", "/chat", "/s/1a2b", "/s/1a2b/"] {
             assert!(socket_path_ok(good), "{good:?}");
         }
         for bad in ["", "/s/", "/s//", "/s/a/b", "/s/../x", "/.webde-control", "//.webde-control", "/x"] {

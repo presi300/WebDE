@@ -1,0 +1,55 @@
+/* The chat: its window, and what the widget shares with it. */
+
+.chat { --k-nav-width: calc(var(--font-size) * 18); }
+.chat .k-nav-header > .k-btn { width: 100%; }
+.chat-bar { flex: none; flex-wrap: nowrap; min-height: var(--control-h); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
+.chat-bar .k-toolbar-start { flex-wrap: nowrap; }
+.chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.chat-list-btn { display: none; }
+.chat-body { display: flex; flex-direction: column; overflow: hidden; }
+
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); outline: none; line-height: 1.5; }
+.chat-log:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-text); }
+.chat-log > * { flex: none; }
+.chat-log > .k-empty { margin: auto; max-width: 44ch; }
+.chat-me { align-self: flex-end; max-width: 80%; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--accent-weak); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.chat-did, .chat-note { margin: 0; color: var(--text-weak); overflow-wrap: anywhere; }
+.chat-did summary { width: fit-content; border-radius: var(--radius-sm); cursor: var(--cur-pointer, pointer); }
+.chat-did summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.chat-did ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.chat-did code { font-family: var(--font-mono); font-size: var(--text-sm); }
+.chat-failed { color: var(--critical); }
+
+.chat-question { display: flex; flex-direction: column; gap: var(--space-2); max-width: 75ch; padding: var(--space-3); border-radius: var(--radius); background: color-mix(in srgb, var(--warning) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 35%, transparent); }
+.chat-question b { font-weight: var(--weight-strong); }
+.chat-question p { margin: 0; overflow-wrap: anywhere; }
+.chat-question pre { max-height: calc(var(--font-size) * 14); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--surface-sunken); overflow: auto; font-family: var(--font-mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.chat-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+
+.chat-foot { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-4); border-top: 1px solid var(--border); }
+.chat-state { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h-sm); color: var(--text-weak); font-size: var(--text-sm); }
+.chat-compose { display: flex; flex-direction: column; gap: var(--space-2); }
+.chat-compose-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.chat-where { display: flex; align-items: center; gap: var(--space-2); margin-right: auto; min-width: 0; }
+.chat-over { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid var(--border); }
+
+/* Narrow (a phone, half a screen): the conversations are behind a button. */
+@container k-sidebar (max-width: 600px) {
+  .chat .k-sidebar-inner > .k-nav { display: none; }
+  .chat-list-btn { display: inline-flex; }
+  .chat-bar { padding-left: var(--space-2); }
+  .chat-me { max-width: 90%; }
+}
+
+/* The widget: the field takes what room there is. */
+.widget.kind-assistant { gap: var(--space-2); }
+.kind-assistant .chat-answer { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); outline: none; }
+.kind-assistant .chat-answer:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+.kind-assistant.size-M .chat-compose { flex: 1; min-height: 0; }
+.kind-assistant.size-M .k-writes { flex: 1; min-height: 0; }
+.kind-assistant .k-writes textarea { height: 100%; max-height: calc(var(--font-size) * 6); }
+.kind-assistant .chat-compose-row { flex-wrap: nowrap; }
+.kind-assistant .w-end { flex: none; }
+/* A question gets the field's room: nothing can be sent before it's answered,
+   and what's asked has to be seen along with the buttons. */
+.kind-assistant.size-L:has(.chat-question) .k-writes { display: none; }

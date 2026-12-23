@@ -79,7 +79,7 @@ def test_no_endpoint_answers_a_stranger(webde):
 
 
 def test_no_socket_opens_for_a_stranger(webde, session):
-    for path in ["/", f"/s/{session.id}", "/share", "/.webde-control", "/.webde-ask"]:
+    for path in ["/", f"/s/{session.id}", "/share", "/chat", "/.webde-control", "/.webde-ask"]:
         with pytest.raises(Failed, match="40[134]"):
             WebSocket(webde.port, path, "a=b", webde.tls)
 
@@ -196,7 +196,7 @@ def test_other_websites_cant_read_the_password_prompts(webde):
 
 
 def test_other_websites_cant_open_a_session(webde, session):
-    for path in ["/", f"/s/{session.id}", "/share"]:
+    for path in ["/", f"/s/{session.id}", "/share", "/chat"]:
         for origin in ["https://evil.example", f"https://127.0.0.1:{webde.port + 1}", "null"]:
             answer = raw(webde, (
                 f"GET {path} HTTP/1.1\r\nHost: {webde.host}\r\nOrigin: {origin}\r\nCookie: {webde.owner}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"

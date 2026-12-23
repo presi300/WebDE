@@ -52,6 +52,45 @@ name. When it wants to use one, WebDE asks you there first. If you let it in, it
 that session, until you stop it or it has done nothing for 15 minutes. After **Not now** it can't ask
 again for 5 minutes.
 
+## Chat with one in WebDE
+
+An agent program on the server can answer in a chat of WebDE's own: a window (**Assistant** in the app
+menu) and a [widget](desktop.md#desktop-icons-and-widgets). It uses apps like any other assistant, and
+can also read your files and run commands on the server.
+
+1. Install and log in to one of these on the server, in a terminal, as the user WebDE runs as:
+
+   | Program | What the chat needs |
+   |---|---|
+   | Claude Code | its adapter as well: `npm install -g @agentclientprotocol/claude-agent-acp` |
+   | Codex | its adapter as well, `codex-acp` |
+   | Copilot CLI, Gemini CLI, Goose, OpenCode | nothing more |
+
+2. In Settings → Devices & sign-in, under **Assistants**, switch on **Let assistants use WebDE**, choose
+   the program under **Chat with** and save. **Another command…** takes any program that speaks the
+   [Agent Client Protocol](https://agentclientprotocol.com).
+
+It needs no key: WebDE gives it one that ends with the program. It uses the program's own login and
+plan, which WebDE never sees. Tried so far with Claude Code.
+
+**What it asks first.** The first time it wants to use apps in WebDE, it asks in the conversation; you
+can allow that once or for the whole conversation. Starting a command through WebDE is asked about each
+time. Everything else, such as reading files, changing them and running commands, follows the program's
+own rules: if you've told Claude Code not to ask, it doesn't ask here either.
+
+**Where it works.** In a session of its own, called Assistant; **Watch it** opens that. Under **Works
+in** you can choose the session you're in, which it asks for there first. Files it looks for from
+**Folder the chat starts in**, your Documents folder unless you change it.
+
+**Conversations** are the same in every browser, and go on without one. Each is a file in
+`~/.local/share/webde/conversations/` (`$XDG_DATA_HOME`) that only you can read. **Delete conversation**
+removes WebDE's copy; the program may keep its own notes. After a restart of the server, a conversation
+goes on if the program can do that. Otherwise it can only be read, and so can one held with another
+program than the one chosen now.
+
+If it can't start or isn't logged in, the conversation says so. More of what the program
+itself reported is in the [log](logs.md), at the `debug` level.
+
 ## What it can't do
 
 - Hear sound, or use the microphone and the camera.

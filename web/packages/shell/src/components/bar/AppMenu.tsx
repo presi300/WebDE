@@ -3,14 +3,14 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  Activity, Camera, Clock, Layers, LayoutGrid, LogOut, Monitor as MonitorIcon, Pin as PinIcon, Play as PlayIcon, Settings as SettingsIcon,
+  Activity, Bot, Camera, Clock, Layers, LayoutGrid, LogOut, Monitor as MonitorIcon, Pin as PinIcon, Play as PlayIcon, Settings as SettingsIcon,
   Terminal, type LucideIcon,
 } from 'lucide-react';
-import { type App, manager, type Session, launch as launchApp } from '@webde/client';
+import { type App, chat, manager, type Session, launch as launchApp } from '@webde/client';
 import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, Tile, type Anchor } from '../../kit';
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
-import { openMonitor, openSettings } from '../WebApps';
+import { openChat, openMonitor, openSettings } from '../WebApps';
 import { screenshot } from '../screenshot/state';
 import { addToDesktop, appActions, Elsewhere, launcherOf, loadApps, pin } from './apps';
 import { CATEGORIES, categoryOf, frequentApps, onLauncherKey, recordLaunch, searchApps } from './launcher';
@@ -40,18 +40,20 @@ export function MenuModule({ s, vertical, props }: ModuleProps) {
 }
 
 /** WebDE's own windows, found by the search too. */
-interface ShellEntry { name: string; about: string; words: string; icon: LucideIcon; open: () => void }
+interface ShellEntry { name: string; about: string; words: string; icon: LucideIcon; open: () => void; when?: () => boolean }
 const SHELL_ENTRIES: ShellEntry[] = [
   { name: 'Settings', about: 'WebDE: appearance, bars, sound, sessions, devices…', words: 'preferences options configure control panel webde',
     icon: SettingsIcon, open: () => openSettings() },
   { name: 'System monitor', about: 'WebDE: load, memory, sessions and their apps', words: 'task manager processes cpu memory usage webde',
     icon: Activity, open: () => openMonitor() },
+  { name: 'Assistant', about: 'WebDE: ask an AI assistant to do something', words: 'chat ai talk bot webde',
+    icon: Bot, open: () => openChat(), when: () => chat.on },
   { name: 'Screenshot', about: 'WebDE: capture an area, a window or the whole screen', words: 'screen capture picture image print grab snip',
     icon: Camera, open: () => screenshot.start() },
 ];
 const shellMatches = (q: string) => {
   const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return SHELL_ENTRIES.filter((e) => ws.every((w) => `${e.name} ${e.words}`.toLowerCase().split(/\s+/).some((p) => p.startsWith(w))));
+  return SHELL_ENTRIES.filter((e) => e.when?.() !== false && ws.every((w) => `${e.name} ${e.words}`.toLowerCase().split(/\s+/).some((p) => p.startsWith(w))));
 };
 
 type Entry = { app: App } | { run: string } | { shell: ShellEntry };
@@ -231,6 +233,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
       </div>
       <div className="app-menu-footer">
         <span className="spacer" />
+        {chat.on && <Button size="sm" variant="plain" icon={Bot} onClick={() => { close(); openChat(); }}>Assistant</Button>}
         <Button size="sm" variant="plain" icon={Activity} onClick={() => { close(); openMonitor(); }}>System monitor</Button>
         <Button size="sm" variant="plain" icon={Layers} onClick={() => { close(); openSettings('sessions'); }}>Sessions</Button>
         <Button size="sm" variant="plain" icon={SettingsIcon} onClick={() => { close(); openSettings(); }}>Settings</Button>

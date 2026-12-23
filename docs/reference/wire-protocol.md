@@ -71,6 +71,40 @@ windows, and nothing else it sends counts.
 
 The desktop's page hears of it in [`shared`](#sound-media-and-camera).
 
+### The chat
+
+[The chat with an assistant](../guide/assistants.md#chat-with-one-in-webde) is the server's, not a
+session's: `/chat`, JSON only, for a page that shows it. Names in the code: `src/server/chat/` and
+`web/packages/client/src/chat.ts`.
+
+| From | Message | Fields | Meaning |
+|---|---|---|---|
+| server | `chat` | `name`, `list` | first, and again when something in it changes: what the program is called, and the conversations, the latest first: `{id, title, changed, busy, stopping, asks, works_in, at, over}` |
+| server | `conversation` | `id`, `items` | all of one, as asked for with `open` |
+| server | `item` | `id`, `n`, `item` | its item `n` is new or changed |
+| server | `more` | `id`, `n`, `text` | words to add to its item `n` |
+| server | `asked` | `ref`, `id` | the answer to `ask`: which conversation it's in |
+| server | `failed` | `ref`, `error` | or why not |
+| server | `gone` | `id` | that conversation was deleted |
+| server | `ping` |  | every 5 s. 16 s without a word, and either side takes the connection for lost |
+| page | `open` | `id` | send all of a conversation |
+| page | `ask` | `ref`, `id`, `text`, `works_in` | a message, in a conversation or (`id` null) a new one. `ref`: any number, for the answer; `works_in`: a session of the user's that it may ask to use, or null |
+| page | `answer` | `id`, `n`, `option` | the answer to a question: the option's `id` |
+| page | `stop` | `id` | stop what it's doing |
+| page | `remove` | `id` | delete a conversation |
+| page | `pong` |  | the answer to `ping` |
+
+In `list`, `asks` is how many questions wait, `at` the session it works in now (or null), and `over`
+that the program can't go on with it. An item has a `kind`:
+
+| Kind | Fields | What it is |
+|---|---|---|
+| `me` | `text`, `at` | what the user wrote, and when |
+| `said` | `text` | the assistant's words, in Markdown |
+| `did` | `text`, `app`, `state` | something it did, in which app if that was in WebDE. `state`: `now`, `done` or `failed` |
+| `ask` | `what`, `text`, `about`, `options`, `answer` | it wants to be allowed something. `what`: `webde` (WebDE's tools) or the protocol's kind of tool (`execute`, `edit`…); `about`: the command or files; `options`: `{id, name, kind}`; `answer`: null while it waits, then the option's kind, or `cancelled` |
+| `note` | `text`, `bad` | WebDE's own words; `bad`: something failed |
+
 ## Browser to session
 
 ### The page

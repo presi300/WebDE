@@ -16,6 +16,7 @@ export { DataTable, type Column, type MenuPoint, type RowGroup } from './table';
 export { AreaSelect, type Area } from './area';
 export { Meter } from './meter';
 export { CodeField, type CodeFieldHandle, type CodeToken } from './code';
+export { Prose } from './prose';
 export { Combobox, PathField, type Suggestion } from './combobox';
 export { ReorderList, type ReorderItem } from './reorder';
 export { contrast, parseHex } from './colors';
