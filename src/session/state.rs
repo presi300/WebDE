@@ -269,6 +269,10 @@ pub struct State {
     pub ime: crate::input::ime::Ime,
     /// A drop from the browser in progress.
     pub browser_drop: Option<crate::wayland::dnd::BrowserDrop>,
+    /// Files apps copied or drag, for the page to offer as downloads.
+    pub offers: crate::downloads::Offers,
+    /// The drag an app has going on, if one does (dnd.rs).
+    pub app_drag: Option<crate::wayland::dnd::AppDrag>,
     /// Files being pasted in the browser.
     pub pasted: Option<crate::wayland::upload::Upload>,
     /// Effective settings.

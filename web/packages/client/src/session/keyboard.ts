@@ -2,6 +2,7 @@
 // page's keysink, input methods and the on-screen keyboard, and the
 // clipboard (pastes travel with the paste key).
 
+import { offerCopied, type OfferedFiles } from '../downloads';
 import { toasts } from '../store';
 import { EVDEV } from './evdev';
 import { isMac, macShortcut, sentCode, type Shortcut } from './keys';
@@ -410,13 +411,16 @@ export abstract class Keyboard extends Pointer {
     return true;
   }
 
-  protected onClipboardText(text: string, html?: string) {
-    this.lastClip = text;
+  /** An app copied text, or files (mostly with their paths as text). */
+  protected onClipboard({ text, html, files }: { text?: string; html?: string; files?: OfferedFiles }) {
+    const said = !!files && offerCopied(files);
+    this.lastClip = text ?? null;
+    if (text === undefined) return;
     const plain = () => navigator.clipboard.writeText(text);
     const both = () => navigator.clipboard.write([new ClipboardItem({
       'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html!], { type: 'text/html' }),
     })]);
-    writeClipboard(html && 'ClipboardItem' in window ? both : plain, 'Copied.');
+    writeClipboard(html && 'ClipboardItem' in window ? both : plain, said ? null : 'Copied.');
   }
 
   protected onClipboardImage(buf: ArrayBuffer) {
@@ -583,14 +587,14 @@ async function readClipboard(): Promise<{ text: string; html: string; png: Blob 
 }
 
 // Browser clipboard writes can need a user gesture; retry on the next one.
-let pendingWrite: { write: () => Promise<void>; note: string } | null = null;
-function writeClipboard(write: () => Promise<void>, note: string) {
+let pendingWrite: { write: () => Promise<void>; note: string | null } | null = null;
+function writeClipboard(write: () => Promise<void>, note: string | null) {
   if (!navigator.clipboard) return; // a page over HTTP
-  write().then(() => toasts.show(note, 1500), () => { pendingWrite = { write, note }; });
+  write().then(() => { if (note) toasts.show(note, 1500); }, () => { pendingWrite = { write, note }; });
 }
 export function retryClipboardWrite() {
   if (!pendingWrite) return;
   const { write, note } = pendingWrite;
   pendingWrite = null;
-  write().then(() => toasts.show(note, 1500), () => {});
+  write().then(() => { if (note) toasts.show(note, 1500); }, () => {});
 }

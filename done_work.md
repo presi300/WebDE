@@ -360,3 +360,5 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *The file dialog is on the window that asked, and moves with it; the other windows can be used meanwhile. (An app that doesn't say which window it is still gets one over the whole desktop, as do phones.)*
     - *The browser's input method sees the text around the app's caret: it can correct and complete words that are there, or convert them again. Tried with GTK and Chromium's composition; not yet with a real phone keyboard or fcitx.*
     - *An app that knows pens can start a drag and drop with one.*
+    - *Files copied in apps, or dragged onto a place that shows meanwhile, can be downloaded to the device: one as it is, several or a folder as a zip. (Not from X11 apps' drags yet.)*
+    - *Dragging with a finger drops onto apps (before, the drag ended nowhere and the app took the next touch for a second finger).*

@@ -223,6 +223,7 @@ In `src/`:
 | `main.rs` | picks the role; the command-line tools (login links, pairing, passwords) |
 | `config.rs` | the settings and their built-in defaults; command-line options |
 | `settings.rs` | the settings' layers (built-in, system defaults, config.toml, command line), where each value comes from, saving changes |
+| `downloads.rs` | files apps copy or drag, offered by a session and sent by the server |
 | `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |
 | `web.rs` | the session's socket: accepting browser connections |
 | `icons.rs` | app icons (the session's window icons, the server's app list) |
@@ -246,11 +247,12 @@ In `src/server/`:
 | `login.rs` | `/login`, `/handoff`, the login service's calls, checking passwords |
 | `proxy.rs` | a tab's WebSocket to its session, and the control connection |
 | `sharing.rs` | devices that share their microphone, speakers and camera (`/share`), and which session uses each |
-| `api/` | the JSON API by area: `account.rs`, `session.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
+| `api/` | the JSON API by area: `account.rs`, `session.rs`, `downloads.rs`, `system.rs`, `remote.rs` (Tailscale's setup, VPNs, the networks); `mod.rs` runs the common checks |
 | `kiosk.rs` | the kiosk's sway settings, and pictures of its screen |
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
 | `wallpapers.rs` | the wallpapers installed on the server, and any picture scaled down for the page |
+| `zip.rs` | several files or a folder as one zip, written as it's sent |
 | `shaders.rs` | the user's own animated wallpapers: shaders, with the files and pictures they're made of |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
 | `polkit.rs` | the polkit authentication agent (the server registers it; prompts reach the page through `/api/auth`) |
@@ -392,6 +394,7 @@ In `packages/client/src/`:
 | `protocol.ts` | the protocol version, checked against the server's and each session's |
 | `session/ownTab.ts` | a window's own browser tab: its address, going to it |
 | `sharing.ts` | sharing this device's microphone, speakers and camera with a session open elsewhere |
+| `downloads.ts` | downloading files apps copy or drag to this device |
 | `cursors.ts`, `kiosk.ts` | the cursor theme; whether this is the kiosk |
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |
@@ -431,7 +434,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   their speed test (`shaders.ts`), the user's own (`sources.ts`: their code from the server; `files.ts`: their files put together, and the order of their passes;
   `glsl.ts`: what's wrong with it, and its colours in the editor), how they move and with how many pixels (`motion.ts`), this
   browser's choices, and which shaders it can't draw (`prefs.ts`), and their small pictures (`ShaderPicture.tsx`)
-- `dialogs/`: what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
+- `dialogs/`: where files dragged in apps are dropped to download them (`DropToDevice.tsx`), and what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
   the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
 - `share/`: the page that shares this device (`/?share`), without a session in it

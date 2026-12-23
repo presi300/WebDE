@@ -78,6 +78,10 @@ images. Files cross from the browser to apps:
   uploaded, saved in the drop folder as [dropped ones](#drag-and-drop) are, and put on the clipboard as
   a file manager puts them (a single PNG as a picture too). The paste keys reach the app once all of
   it is there; if another window has the keyboard by then, the page says the files can be pasted.
+- *Files, app → browser*: a page can't put files on the browser's clipboard, so it says that they're
+  copied, with a button to [download](../guide/other-devices.md#files-between-the-device-and-apps)
+  them. The session writes down what may be downloaded, under a random name that only the page is
+  told; it works once, within ten minutes, for a logged-in device.
 - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host clipboard holds.
   **Paste to apps** in the quick settings (or **Send the clipboard to apps** in the status menu)
   pulls the browser clipboard in on demand; once clipboard permission is granted it also syncs
@@ -87,10 +91,12 @@ images. Files cross from the browser to apps:
 
 ## Drag and drop
 
-- Between Wayland apps, with the drag icon shown next to the pointer.
+- Between Wayland apps, with the drag icon shown next to the pointer; with a mouse, a finger or a pen.
 - From the browser's machine: files from its file manager (and text or links from other pages) can
   be dropped onto a Wayland app. On drop the files are uploaded and saved on the host in the drop
   folder (`--drop-dir`, default `~/Downloads/WebDE`, never overwriting), and the app gets their
   paths as `text/uri-list`, like a drop from a local file manager. Folders can't be dropped.
+- To the browser's machine: while a Wayland app drags files, the page shows a place to drop them that
+  downloads them (as with copied ones). For the app it's a drag dropped on nothing.
 
 What doesn't work: [Known limitations](../guide/limitations.md#clipboard-drag-and-drop).

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use crate::logging::OrLog;
+use crate::session::files::file_uri;
 
 /// A file that's to come.
 #[derive(Deserialize)]
@@ -67,7 +68,7 @@ impl Upload {
 
     /// The files as `text/uri-list`.
     pub fn uri_list(&self) -> String {
-        self.files.iter().map(|p| format!("{}\r\n", file_uri(p))).collect()
+        self.files.iter().map(|p| format!("{}\r\n", file_uri(&p.to_string_lossy()))).collect()
     }
 
     /// The files as text: a path on each line.
@@ -94,18 +95,6 @@ fn target_path(dir: &std::path::Path, name: &str) -> PathBuf {
         n += 1;
     }
     path
-}
-
-fn file_uri(p: &std::path::Path) -> String {
-    let mut s = String::from("file://");
-    for b in p.to_string_lossy().bytes() {
-        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
-            s.push(b as char);
-        } else {
-            s.push_str(&format!("%{b:02X}"));
-        }
-    }
-    s
 }
 
 #[cfg(test)]

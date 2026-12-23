@@ -290,6 +290,8 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         dnd_icon: None,
         ime: Default::default(),
         browser_drop: None,
+        app_drag: None,
+        offers: crate::downloads::Offers::new(&own.dir),
         pasted: None,
         windows: Vec::new(),
         next_id: 1,

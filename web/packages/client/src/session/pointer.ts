@@ -2,6 +2,8 @@
 // window's surface, pointer lock, an app's drag and drop, and files or
 // text dropped from the browser.
 
+import type { OfferedFiles } from '../downloads';
+import { kiosk } from '../kiosk';
 import { toasts } from '../store';
 import { reportError } from '../log';
 import { BTN, BUTTON_BIT } from './evdev';
@@ -43,6 +45,10 @@ const DROP_SETTLE = 700;
 export abstract class Pointer extends Moving {
   private touchSlots = new Map<number, number>();
   protected dnd = { on: false, icon: document.createElement('canvas'), dx: 0, dy: 0 };
+  /** The files an app drags now, if this device could have them: a shell
+   * shows a place to drop them that downloads them (`downloadFiles`). `y`:
+   * where on the page the pointer was then. */
+  draggedFiles: OfferedFiles & { y: number } | null = null;
   private bdrag = { active: false, uploading: false, overId: null as number | null };
   protected lockWin: Win | null = null;
   private lockPending = false;
@@ -426,7 +432,14 @@ export abstract class Pointer extends Moving {
     } else {
       this.dnd.icon.classList.add('hidden');
       this.dropCarried();
+      if (this.draggedFiles) { this.draggedFiles = null; this.changed(); }
     }
+  }
+
+  protected onDraggedFiles(files: OfferedFiles) {
+    if (!this.dnd.on || kiosk) return;
+    this.draggedFiles = { id: files.id, name: files.name, count: files.count, y: this.pointer.y };
+    this.changed();
   }
 
   protected onDragIcon(buf: ArrayBuffer) {
@@ -462,6 +475,13 @@ export abstract class Pointer extends Moving {
     // is held.
     if (e.buttons === 0 && !(e.target as Element).closest?.('.hit')) setTimeout(() => this.send({ t: 'release_buttons' }), 0);
     if (!this.dnd.on || (e.target as Element).closest('.hit')) return;
+    const slot = this.touchSlots.get(e.pointerId);
+    if (slot !== undefined) {
+      this.touchSlots.delete(e.pointerId);
+      this.send({ t: 'touch', kind: 'motion', slot }); // over no window
+      this.send({ t: 'touch', kind: 'up', slot });
+      return;
+    }
     this.send({ t: 'leave' });
     this.send({ t: 'button', button: BTN[e.button] ?? BTN[0], pressed: false });
   }

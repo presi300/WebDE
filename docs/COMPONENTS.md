@@ -74,6 +74,7 @@ Status: **keep** (fine as it is), **extend** (change it as described), **new** (
 | Menu | extend | right-click menus, bar menus |
 | Dialog | keep | questions, renaming, passwords |
 | Toast | extend | confirmations, connection notices |
+| DropTarget | built | downloading files dragged in an app |
 | NotificationCard | built | app notifications |
 | ActionBar | built | the Save bar, selection actions |
 | MessageCard | built (was `NoticeCard`) | log in, unlock, session states |
@@ -425,6 +426,13 @@ last, after a separator. `shortcut` renders as a Kbd.
 close by themselves. Ones with an action or a problem stay until they're dealt with. The
 connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
 the bottom centre.
+
+### DropTarget
+
+*Built, in `kit/layout.tsx`.* A place to drop what's being dragged, shown while there is something for
+it: `{ icon: LucideIcon; title: string; detail?: string; onDrop: () => void }`. The title says what
+dropping does, `detail` what's dragged. It works by pointer events: for drags the browser doesn't know
+of (an app's).
 
 ### NotificationCard
 

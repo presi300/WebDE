@@ -90,6 +90,7 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 | `POST /api/sessions/<id>/preview` | a still of its desktop (a WebP, PNG or JPEG image, at most 256 KB), from the page showing it: every 30 s, and when it stops showing it. Kept in memory until the session ends |
 | `GET /api/sessions/<id>/preview` | that still (404 without one) |
 | `GET /api/sessions/usage` | `{usage: {<id>: {rss_kb, cpu, processes}}}`: what each session's compositor and apps use together. `cpu`: % of the whole machine since the last time it was asked, within 30 s; null otherwise. It reads every process, so the Sessions list asks for it only while it's open |
+| `GET /api/downloads/<id>` | files an app copied or drags, by the `id` the session gave the page ([`clipboard`, `dnd_files`](wire-protocol.md#pointer-text-and-clipboard)): one as it is, several or a folder as a zip. Works once, for ten minutes (404 after) |
 | `POST /api/shared-devices/<id>/use {session, microphone, speakers, camera}` | use another device's [microphone, speakers and camera](sound.md#from-another-device) in a session, each true or false; none: stop using it. 409 when it isn't shared (any more) or another session uses it, 404 without the session |
 | `POST /api/host-apps/close {names}` | ask single-instance apps outside WebDE to quit (`GET /api/sessions` lists them as `host_apps`) |
 

@@ -403,13 +403,24 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
   font-size: var(--text-sm); pointer-events: none; box-shadow: var(--shadow-sm);
 }
 .k-toast { display: flex; align-items: center; gap: var(--space-3); max-width: 420px; padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }
-.k-toast-text { flex: 1; }
+.k-toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .k-toast.k-critical { border-color: var(--critical); }
 .k-toast.k-warning { border-color: var(--warning); }
 .k-toast.k-ok .k-toast-icon { color: var(--ok); }
 .k-toast.k-warning .k-toast-icon { color: var(--warning); }
 .k-toast.k-critical .k-toast-icon { color: var(--critical); }
 .k-toast-icon { flex: none; }
+
+/* The dashes say "drop here"; the accent, that letting go now does it. */
+.k-drop-target {
+  display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5);
+  border: 2px dashed var(--border-strong); transition: border-color var(--ease), background var(--ease);
+}
+.k-drop-target.k-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-solid)); }
+.k-drop-target .k-icon { flex: none; }
+.k-drop-target-text { display: flex; flex-direction: column; min-width: 0; }
+.k-drop-target-title { font-weight: var(--weight-strong); }
+.k-drop-target-detail { color: var(--text-weak); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- facts, empty states */
 

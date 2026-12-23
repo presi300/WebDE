@@ -185,7 +185,21 @@ const HSTS: &str = "max-age=15552000";
 /// Cache-Control is no-store, a missing Content-Security-Policy the web
 /// client's.
 pub(super) fn respond(stream: &mut Conn, status: &str, ctype: &str, body: &[u8], extra: &[(&str, &str)]) -> Result<(), Box<dyn std::error::Error>> {
-    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+    send_head(stream, status, ctype, body.len() as u64, extra)?;
+    stream.write_all(body)?;
+    finish(stream)
+}
+
+/// The same with a body written as it's made. `length` is promised: when
+/// `write` fails the connection ends short of it, so the browser knows.
+pub(super) fn respond_with(stream: &mut Conn, ctype: &str, length: u64, extra: &[(&str, &str)], write: impl FnOnce(&mut Conn) -> std::io::Result<()>) -> Result<(), Box<dyn std::error::Error>> {
+    send_head(stream, "200 OK", ctype, length, extra)?;
+    write(stream)?;
+    finish(stream)
+}
+
+fn send_head(stream: &mut Conn, status: &str, ctype: &str, length: u64, extra: &[(&str, &str)]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {length}\r\nConnection: close\r\n");
     for (k, v) in extra {
         if !header_safe(v) {
             return Err(format!("refused to send a {k} header with a line break").into());
@@ -205,7 +219,10 @@ pub(super) fn respond(stream: &mut Conn, status: &str, ctype: &str, body: &[u8],
     head.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\n");
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
-    stream.write_all(body)?;
+    Ok(())
+}
+
+fn finish(stream: &mut Conn) -> Result<(), Box<dyn std::error::Error>> {
     stream.flush()?;
     // Graceful close: send FIN, then wait for the browser to close its side
     // (closing with unread data would send a RST that can destroy the

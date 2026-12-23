@@ -59,11 +59,11 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 ## Clipboard, drag and drop
 
 - Clipboard: text (formatted too) and PNG cross to and from the browser. Files can be pasted from your
-  device into apps, but not the other way: browsers can't put files on the clipboard. Primary
-  selection (middle-click) stays between host apps.
+  device into apps; the other way they're [a download](other-devices.md#files-between-the-device-and-apps),
+  as browsers can't put files on the clipboard. Primary selection (middle-click) stays between host apps.
 - Drag and drop doesn't cross between X11 and Wayland apps (smithay's X window manager has no XDND
-  bridge), and browser drops only reach Wayland apps. Nothing can be dragged out of WebDE into the
-  browser's machine.
+  bridge), and browser drops only reach Wayland apps. Files dragged out of X11 apps can't be downloaded
+  (copied ones can).
 
 ## X11 apps
 

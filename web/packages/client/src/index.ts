@@ -55,6 +55,9 @@ export { EVDEV } from './session/evdev';
 // This device's microphone, speakers and camera, for a session on another device.
 export { named, sharing, type SharedDevice, type SharedParts } from './sharing';
 
+// Files apps copied or drag, for this device.
+export { describeFiles, downloadFiles, type OfferedFiles } from './downloads';
+
 // What the shell supplies: its look (for apps), its dialogs.
 export { look, type Look } from './look';
 export { setPrompts, type Prompts, type Choice } from './prompts';

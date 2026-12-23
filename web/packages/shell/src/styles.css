@@ -293,6 +293,9 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 /* Shield over all windows while dragging so canvases don't eat events. */
 .drag-shield { position: fixed; inset: 0; z-index: 100000; }
 /* Drag-and-drop icon, follows the pointer. */
+/* (Over the windows and bars, under what's dragged.) */
+.drop-to-device { position: absolute; bottom: var(--space-4); left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(420px, calc(100% - 2 * var(--space-4))); z-index: 96000; }
+.drop-to-device.top { bottom: auto; top: var(--space-4); }
 .dnd-icon { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 100000; }
 
 /* ---------------------------------------------------------------- shell windows */

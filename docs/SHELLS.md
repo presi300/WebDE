@@ -235,6 +235,7 @@ function Timer({ s, size, props, set, sample, over }: WidgetProps) { /* … */ }
 | Connection and stream numbers | `session.status`, `stats`, `net` | `components/bar/Status.tsx` |
 | Streaming choices (this browser's, over the server's defaults) | `streamPrefs` (`prefs`, `update`, `setResolution`, `reset`; an emitter) | `components/bar/QuickSettings.tsx`, `components/settings/streaming.tsx` |
 | Notifications | `session.notifications` (popped up now), `notificationList` (all still open, newest first), `notificationAction`, `hideNotification`, `closeNotification`, `clearNotifications` | `components/Notifications.tsx` |
+| Files an app drags, to download | `session.draggedFiles`, `describeFiles`, `downloadFiles` (copied ones: the library's own toast) | `components/dialogs/DropToDevice.tsx` |
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogOf(window)`, `fileDialogDone` | `components/dialogs/FileDialog.tsx` |
 | Password prompts (polkit) | the HTTP API ([`/api/auth`](reference/http-api.md#password-prompts)) | `components/dialogs/Auth.tsx` |
 | Installed apps and icons | `api.apps`, `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |

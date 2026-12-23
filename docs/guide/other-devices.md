@@ -1,6 +1,6 @@
 # Using WebDE from other devices
 
-HTTPS and its certificates, installing WebDE as an app, and how connections are kept. To reach WebDE
+HTTPS and its certificates, installing WebDE as an app, getting files to and from apps, and how connections are kept. To reach WebDE
 from away from home, see [Tailscale and other VPNs](vpn.md); to let a device in, see
 [Logging in](logging-in.md).
 
@@ -41,6 +41,15 @@ When the server doesn't answer, the app opens anyway, says so, and goes on by it
 For that the browser keeps the shell's own files (a service worker,
 `web/packages/shell/public/sw.js`); it never handles the API, logins or the stream. Browsers allow
 this only with a trusted certificate too, and the kiosk doesn't use it.
+
+## Files between the device and apps
+
+- **To apps:** copy files on your device and paste them into an app, or drag them onto its window. They're
+  saved on the server first, in the drop folder ([`--drop-dir`](options.md)).
+- **From apps:** copy files in an app, and WebDE offers to **Download** them to this device. Or drag them
+  onto **Download to this device**, which shows at the edge of the desktop while an app drags files.
+  Several files, or a folder, come as one zip. An offer lasts ten minutes and works once; after that, copy
+  the files again. The kiosk offers neither: it's the machine the files are on.
 
 ## Connections
 

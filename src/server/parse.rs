@@ -47,6 +47,11 @@ pub fn parse_head(buf: &[u8]) -> Option<Req> {
 /// `%XX` escapes decoded (invalid ones kept as they are); the result is
 /// made valid UTF-8.
 pub fn percent_decode(s: &str) -> String {
+    String::from_utf8_lossy(&percent_bytes(s)).into_owned()
+}
+
+/// The same for what may not be text (a file's name).
+pub fn percent_bytes(s: &str) -> Vec<u8> {
     let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -61,7 +66,7 @@ pub fn percent_decode(s: &str) -> String {
         out.push(b[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 /// A query or form parameter as sent (still encoded).

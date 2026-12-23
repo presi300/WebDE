@@ -229,7 +229,7 @@ export class Session extends Keyboard {
         if (this.isActive) this.startAudio();
         break;
       case 'replaced': this.status = 'replaced'; this.screens.stopAll(); break;
-      case 'clipboard': this.onClipboardText(m.text, m.html); break;
+      case 'clipboard': this.onClipboard(m); break;
       case 'clipboard_cleared': this.lastClip = null; break;
       case 'new_toplevel':
         this.newToplevel(m);
@@ -334,6 +334,7 @@ export class Session extends Keyboard {
       case 'notifications': this.notificationList = [...m.list].reverse(); this.changed(); break;
       case 'pointer_lock': this.onHostPointerLock(m.on ? w || null : null); break;
       case 'dnd': this.setDnd(m.on); break;
+      case 'dnd_files': this.onDraggedFiles(m); break;
       case 'ime': this.setIme(m); break;
       case 'net': this.net = m; this.changed(); break;
     }

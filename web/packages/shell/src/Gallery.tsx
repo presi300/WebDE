@@ -3,13 +3,13 @@
 // Opened at #gallery; loaded only then, so it costs the shell nothing.
 
 import { useLayoutEffect, useState } from 'react';
-import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Mic, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
+import { AppWindow, Bell, Check, CircleStop, Clock, Copy, Download, Mic, FolderOpen, Layers, LayoutGrid, Monitor, Moon, MoveHorizontal, Pencil, Plus, SearchX, Settings, Sun, Terminal, Trash2, Volume2, Wifi, X } from 'lucide-react';
 import { ACCENTS, DEFAULT_CONFIG } from './shell/config';
 import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, ReorderList,
   Popover, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
@@ -326,6 +326,12 @@ export function Gallery() {
               <Button variant="primary" onClick={() => setDialog(true)}>Dialog</Button>
             </div>
             <div className="gallery-menu"><Menu items={MENU} onDone={() => {}} label="Example menu" /></div>
+          </Section>
+        </Panel>
+
+        <Panel>
+          <Section title="Drop target">
+            <DropTarget icon={Download} title="Download to this device" detail="holiday pictures 2026.zip" onDrop={() => {}} />
           </Section>
         </Panel>
 

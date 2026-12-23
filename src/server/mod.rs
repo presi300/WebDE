@@ -76,6 +76,7 @@ pub mod polkit;
 mod proxy;
 pub mod sharing;
 mod wallpapers;
+mod zip;
 
 use self::http::*;
 use self::shell::ShellFiles;

@@ -277,9 +277,10 @@ Coordinates are relative to the window.
 | `cursor` | `name` | the CSS name of the cursor, or `none` (its own image: [binary](#cursor-and-drag-icon)) |
 | `pointer_lock` | `id`, `on` | an app locks the pointer, or lets go |
 | `ime` | `on`, `id`, `x`, `y`, `w`, `h`, `around`, `edit` | an app takes text input, and where its caret is. `around`: `{text, cursor, anchor}`, the text there and its selection, in UTF-16 units (`null`: the app didn't say); `edit`: the last of the page's edits it has in it |
-| `clipboard` | `text`, `html` | an app copied text, and the same formatted if it gave that (images: [binary](#clipboard-image-and-window-icon)) |
+| `clipboard` | `text`, `html`, `files` | an app copied text, and the same formatted if it gave that; `files`: it copied files, `{id, name, count}`, the first one's name and an `id` to [download](http-api.md#sessions) them with (mostly there's their paths as `text` too) (images: [binary](#clipboard-image-and-window-icon)) |
 | `clipboard_cleared` |  | nothing is on the apps' clipboard |
 | `dnd` | `on` | an app's drag started or ended |
+| `dnd_files` | `id`, `name`, `count` | that drag has files, as in `clipboard`'s `files` |
 
 ### Apps running
 

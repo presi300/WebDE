@@ -6,6 +6,7 @@ import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, Icon, MessageCard } from '../../kit';
 import { LayerSurface, onWindow, Override, WindowFrame } from './Windows';
+import { DropToDevice } from '../dialogs/DropToDevice';
 import { AccessRequests } from '../dialogs/AccessRequests';
 import { ScreenRequests } from '../dialogs/ScreenRequests';
 import { AppShortcutsRequests } from '../dialogs/AppShortcuts';
@@ -40,6 +41,7 @@ export function SessionDesktop({ s, shown, notice }: { s: Session; shown: boolea
       {notice && (s.status === 'replaced' || s.status === 'ended') ? notice : <SessionNotice s={s} />}
       {shown && overview.open && <Suspense fallback={null}><Overview s={s} /></Suspense>}
       {shown && s.fileDialogs.some((d) => !onWindow(s, d)) && <Suspense fallback={null}><FileDialogs s={s} /></Suspense>}
+      {shown && s.draggedFiles && <DropToDevice files={s.draggedFiles} />}
       {shown && <AppShortcutsRequests s={s} />}
       {shown && <AccessRequests s={s} />}
       {shown && <ScreenRequests s={s} />}

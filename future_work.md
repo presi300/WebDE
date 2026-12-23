@@ -96,8 +96,7 @@ Phases 0–3 (logs, the first bugs, the security backend, the groundwork) are do
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 10. Smaller polish:
     - *Formatted text both ways, pasting files into apps, and tokens for notifications: done 2026-12-23, see done_work.md.*
-    - Copying files out of apps to the browser's device: browsers can't put files on the clipboard, so it would be an offer to download them. (Needs a look of its own.)
-    - Drag and drop between X11 and Wayland apps (XDND bridge), and out of WebDE to the browser's device.
+    - Drag and drop between X11 and Wayland apps (XDND bridge): our own, in one file, until a Smithay release has it (item 30). Then files from the device onto X11 apps, and out of X11 apps to the device, work too. Approved 2026-12-23.
     - Still to try with the real thing (from 15): SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 16. Add extra capabilities such as:

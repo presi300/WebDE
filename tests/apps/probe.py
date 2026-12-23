@@ -49,6 +49,9 @@ Commands:
                      given (as apps should)
   copy               copies formatted text: "bold word", and as HTML
                      "<b>bold</b> word" (after a click or key in the window)
+  files URI…         from now on, dragging in the window drags those files
+                     (or links); logs "drag begins", and "drag ends"
+                     or "drag fails" (dropped on nothing)
   entry TEXT         a window ("entry") with a text field, TEXT in it and the
                      caret at its end; logs "text <all of it>" when it
                      changes (a "|" where the caret is)
@@ -217,6 +220,17 @@ win.connect("selection-get", on_copied)
 win.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
 win.drag_dest_add_uri_targets()
 win.connect("drag-data-received", lambda _w, _context, _x, _y, data, _info, _time: log("dropped", *data.get_uris()))
+
+
+
+def files(uris):
+    win.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+    win.drag_source_add_uri_targets()
+    win.connect("drag-data-get", lambda _w, _context, data, _info, _time: data.set_uris(uris))
+    win.connect("drag-begin", lambda *_: log("drag begins"))
+    win.connect("drag-end", lambda *_: log("drag ends"))
+    # (False: GTK may show the icon going back.)
+    win.connect("drag-failed", lambda *_: log("drag fails") or False)
 
 
 def open_dialog():
@@ -431,6 +445,8 @@ def run(line):
         win.present()
     elif cmd == "entry":
         entry(line.rstrip("\n").partition(" ")[2])
+    elif cmd == "files":
+        files(arg.split())
     elif cmd in COMMANDS:
         COMMANDS[cmd]()
     elif cmd:

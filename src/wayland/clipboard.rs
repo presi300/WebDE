@@ -10,10 +10,12 @@
 //! Whenever the clipboard changes on the host side, its content is also
 //! pushed to the browser; content from the browser arrives before pastes.
 //! Text (plain and formatted) and PNG images are bridged to the browser, and
-//! files pasted there come over and are saved (see upload.rs). Primary selection
-//! (middle-click) is shared between Wayland and X11 apps only.
+//! files pasted there come over and are saved (see upload.rs). The other way,
+//! where a page can't put files on the clipboard, it's told of a download
+//! (see downloads.rs). Primary selection (middle-click) is shared between
+//! Wayland and X11 apps only.
 
-use std::io::{Read, Write};
+use std::io::{PipeReader, Read, Write};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
@@ -41,6 +43,7 @@ use crate::web;
 const TEXT_MIMES: [&str; 5] = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"];
 const IMAGE_MIME: &str = "image/png";
 const HTML_MIME: &str = "text/html";
+pub const FILES_MIME: &str = "text/uri-list";
 /// Apps would take HTML that doesn't say its encoding for something else than UTF-8.
 const HTML_CHARSET: &str = "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">";
 /// Don't shovel arbitrarily large clipboards into the browser.
@@ -82,7 +85,7 @@ fn html_text(data: &[u8]) -> String {
 }
 
 /// What an app writes into a pipe, up to MAX_BYTES.
-fn read_all(reader: std::io::PipeReader) -> Option<Vec<u8>> {
+pub fn read_all(reader: PipeReader) -> Option<Vec<u8>> {
     let mut data = Vec::new();
     match reader.take(MAX_BYTES).read_to_end(&mut data) {
         Ok(_) => Some(data),
@@ -100,12 +103,26 @@ fn current_owner(seat: &Seat<State>, ty: SelectionTarget) -> Option<ClipSource> 
     }
 }
 
-/// Which of the offered mime types to send to the browser, if any.
-fn browser_mime(mimes: &[String]) -> Option<(String, bool)> {
-    if let Some(m) = TEXT_MIMES.iter().find(|m| mimes.iter().any(|x| x == *m)) {
-        return Some((m.to_string(), true));
+/// What an app copied, being read for the browser.
+#[derive(Default)]
+struct Copied {
+    text: Option<PipeReader>,
+    /// The same text, formatted.
+    html: Option<PipeReader>,
+    /// Only asked for without text.
+    image: Option<PipeReader>,
+    /// Files, as `text/uri-list` (or links).
+    files: Option<PipeReader>,
+}
+
+impl Copied {
+    /// Of the types offered, `ask` for those the browser gets.
+    fn ask(mimes: &[String], mut ask: impl FnMut(&str) -> Option<PipeReader>) -> Copied {
+        let mut get = |mime: &str| mimes.iter().any(|m| m == mime).then(|| ask(mime)).flatten();
+        let text = TEXT_MIMES.iter().find(|t| mimes.iter().any(|m| m == *t)).and_then(|m| get(m));
+        let (html, image) = if text.is_some() { (get(HTML_MIME), None) } else { (None, get(IMAGE_MIME)) };
+        Copied { text, html, image, files: get(FILES_MIME) }
     }
-    mimes.iter().any(|m| m == IMAGE_MIME).then(|| (IMAGE_MIME.to_string(), false))
 }
 
 impl SelectionHandler for State {
@@ -136,11 +153,10 @@ impl SelectionHandler for State {
         // seat, so requesting its data right now fails; do it once the
         // current dispatch is done.
         self.loop_handle.insert_idle(move |state| {
-            let Some((mime, is_text)) = browser_mime(&mimes) else { return };
             if state.viewer(state.who_uses()).web.is_none() {
                 return;
             }
-            let ask = |mime: &str| {
+            let copied = Copied::ask(&mimes, |mime| {
                 let (reader, writer) = std::io::pipe().ok()?;
                 match request_data_device_client_selection(&state.seat, mime.into(), OwnedFd::from(writer)) {
                     Ok(()) => Some(reader),
@@ -149,10 +165,8 @@ impl SelectionHandler for State {
                         None
                     }
                 }
-            };
-            let Some(reader) = ask(&mime) else { return };
-            let html = if is_text && mimes.iter().any(|m| m == HTML_MIME) { ask(HTML_MIME) } else { None };
-            state.forward_to_browser(reader, html, mime, is_text);
+            });
+            state.forward_to_browser(copied);
         });
     }
 
@@ -178,33 +192,41 @@ impl SelectionHandler for State {
 }
 
 impl State {
-    /// Read clipboard data from `reader` (filled by an app) and send it to
-    /// the browser; `html` is the same text, formatted. Reads on a thread so
-    /// a slow app can't block us.
-    fn forward_to_browser(&mut self, reader: std::io::PipeReader, html: Option<std::io::PipeReader>, mime: String, is_text: bool) {
+    /// Read what an app copied and send it to the browser. Reads on threads,
+    /// so a slow app can't block us.
+    fn forward_to_browser(&mut self, copied: Copied) {
         // (A browser only lets the tab in front have its clipboard.)
         let Some((_, tx)) = &self.viewer(self.who_uses()).web else { return };
-        let tx = tx.clone();
+        let (tx, offers) = (tx.clone(), self.offers.clone());
         std::thread::spawn(move || {
-            // (Together: an app may write both at once.)
-            let html = html.map(|r| std::thread::spawn(move || read_all(r)));
-            let Some(data) = read_all(reader) else { return };
-            let html = html.and_then(|t| t.join().ok().flatten()).map(|d| html_text(&d)).filter(|h| !h.is_empty());
-            tracing::debug!("app copied {} bytes of {mime}", data.len());
-            let msg = if is_text {
-                let mut m = json!({"t": "clipboard", "text": String::from_utf8_lossy(&data)});
+            // (Together: an app may write them all at once.)
+            let read = |r: Option<PipeReader>| r.map(|r| std::thread::spawn(move || read_all(r)));
+            let got = [copied.text, copied.html, copied.image, copied.files].map(read);
+            let [text, html, image, files] = got.map(|t| t.and_then(|t| t.join().ok().flatten()));
+            let html = html.map(|d| html_text(&d)).filter(|h| !h.is_empty());
+            let files = files.and_then(|list| offers.offer(&list));
+            if text.is_some() || files.is_some() {
+                let mut m = json!({"t": "clipboard"});
+                if let Some(text) = text {
+                    tracing::debug!("app copied {} bytes of text", text.len());
+                    m["text"] = String::from_utf8_lossy(&text).into();
+                }
                 if let Some(html) = html {
                     m["html"] = html.into();
                 }
-                web::text(m.to_string())
-            } else {
+                if let Some(files) = files {
+                    tracing::debug!("app copied {} file(s)", files["count"]);
+                    m["files"] = files;
+                }
+                let _ = tx.send(web::text(m.to_string()));
+            } else if let Some(png) = image {
+                tracing::debug!("app copied a picture of {} bytes", png.len());
                 // u8 kind=3 | PNG bytes
-                let mut b = Vec::with_capacity(data.len() + 1);
+                let mut b = Vec::with_capacity(png.len() + 1);
                 b.push(3u8);
-                b.extend_from_slice(&data);
-                Message::Binary(b.into())
-            };
-            let _ = tx.send(msg);
+                b.extend_from_slice(&png);
+                let _ = tx.send(Message::Binary(b.into()));
+            }
         });
         // Make sure the app sees the request now, not at the next event.
         let _ = self.dh.flush_clients();
@@ -297,8 +319,7 @@ impl State {
         if ty != SelectionTarget::Clipboard || self.viewer(self.who_uses()).web.is_none() {
             return;
         }
-        let Some((mime, is_text)) = browser_mime(&mimes) else { return };
-        let mut ask = |mime: &str| {
+        let copied = Copied::ask(&mimes, |mime| {
             let (reader, writer) = std::io::pipe().ok()?;
             match self.xwm.as_mut()?.send_selection(ty, mime.into(), OwnedFd::from(writer), self.loop_handle.clone()) {
                 Ok(()) => Some(reader),
@@ -307,10 +328,8 @@ impl State {
                     None
                 }
             }
-        };
-        let Some(reader) = ask(&mime) else { return };
-        let html = if is_text && mimes.iter().any(|m| m == HTML_MIME) { ask(HTML_MIME) } else { None };
-        self.forward_to_browser(reader, html, mime, is_text);
+        });
+        self.forward_to_browser(copied);
     }
 
     /// An X11 app is pasting; the data lives on the Wayland side.

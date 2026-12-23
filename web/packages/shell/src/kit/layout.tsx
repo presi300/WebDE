@@ -1,8 +1,8 @@
 // Containers and rows: panels, sections, setting rows, lists, groups of
-// rows, facts (Stats), empty states, toasts; and a window's layout: side
+// rows, facts (Stats), empty states, toasts, places to drop things; and a window's layout: side
 // navigation beside the content, toolbars.
 
-import { useId, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useId, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Button, cls, Icon, IconButton, type LucideIcon, type Tone } from './Button';
 import { arrowNav } from './overlays';
 import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
@@ -156,6 +156,29 @@ export function Toast({ children, onClose, tone = 'neutral', icon, action }: {
       <span className="k-toast-text">{children}</span>
       {action && <Button size="sm" onClick={action.onClick}>{action.label}</Button>}
       {onClose && <IconButton icon={X} label="Dismiss" size="sm" onClick={onClose} />}
+    </div>
+  );
+}
+
+/** A place to drop what's being dragged (in an app, so by pointer events:
+ * the browser knows of no drag). Shown while there's something for it. */
+export function DropTarget({ icon, title, detail, onDrop, className }: {
+  icon: LucideIcon;
+  title: string;
+  /** What's dragged. */
+  detail?: string;
+  onDrop: () => void;
+  className?: string;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <div className={cls('k-panel k-drop-target', over && 'k-over', className)} role="status"
+      onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onPointerUp={onDrop}>
+      <Icon icon={icon} size="lg" />
+      <span className="k-drop-target-text">
+        <span className="k-drop-target-title">{title}</span>
+        {detail && <span className="k-drop-target-detail">{detail}</span>}
+      </span>
     </div>
   );
 }

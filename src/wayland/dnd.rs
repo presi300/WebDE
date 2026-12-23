@@ -12,17 +12,25 @@
 //! its dragover events; on drop it uploads the files, which are saved on
 //! the host (see upload.rs), and the app gets their paths as text/uri-list, like a drop from a local file manager.
 //!
+//! Out of WebDE, browsers let nothing be dragged: when an app drags files,
+//! the page is told of a download of them (see downloads.rs), and shows a
+//! place to drop them for it. Dropped there, the drag ends as one dropped
+//! on nothing.
+//!
 //! smithay 0.7's Xwm doesn't bridge XDND, so drags between X11 and Wayland
 //! apps, and browser drops onto X11 apps, don't work. Drags between X11
 //! apps are handled by Xwayland itself.
 
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
 use smithay::backend::input::ButtonState;
+use smithay::backend::input::TouchSlot;
 use smithay::input::Seat;
 use smithay::input::pointer::{ButtonEvent, GrabStartData, MotionEvent};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
@@ -31,13 +39,15 @@ use smithay::reexports::wayland_server::protocol::wl_data_device::{self, WlDataD
 use smithay::reexports::wayland_server::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::protocol::wl_touch::WlTouch;
 use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::{SurfaceAttributes, with_states};
-use smithay::wayland::selection::data_device::{ClientDndGrabHandler, DataDeviceState, DataDeviceUserData, DataSourceUserData, ServerDndGrabHandler, SourceMetadata, start_dnd};
+use smithay::wayland::selection::data_device::{ClientDndGrabHandler, DataDeviceState, DataDeviceUserData, DataSourceUserData, ServerDndGrabHandler, SourceMetadata, start_dnd, with_source_metadata};
 
 use crate::picture::{frame, pixels};
 use crate::session::state::State;
+use crate::wayland::clipboard::{FILES_MIME, read_all};
 use crate::wayland::upload::{Upload, UploadFile};
 
 /// A drop from the browser moves the pointer this often until the app
@@ -108,18 +118,74 @@ impl State {
     }
 }
 
+/// An app's drag in progress.
+pub struct AppDrag {
+    /// It's over: files read for it aren't offered any more (another drag
+    /// may be on by then).
+    over: Arc<AtomicBool>,
+    /// The finger dragging, if it's one, and the surface it went down on.
+    finger: Option<(WlSurface, TouchSlot)>,
+}
+
+impl State {
+    /// Tell a surface's app so, past smithay (which numbers touch events in
+    /// a way of its own, so one can't be added through it).
+    fn finger_lifted(&self, surface: &WlSurface, slot: TouchSlot) {
+        let Some(client) = surface.client() else { return };
+        let mut objects = Vec::new();
+        let _ = self.dh.backend_handle().with_all_objects_for(client.id(), |id| objects.push(id));
+        for touch in objects.into_iter().filter_map(|id| WlTouch::from_id(&self.dh, id).ok()) {
+            touch.up(SERIAL_COUNTER.next_serial().into(), self.time(), slot.into());
+            touch.frame();
+        }
+    }
+
+    /// Tell the page of the files an app drags, if it does.
+    fn offer_dragged(&mut self, source: &WlDataSource, over: Arc<AtomicBool>) {
+        if !with_source_metadata(source, |m| m.mime_types.iter().any(|m| m == FILES_MIME)).unwrap_or(false) {
+            return;
+        }
+        let Some((_, tx)) = &self.viewer(self.who_points()).web else { return };
+        let Ok((reader, writer)) = std::io::pipe() else { return };
+        source.send(FILES_MIME.into(), writer.as_fd());
+        let (tx, offers) = (tx.clone(), self.offers.clone());
+        std::thread::spawn(move || {
+            let Some(mut files) = read_all(reader).and_then(|list| offers.offer(&list)) else { return };
+            if !over.load(Ordering::Relaxed) {
+                files["t"] = "dnd_files".into();
+                let _ = tx.send(crate::web::text(files.to_string()));
+            }
+        });
+    }
+}
+
 impl ClientDndGrabHandler for State {
     fn started(&mut self, source: Option<WlDataSource>, icon: Option<WlSurface>, _seat: Seat<Self>) {
         tracing::debug!("drag started");
         self.dnd_icon = icon.map(|s| (s, Point::default()));
         self.viewer(self.who_points()).send(json!({"t": "dnd", "on": true}));
         self.send_dnd_icon();
+        let over = Arc::new(AtomicBool::new(false));
+        let finger = self.seat.get_touch().and_then(|t| t.grab_start_data()).and_then(|d| Some((d.focus?.0, d.slot)));
+        self.app_drag = Some(AppDrag { over: over.clone(), finger });
+        if let Some(source) = &source {
+            self.offer_dragged(source, over);
+        }
         self.toplevel_drag_started(source.as_ref());
     }
 
     fn dropped(&mut self, _target: Option<WlSurface>, validated: bool, _seat: Seat<Self>) {
         tracing::debug!("drag ended (accepted: {validated})");
         self.dnd_icon = None;
+        if let Some(drag) = self.app_drag.take() {
+            drag.over.store(true, Ordering::Relaxed);
+            // smithay's drag keeps the finger's events to itself, its lifting
+            // too. The app would wait for that, and take the next touch for
+            // a second finger.
+            if let Some((surface, slot)) = drag.finger {
+                self.finger_lifted(&surface, slot);
+            }
+        }
         self.toplevel_drag_ended();
         self.viewer(self.who_points()).send(json!({"t": "dnd", "on": false}));
         self.send_dnd_icon();

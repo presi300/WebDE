@@ -584,8 +584,12 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                     let focus = surface_at(w.surface(), x, y);
                     t.down(state, focus, &touch::DownEvent { slot, location, serial, time });
                 }
-                // The point stays with the surface it went down on.
-                TouchKind::Motion => t.motion(state, None, &touch::MotionEvent { slot, location, time }),
+                // The point stays with the surface it went down on, but for
+                // a drag, which is over whatever is under it.
+                TouchKind::Motion => {
+                    let focus = state.app_drag.is_some().then(|| state.win(id).and_then(|w| surface_at(w.surface(), x, y))).flatten();
+                    t.motion(state, focus, &touch::MotionEvent { slot, location, time })
+                }
                 TouchKind::Up => {
                     state.toplevel_drag_drop();
                     t.up(state, &touch::UpEvent { slot, serial, time });

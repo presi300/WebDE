@@ -4,6 +4,7 @@
 //! docs/ARCHITECTURE.md says how the parts fit and where things live.
 
 mod config;
+mod downloads;
 mod feed;
 mod icons;
 mod input;
