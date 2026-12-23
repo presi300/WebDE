@@ -57,7 +57,7 @@ function Popup({ s, w }: { s: Session; w: Win }) {
 export function Override({ s, w }: { s: Session; w: Win }) {
   const size = s.contentSize(w);
   return (
-    <div className="content popup override" style={{ left: w.ox, top: w.oy, width: size.w, height: size.h }}>
+    <div className={`content popup override ${w.carried ? 'carried' : ''}`} style={{ left: w.ox, top: w.oy, width: size.w, height: size.h }}>
       <SurfaceHost w={w} />
     </div>
   );

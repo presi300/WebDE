@@ -298,6 +298,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         focused: None,
         xwm: None,
         xdisplay: None,
+        xdnd: None,
         xwayland_source: None,
         xwayland_restarts: Default::default(),
         x11_windows: Vec::new(),

@@ -25,6 +25,7 @@ use crate::session::pump::release_window;
 use crate::session::{camera, screens, shared};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
+use crate::wayland::xdnd::Held;
 use crate::web::{Page, WebEvent};
 
 /// Height of the web-drawn title bar (must match TITLEBAR_H in session/types.ts).
@@ -287,6 +288,16 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
             state.pointer.loc = p;
             state.pointer.win = Some(id);
             raise_x11_under_pointer(state, id);
+            if let Some(location) = state.x11_drag_motion(Some(id), focus.as_ref(), p) {
+                ptr.motion(state, None, &MotionEvent { location, serial, time });
+                ptr.frame(state);
+                return;
+            }
+            // (Its drag stays where it was let go.)
+            if state.x11_holds_drop() {
+                return;
+            }
+            state.drag_over_x11(Some(id), p);
             ptr.motion(state, focus, &MotionEvent { location: p, serial, time });
             if dx != 0.0 || dy != 0.0 {
                 state.relative_motion(dx, dy);
@@ -457,14 +468,20 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 for button in held {
                     ptr.button(state, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state: ButtonState::Released });
                 }
+                state.x11_drag_let_go();
                 ptr.frame(state);
             }
         }
         In::Leave => {
             state.toplevel_drag_action(DndAction::empty());
             state.pointer.focus = None;
+            if state.x11_holds_drop() {
+                return;
+            }
+            state.drag_over_x11(None, Point::default());
+            let location = state.x11_drag_motion(None, None, Point::default()).unwrap_or_default();
             let ptr = state.seat.get_pointer().unwrap();
-            ptr.motion(state, None, &MotionEvent { location: (0.0, 0.0).into(), serial, time });
+            ptr.motion(state, None, &MotionEvent { location, serial, time });
             ptr.frame(state);
         }
         In::Button { button, pressed } => {
@@ -476,14 +493,22 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 return;
             }
             if pressed {
+                // (The user goes on before the last drop is through.)
+                state.let_go_on_x11();
                 state.pointer_clicked();
                 state.layer_click(state.pointer.win);
             } else if state.pointer.buttons.is_empty() {
                 state.toplevel_drag_drop();
+                if state.hold_drop_on_x11(Held::Button(button)) {
+                    return;
+                }
             }
             let ptr = state.seat.get_pointer().unwrap();
             let st = if pressed { ButtonState::Pressed } else { ButtonState::Released };
             ptr.button(state, &ButtonEvent { serial, time, button, state: st });
+            if state.pointer.buttons.is_empty() {
+                state.x11_drag_let_go();
+            }
             ptr.frame(state);
         }
         In::Axis { dx, dy, discrete } => {
@@ -587,14 +612,45 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 // The point stays with the surface it went down on, but for
                 // a drag, which is over whatever is under it.
                 TouchKind::Motion => {
+                    if state.x11_holds_drop() {
+                        return;
+                    }
                     let focus = state.app_drag.is_some().then(|| state.win(id).and_then(|w| surface_at(w.surface(), x, y))).flatten();
-                    t.motion(state, focus, &touch::MotionEvent { slot, location, time })
+                    let over = state.win(id).map(|w| w.id);
+                    // (Another finger's moves are none of the drag's.)
+                    if !state.drags_with(slot) {
+                        return;
+                    }
+                    let to_source = state.x11_drag_motion(over, focus.as_ref(), location);
+                    if let Some(location) = to_source {
+                        let ptr = state.seat.get_pointer().unwrap();
+                        ptr.motion(state, None, &MotionEvent { location, serial, time });
+                        ptr.frame(state);
+                    }
+                    state.drag_over_x11(over, location);
+                    t.motion(state, focus, &touch::MotionEvent { slot, location: to_source.unwrap_or(location), time })
                 }
                 TouchKind::Up => {
                     state.toplevel_drag_drop();
+                    let drags = state.drags_with(slot);
+                    if drags && state.hold_drop_on_x11(Held::Finger(slot)) {
+                        return;
+                    }
                     t.up(state, &touch::UpEvent { slot, serial, time });
+                    if drags {
+                        state.x11_drag_let_go();
+                    }
                 }
-                TouchKind::Cancel => return t.cancel(state),
+                TouchKind::Cancel => {
+                    state.drag_over_x11(None, Point::default());
+                    if let Some(location) = state.x11_drag_motion(None, None, Point::default()) {
+                        let ptr = state.seat.get_pointer().unwrap();
+                        ptr.motion(state, None, &MotionEvent { location, serial, time });
+                        ptr.frame(state);
+                        state.x11_drag_let_go();
+                    }
+                    return t.cancel(state);
+                }
             }
             t.frame(state);
         }

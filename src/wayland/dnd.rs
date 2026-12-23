@@ -17,9 +17,8 @@
 //! place to drop them for it. Dropped there, the drag ends as one dropped
 //! on nothing.
 //!
-//! smithay 0.7's Xwm doesn't bridge XDND, so drags between X11 and Wayland
-//! apps, and browser drops onto X11 apps, don't work. Drags between X11
-//! apps are handled by Xwayland itself.
+//! Smithay knows nothing of X11 apps' drags: xdnd.rs has those, and drops
+//! on X11 apps.
 
 use std::fs::File;
 use std::io::Write;
@@ -122,9 +121,22 @@ impl State {
 pub struct AppDrag {
     /// It's over: files read for it aren't offered any more (another drag
     /// may be on by then).
-    over: Arc<AtomicBool>,
+    pub over: Arc<AtomicBool>,
     /// The finger dragging, if it's one, and the surface it went down on.
     finger: Option<(WlSurface, TouchSlot)>,
+    /// A Wayland app's data.
+    pub source: Option<WlDataSource>,
+}
+
+impl AppDrag {
+    /// An X11 app's. (Its finger's events aren't kept from it.)
+    pub fn of_x11(over: Arc<AtomicBool>) -> AppDrag {
+        AppDrag { over, finger: None, source: None }
+    }
+
+    pub fn finger(&self) -> Option<TouchSlot> {
+        self.finger.as_ref().map(|(_, slot)| *slot)
+    }
 }
 
 impl State {
@@ -140,14 +152,11 @@ impl State {
         }
     }
 
-    /// Tell the page of the files an app drags, if it does.
-    fn offer_dragged(&mut self, source: &WlDataSource, over: Arc<AtomicBool>) {
-        if !with_source_metadata(source, |m| m.mime_types.iter().any(|m| m == FILES_MIME)).unwrap_or(false) {
-            return;
-        }
-        let Some((_, tx)) = &self.viewer(self.who_points()).web else { return };
-        let Ok((reader, writer)) = std::io::pipe() else { return };
-        source.send(FILES_MIME.into(), writer.as_fd());
+    /// Tell the page of the files an app drags, once their list is written
+    /// to the pipe returned.
+    pub fn offer_dragged(&self, over: Arc<AtomicBool>) -> Option<OwnedFd> {
+        let (_, tx) = self.viewer(self.who_points()).web.as_ref()?;
+        let (reader, writer) = std::io::pipe().ok()?;
         let (tx, offers) = (tx.clone(), self.offers.clone());
         std::thread::spawn(move || {
             let Some(mut files) = read_all(reader).and_then(|list| offers.offer(&list)) else { return };
@@ -156,6 +165,7 @@ impl State {
                 let _ = tx.send(crate::web::text(files.to_string()));
             }
         });
+        Some(writer.into())
     }
 }
 
@@ -167,9 +177,12 @@ impl ClientDndGrabHandler for State {
         self.send_dnd_icon();
         let over = Arc::new(AtomicBool::new(false));
         let finger = self.seat.get_touch().and_then(|t| t.grab_start_data()).and_then(|d| Some((d.focus?.0, d.slot)));
-        self.app_drag = Some(AppDrag { over: over.clone(), finger });
-        if let Some(source) = &source {
-            self.offer_dragged(source, over);
+        self.drag_leaves_x11(true);
+        self.app_drag = Some(AppDrag { over: over.clone(), finger, source: source.clone() });
+        if let Some(source) = &source
+            && with_source_metadata(source, |m| m.mime_types.iter().any(|m| m == FILES_MIME)).unwrap_or(false)
+            && let Some(to) = self.offer_dragged(over) {
+            source.send(FILES_MIME.into(), to.as_fd());
         }
         self.toplevel_drag_started(source.as_ref());
     }
@@ -177,6 +190,7 @@ impl ClientDndGrabHandler for State {
     fn dropped(&mut self, _target: Option<WlSurface>, validated: bool, _seat: Seat<Self>) {
         tracing::debug!("drag ended (accepted: {validated})");
         self.dnd_icon = None;
+        self.drag_leaves_x11(true);
         if let Some(drag) = self.app_drag.take() {
             drag.over.store(true, Ordering::Relaxed);
             // smithay's drag keeps the finger's events to itself, its lifting
@@ -204,6 +218,8 @@ pub struct BrowserDrop {
     /// the answer, so it can't be held back); after the upload the target
     /// is entered again with a fresh offer.
     ready: bool,
+    /// What apps are told there is.
+    pub types: Vec<String>,
     /// The action the target picked.
     action: Option<DndAction>,
 }
@@ -218,16 +234,22 @@ impl BrowserDrop {
             self.text.clone().or_else(|| self.uris.clone()).unwrap_or_default()
         }
     }
+
+    /// All of it by type; nothing before it's there.
+    pub fn goods(&self) -> Vec<(String, String)> {
+        let types = self.types.iter().filter(|_| self.ready);
+        types.map(|t| (t.clone(), self.payload(t))).collect()
+    }
 }
 
 /// Write to an app's pipe without blocking on it.
-fn write_pipe(fd: OwnedFd, data: String) {
+pub fn write_pipe(fd: OwnedFd, data: Vec<u8>) {
     std::thread::spawn(move || {
-        let _ = File::from(fd).write_all(data.as_bytes());
+        let _ = File::from(fd).write_all(&data);
     });
 }
 
-const BTN_LEFT: u32 = 0x110;
+pub const BTN_LEFT: u32 = 0x110;
 
 impl State {
     /// The browser is dragging something over a window (the page sends
@@ -245,7 +267,8 @@ impl State {
         if files || text || uri {
             mime_types.extend(["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"].map(String::from));
         }
-        self.browser_drop = Some(BrowserDrop::default());
+        self.drag_leaves_x11(true);
+        self.browser_drop = Some(BrowserDrop { types: mime_types.clone(), ..Default::default() });
         let location = ptr.current_location();
         let start = GrabStartData { focus: None, button: BTN_LEFT, location };
         let metadata = SourceMetadata { mime_types, dnd_action: DndAction::Copy | DndAction::Move };
@@ -305,12 +328,19 @@ impl State {
         if let Some(d) = self.browser_drop.as_mut() {
             d.action = None;
         }
+        self.drag_over_x11_again();
         // Apps report the action their content picked one motion late
         // (Chromium), so keep moving until one is picked, then drop.
         let mut ticks = 0;
         let _ = self.loop_handle.insert_source(Timer::from_duration(DROP_TICK), move |_, _, state| {
             let Some(d) = state.browser_drop.as_ref() else { return TimeoutAction::Drop };
             ticks += 1;
+            if ticks >= 2 && state.x11_takes_drag() {
+                let goods = d.goods();
+                state.drop_browsers_on_x11(goods);
+                state.browser_drag_release();
+                return TimeoutAction::Drop;
+            }
             if (ticks >= 2 && d.action.is_some_and(|a| !a.is_empty())) || ticks >= 8 {
                 state.browser_drag_release();
                 return TimeoutAction::Drop;
@@ -320,6 +350,7 @@ impl State {
             let (serial, time) = (SERIAL_COUNTER.next_serial(), state.time());
             ptr.motion(state, focus, &MotionEvent { location: loc, serial, time });
             ptr.frame(state);
+            state.drag_over_x11(state.pointer.win, loc);
             TimeoutAction::ToDuration(DROP_TICK)
         });
     }
@@ -330,7 +361,7 @@ impl ServerDndGrabHandler for State {
         let Some(d) = self.browser_drop.as_ref() else { return };
         // Not uploaded yet: closing the pipe answers "nothing".
         if d.ready {
-            write_pipe(fd, d.payload(&mime_type));
+            write_pipe(fd, d.payload(&mime_type).into());
         }
     }
 
@@ -348,6 +379,7 @@ impl ServerDndGrabHandler for State {
 
     fn cancelled(&mut self, _seat: Seat<Self>) {
         tracing::debug!("browser drag cancelled");
+        self.drag_leaves_x11(false);
         self.browser_drop = None;
     }
 }

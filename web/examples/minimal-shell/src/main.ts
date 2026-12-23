@@ -96,6 +96,7 @@ function frame(s: Session, w: Win) {
 function popup(s: Session, w: Win, x = 0, y = 0): HTMLElement {
   const size = s.contentSize(w);
   const box = el('div', 'popup');
+  if (w.carried) box.style.pointerEvents = 'none';
   Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${size.w}px`, height: `${size.h}px`, zIndex: '50000' });
   if (w.surface) box.append(w.surface.clip);
   for (const p of s.popupsOf(w.id)) box.append(popup(s, p, p.px, p.py));

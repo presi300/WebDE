@@ -99,6 +99,7 @@ fn start_on(state: &mut State, display: Option<u32>) {
                     state.tell_x11_scale();
                     state.tell_x11_work_area();
                     state.xdisplay = Some(display_number);
+                    crate::wayland::xdnd::start(state, display_number);
                     state.report_session();
                     // Services the bus starts from now on can use X too.
                     if let Some(bus) = &state.bus {
@@ -623,6 +624,7 @@ impl XwmHandler for State {
             self.remove_window_by_id(id);
         }
         self.x11_windows.clear();
+        self.stop_x11_drags();
         self.xwm = None;
         self.x11_client = None;
         let number = self.xdisplay.take();

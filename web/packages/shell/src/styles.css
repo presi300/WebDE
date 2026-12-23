@@ -446,7 +446,7 @@ input[type=color] { width: 30px; height: 26px; padding: 1px; }
 .window.minimized { visibility: hidden; opacity: 0; scale: 0.85; translate: 0 60px; pointer-events: none;
   transition: box-shadow 0.15s, opacity 0.18s, scale 0.18s, translate 0.18s, visibility 0s 0.18s; }
 /* Goes with an app's drag and drop: the drag's target is what's below. */
-.window.carried, .window.carried * { pointer-events: none !important; }
+.carried, .carried * { pointer-events: none !important; }
 .window.off-desk { visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.15s, visibility 0s 0.15s; }
 .window.closing { animation: win-out 0.18s ease-in forwards; }
 @keyframes win-out { to { opacity: 0; scale: 0.95; } }

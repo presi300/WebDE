@@ -37,7 +37,7 @@ tungstenite = "0.30"
 wayland-scanner = "0.31"
 turbojpeg = { version = "1.5.1", features = ["pkg-config"] }
 webp = "0.3.1"
-x11rb = { version = "0.13", features = ["randr"] }
+x11rb = { version = "0.13", features = ["randr", "xfixes"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 # Smithay 0.7.0 with fixes of ours, described in vendor/README.md.

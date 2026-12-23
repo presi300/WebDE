@@ -288,6 +288,8 @@ pub struct State {
     /// every X11 window it knows about (mapped or not).
     pub xwm: Option<X11Wm>,
     pub xdisplay: Option<u32>,
+    /// Drags between X11 apps and the rest (xdnd.rs).
+    pub xdnd: Option<crate::wayland::xdnd::Bridge>,
     /// Xwayland's event source (it holds the display's lock until removed),
     /// and its restarts if it dies (see restart.rs).
     pub xwayland_source: Option<smithay::reexports::calloop::RegistrationToken>,

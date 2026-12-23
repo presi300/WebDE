@@ -431,9 +431,20 @@ export abstract class Pointer extends Moving {
       this.moveDragIcon();
     } else {
       this.dnd.icon.classList.add('hidden');
+      for (const w of this.wins.values()) if (w.kind === 'override') w.carried = false;
       this.dropCarried();
-      if (this.draggedFiles) { this.draggedFiles = null; this.changed(); }
+      this.draggedFiles = null;
+      this.changed();
     }
+  }
+
+  /** An X11 window that places itself has moved. If a drag is on, it's the
+   * picture an X11 app shows of what's dragged: it's under the pointer, and
+   * what's below it is meant. */
+  protected onOverrideMoved(w: Win, to: { x: number; y: number }) {
+    w.ox = to.x; w.oy = to.y;
+    this.layout(w);
+    if (this.dnd.on && !w.carried) { w.carried = true; this.changed(); }
   }
 
   protected onDraggedFiles(files: OfferedFiles) {

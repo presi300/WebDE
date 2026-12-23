@@ -59,7 +59,8 @@ In order, as the example's `start()` does them:
    - `popup` (menus, tooltips): `session.popupsOf(w.id)` gives a window's popups; place each
      at `p.px, p.py` inside its parent's box, above everything.
    - `override` (X11 menus) and `layer` (apps' bars and overlays, wlr-layer-shell): at
-     `w.ox, w.oy` on the desktop.
+     `w.ox, w.oy` on the desktop. An X11 app's picture of what it drags is an `override` too, and
+     `w.carried`, as above.
    - `web`: a window the shell draws itself (`session.openWeb`); the default shell uses
      them for Settings and the like.
 7. **Window actions**, from your frame's controls: `session.beginMove(w, pointerEvent)` and

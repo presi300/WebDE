@@ -299,7 +299,7 @@ In `src/wayland/`:
 | `foreign.rs` | handles for windows, for other apps' dialogs and the portals (xdg-foreign) |
 | `toplevel_icon.rs`, `toplevel_drag.rs` | icons apps give their windows; windows that go with a drag and drop |
 | `app_sessions.rs` | apps that remember their windows (xdg-session-management, its code made from `protocol/`'s XML) |
-| `clipboard.rs`, `dnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop |
+| `clipboard.rs`, `dnd.rs`, `xdnd.rs` | clipboard between Wayland, X11 and the browser; drag and drop; the same from and to X11 apps |
 | `upload.rs` | files dropped or pasted in the browser, saved for apps |
 | `sandbox.rs` | telling sandboxed apps (Flatpak) apart, and what they don't get |
 | `xwayland.rs`, `focus.rs` | X11 apps (and telling them the screen's scale), and keyboard focus for both kinds of window |

@@ -85,6 +85,32 @@ test('the place to drop them is never where the drag starts', async ({ desktop }
   expect(downloads).toBe(0);
 });
 
+for (const [from, to] of [['x11', 'wayland'], ['wayland', 'x11']] as const) {
+  test(`a file dragged from an app on ${from} to one on ${to}`, async ({ desktop }) => {
+    const { page } = desktop;
+    await desktop.waitForX11();
+    const open = async (kind: 'wayland' | 'x11', x: number) => {
+      let app!: TestApp;
+      const window = await desktop.newWindow(async () => { app = await desktop.startProbe(kind, kind); });
+      await window.place(x, 40);
+      return { app, box: (await window.frame.boundingBox())! };
+    };
+    const source = await open(from, 40);
+    const target = await open(to, 560);
+    source.app.do(`files file://${file}`);
+    await page.mouse.move(source.box.x + 200, source.box.y + 220);
+    await page.mouse.down();
+    await page.mouse.move(source.box.x + 260, source.box.y + 220, { steps: 6 });
+    await source.app.waitLog('drag begins');
+    await page.mouse.move(target.box.x + 200, target.box.y + 220, { steps: 12 });
+    // The app's own picture of what's dragged isn't in the way.
+    await page.mouse.move(target.box.x + 210, target.box.y + 220, { steps: 4 });
+    await page.mouse.up();
+    await target.app.waitLog(`dropped file://${file}`);
+    await source.app.waitLog('drag ends');
+  });
+}
+
 test.describe('in the kiosk', () => {
   test('neither is offered: it’s the machine with the files', async ({ desktop }) => {
     const { page } = desktop;

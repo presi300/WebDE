@@ -253,7 +253,7 @@ export class Session extends Keyboard {
       case 'activate': if (w && !w.inOwnTab) this.focus(w.id); break;
       case 'new_popup': this.newPopup(m); break;
       case 'new_override': this.newOverride(m); break;
-      case 'override_moved': if (w) { w.ox = m.x; w.oy = m.y; this.layout(w); } break;
+      case 'override_moved': if (w) this.onOverrideMoved(w, m); break;
       case 'new_layer': this.newLayer(m); break;
       case 'layer_moved': if (w) { Object.assign(w, { ox: m.x, oy: m.y, layer: m.layer, keyboard: m.keyboard }); this.layout(w); } break;
       case 'work_area': {

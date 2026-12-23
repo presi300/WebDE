@@ -173,9 +173,9 @@ export class Desktop {
   }
 
   /** Start tests/apps/probe.py, a GTK app; its commands are listed there. */
-  async startProbe(title: string): Promise<TestApp> {
+  async startProbe(title: string, backend: 'wayland' | 'x11' = 'wayland'): Promise<TestApp> {
     const app = new TestApp(this, `${this.webde.folder}/${title}`);
-    await this.spawn(`env GDK_BACKEND=wayland python3 ${ROOT}/tests/apps/probe.py ${app.folder} ${title}`);
+    await this.spawn(`env GDK_BACKEND=${backend} python3 ${ROOT}/tests/apps/probe.py ${app.folder} ${title}`);
     await app.waitLog('ready');
     return app;
   }

@@ -93,10 +93,15 @@ images. Files cross from the browser to apps:
 
 - Between Wayland apps, with the drag icon shown next to the pointer; with a mouse, a finger or a pen.
 - From the browser's machine: files from its file manager (and text or links from other pages) can
-  be dropped onto a Wayland app. On drop the files are uploaded and saved on the host in the drop
+  be dropped onto an app. On drop the files are uploaded and saved on the host in the drop
   folder (`--drop-dir`, default `~/Downloads/WebDE`, never overwriting), and the app gets their
   paths as `text/uri-list`, like a drop from a local file manager. Folders can't be dropped.
-- To the browser's machine: while a Wayland app drags files, the page shows a place to drop them that
+- Between X11 apps and Wayland ones, both ways, and from the browser's machine onto X11 apps. Smithay
+  0.7 can't, so WebDE takes the other side's part in X11's own protocol for it (XDND), as an X11 client
+  (`src/wayland/xdnd.rs`): over anything that isn't an X11 window, an X11 app's drag finds an invisible
+  window of WebDE's, and an X11 app under a Wayland app's drag is told of it by WebDE. When a Wayland app's
+  drag is dropped on an X11 app, its end is kept back until that app has the data, or for 5 seconds.
+- To the browser's machine: while an app drags files, the page shows a place to drop them that
   downloads them (as with copied ones). For the app it's a drag dropped on nothing.
 
 What doesn't work: [Known limitations](../guide/limitations.md#clipboard-drag-and-drop).
