@@ -16,6 +16,9 @@ Everything here runs inside `nix develop`, which has the programs and test apps.
 with temporary folders, and ends what it started (found by a marker in the environment of
 its processes). Nothing changes your sound volumes, settings or files.
 
+Both suites build WebDE first (`tests/build.sh`), only if something changed. Timing matters to
+some tests (slow links, videos), so a very busy machine can fail them: run those again alone.
+
 ## Unit tests
 
 They sit with the code they test: `#[cfg(test)]` in Rust, `name.test.ts` next to `name.ts`
@@ -36,8 +39,8 @@ things in the session. Tests of the camera and of screen
 sharing run a PipeWire of their own (`tests/apps/pipewire.py`); all others have the camera off, so the user's never gets a test's camera.
 
 ```sh
-nix develop -c ./tests/wire.sh                      # all, one after the other
-nix develop -c ./tests/wire.sh -n 6                 # all, six at a time
+nix develop -c ./tests/wire.sh                      # all, up to ten at a time
+nix develop -c ./tests/wire.sh -n 0                 # all, one after the other
 nix develop -c ./tests/wire.sh session/test_x11.py  # one file
 nix develop -c ./tests/wire.sh -k clipboard         # those with that in their name
 nix develop -c ./tests/wire.sh --lf                 # those that failed last time
@@ -145,7 +148,8 @@ test('Escape stays on the same window', async ({ desktop }) => {
 - **The page's errors fail the test**, whatever else it checked. Ones a test causes on
   purpose go in `test.use({ expectedErrors: [/…/] })`.
 - **Answers of the server that can't be had here** (the kiosk, polkit) are made up with
-  `page.route`.
+  `page.route`, with the client library's types (`KioskInfo`…), so the typecheck notices when
+  the real ones change.
 
 ## The NixOS module
 

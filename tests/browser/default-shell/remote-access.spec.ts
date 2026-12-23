@@ -2,9 +2,10 @@
 // networks WebDE is served on. Tailscale's state is made up here (the test
 // servers never touch the real one); the networks are the machine's own.
 
+import type { NetworkInfo, TailscaleStatus, VpnInfo } from '../../../web/packages/client/src/index.ts';
 import { expect, test } from '../support/test.ts';
 
-const LOGGED_OUT = {
+const LOGGED_OUT: TailscaleStatus = {
   state: 'needslogin', version: '1.0.0', name: 'box.tail1.ts.net', addrs: ['100.70.0.1'], tailnet: '', magic_dns: true, https: true,
   login_url: '', operator: false, user: 'tester', cert: 'none', cert_error: '', error: '', served: [],
 };
@@ -31,7 +32,7 @@ test('each step opens once the one before is done', async ({ desktop }) => {
 test('turning off the network this browser came by asks first', async ({ desktop }) => {
   const { page } = desktop;
   await page.route('**/api/networks', (route) => route.fulfill({
-    json: { networks: [{ name: 'tailscale0', addrs: ['100.70.0.1'], kind: 'tailscale' }], here: 'tailscale0', listen: false },
+    json: { networks: [{ name: 'tailscale0', addrs: ['100.70.0.1'], kind: 'tailscale' }] satisfies NetworkInfo[], here: 'tailscale0', listen: false },
   }));
   await desktop.openSettings('remote', 'networks');
   const toggle = page.getByRole('switch', { name: 'Serve WebDE on: tailscale0' });
@@ -45,7 +46,7 @@ test('turning off the network this browser came by asks first', async ({ desktop
 });
 
 test.describe('VPNs', () => {
-  const VPNS = [
+  const VPNS: VpnInfo[] = [
     { name: 'Home', uuid: '11111111-2222-3333-4444-555555555555', kind: 'wireguard', interface: 'wg-home', state: 'activated' },
     { name: 'Work', uuid: '66666666-7777-8888-9999-000000000000', kind: 'vpn', interface: '', state: '' },
   ];
@@ -60,7 +61,7 @@ test.describe('VPNs', () => {
     });
     await page.route('**/api/vpns', (route) => route.fulfill({ json: { vpns: VPNS } }));
     await page.route('**/api/networks', (route) => route.fulfill({
-      json: { networks: [{ name: 'wg-home', addrs: ['10.7.0.2'], kind: 'wireguard' }], here: 'wg-home', listen: false },
+      json: { networks: [{ name: 'wg-home', addrs: ['10.7.0.2'], kind: 'wireguard' }] satisfies NetworkInfo[], here: 'wg-home', listen: false },
     }));
   });
 

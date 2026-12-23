@@ -1,6 +1,7 @@
 // Sessions: renaming, choosing one, and one for a phone.
 
 import { expect, test } from '../support/test.ts';
+import type { SessionInfo } from '../../../web/packages/client/src/index.ts';
 import type { Desktop } from '../support/desktop.ts';
 import { ROOT } from '../support/webde.ts';
 
@@ -70,7 +71,7 @@ test('the list says what each one runs and uses', async ({ desktop }) => {
 
 test('one open on another device says which, and from where', async ({ desktop }) => {
   const { page } = desktop;
-  const phone = {
+  const phone: SessionInfo = {
     id: 'phones', name: 'Phone’s', created: Date.now() / 1000 - 600, state: 'running', attached: 1, app_groups: [],
     viewers: [{ device: 'd1', name: 'Pixel 8', kind: 'device', this_device: false, since: Date.now() / 1000 - 60, addr: '100.70.0.2',
       tailnet: { user: 'tester@github', device: 'pixel-8', relay: 'fra' } }],

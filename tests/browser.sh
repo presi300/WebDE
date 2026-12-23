@@ -1,5 +1,5 @@
 #!/bin/sh
-# The browser tests: builds WebDE and the example shell, then runs
+# The browser tests: builds WebDE and the example shell if they changed, then runs
 # tests/browser with Playwright in the dev shell's Chromium. Run inside
 # `nix develop`:
 #   nix develop -c ./tests/browser.sh                  all of them
@@ -9,8 +9,7 @@
 # tests/README.md says more.
 set -e
 cd "$(dirname "$0")/.."
-(cd web && npm run build --silent >/dev/null && npm run build --silent -w @webde/minimal-shell >/dev/null)
-cargo build --release --quiet
+./tests/build.sh example
 cd tests/browser
 # Its packages (Playwright without a browser of its own), when they changed.
 if [ ! -e node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then

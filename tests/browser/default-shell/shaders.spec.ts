@@ -234,6 +234,7 @@ test.describe('in several files', () => {
     await expect(says(page)).toContainText('There’s no file “shared/half.glsl”.');
     await button(page, 'Cancel').click();
     await page.getByRole('dialog', { name: /Discard/ }).getByRole('button', { name: 'Discard' }).click();
+    await expect(dialog(page)).toHaveCount(0); // (it's there while it fades)
     mkdirSync(`${server.folder}/share/webde/shaders/shared`, { recursive: true });
     writeFileSync(`${server.folder}/share/webde/shaders/shared/half.glsl`, '#define HALF 0.4');
     await add(desktop, page, MAIN.replace('lib/colours', 'shared/half').replace('warm()', 'vec3(HALF)'));

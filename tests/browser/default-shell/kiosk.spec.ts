@@ -1,10 +1,11 @@
 // The kiosk's settings. There's no kiosk here: the server's answers about it
 // are made up.
 
+import type { KioskInfo, KioskPointer } from '../../../web/packages/client/src/index.ts';
 import { expect, test } from '../support/test.ts';
 
-const pointer = { accel_profile: 'adaptive', speed: 0, natural_scroll: false, left_handed: false, scroll_factor: 1, tap: true, disable_while_typing: true };
-const KIOSK = {
+const pointer: KioskPointer = { accel_profile: 'adaptive', speed: 0, natural_scroll: false, left_handed: false, scroll_factor: 1, tap: true, disable_while_typing: true };
+const KIOSK: KioskInfo = {
   available: true,
   inputs: [{ name: 'pad', type: 'touchpad' }],
   outputs: [{ name: 'DP-1', description: 'Test screen', active: true, scale: 1, adaptive_sync: false, current: '1920x1080@60Hz', modes: ['1920x1080@60Hz'] }],
@@ -13,7 +14,7 @@ const KIOSK = {
 
 test('the kiosk’s input, screens and shortcuts', async ({ desktop }) => {
   const { page, settings } = desktop;
-  const saved: typeof KIOSK.settings[] = [];
+  const saved: KioskInfo['settings'][] = [];
   await page.route('**/api/config', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const answer = await route.fetch();
