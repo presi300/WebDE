@@ -132,6 +132,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
   }, [w.bell]);
 
   const titlebar = s.hasTitlebar(w);
+  const inset = s.fullscreenInset(w);
   const asks = s.fileDialogOf(w);
   const fit = s.fitScale(w);
   const cls = ['window', w.kind === 'web' ? 'web' : '', focused ? 'focused' : '', w.ssd ? '' : 'csd',
@@ -167,7 +168,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
           }}
           onContextMenu={(e) => openMenu(e, windowMenu(s, w))} />
       )}
-      <div className="content" style={{ width: size.w, height: size.h }}>
+      <div className="content" style={{ width: size.w, height: size.h, borderWidth: `${inset.y}px ${inset.x}px` }}>
         {w.kind === 'web' ? <div className="web-content"><WebApp s={s} w={w} /></div> : <SurfaceHost w={w} />}
         {w.preview && <div className="resize-icon"><AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={48} /></div>}
         <Popups s={s} parent={w.id} />

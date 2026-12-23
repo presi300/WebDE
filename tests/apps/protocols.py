@@ -54,6 +54,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            "cancelled"
   game     full screen, and holds on to the mouse (pointer-constraints) like
            a game; logs "locked", "unlocked" and "button <code> <0|1>"
+  screen   logs the screen's size whenever it's told one, in pixels and as
+           apps count: "screen 2912 1824 logical 1456 912"
   content-game, content-none
            says it shows a game (or nothing); on "frame": one new frame
 """
@@ -599,6 +601,31 @@ def game(c):
         c.read(0.5)
 
 
+def screen(c):
+    size, logical = [0, 0], [0, 0]
+
+    def output(op, a):
+        if op == 1:
+            flags, w, h = a.u(), a.i(), a.i()
+            if flags & 1:
+                size[:] = w, h
+        elif op == 2 and logical[0]:
+            log("screen {} {} logical {} {}".format(*size, *logical))
+
+    def xdg(op, a):
+        if op == 1:
+            logical[:] = a.i(), a.i()
+
+    out = c.bind("wl_output", 4, output)
+    make(c, c.bind("zxdg_output_manager_v1", 3), 1, out, handler=xdg)
+    w = Window(c, "protocols screen")
+    w.attach(w.buffer(colour(0)))
+    w.commit()
+    log("ready")
+    for _ in commands(c):
+        pass
+
+
 client = Client()
 try:
     if WHAT == "timing":
@@ -619,6 +646,8 @@ try:
         input_events(client, WHAT == "input")
     elif WHAT == "game":
         game(client)
+    elif WHAT == "screen":
+        screen(client)
     elif WHAT == "sandbox":
         sandbox(client)
     elif WHAT.startswith("named-"):

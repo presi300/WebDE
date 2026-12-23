@@ -92,7 +92,7 @@ use wayland_server::{
     Client, DisplayHandle, GlobalDispatch, Resource,
 };
 
-use crate::utils::{Logical, Point};
+use crate::utils::{Logical, Point, Size};
 
 pub use self::handlers::XdgOutputUserData;
 
@@ -146,6 +146,8 @@ impl OutputManagerState {
 #[derive(Debug)]
 pub struct OutputUserData {
     pub(crate) output: WeakOutput,
+    /// What the sizes this client is told are multiples of.
+    mode_step: i32,
     last_client_scale: AtomicF64,
     client_scale: Arc<AtomicF64>,
 }
@@ -154,10 +156,17 @@ impl Clone for OutputUserData {
     fn clone(&self) -> Self {
         OutputUserData {
             output: self.output.clone(),
+            mode_step: self.mode_step,
             last_client_scale: AtomicF64::new(self.last_client_scale.load(Ordering::Acquire)),
             client_scale: self.client_scale.clone(),
         }
     }
+}
+
+/// The size told to a client whose sizes are multiples of `step`.
+fn stepped<K>(size: Size<i32, K>, step: i32) -> Size<i32, K> {
+    let side = |n: i32| if step > 1 { (n - n % step).max(step) } else { n };
+    (side(size.w), side(size.h)).into()
 }
 
 impl Inner {
@@ -242,7 +251,8 @@ impl Output {
             let scale_changed = client_scale != data.last_client_scale.swap(client_scale, Ordering::AcqRel);
 
             if let Some(mode) = new_mode {
-                output.mode(flags, mode.size.w, mode.size.h, mode.refresh);
+                let size = stepped(mode.size, data.mode_step);
+                output.mode(flags, size.w, size.h, mode.refresh);
             }
             if new_transform.is_some() || new_location.is_some() {
                 inner.send_geometry_to(&output);

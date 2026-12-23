@@ -105,6 +105,19 @@ impl Viewer {
     }
 }
 
+/// Wayland apps are told a screen whose sides are multiples of this many
+/// pixels: up to 15 less than there are. For Wine 11, which keeps the size a
+/// game started with (or chose) and the one now as a fraction of 16 bits,
+/// times the DPI. A page's sizes are any numbers, so that fraction often
+/// doesn't reduce enough, and then Wine ends the game: Warframe started with
+/// the page at 2924x1830, the browser went full screen (2940x1846), and
+/// Alt+Tab, where the game puts the old size back, was its end. With
+/// multiples of 16 it always fits: up to 10922 pixels at 96 DPI, 5461 at
+/// 192. (Not needed once Proton has Wine's `make_ratio`.) Windows still get
+/// the page's exact size, and X11 the exact screen: X takes no input outside
+/// it.
+pub const SCREEN_STEP: i32 = 16;
+
 /// A window in a tab of its own.
 pub struct OwnTab {
     pub window: u32,
@@ -534,6 +547,7 @@ impl State {
             let name = (2..).map(|n| format!("WEB-{n}")).find(|n| self.own_tabs.iter().all(|t| t.screen.as_ref().is_none_or(|(o, _)| o.name() != *n))).unwrap();
             let output = Output::new(name, self.output.physical_properties());
             output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(out)), Some(self.next_origin(i)));
+            output.set_mode_step(SCREEN_STEP);
             let global = output.create_global::<State>(&self.dh);
             self.own_tabs[i].screen = Some((output, global));
         }

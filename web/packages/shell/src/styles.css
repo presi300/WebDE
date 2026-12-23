@@ -91,6 +91,8 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .autohide.open { transform: none; box-shadow: var(--shadow); }
 .window.fullscreen, .window.fullscreen.focused { box-shadow: none; border-radius: 0; }
 .window.fullscreen .clip, .window.fullscreen .web-content { border-radius: 0; }
+/* One smaller than the screen is in the middle, on black. */
+.window.fullscreen .content { background: #000; }
 
 .bar {
   display: flex; align-items: center; gap: 6px; padding: 0 8px;
@@ -241,7 +243,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 
 /* The content box is exactly the client's window geometry. The canvas is
    the whole buffer, offset so the geometry lines up (CSD shadows clipped). */
-.content { position: relative; flex: none; }
+.content { position: relative; flex: none; box-sizing: border-box; border: 0 solid #000; }
 .surface-host { position: absolute; inset: 0; }
 .clip { border-radius: 0 0 var(--radius) var(--radius); background: #000; }
 .window.maximized .clip { border-radius: 0; }

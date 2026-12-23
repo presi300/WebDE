@@ -265,7 +265,7 @@ Coordinates are relative to the window.
 | `resize_request` | `id`, `edges` | the same for its edges (top 1, bottom 2, left 4, right 8) |
 | `maximize_request` | `id`, `on` | maximize, or restore |
 | `minimize_request` | `id`, `on` | minimize |
-| `fullscreen_request` | `id`, `on` | full screen, or leave it |
+| `fullscreen_request` | `id`, `on` | full screen, or leave it. The app may be in the background, and is best left there |
 | `set_position` | `id`, `x`, `y` | an X11 app moved its window |
 | `drag_window` | `id`, `drag` | the window goes with the app's drag; `drag`: the point in it the pointer holds |
 | `wake_lock` | `on` | keep the screen awake (also sent to each new page) |

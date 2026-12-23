@@ -138,6 +138,23 @@ copy in the repo, and `tests/all.sh` allows none. This doesn't change what the c
 - *Checked by:* `test_formatted_text_from_an_app[x11]` in
   `tests/wire/session/test_clipboard.py`.
 
+**10. `src/output.rs`, `src/wayland/output`: Wayland apps are told a screen of round sizes.
+Ours, not from Smithay.**
+
+- *Why:* Wine 11 keeps the screen size a game started with (or chose) against the one now as
+  a fraction of 16 bits, times the DPI, and ends the game when it doesn't fit
+  (`monitor_get_dpi: Assertion`). A page can have any size, so it often didn't: Alt+Tab out
+  of Warframe with `PROTON_ENABLE_WAYLAND=1` ended it (2026-12-23). With multiples of 16 it
+  always fits. Xwayland needs the exact size, as X takes no input outside its screen, and
+  Smithay tells every client the same.
+- *What:* `Output::set_mode_step`: the sizes in `wl_output` and `xdg_output` are rounded down to
+  multiples of it, except for Xwayland. WebDE sets it to `SCREEN_STEP`
+  (`src/session/viewers.rs`).
+- *Until:* the Protons in use have Wine's newer code for this (`make_ratio` in
+  `dlls/win32u/sysparams.c`), which has no such limit.
+- *Checked by:* `test_the_screens_size_is_one_wine_can_count_with` in
+  `tests/wire/session/test_windows.py`.
+
 ### Changing it
 
 Change Smithay only for a bug WebDE can't work around, and prefer a fix Smithay already has.
@@ -147,4 +164,4 @@ unpacked release in `RELEASE`:
     diff -ruN -x .cargo-ok RELEASE smithay > smithay.patch
 
 The copy is meant to be temporary: it should move to a git repository of its own, and go
-away once WebDE uses a Smithay with these fixes (5 and 6 would have to be offered to them; both in `future_work.md`, item 30).
+away once WebDE uses a Smithay with these fixes (5, 6 and 10 would have to be offered to them; both in `future_work.md`, item 30).

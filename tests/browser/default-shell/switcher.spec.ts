@@ -66,3 +66,19 @@ test('Alt+` opens it too, and Q closes the window picked', async ({ desktop }) =
   await keyboard.up('Alt');
   await expect(switcher(desktop)).toBeHidden();
 });
+
+test('a game left with Alt+Tab stays behind, whatever it asks for', async ({ desktop: { page }, desktop }) => {
+  // (Wine puts a game's old size back then, and asks for full screen if
+  // that's the whole screen.)
+  const probe = await desktop.startProbe('game');
+  const game = await desktop.window('game');
+  await a.focus();
+  probe.do('fullscreen');
+  await game.expect({ fullscreen: true });
+  expect(await desktop.focusedId()).toBe(a.id);
+  expect(await page.evaluate(() => !!document.fullscreenElement), 'nor does the browser follow').toBe(false);
+
+  await page.keyboard.press('Alt+Tab');
+  await expect.poll(() => desktop.focusedId()).toBe(game.id);
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement), { message: 'now it does' }).toBe(true);
+});

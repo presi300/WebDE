@@ -45,6 +45,9 @@ export interface Win {
   maximized: boolean;
   /** Fills the screen: no title bar, the bars hide while it's focused. */
   fullscreen: boolean;
+  /** It became full screen behind another window: the browser follows when
+   * it comes to the front. */
+  fsBehind?: boolean;
   fsRestore?: Rect & { maximized: boolean; tiled?: Tile | null };
   /** The virtual desktop it's on (0 first; -1 every desktop). */
   desk: number;

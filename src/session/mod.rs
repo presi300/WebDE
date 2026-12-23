@@ -152,6 +152,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         "WEB-1".into(),
         PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "WebDE".into(), model: "Browser".into()},
     );
+    output.set_mode_step(viewers::SCREEN_STEP);
     output.create_global::<State>(&dh);
     let mode = Mode { size: (1280, 800).into(), refresh: 60_000 };
     output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), Some((0, 0).into()));

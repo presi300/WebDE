@@ -13,7 +13,7 @@ use wayland_server::{
 
 use crate::wayland::compositor::CompositorHandler;
 
-use super::{xdg::XdgOutput, Output, OutputHandler, OutputManagerState, OutputUserData, WlOutputData};
+use super::{stepped, xdg::XdgOutput, Output, OutputHandler, OutputManagerState, OutputUserData, WlOutputData};
 
 /*
  * Wl Output
@@ -36,10 +36,16 @@ where
         data_init: &mut DataInit<'_, D>,
     ) {
         let client_scale = state.client_compositor_state(client).clone_client_scale();
+        #[cfg(feature = "xwayland")]
+        let exact = client.get_data::<crate::xwayland::XWaylandClientData>().is_some();
+        #[cfg(not(feature = "xwayland"))]
+        let exact = false;
+        let mode_step = if exact { 1 } else { global_data.output.inner.0.lock().unwrap().mode_step };
         let output = data_init.init(
             resource,
             OutputUserData {
                 output: global_data.output.downgrade(),
+                mode_step,
                 last_client_scale: AtomicF64::new(client_scale.load(Ordering::Acquire)),
                 client_scale,
             },
@@ -65,6 +71,13 @@ where
         inner.send_geometry_to(&output);
 
         for &mode in &inner.modes {
+            let size = stepped(mode.size, mode_step);
+            // (Another one that looks like the current one to this client.)
+            if Some(mode) != inner.current_mode
+                && inner.current_mode.is_some_and(|m| stepped(m.size, mode_step) == size && m.refresh == mode.refresh)
+            {
+                continue;
+            }
             let mut flags = WMode::empty();
             if Some(mode) == inner.current_mode {
                 flags |= WMode::Current;
@@ -72,7 +85,7 @@ where
             if Some(mode) == inner.preferred_mode {
                 flags |= WMode::Preferred;
             }
-            output.mode(flags, mode.size.w, mode.size.h, mode.refresh);
+            output.mode(flags, size.w, size.h, mode.refresh);
         }
 
         if output.version() >= 4 {
@@ -191,6 +204,7 @@ where
                     id,
                     XdgOutputUserData {
                         xdg_output,
+                        mode_step: wl_output.data::<OutputUserData>().unwrap().mode_step,
                         last_client_scale: AtomicF64::new(client_scale.load(Ordering::Acquire)),
                         client_scale,
                     },
@@ -208,6 +222,7 @@ where
 #[derive(Debug)]
 pub struct XdgOutputUserData {
     xdg_output: XdgOutput,
+    pub(super) mode_step: i32,
     pub(super) last_client_scale: AtomicF64,
     pub(super) client_scale: Arc<AtomicF64>,
 }

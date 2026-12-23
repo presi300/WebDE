@@ -293,7 +293,7 @@ export class Session extends Keyboard {
       case 'move_request': if (w) this.startMove(w, true); break;
       case 'resize_request': if (w) this.startResize(w, m.edges, true); break;
       case 'maximize_request': if (w) this.maximize(w, m.on); break;
-      case 'fullscreen_request': if (w) this.setFullscreen(w, m.on); break;
+      case 'fullscreen_request': if (w) this.fullscreenRequested(w, m.on); break;
       case 'minimize_request': if (w) this.minimize(w, true); break;
       case 'parent': if (w) this.setParent(w, m.parent ?? undefined); break;
       case 'modal': if (w) { w.modal = m.on; this.changed(); } break;

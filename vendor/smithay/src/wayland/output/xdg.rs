@@ -11,7 +11,7 @@ use wayland_server::{protocol::wl_output::WlOutput, Resource, Weak};
 
 use crate::utils::{Logical, Physical, Point, Size, Transform};
 
-use super::{Mode, OutputUserData, Scale, XdgOutputUserData};
+use super::{stepped, Mode, OutputUserData, Scale, XdgOutputUserData};
 
 #[derive(Debug)]
 pub(crate) struct Inner {
@@ -54,17 +54,14 @@ impl XdgOutput {
 
     pub(super) fn add_instance(&self, xdg_output: &ZxdgOutputV1, wl_output: &WlOutput) {
         let mut inner = self.inner.lock().unwrap();
-        let client_scale = wl_output
-            .data::<OutputUserData>()
-            .unwrap()
-            .client_scale
-            .load(Ordering::Acquire);
+        let data = wl_output.data::<OutputUserData>().unwrap();
+        let client_scale = data.client_scale.load(Ordering::Acquire);
 
         let logical_position = inner.logical_position.to_client_precise_round(client_scale);
         xdg_output.logical_position(logical_position.x, logical_position.y);
 
         if let Some(size) = inner.physical_size {
-            let logical_size = size
+            let logical_size = stepped(size, data.mode_step)
                 .to_f64()
                 .to_logical(inner.scale.fractional_scale())
                 .to_client(client_scale)
@@ -123,7 +120,7 @@ impl XdgOutput {
 
             if new_mode.is_some() || new_scale.is_some() || new_transform.is_some() || scale_changed {
                 if let Some(size) = output.physical_size {
-                    let logical_size = size
+                    let logical_size = stepped(size, data.mode_step)
                         .to_f64()
                         .to_logical(output.scale.fractional_scale())
                         .to_client(client_scale)

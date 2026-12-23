@@ -266,3 +266,15 @@ for (const scale of [1.5, 2]) {
     });
   });
 }
+
+test('a full-screen window smaller than the screen is in the middle, on black', async ({ desktop, page }) => {
+  await desktop.startTestApp('screen');
+  const app = await desktop.window('protocols screen');
+  await page.evaluate((id) => { const s = webde.manager.active!; s.setFullscreen(s.wins.get(id)!, true); }, app.id);
+  const middle = (box: { x: number; y: number; width: number; height: number } | null) => box && [box.x + box.width / 2, box.y + box.height / 2];
+  const { width, height } = page.viewportSize()!;
+  await expect.poll(async () => middle(await app.frame.locator('canvas').boundingBox())).toEqual([width / 2, height / 2]);
+  const size = (await app.frame.locator('canvas').boundingBox())!;
+  expect([size.width, size.height], 'at its own size').toEqual([400, 300]);
+  await expect(app.frame.locator('.content')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+});

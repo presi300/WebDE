@@ -490,7 +490,8 @@ export abstract class Windows extends Connection {
     if (w.kind === 'toplevel' && !w.inOwnTab) {
       // Let the host know where the window is, so it can keep popups on
       // screen. (Content origin = geometry origin.)
-      const px = Math.round(w.x), py = Math.round(w.y + (this.hasTitlebar(w) ? TITLEBAR_H : 0));
+      const inset = this.fullscreenInset(w);
+      const px = Math.round(w.x + inset.x), py = Math.round(w.y + inset.y + (this.hasTitlebar(w) ? TITLEBAR_H : 0));
       if (px !== w.sentX || py !== w.sentY) {
         w.sentX = px; w.sentY = py;
         this.send({ t: 'position', id: w.id, x: px, y: py });
@@ -512,6 +513,17 @@ export abstract class Windows extends Connection {
     if (w.geo) return { w: w.geo.w, h: w.geo.h };
     const surf = w.surf || { w: w.bw / outputScale(), h: w.bh / outputScale() };
     return surf;
+  }
+
+  /** What's left on each side of a full-screen window smaller than its
+   * content box: it's shown in the middle, on black, as Wayland has it.
+   * (Wine's are up to 15 pixels smaller: SCREEN_STEP in viewers.rs.) In
+   * whole pixels of the screen, so its picture stays sharp. */
+  fullscreenInset(w: Win): { x: number; y: number } {
+    const box = w.sizeOverride, full = this.isOwn(w) ? w.askedFull : w.fullscreen;
+    if (!full || !box || !w.geo || w.preview || w.kind !== 'toplevel') return { x: 0, y: 0 };
+    const half = (room: number) => Math.max(0, Math.floor(room * devicePixelRatio / 2) / devicePixelRatio);
+    return { x: half(box.w - w.geo.w), y: half(box.h - w.geo.h) };
   }
 
   /** To the front, with its dialogs above it as they were. */
@@ -553,6 +565,10 @@ export abstract class Windows extends Connection {
     if (w) {
       this.raise(w);
       if (w.minimized) w.minimized = false;
+      if (w.fsBehind) {
+        w.fsBehind = false;
+        if (w.fullscreen) this.enterBrowserFs();
+      }
       // A window on another desktop takes the screen there.
       if (!this.onDesk(w)) this.showDesk(w.desk);
       this.noteWm(w);
@@ -945,7 +961,26 @@ export abstract class Windows extends Connection {
     this.enteredBrowserFs = false;
   }
 
-  setFullscreen(w: Win, on: boolean) {
+  /** An app asks for a window of its to be full screen, or not any more. In
+   * the background it becomes so where it is: Alt+Tab out of a game makes
+   * Wine put the game's old size back, and if that's the whole screen, ask
+   * for full screen again. Coming to the front would undo the Alt+Tab.
+   * (Behind another window of its app it does come: that's a slideshow
+   * started from its document.) */
+  protected fullscreenRequested(w: Win, on: boolean) {
+    const front = this.focusedId === null ? undefined : this.wins.get(this.focusedId);
+    const behind = !!front && front !== w && (!w.appId || front.appId !== w.appId);
+    this.setFullscreen(w, on, behind);
+  }
+
+  /** Let the browser go full screen too, if it allows it now (right after a
+   * key press or click, e.g. F11 in the app). */
+  private enterBrowserFs() {
+    if (!document.fullscreenElement) enterFullscreen().then((on) => { if (on) this.enteredBrowserFs = true; });
+  }
+
+  /** `behind`: don't bring it to the front. */
+  setFullscreen(w: Win, on: boolean, behind = false) {
     if (w.inOwnTab) return;
     if (this.isOwn(w)) {
       w.askedFull = on;
@@ -960,9 +995,8 @@ export abstract class Windows extends Connection {
         // A snapped window's place is its tile's; its own size is kept in
         // `restore`, so it goes back to the tile.
         w.fsRestore = { x: w.x, y: w.y, w: w.geo?.w || FALLBACK_SIZE.w, h: w.geo?.h || FALLBACK_SIZE.h, maximized: w.maximized, tiled: w.tiled };
-        // Let the browser go fullscreen too, if it allows it now (right
-        // after a key press or click, e.g. F11 in the app).
-        if (!document.fullscreenElement) enterFullscreen().then((on) => { if (on) this.enteredBrowserFs = true; });
+        w.fsBehind = behind;
+        if (!behind) this.enterBrowserFs();
       }
       w.fullscreen = true;
       w.x = 0; w.y = 0;
@@ -972,7 +1006,7 @@ export abstract class Windows extends Connection {
       // Only when it becomes full screen: its size is set anew each time
       // the desktop's changes, as it does when a window opens over it (the
       // bars come back), and that one has to stay in front.
-      if (!already && this.focusedId !== w.id) this.focus(w.id);
+      if (!already && !behind && this.focusedId !== w.id) this.focus(w.id);
     } else if (w.fullscreen) {
       w.fullscreen = false;
       const r = w.fsRestore;

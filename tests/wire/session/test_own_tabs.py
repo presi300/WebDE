@@ -157,6 +157,10 @@ def test_the_tab_is_a_screen_of_its_own(page, probe, tab):
         probe.do("monitors")
         return probe.wait_log(lambda line: line.startswith("monitors"), 5, "the app's screens", log).split()[1:]
 
+    # (Wayland apps are told multiples of 16: test_windows.py.)
+    tall = 900 if x11 else 896
+    small = "1000,700" if x11 else "992,688"
+
     def expect(desktop, own, primary):
         want = [m for m in (desktop, own) if m]
         if x11:
@@ -165,7 +169,7 @@ def test_the_tab_is_a_screen_of_its_own(page, probe, tab):
 
     desktop = f"0,0,{SCREEN[0]},{SCREEN[1]}"
     tab.send({"t": "output", "w": 1600, "h": 900, "scale": 1})
-    own = f"{SCREEN[0]},0,1600,900"
+    own = f"{SCREEN[0]},0,1600,{tall}"
     expect(desktop, own, own)
 
     # Its window is there, and its menus are placed from the tab's corner.
@@ -180,7 +184,7 @@ def test_the_tab_is_a_screen_of_its_own(page, probe, tab):
 
     # The desktop gets smaller: the tab's screen moves up to it.
     page.send({"t": "output", "w": 1000, "h": 700, "scale": 1})
-    desktop, own = "0,0,1000,700", "1000,0,1600,900"
+    desktop, own = f"0,0,{small}", f"1000,0,1600,{tall}"
     expect(desktop, own, own)
     if x11:
         log = probe.mark()

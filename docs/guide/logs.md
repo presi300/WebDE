@@ -43,6 +43,9 @@ tab disconnects. Compare the times with the session log's `slow` lines:
   link answers unevenly (mobile data).
 - Both in the same second: most likely a queue that overflowed, not a link that loses packets.
 
+An app that breaks a rule of Wayland's is cut off, and often ends without a word. The session's log
+says which rule: `app disconnected, protocol error: …`.
+
 Errors in the page (uncaught errors, frames that failed to draw) are logged in `server.log` as
 `webde::client`, a few a minute at most. At `debug`, WebDE also logs how many files it has open
 every 30 s, and warns at any level when it nears the limit.

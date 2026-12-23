@@ -16,7 +16,8 @@ switcher and All windows.
 
 Apps can ask for it (F11, a game), and the window menu has it. It hides the bars, which slide in at
 the screen edge, and makes the browser full screen too if it allows. (While you
-[share the WebDE tab](meetings.md#share-your-screen), press F11 for that.)
+[share the WebDE tab](meetings.md#share-your-screen), press F11 for that.) A window in the background
+that asks for it stays there: a game left with Alt+Tab doesn't come back by itself.
 
 ### Game settings
 

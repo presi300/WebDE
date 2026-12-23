@@ -1,5 +1,7 @@
 """Windows of Wayland apps: opening, sizes and states, dialogs, menus."""
 
+import math
+
 import pytest
 
 from harness.apps import Probe, Protocols
@@ -178,3 +180,28 @@ def test_starting_an_app_thats_running_brings_it_to_the_front(page):
 
     page.spawn(f'echo "present $XDG_ACTIVATION_TOKEN" > {app.folder}/ctl')
     page.expect(message("activate", id=app.id), 10, "the app to come to the front", since)
+
+
+def test_the_screens_size_is_one_wine_can_count_with(page):
+    """Wine 11 ends a game when the size it started with and the screen's
+    size now, times the DPI, don't reduce to a fraction of 16 bits. Alt+Tab
+    out of Warframe did, after the browser had gone full screen: these are
+    its sizes. Xwayland is told the real ones (test_x11.py)."""
+    app = Protocols(page, "screen")
+    told = []
+    for w, h, scale in [(1462, 915, 2), (1470, 923, 2), (1463, 917, 1), (1279, 719, 173 / 120), (1470, 885, 2)]:
+        since = app.mark()
+        page.send({"t": "output", "w": w, "h": h, "scale": scale})
+        line = app.wait_log(lambda line: line.startswith("screen "), 5, "the screen's size", since)
+        words = line.split()
+        size, logical = [int(n) for n in words[1:3]], [int(n) for n in words[4:6]]
+        for side, there, shown in zip(size, (w, h), logical):
+            assert there * scale - 16 < side <= there * scale + 0.5, "nearly all of it, and no more"
+            assert abs(shown - side / scale) <= 0.5
+        told.append(size)
+
+    for dpi in (96, 192):
+        for then in told:
+            for now in told:
+                for a, b in zip(now, then):
+                    assert a * dpi // math.gcd(a * dpi, b) < 1 << 16, f"{then}, then {now}, at {dpi} DPI"

@@ -621,7 +621,13 @@ pub struct ClientState {
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
-    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+    /// (An app that's cut off for a protocol error often ends without a word:
+    /// Wine ends the whole game. So the log says what it was.)
+    fn disconnected(&self, _client_id: ClientId, reason: DisconnectReason) {
+        if let DisconnectReason::ProtocolError(e) = reason {
+            tracing::warn!("app disconnected, protocol error: {e}");
+        }
+    }
 }
 
 pub fn new_client_data() -> Arc<ClientState> {

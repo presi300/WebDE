@@ -172,6 +172,44 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/texture.rs smithay/src/
      pub(super) size: Size<i32, BufferCoord>,
      pub(super) egl_images: Option<Vec<EGLImage>>,
      pub(super) destruction_callback_sender: Sender<CleanupResource>,
+diff -ruN -x .cargo-ok RELEASE/src/output.rs smithay/src/output.rs
+--- RELEASE/src/output.rs	2006-07-24 03:21:28.000000000 +0200
++++ smithay/src/output.rs	2026-12-23 15:09:20.765750378 +0100
+@@ -222,6 +222,9 @@
+     pub(crate) modes: Vec<Mode>,
+     pub(crate) current_mode: Option<Mode>,
+     pub(crate) preferred_mode: Option<Mode>,
++    /// See [`Output::set_mode_step`].
++    #[cfg(feature = "wayland_frontend")]
++    pub(crate) mode_step: i32,
+ 
+     // used by the wayland::output module.
+     #[cfg(feature = "wayland_frontend")]
+@@ -274,6 +277,8 @@
+                 current_mode: None,
+                 preferred_mode: None,
+                 #[cfg(feature = "wayland_frontend")]
++                mode_step: 1,
++                #[cfg(feature = "wayland_frontend")]
+                 xdg_output: None,
+                 #[cfg(feature = "wayland_frontend")]
+                 surfaces: HashSet::new(),
+@@ -296,6 +301,15 @@
+         }
+     }
+ 
++    /// Tell Wayland clients sizes that are whole multiples of `step` pixels,
++    /// rounded down (at least one step). Xwayland is told the real ones.
++    ///
++    /// Set it before creating the output's global.
++    #[cfg(feature = "wayland_frontend")]
++    pub fn set_mode_step(&self, step: i32) {
++        self.inner.0.lock().unwrap().mode_step = step.max(1);
++    }
++
+     /// Adds a mode to the list of known modes to this output
+     pub fn add_mode(&self, mode: Mode) {
+         let mut inner = self.inner.0.lock().unwrap();
 diff -ruN -x .cargo-ok RELEASE/src/wayland/compositor/mod.rs smithay/src/wayland/compositor/mod.rs
 --- RELEASE/src/wayland/compositor/mod.rs	2026-12-23 03:37:29.719685859 +0100
 +++ smithay/src/wayland/compositor/mod.rs	2026-12-16 19:51:56.567588339 +0100
@@ -186,6 +224,167 @@ diff -ruN -x .cargo-ok RELEASE/src/wayland/compositor/mod.rs smithay/src/wayland
  }
  
  impl Default for SurfaceAttributes {
+diff -ruN -x .cargo-ok RELEASE/src/wayland/output/handlers.rs smithay/src/wayland/output/handlers.rs
+--- RELEASE/src/wayland/output/handlers.rs	2006-07-24 03:21:28.000000000 +0200
++++ smithay/src/wayland/output/handlers.rs	2026-12-23 15:09:32.653873848 +0100
+@@ -13,7 +13,7 @@
+ 
+ use crate::wayland::compositor::CompositorHandler;
+ 
+-use super::{xdg::XdgOutput, Output, OutputHandler, OutputManagerState, OutputUserData, WlOutputData};
++use super::{stepped, xdg::XdgOutput, Output, OutputHandler, OutputManagerState, OutputUserData, WlOutputData};
+ 
+ /*
+  * Wl Output
+@@ -36,10 +36,16 @@
+         data_init: &mut DataInit<'_, D>,
+     ) {
+         let client_scale = state.client_compositor_state(client).clone_client_scale();
++        #[cfg(feature = "xwayland")]
++        let exact = client.get_data::<crate::xwayland::XWaylandClientData>().is_some();
++        #[cfg(not(feature = "xwayland"))]
++        let exact = false;
++        let mode_step = if exact { 1 } else { global_data.output.inner.0.lock().unwrap().mode_step };
+         let output = data_init.init(
+             resource,
+             OutputUserData {
+                 output: global_data.output.downgrade(),
++                mode_step,
+                 last_client_scale: AtomicF64::new(client_scale.load(Ordering::Acquire)),
+                 client_scale,
+             },
+@@ -65,6 +71,13 @@
+         inner.send_geometry_to(&output);
+ 
+         for &mode in &inner.modes {
++            let size = stepped(mode.size, mode_step);
++            // (Another one that looks like the current one to this client.)
++            if Some(mode) != inner.current_mode
++                && inner.current_mode.is_some_and(|m| stepped(m.size, mode_step) == size && m.refresh == mode.refresh)
++            {
++                continue;
++            }
+             let mut flags = WMode::empty();
+             if Some(mode) == inner.current_mode {
+                 flags |= WMode::Current;
+@@ -72,7 +85,7 @@
+             if Some(mode) == inner.preferred_mode {
+                 flags |= WMode::Preferred;
+             }
+-            output.mode(flags, mode.size.w, mode.size.h, mode.refresh);
++            output.mode(flags, size.w, size.h, mode.refresh);
+         }
+ 
+         if output.version() >= 4 {
+@@ -191,6 +204,7 @@
+                     id,
+                     XdgOutputUserData {
+                         xdg_output,
++                        mode_step: wl_output.data::<OutputUserData>().unwrap().mode_step,
+                         last_client_scale: AtomicF64::new(client_scale.load(Ordering::Acquire)),
+                         client_scale,
+                     },
+@@ -208,6 +222,7 @@
+ #[derive(Debug)]
+ pub struct XdgOutputUserData {
+     xdg_output: XdgOutput,
++    pub(super) mode_step: i32,
+     pub(super) last_client_scale: AtomicF64,
+     pub(super) client_scale: Arc<AtomicF64>,
+ }
+diff -ruN -x .cargo-ok RELEASE/src/wayland/output/mod.rs smithay/src/wayland/output/mod.rs
+--- RELEASE/src/wayland/output/mod.rs	2006-07-24 03:21:28.000000000 +0200
++++ smithay/src/wayland/output/mod.rs	2026-12-23 15:09:20.765955944 +0100
+@@ -92,7 +92,7 @@
+     Client, DisplayHandle, GlobalDispatch, Resource,
+ };
+ 
+-use crate::utils::{Logical, Point};
++use crate::utils::{Logical, Point, Size};
+ 
+ pub use self::handlers::XdgOutputUserData;
+ 
+@@ -146,6 +146,8 @@
+ #[derive(Debug)]
+ pub struct OutputUserData {
+     pub(crate) output: WeakOutput,
++    /// What the sizes this client is told are multiples of.
++    mode_step: i32,
+     last_client_scale: AtomicF64,
+     client_scale: Arc<AtomicF64>,
+ }
+@@ -154,12 +156,19 @@
+     fn clone(&self) -> Self {
+         OutputUserData {
+             output: self.output.clone(),
++            mode_step: self.mode_step,
+             last_client_scale: AtomicF64::new(self.last_client_scale.load(Ordering::Acquire)),
+             client_scale: self.client_scale.clone(),
+         }
+     }
+ }
+ 
++/// The size told to a client whose sizes are multiples of `step`.
++fn stepped<K>(size: Size<i32, K>, step: i32) -> Size<i32, K> {
++    let side = |n: i32| if step > 1 { (n - n % step).max(step) } else { n };
++    (side(size.w), side(size.h)).into()
++}
++
+ impl Inner {
+     fn send_geometry_to(&self, output: &WlOutput) {
+         output.geometry(
+@@ -242,7 +251,8 @@
+             let scale_changed = client_scale != data.last_client_scale.swap(client_scale, Ordering::AcqRel);
+ 
+             if let Some(mode) = new_mode {
+-                output.mode(flags, mode.size.w, mode.size.h, mode.refresh);
++                let size = stepped(mode.size, data.mode_step);
++                output.mode(flags, size.w, size.h, mode.refresh);
+             }
+             if new_transform.is_some() || new_location.is_some() {
+                 inner.send_geometry_to(&output);
+diff -ruN -x .cargo-ok RELEASE/src/wayland/output/xdg.rs smithay/src/wayland/output/xdg.rs
+--- RELEASE/src/wayland/output/xdg.rs	2006-07-24 03:21:28.000000000 +0200
++++ smithay/src/wayland/output/xdg.rs	2026-12-23 15:09:20.766098011 +0100
+@@ -11,7 +11,7 @@
+ 
+ use crate::utils::{Logical, Physical, Point, Size, Transform};
+ 
+-use super::{Mode, OutputUserData, Scale, XdgOutputUserData};
++use super::{stepped, Mode, OutputUserData, Scale, XdgOutputUserData};
+ 
+ #[derive(Debug)]
+ pub(crate) struct Inner {
+@@ -54,17 +54,14 @@
+ 
+     pub(super) fn add_instance(&self, xdg_output: &ZxdgOutputV1, wl_output: &WlOutput) {
+         let mut inner = self.inner.lock().unwrap();
+-        let client_scale = wl_output
+-            .data::<OutputUserData>()
+-            .unwrap()
+-            .client_scale
+-            .load(Ordering::Acquire);
++        let data = wl_output.data::<OutputUserData>().unwrap();
++        let client_scale = data.client_scale.load(Ordering::Acquire);
+ 
+         let logical_position = inner.logical_position.to_client_precise_round(client_scale);
+         xdg_output.logical_position(logical_position.x, logical_position.y);
+ 
+         if let Some(size) = inner.physical_size {
+-            let logical_size = size
++            let logical_size = stepped(size, data.mode_step)
+                 .to_f64()
+                 .to_logical(inner.scale.fractional_scale())
+                 .to_client(client_scale)
+@@ -123,7 +120,7 @@
+ 
+             if new_mode.is_some() || new_scale.is_some() || new_transform.is_some() || scale_changed {
+                 if let Some(size) = output.physical_size {
+-                    let logical_size = size
++                    let logical_size = stepped(size, data.mode_step)
+                         .to_f64()
+                         .to_logical(output.scale.fractional_scale())
+                         .to_client(client_scale)
 diff -ruN -x .cargo-ok RELEASE/src/xwayland/xwm/mod.rs smithay/src/xwayland/xwm/mod.rs
 --- RELEASE/src/xwayland/xwm/mod.rs	2026-12-23 03:37:29.719862580 +0100
 +++ smithay/src/xwayland/xwm/mod.rs	2026-12-23 03:36:15.623522038 +0100

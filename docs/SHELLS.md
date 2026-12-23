@@ -53,7 +53,10 @@ In order, as the example's `start()` does them:
    - `toplevel`: an app window. Put a frame at `w.x, w.y` (stacked by `w.z`), with a title
      bar when `session.hasTitlebar(w)` (`TITLEBAR_H` tall), and inside it a box of
      `session.contentSize(w)` holding `w.surface.clip`, the library's element (canvas and
-     input area). Hide it when `w.minimized`.
+     input area). Hide it when `w.minimized`. A full-screen window can be smaller than its
+     box: `session.fullscreenInset(w)` says how much is left on each side, to show it in the
+     middle on black (the default shell gives the box a black border that wide). It's 0, 0 for
+     every other window.
      While `w.carried` (a browser tab being dragged out), give its frame and everything in it
      `pointer-events: none`: the pointer must reach what's below.
    - `popup` (menus, tooltips): `session.popupsOf(w.id)` gives a window's popups; place each

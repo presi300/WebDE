@@ -64,6 +64,10 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - An X11 app can't be given more than 16 MB in one drop. (Files don't count: apps get their names.)
 - Dragging with a pen in an X11 app doesn't reach Wayland apps; with a mouse or a finger it does.
 
+- Wayland apps are told a screen up to 15 pixels smaller than it is, a multiple of 16 each way,
+  because Proton 11 can end a game otherwise. Windows still get all of it. Only Wine's own full
+  screen (`PROTON_ENABLE_WAYLAND=1`) goes by the screen's size: it has a thin black edge.
+
 ## X11 apps
 
 - Those that know nothing of scales come out small on a screen with one (Wine, xterm): see

@@ -222,6 +222,9 @@ pub(crate) struct Inner {
     pub(crate) modes: Vec<Mode>,
     pub(crate) current_mode: Option<Mode>,
     pub(crate) preferred_mode: Option<Mode>,
+    /// See [`Output::set_mode_step`].
+    #[cfg(feature = "wayland_frontend")]
+    pub(crate) mode_step: i32,
 
     // used by the wayland::output module.
     #[cfg(feature = "wayland_frontend")]
@@ -274,6 +277,8 @@ impl Output {
                 current_mode: None,
                 preferred_mode: None,
                 #[cfg(feature = "wayland_frontend")]
+                mode_step: 1,
+                #[cfg(feature = "wayland_frontend")]
                 xdg_output: None,
                 #[cfg(feature = "wayland_frontend")]
                 surfaces: HashSet::new(),
@@ -294,6 +299,15 @@ impl Output {
         if inner.modes.iter().all(|&m| m != mode) {
             inner.modes.push(mode);
         }
+    }
+
+    /// Tell Wayland clients sizes that are whole multiples of `step` pixels,
+    /// rounded down (at least one step). Xwayland is told the real ones.
+    ///
+    /// Set it before creating the output's global.
+    #[cfg(feature = "wayland_frontend")]
+    pub fn set_mode_step(&self, step: i32) {
+        self.inner.0.lock().unwrap().mode_step = step.max(1);
     }
 
     /// Adds a mode to the list of known modes to this output
