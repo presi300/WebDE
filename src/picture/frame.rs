@@ -355,34 +355,59 @@ const MOST_UNSURE: i32 = 1_000_000;
 /// ...nor in more pieces (an app may describe round corners row by row).
 const MOST_PIECES: usize = 16;
 
-/// The parts of the root that may be see-through, in the pixels of a window
-/// of `whole`: those its app doesn't say are solid (shadows, round corners).
-/// None of them: its format has no alpha, or the app says all is solid.
-fn unsure(states: &SurfaceData, scale: f64, whole: R) -> Vec<R> {
-    let buf = surface_buf(states).lock().unwrap();
-    if buf.as_ref().and_then(|c| c.held.as_ref()).is_some_and(|h| !smithay::backend::allocator::format::has_alpha(h.dmabuf.format().code)) {
-        return Vec::new();
+/// Where a surface is drawn, in the window's pixels.
+fn drawn_at(v: &View, loc: Point<i32, Logical>, scale: f64) -> R {
+    let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
+    let (w, h) = (px(v.logical.w), px(v.logical.h));
+    let (x, y) = ((loc.x as f64 * scale).round() as i32, (loc.y as f64 * scale).round() as i32);
+    if pixel_for_pixel(v.src, w, h) {
+        return R::new(x, y, v.src.2.min(w as f64) as i32, v.src.3.min(h as f64) as i32);
     }
-    let mut guard = states.cached_state.get::<SurfaceAttributes>();
-    let Some(region) = guard.current().opaque_region.as_ref().filter(|r| r.rects.iter().all(|r| matches!(r.0, RectangleKind::Add))) else {
-        return vec![whole];
-    };
-    let solid: Vec<R> = region
-        .rects
-        .iter()
-        .filter_map(|(_, r)| {
-            // Rounded inwards; what reaches the window's end is all of it.
-            let (x0, y0) = ((r.loc.x as f64 * scale).ceil() as i32, (r.loc.y as f64 * scale).ceil() as i32);
-            let (x1, y1) = (((r.loc.x + r.size.w) as f64 * scale).floor() as i32, ((r.loc.y + r.size.h) as f64 * scale).floor() as i32);
-            let end = |v: i32, end: i32| if v >= end - 1 { end } else { v };
-            R::new(x0, y0, end(x1, whole.w) - x0, end(y1, whole.h) - y0).intersect(whole)
-        })
-        .collect();
+    R::new(x, y, w as i32, h as i32)
+}
+
+/// The parts of a window of `whole` pixels that may be see-through: those no
+/// surface covers that's solid there. Not only the root counts: a game in
+/// Wine draws on a surface of its own, over a window that's empty. (What's
+/// below the root doesn't: a solid window is drawn without it.)
+fn unsure(tree: &[(WlSurface, Point<i32, Logical>)], layout: &[Placement], root: &WlSurface, scale: f64, whole: R) -> Vec<R> {
+    let mut solid = Vec::new();
+    for ((s, loc), place) in tree.iter().zip(layout).skip_while(|((s, _), _)| s != root) {
+        let Some(v) = place.2.filter(|v| v.alpha == 255) else { continue };
+        // (The root is all of the window, however it's rounded.)
+        let at = if s == root { whole } else { drawn_at(&v, *loc, scale) };
+        solid.extend(with_states(s, |st| solid_parts(st, scale, at)).into_iter().filter_map(|r| r.intersect(whole)));
+    }
     let rest = solid.iter().fold(vec![whole], |rest, s| rest.into_iter().flat_map(|r| r.without(*s)).collect());
     if rest.len() <= MOST_PIECES {
         return rest;
     }
     solid.into_iter().max_by_key(|r| r.w * r.h).map_or(vec![whole], |s| whole.without(s))
+}
+
+/// The parts of a surface drawn at `at` that are solid for sure: all, if its
+/// buffer's format has no alpha, or else what its app says is (not shadows
+/// and round corners).
+fn solid_parts(states: &SurfaceData, scale: f64, at: R) -> Vec<R> {
+    let buf = surface_buf(states).lock().unwrap();
+    if buf.as_ref().and_then(|c| c.held.as_ref()).is_some_and(|h| !smithay::backend::allocator::format::has_alpha(h.dmabuf.format().code)) {
+        return vec![at];
+    }
+    let mut guard = states.cached_state.get::<SurfaceAttributes>();
+    let Some(region) = guard.current().opaque_region.as_ref().filter(|r| r.rects.iter().all(|r| matches!(r.0, RectangleKind::Add))) else {
+        return Vec::new();
+    };
+    region
+        .rects
+        .iter()
+        .filter_map(|(_, r)| {
+            // Rounded inwards; what reaches the surface's end is all of it.
+            let (x0, y0) = ((r.loc.x as f64 * scale).ceil() as i32, (r.loc.y as f64 * scale).ceil() as i32);
+            let (x1, y1) = (((r.loc.x + r.size.w) as f64 * scale).floor() as i32, ((r.loc.y + r.size.h) as f64 * scale).floor() as i32);
+            let end = |v: i32, end: i32| if v >= end - 1 { end } else { v };
+            R::new(at.x + x0, at.y + y0, end(x1, at.w) - x0, end(y1, at.h) - y0).intersect(at)
+        })
+        .collect()
 }
 
 /// Draw a window on the GPU, to be encoded from there. Only for a window
@@ -401,7 +426,7 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, stream: &m
     let logical = root_view.logical;
     let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
     let (w, h) = (px(logical.w), px(logical.h));
-    let unsure = with_states(root, |st| unsure(st, scale, R::new(0, 0, w as i32, h as i32)));
+    let unsure = unsure(&tree, &layout, root, scale, R::new(0, 0, w as i32, h as i32));
     let see_through = !unsure.is_empty();
     if unsure.iter().map(|r| r.w * r.h).sum::<i32>() > MOST_UNSURE {
         return None;
@@ -423,7 +448,8 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, stream: &m
     let buf = gpu.target(&mut canvas.targets, even)?;
     let mut layers = Vec::new();
     let mut scaled = false;
-    // Subsurfaces below a solid root are covered by it.
+    // Subsurfaces below the root of a solid window are covered, by it or by
+    // those above it.
     for ((s, loc), place) in tree.iter().zip(&layout).skip_while(|((s, _), _)| !see_through && s != root) {
         let Some(v) = place.2 else { continue };
         let is_root = s == root;

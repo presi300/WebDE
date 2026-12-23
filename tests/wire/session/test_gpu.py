@@ -83,6 +83,42 @@ def test_video_stays_on_the_gpu(desktop):
     assert log.count("drawing check: 501x301 right") >= 60, "drawn as the CPU would"
 
 
+def test_a_game_that_covers_a_see_through_window_stays_on_the_gpu(desktop):
+    """Wine's games on Wayland: the window itself is empty, and the game a
+    surface on top. What shows is as solid as that."""
+    page = desktop.connect()
+    page.send({"t": "caps", "h264": True, "webp": True, "shape": True})
+    app = Protocols(page, "covered")
+
+    def by_gpu(what):
+        """Of its frames in the last whole second. (One may be read back
+        now and then, to look at the window's shape.)"""
+        since = len(desktop.log())
+        page.pump(2.5)
+        log = desktop.log()
+        if re.search("GPU buffer:|encoder unavailable|can't take windows", log):
+            pytest.skip("no video encoder on the GPU here")
+        found = re.findall(r"\((\d+) read\), .*?\((\d+) by the GPU\)", log[since:])
+        assert found, f"the session logs its frames, {what}"
+        return tuple(map(int, found[-1]))
+
+    read, drawn = by_gpu("covered")
+    assert drawn >= 20 and read <= 1, f"covered: {drawn} drawn by the GPU, {read} read back"
+    since = len(desktop.log())
+    app.do("half")
+    page.pump(2)
+    assert "its shape as video: [R { x: 640, y: 0, w: 640, h: 900 }]" in desktop.log()[since:], "the other half is see-through"
+    app.do("all")
+    read, drawn = by_gpu("covered again")
+    assert drawn >= 20 and read <= 1, f"covered again: {drawn} drawn by the GPU, {read} read back"
+
+    # Still seen, through the window: what the `desktop` fixture compares.
+    app.do("below")
+    page.forget_frames()
+    page.wait_frame(app.id, 5, "its frames, below the window")
+    page.pump(1)
+
+
 def test_hevc_where_the_browser_and_the_gpu_can(desktop):
     """By default games (full screen) get HEVC and other windows H.264; asked
     for, every window gets it. A browser that can't decode it gets H.264."""

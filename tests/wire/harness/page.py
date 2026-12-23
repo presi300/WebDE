@@ -209,7 +209,8 @@ class Page:
             self.sizes[window] = struct.unpack("<II", msg[9:17])
             x, y, w, h = struct.unpack("<IIII", msg[21:37])
             self.pieces.setdefault(window, []).append((codec, (x, y, w, h), msg[37:]))
-            if codec == PNG and (x, y) == (0, 0):
+            # (An empty one says that the window is solid again.)
+            if codec == PNG and (x, y) == (0, 0) and len(msg) > 37:
                 self.corners[window] = first_pixel(msg[37:])
 
 

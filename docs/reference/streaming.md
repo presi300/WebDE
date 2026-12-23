@@ -43,8 +43,9 @@ why it isn't HEVC.
 With VAAPI, the frames of a busy window never reach the CPU. The GPU draws the window, scales it,
 converts its colours and encodes it. That needs a window that has its contents in GPU buffers and is
 solid but for its edges, as its app describes it (shadows, round corners: only those are read back,
-to notice when they change); others (shared memory, windows see-through all over, x264) are
-composited on the CPU first. A hardware-decoded video goes from the decoder to the encoder this way,
+to notice when they change). A surface on top that's solid counts too: Wine's games on Wayland
+(`PROTON_ENABLE_WAYLAND=1`) cover an otherwise empty window with one. Others (shared memory,
+windows see-through all over, x264) are composited on the CPU first. A hardware-decoded video goes from the decoder to the encoder this way,
 with the colours the player describes (`color-representation`: BT.601, BT.709 or BT.2020, limited or
 full range; undescribed ones count as BT.709 from 720 lines up, as BT.601 below). After 30 frames
 with nothing new in them, an app that keeps redrawing is compared pixel by pixel, so its window can

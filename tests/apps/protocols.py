@@ -24,6 +24,10 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            on "start": all of it changes 30 times a second, for 1.5 s, then
            only the squares do, though the app says
            all of it did; on "stop": it draws on for 3 s, changing nothing
+  covered  a see-through window of 1280x900 in shared memory, with GPU
+           pictures all over it that change 30 times a second, as Wine's
+           games on Wayland; on "half": they only cover its left half; on
+           "all": all of it again; on "below": they're below the window
   windows  two windows ("protocols windows", "protocols dialog"); on "join" /
            "leave": the second becomes the first's dialog, or not, the way
            other apps' windows do (xdg-foreign); logs that window's handle,
@@ -299,6 +303,33 @@ def moving(c, gpu, two):
                     stopped = time.monotonic()
             except BlockingIOError:
                 pass
+
+
+def covered(c):
+    W, H = 1280, 900
+    w = Window(c, "protocols covered", W, H)
+    pictures = [Nv12(c, W, H, y, 80, 180).id for y in (60, 120, 180)]
+    surface = make(c, w.compositor, 0)
+    sub = make(c, c.bind("wl_subcompositor"), 1, surface, w.surface)
+    c.send(sub, 5)  # its changes show without the window's
+    view = make(c, c.bind("wp_viewporter"), 1, surface)
+    w.attach(w.buffer((0, 0, 0, 0)))
+    w.commit()
+    log("ready")
+    n = 0
+    while True:
+        n += 1
+        w.attach(pictures[n % len(pictures)], surface)
+        w.commit(surface)
+        c.run(1 / 30)
+        try:
+            said = os.read(ctl, 4096)
+        except BlockingIOError:
+            continue
+        c.send(view, 2, W // 2 if b"half" in said else W, H)
+        if b"below" in said:
+            c.send(sub, 3, w.surface)
+            w.commit()
 
 
 def windows(c):
@@ -578,6 +609,8 @@ try:
         yuv(client)
     elif WHAT in ("moving", "moving-gpu", "moving-two"):
         moving(client, gpu=WHAT == "moving-gpu", two=WHAT == "moving-two")
+    elif WHAT == "covered":
+        covered(client)
     elif WHAT == "windows":
         windows(client)
     elif WHAT == "tab":
