@@ -14,6 +14,9 @@
 //! there under both names, so this reaches only the session's apps.
 //!
 //! Apps read all this as they start: open ones keep their colours.
+//!
+//! KDE's apps get the icon theme here too, from a `kdeglobals` in the
+//! session's own config folder. (GTK's ask the Settings portal for it.)
 
 use std::path::{Path, PathBuf};
 
@@ -228,6 +231,18 @@ pub fn set(state: &State, on: Option<bool>, colors: &[String], accent: (f64, f64
         None => Ok(()),
     };
     done.or_warn("the colours of KDE apps");
+}
+
+/// The icon theme for new KDE apps; empty: their own. (One chosen in the
+/// user's own `kdeglobals` wins.)
+pub fn set_icons(state: &State, theme: &str) {
+    let file = crate::services::portal::config_dir(&state.session.dir, &state.session.id).join("kdeglobals");
+    let done = if theme.is_empty() || theme.contains('\n') {
+        std::fs::remove_file(&file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+    } else {
+        file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| write(&file, &format!("# Written by WebDE for this session.\n[Icons]\nTheme={theme}\n")))
+    };
+    done.or_warn("the icons of KDE apps");
 }
 
 /// Whether GTK apps keep the colours something else gives them, for the page.

@@ -82,7 +82,7 @@ The desktop's page hears of it in [`shared`](#sound-media-and-camera).
 | `active` |  | the user went to this tab: the keyboard goes to the window it last gave it. A click or key does the same |
 | `caps` | `h264`, `hevc`, `webp`, `shape`, `parts` | what the browser decodes. `shape`: the page applies a window's shape to its video (see the [frame region](#frame-region)'s flags); without it windows that aren't all solid are never video. `parts`: it follows `video_parts`. Sent again, without `hevc`, once HEVC failed to decode |
 | `stream` | the `[stream]` settings, `games` | this browser's streaming settings. `games`: what differs for games, videos and full-screen windows, `max_fps`, `resolution`, `codec` and `max_kbps`, each left out where it's the same (their quality is `games_quality`) |
-| `appearance` | dark, accent, animations, cursor, `colors` (the scheme's sixteen), `terminals`, `apps` | the shell's look, for the Settings portal, `XCURSOR_*` and, with `terminals`, the terminals' colours. `apps`: GTK and KDE apps get the colours too (false: their own again; left out: as it is); `app_colors` answers |
+| `appearance` | dark, accent, animations, cursor, `icon_theme`, `font` ("Noto Sans 11"), `colors` (the scheme's sixteen), `terminals`, `apps` | the shell's look, for the Settings portal, `XCURSOR_*` and, with `terminals`, the terminals' colours. `apps`: GTK and KDE apps get the colours too (false: their own again; left out: as it is); `app_colors` answers |
 | `desks` | `s` | the virtual desktops, `count` and `current`; kept for the next page, at most 4 KB |
 
 ### Windows

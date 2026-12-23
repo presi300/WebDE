@@ -9,6 +9,7 @@ import { animation } from './animation';
 import { shellCards, shellSelect, shellSlider, shellToggle } from './controls';
 import { buttonsOf, ButtonsPreview } from './previews';
 import type { SettingDef } from './model';
+import { AppFont, IconTheme } from './fonts';
 import { Accent, ColorScheme } from './scheme';
 import { Wallpaper } from './wallpaper';
 
@@ -94,6 +95,14 @@ export const appearance: SettingDef[] = [
     id: 'theme.apps', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Colour GTK and KDE apps',
     description: 'In the colour scheme, when they next open. GTK apps have it in your other desktops too.', words: 'gtk kde qt libadwaita gnome theme color scheme', Note: GtkManaged,
     ...shellToggle((c) => c.theme.apps, (c, v) => { c.theme.apps = v; }),
+  },
+  {
+    id: 'theme.iconTheme', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Icons', description: 'In apps, and theirs in the bars and menus.',
+    words: 'icon theme papirus breeze adwaita', Control: IconTheme,
+  },
+  {
+    id: 'theme.appFont', section: 'appearance', group: 'Apps', scope: 'shell', label: 'App font', description: 'For GTK 4 apps. The shell’s own is under Fonts & cursors.',
+    words: 'font typeface text size gtk', Control: AppFont,
   },
   {
     id: 'theme.clock', section: 'appearance', group: 'Clock', scope: 'shell', label: 'Time format', words: '24 hour 12 hour am pm clock',

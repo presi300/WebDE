@@ -184,6 +184,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     let Api { server, req, parts, body, ctx, device } = *a;
     let bad = |stream: &mut Conn, e: String| json_response(stream, "400 Bad Request", &json!({"error": e}));
     match (req.method.as_str(), parts) {
+        ("GET", ["icon-themes"]) => json_response(stream, "200 OK", &json!(icons::themes())),
+        ("GET", ["fonts"]) => json_response(stream, "200 OK", &json!(crate::server::fonts::families())),
         ("GET", ["cursor-themes"]) => json_response(stream, "200 OK", &crate::server::cursors::themes()),
         ("GET", ["cursor", theme, size, name]) => {
             let v = crate::server::cursors::cursor(&percent_decode(theme), size.parse().unwrap_or(24), name);
@@ -444,7 +446,10 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             } else if name.contains('/') {
                 None
             } else {
-                icons::by_name(&name).or_else(|| icons::for_app(&name))
+                param(&req.query, "theme")
+                    .and_then(|theme| icons::in_theme(&theme, &name).or_else(|| icons::in_theme(&theme, &icons::name_for_app(&name))))
+                    .or_else(|| icons::by_name(&name))
+                    .or_else(|| icons::for_app(&name))
             };
             match icon {
                 Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600"), ("Content-Security-Policy", WALLPAPER_CSP)]),

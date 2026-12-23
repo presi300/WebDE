@@ -2,12 +2,13 @@
 // dialogs and toasts (all built from the kit).
 
 import { useEffect, useState } from 'react';
-import { iconUrl, Emitter, toasts, type Choice } from '@webde/client';
+import { iconUrl, look, Emitter, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, ContextMenu, Dialog, TextField, Toast, type MenuItem } from '../kit';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
 export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {
+  useEmitter(look); // its icon theme
   const [failed, setFailed] = useState(false);
   const url = src || (name ? iconUrl(name) : '');
   useEffect(() => setFailed(false), [url]);

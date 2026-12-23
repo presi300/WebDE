@@ -169,7 +169,9 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 | Request | What it does |
 |---|---|
 | `GET /api/apps` | installed apps: `id`, `name`, `exec`, `icon`, `comment`, `generic_name`, `keywords`, `categories`, `terminal`, `actions` (its own, each `name` and `exec`) |
-| `GET /api/icon/<name or app id>` | an icon |
+| `GET /api/icon/<name or app id>?theme=<icon theme>` | an icon, from that theme if it has one (left out: from the usual ones) |
+| `GET /api/icon-themes` | the icon themes |
+| `GET /api/fonts` | the families of the fonts installed on the server |
 | `GET /api/cursor-themes` | the cursor themes |
 | `GET /api/cursor/<theme>/<size>/<css name>` | one cursor: `{png, x, y}` |
 | `GET /api/wallpapers` | the wallpapers installed on the server: `name`, `path` |

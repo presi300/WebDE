@@ -49,7 +49,7 @@ Version: $deb_version
 Architecture: $arch
 Maintainer: The WebDE project <noreply@invalid>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: $libs, libegl1, xwayland, dbus-bin, dbus-daemon, pulseaudio-utils
+Depends: $libs, libegl1, xwayland, dbus-bin, dbus-daemon, pulseaudio-utils, fontconfig
 Recommends: libgl1-mesa-dri, va-driver-all, pipewire-pulse | pulseaudio, wireplumber, polkitd, xdg-desktop-portal, xdg-desktop-portal-gtk
 Section: x11
 Priority: optional

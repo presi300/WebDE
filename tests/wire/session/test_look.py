@@ -95,3 +95,18 @@ def test_a_gtk_css_from_elsewhere_is_left_alone(own_webde):
     assert page.expect(lambda m: m.get("t") == "app_colors", 5, "whether it's ours")["gtk_managed"] is True
     page.until(lambda: os.path.exists(f"{gtk}/../gtk-4.0/webde.css"), 5, "the other's")
     assert os.listdir(gtk) == ["gtk.css"] and read(f"{gtk}/gtk.css") == "/* theirs */"
+
+
+def test_icons_and_font_for_apps(page):
+    """Through the Settings portal, and for KDE's in the session's kdeglobals."""
+    look(page, icon_theme="Papirus-Dark", font="Noto Serif 14")
+    out = f"{page.folder}/settings"
+    page.spawn(f'echo "${{XDG_CONFIG_DIRS%%:*}}" > {out}; gdbus call --session --dest org.freedesktop.impl.portal.desktop.webde '
+               "--object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "
+               f"\"['org.gnome.desktop.interface']\" >> {out}; echo done >> {out}")
+    page.until(lambda: os.path.exists(out) and read(out).endswith("done\n"), 10, "the portal's settings")
+    folder, settings = read(out).splitlines()[:2]
+    assert "'icon-theme': <'Papirus-Dark'>" in settings and "'font-name': <'Noto Serif 14'>" in settings, settings
+    assert "[Icons]\nTheme=Papirus-Dark\n" in read(f"{folder}/kdeglobals")
+    look(page)
+    page.until(lambda: not os.path.exists(f"{folder}/kdeglobals"), 5, "KDE's own again")

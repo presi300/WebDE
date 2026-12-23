@@ -96,6 +96,11 @@ export interface Theme {
   /** Apps' cursor theme ('' = the system's) and size. */
   cursorTheme: string;
   cursorSize: number;
+  /** For apps and their icons in the shell ('' = as each has it). */
+  iconTheme: string;
+  /** Apps' font ('' = their own), and its size in points. */
+  appFont: string;
+  appFontSize: number;
   /** UI font ('' = the system's). */
   fontFamily: string;
   /** Window titles: left or centred. */
@@ -159,7 +164,7 @@ export const ACCENTS: readonly { color: string; name: string }[] = [
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', scheme: WEBDE_SCHEME, schemes: [], terminals: false, apps: false, accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', scheme: WEBDE_SCHEME, schemes: [], terminals: false, apps: false, accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, iconTheme: '', appFont: '', appFontSize: 11, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   saver: { minutes: 5, clock: true },
   login: { wallpaper: '', clock: true, greeting: 'Good to see you again' },
   bars: [

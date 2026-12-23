@@ -214,6 +214,7 @@ pub fn set_appearance(state: &mut State, a: crate::services::portal::Appearance)
     }
     terminals::set(state, a.terminals.then_some(a.colors.as_slice()));
     app_colors::set(state, a.apps, &a.colors, a.accent);
+    app_colors::set_icons(state, &a.icon_theme);
     if let Some(p) = &state.portal {
         p.send(crate::services::portal::Cmd::Appearance(a.clone()));
     }

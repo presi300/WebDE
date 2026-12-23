@@ -13,6 +13,11 @@ export interface Look {
   /** An installed cursor theme's name; empty: the browser's own cursors. */
   cursorTheme: string;
   cursorSize: number;
+  /** An installed icon theme's name, for apps and `iconUrl`; empty: apps' own. */
+  iconTheme?: string;
+  /** Apps' font, as GTK writes one ("Noto Sans 11", in points); empty: their
+   * own. */
+  font?: string;
   /** The colour scheme, for terminals: sixteen colours (#rrggbb) in base16's
    * order. */
   colors?: string[];

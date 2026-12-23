@@ -8,11 +8,12 @@ let
     modules = [
       module
       {
-        options.stylix = lib.genAttrs [ "enable" "autoEnable" "image" "cursor" "fonts" "icons" ] (_: lib.mkOption { type = lib.types.anything; });
+        options.stylix = lib.genAttrs [ "enable" "autoEnable" "image" "cursor" "fonts" "icons" "polarity" ] (_: lib.mkOption { type = lib.types.anything; });
         config = {
           stylix = {
             enable = true;
             autoEnable = true;
+            polarity = "either";
             image = "/pictures/two words.jpg";
             cursor = { name = "Ice"; size = 32; };
             icons = { enable = true; dark = "Papirus-Dark"; light = "Papirus-Light"; };
@@ -31,6 +32,7 @@ assert theme.scheme.name == "Stylix" && lib.length theme.scheme.colors == 16 && 
 assert theme.accent == "#DDDDDD";
 assert theme.wallpaper == "/api/wallpaper?path=%2Fpictures%2Ftwo%20words.jpg";
 assert theme.cursorTheme == "Ice" && theme.cursorSize == 32 && theme.fontSize == 13;
-assert theme.fontFamily == "Mine";
+assert theme.fontFamily == "Mine" && theme.appFont == "Inter" && theme.appFontSize == 12;
+assert theme.iconTheme == "Papirus-Dark";
 assert settings { stylix.enable = false; } == { };
 runCommand "webde-stylix" { } "touch $out"

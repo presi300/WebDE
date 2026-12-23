@@ -45,7 +45,8 @@ Each session is its own desktop to apps: `XDG_CURRENT_DESKTOP=WebDE`, with a `we
 ### Settings
 
 Apps follow the shell's dark/light theme, accent colour, animations setting and cursor (libadwaita,
-GTK 4, Qt 6, Flatpaks), live.
+GTK 4, Qt 6, Flatpaks), live. An icon theme and a font for apps are there too once they're chosen
+(`org.gnome.desktop.interface`: `icon-theme`, `font-name`).
 
 ### File chooser
 

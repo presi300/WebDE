@@ -66,8 +66,8 @@ On NixOS, add the flake as an input and enable WebDE:
 ### Stylix
 
 With [Stylix](https://nix-community.github.io/stylix)'s NixOS module in the configuration and turned
-on, WebDE takes its look from it: the colours (as the scheme "Stylix"), wallpaper, font, text size and
-cursor. There's nothing to set. They're system defaults: Settings → Appearance can change each, and
+on, WebDE takes its look from it: the colours (as the scheme "Stylix"), wallpaper, font, text size, cursor,
+icons (`stylix.icons`) and the font of apps. There's nothing to set. They're system defaults: Settings → Appearance can change each, and
 choosing the scheme "Stylix" there goes back to its colours, also to new ones after a rebuild.
 
 `services.webde.stylix.enable = false` leaves WebDE's own look. To take only some of it, set the others
@@ -159,7 +159,7 @@ All under `services.webde`.
 Without NixOS, `webde-session` (in the flake's `nix/session.nix`) is the same login-screen session:
 install its `share/wayland-sessions/webde.desktop` where your display manager looks.
 
-The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio tools)
+The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio tools, `fc-list`)
 after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps are started with your
 login environment (the service runs `webde` from a login shell). Settings changed in the web UI are
 saved to `~/.config/webde`, on top of `settings`; `listen` and `tls` are always set by the module,

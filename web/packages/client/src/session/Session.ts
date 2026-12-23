@@ -445,7 +445,7 @@ export class Session extends Keyboard {
   /** The shell's look, for apps (Settings portal: dark mode, accent…). */
   sendAppearance() {
     const l = look.value;
-    this.send({ t: 'appearance', dark: l.dark, accent: l.accent, animations: l.animations, cursor_theme: l.cursorTheme, cursor_size: l.cursorSize || DEFAULT_CURSOR_SIZE, colors: l.colors, terminals: l.terminals, apps: l.apps });
+    this.send({ t: 'appearance', dark: l.dark, accent: l.accent, animations: l.animations, cursor_theme: l.cursorTheme, cursor_size: l.cursorSize || DEFAULT_CURSOR_SIZE, icon_theme: l.iconTheme, font: l.font, colors: l.colors, terminals: l.terminals, apps: l.apps });
   }
 
   /** Control the session's (first) media player. */

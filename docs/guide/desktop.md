@@ -205,6 +205,10 @@ address; while you look for a place, it also gets what you type.
     colours. Flatpaks need to be let in: `flatpak override --user --filesystem=xdg-config/gtk-4.0:ro
     --filesystem=xdg-config/gtk-3.0:ro`.
   - KDE apps get them only inside WebDE. Other Qt apps follow just dark or light.
+- **Icons:** an installed icon theme, for apps and for their icons in the bars, menus and launcher.
+  GTK 4 apps change at once, KDE apps when they next open (unless one is set in their own
+  `kdeglobals`). GTK 3 apps keep the one in their own settings.
+- **App font:** a font installed on the server and its size, for GTK 4 apps, at once.
 - **Wallpaper:** a list of saved ones to choose from, the same in every browser; a card's ✕ (or
   Delete) removes one. Add more with:
   - *Add from the server*: the pictures installed there (the `backgrounds` and `wallpapers` folders of

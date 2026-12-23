@@ -59,6 +59,7 @@ const LIMIT_WARN_EVERY: Duration = Duration::from_secs(60);
 
 mod api;
 pub mod cursors;
+pub mod fonts;
 pub mod hostapps;
 mod http;
 mod link;

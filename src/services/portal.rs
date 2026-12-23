@@ -63,7 +63,7 @@ pub(super) fn beside_config(name: &str) -> PathBuf {
 /// makes the session's portal frontend (and apps) use it.
 pub fn setup(dir: &Path, id: &str) -> Vec<(String, String)> {
     let portals = dir.join(format!("{id}.portals"));
-    let conf = dir.join(format!("{id}.xdg"));
+    let conf = config_dir(dir, id);
     let _ = std::fs::remove_dir_all(&portals);
     std::fs::create_dir_all(&portals).or_warn("portals: creating the session's folder");
     std::fs::create_dir_all(conf.join("xdg-desktop-portal")).or_warn("portals: creating the config folder");
@@ -159,17 +159,26 @@ fn frontend_installed() -> bool {
     })
 }
 
+/// The first of the system's config folders for its apps.
+pub fn config_dir(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.xdg"))
+}
+
 /// The first of the data folders its apps look in.
 pub fn data_dir(dir: &Path, id: &str) -> PathBuf {
-    dir.join(format!("{id}.xdg/share"))
+    config_dir(dir, id).join("share")
 }
 
 /// The session's files for this (removed with the session).
 pub fn files(dir: &Path, id: &str) -> [PathBuf; 2] {
-    [dir.join(format!("{id}.portals")), dir.join(format!("{id}.xdg"))]
+    [dir.join(format!("{id}.portals")), config_dir(dir, id)]
 }
 
 // ------------------------------------------------------------ backend
+
+/// The size of apps' text, in points, unless the settings say
+/// (web/packages/shell/src/shell/config.ts).
+const APP_FONT_SIZE: f64 = 11.0;
 
 /// Appearance, as the page says (and the shell's saved settings at start).
 #[derive(Clone, Debug, PartialEq)]
@@ -180,6 +189,10 @@ pub struct Appearance {
     pub animations: bool,
     pub cursor_theme: String,
     pub cursor_size: i32,
+    /// Empty: apps' own.
+    pub icon_theme: String,
+    /// As Pango and GTK write one, "Noto Sans 11". Empty: apps' own.
+    pub font: String,
     /// The colour scheme's sixteen, `#rrggbb` (web/packages/shell/src/shell/schemes.ts);
     /// none: the page hasn't said.
     pub colors: Vec<String>,
@@ -191,7 +204,7 @@ pub struct Appearance {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24, colors: Vec::new(), terminals: false, apps: None }
+        Appearance { dark: true, accent: (0.55, 0.63, 1.0), animations: true, cursor_theme: String::new(), cursor_size: 24, icon_theme: String::new(), font: String::new(), colors: Vec::new(), terminals: false, apps: None }
     }
 }
 
@@ -216,6 +229,11 @@ impl Appearance {
         if let Some(n) = t["cursorSize"].as_i64() {
             a.cursor_size = n as i32;
         }
+        a.icon_theme = t["iconTheme"].as_str().unwrap_or("").into();
+        a.font = match t["appFont"].as_str() {
+            Some(family) if !family.is_empty() => format!("{family} {}", t["appFontSize"].as_f64().unwrap_or(APP_FONT_SIZE)),
+            _ => String::new(),
+        };
         a.terminals = t["terminals"].as_bool() == Some(true);
         a.apps = t["apps"].as_bool();
         a
@@ -229,6 +247,8 @@ impl Appearance {
             animations: v["animations"].as_bool().unwrap_or(d.animations),
             cursor_theme: v["cursor_theme"].as_str().unwrap_or("").into(),
             cursor_size: v["cursor_size"].as_i64().map_or(d.cursor_size, |n| n as i32),
+            icon_theme: v["icon_theme"].as_str().unwrap_or("").into(),
+            font: v["font"].as_str().unwrap_or("").into(),
             colors: scheme(&v["colors"]),
             terminals: v["terminals"].as_bool().unwrap_or(d.terminals),
             apps: v["apps"].as_bool(),
@@ -248,6 +268,12 @@ impl Appearance {
         ];
         if !self.cursor_theme.is_empty() {
             v.push(("org.gnome.desktop.interface", "cursor-theme", Value::from(self.cursor_theme.clone())));
+        }
+        if !self.icon_theme.is_empty() {
+            v.push(("org.gnome.desktop.interface", "icon-theme", Value::from(self.icon_theme.clone())));
+        }
+        if !self.font.is_empty() {
+            v.push(("org.gnome.desktop.interface", "font-name", Value::from(self.font.clone())));
         }
         v
     }

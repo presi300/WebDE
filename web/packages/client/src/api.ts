@@ -1,5 +1,6 @@
 // The server's JSON API (see src/server/api/).
 
+import { look } from './look';
 import type { SharedDevice, SharedParts } from './sharing';
 
 export interface SessionInfo {
@@ -580,8 +581,9 @@ export const WALLPAPER_URL = '/api/wallpaper?path=';
  * `&size=<pixels>` for a smaller one (its longest side). */
 export const wallpaperUrl = (path: string) => WALLPAPER_URL + encodeURIComponent(path);
 
-/** URL of an icon by theme name or app id. */
-export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}`;
+/** URL of an icon by theme name or app id, from the icon theme that `look`
+ * has now (a component showing one listens to `look`). */
+export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}${look.value.iconTheme ? `?theme=${encodeURIComponent(look.value.iconTheme)}` : ''}`;
 
 /** A session's still, the one sent at `at` (so a newer one isn't cached as it). */
 export const previewUrl = (id: string, at: number) => `/api/sessions/${encodeURIComponent(id)}/preview?t=${at}`;

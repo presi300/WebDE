@@ -104,6 +104,123 @@ pub fn read_icon_file(path: &Path) -> Option<Icon> {
     Some(Icon { mime, data })
 }
 
+/// Themes that others fall back to, and links to a cursor theme: none to
+/// choose for its icons.
+const NOT_CHOSEN: &[&str] = &["hicolor", "default"];
+
+/// A theme's `index.theme`.
+struct Theme {
+    inherits: Vec<String>,
+    /// Its folders with app and status icons, the biggest first.
+    folders: Vec<String>,
+}
+
+/// A name that's one folder's: it's put in a path.
+fn is_theme_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains('/')
+}
+
+impl Theme {
+    fn parse(text: &str) -> Theme {
+        let mut inherits = Vec::new();
+        let mut listed: Vec<&str> = Vec::new();
+        // By folder: what's in it and how big.
+        let mut about: HashMap<&str, (&str, u32, bool)> = HashMap::new();
+        let mut group = "";
+        for line in text.lines().map(str::trim) {
+            if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                group = name;
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())) else { continue };
+            let names = || value.split(',').map(str::trim).filter(|n| !n.is_empty());
+            match key {
+                "Inherits" if group == "Icon Theme" => inherits = names().filter(|n| is_theme_name(n)).map(String::from).collect(),
+                "Directories" if group == "Icon Theme" => listed = names().collect(),
+                "Context" => about.entry(group).or_default().0 = value,
+                "Size" => about.entry(group).or_default().1 = value.parse().unwrap_or(0),
+                // (The same again for sharper screens.)
+                "Scale" => about.entry(group).or_default().2 = value != "1",
+                _ => {}
+            }
+        }
+        let mut folders: Vec<(u32, &str)> = listed.into_iter().filter_map(|folder| {
+            let (context, size, again) = *about.get(folder)?;
+            let wanted = ["Applications", "Status", "Panel"].iter().any(|c| c.eq_ignore_ascii_case(context));
+            (wanted && !again && !folder.contains("symbolic") && !folder.split('/').any(|p| p == "..")).then_some((size, folder))
+        }).collect();
+        folders.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
+        Theme { inherits, folders: folders.into_iter().map(|(_, f)| f.to_string()).collect() }
+    }
+
+    fn read(name: &str) -> Option<Theme> {
+        data_dirs().iter().find_map(|d| std::fs::read_to_string(d.join(format!("icons/{name}/index.theme"))).ok()).map(|text| Theme::parse(&text))
+    }
+
+    /// One of `name`'s icons, by the theme's rules.
+    fn find(&self, theme: &str, name: &str) -> Option<Icon> {
+        self.folders.iter().find_map(|folder| data_dirs().iter().find_map(|dir| {
+            ["svg", "png"].iter().find_map(|ext| {
+                let p = dir.join(format!("icons/{theme}/{folder}/{name}.{ext}"));
+                p.is_file().then(|| read_icon_file(&p)).flatten()
+            })
+        }))
+    }
+}
+
+/// Installed icon themes, by name.
+pub fn themes() -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for dir in data_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir.join("icons")) else { continue };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if NOT_CHOSEN.contains(&name.as_str()) || names.contains(&name) {
+                continue;
+            }
+            // (Cursor themes have no folders of icons.)
+            let Ok(text) = std::fs::read_to_string(e.path().join("index.theme")) else { continue };
+            if !Theme::parse(&text).folders.is_empty() && !text.lines().any(|l| l.trim() == "Hidden=true") {
+                names.push(name);
+            }
+        }
+    }
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+/// An icon by its name, as the chosen theme has it, or the themes it builds
+/// on. (None: `by_name` knows more places.)
+pub fn in_theme(theme: &str, name: &str) -> Option<Icon> {
+    if !is_theme_name(theme) || name.contains('/') {
+        return None;
+    }
+    type Cache = HashMap<(String, String), Option<Icon>>;
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = (theme.to_string(), name.to_string());
+    if let Some(hit) = cache.lock().unwrap().get(&key) {
+        return hit.clone();
+    }
+    // (Each once: they can inherit in circles.)
+    let mut themes = vec![theme.to_string()];
+    let mut found = None;
+    let mut at = 0;
+    while found.is_none() && at < themes.len() {
+        if let Some(t) = Theme::read(&themes[at]) {
+            found = t.find(&themes[at], name);
+            for parent in t.inherits {
+                if parent != "hicolor" && !themes.contains(&parent) {
+                    themes.push(parent);
+                }
+            }
+        }
+        at += 1;
+    }
+    cache.lock().unwrap().insert(key, found.clone());
+    found
+}
+
 /// Find an icon by theme name (or absolute path).
 pub fn by_name(name: &str) -> Option<Icon> {
     if name.starts_with('/') {
@@ -151,14 +268,18 @@ pub fn warm() {
     desktop_index();
 }
 
+/// The icon's name for an app id or X11 class.
+pub fn name_for_app(app_id: &str) -> String {
+    let key = app_id.to_lowercase();
+    desktop_index().get(&key).cloned().unwrap_or(key)
+}
+
 /// Icon for an app id or X11 class.
 pub fn for_app(app_id: &str) -> Option<Icon> {
     if app_id.is_empty() {
         return None;
     }
-    let key = app_id.to_lowercase();
-    let name = desktop_index().get(&key).cloned().unwrap_or(key);
-    by_name(&name)
+    by_name(&name_for_app(app_id))
 }
 
 /// An installed app, from its `.desktop` file.
@@ -304,6 +425,17 @@ pub fn apps() -> Vec<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_themes_folders_the_biggest_first() {
+        let t = Theme::parse("[Icon Theme]\nName=T\nInherits=breeze, ../../etc,hicolor\nDirectories=16x16/apps,64x64/apps,64x64@2x/apps,48x48/mimetypes,symbolic/apps,../apps\n\n\
+            [16x16/apps]\nSize=16\nContext=Applications\n[64x64/apps]\nContext=Applications\nSize=64\nScale=1\n\
+            [64x64@2x/apps]\nContext=Applications\nSize=64\nScale=2\n[48x48/mimetypes]\nContext=MimeTypes\nSize=48\n\
+            [symbolic/apps]\nContext=Applications\nSize=128\n[../apps]\nContext=Applications\nSize=128\n");
+        assert_eq!(t.folders, ["64x64/apps", "16x16/apps"]);
+        assert_eq!(t.inherits, ["breeze", "hicolor"]);
+        assert!(in_theme("../secret", "x").is_none() && in_theme("Adwaita", "../x").is_none());
+    }
 
     #[test]
     fn desktop_entry_with_actions() {
