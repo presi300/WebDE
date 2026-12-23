@@ -1,0 +1,15 @@
+# Only what the .deb is built from (see Dockerfile).
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!LICENSE*
+!contrib
+!crates
+!examples
+!src
+!vendor
+!web
+**/node_modules
+**/dist
+**/target

@@ -471,8 +471,12 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 - `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
   [vendor/README.md](../vendor/README.md) describes the patch
 - `nix/`: package, NixOS module (and its test in a virtual machine), login-screen session
-- `contrib/`: a systemd unit
-- `tests/`: every check in one command (`tests/all.sh`), the tests without a browser
+- `contrib/`: for everyone without Nix: a systemd unit, the controllers' udev rule, the `.deb`
+  (`debian/`) and the Docker image (`docker/`), each with a script that tries it out. Also
+  `book-links.py`, for the documentation's website (`book.toml`)
+- `.github/workflows/`: CI; [RELEASING.md](RELEASING.md) says what each does
+- `tests/`: every check in one command (`tests/all.sh`; where nobody is logged in, through
+  `tests/as-login.sh`), the tests without a browser
   (`tests/wire/`), those in one (`tests/browser/`) and the apps they run
   (`tests/apps/`); see [tests/README.md](../tests/README.md)
 - `web/examples/minimal-shell/`: the example shell (see SHELLS.md)

@@ -1,0 +1,47 @@
+# Summary
+
+<!-- The website's table of contents (book.toml). tests/docs.py checks that every page is in it. -->
+
+[WebDE's documentation](README.md)
+
+# Guide: setting up and using WebDE
+
+- [Installing WebDE](guide/install.md)
+- [WebDE in Docker](guide/docker.md)
+- [Options](guide/options.md)
+- [Using WebDE from other devices](guide/other-devices.md)
+- [Tailscale and other VPNs](guide/vpn.md)
+- [Logging in](guide/logging-in.md)
+- [The desktop](guide/desktop.md)
+- [Windows](guide/windows.md)
+- [Keyboard, mouse and shortcuts](guide/shortcuts.md)
+- [Screenshots](guide/screenshots.md)
+- [Sessions](guide/sessions.md)
+- [Meetings](guide/meetings.md)
+- [Game controllers](guide/controllers.md)
+- [Logs, bug reports and builds](guide/logs.md)
+- [Known limitations](guide/limitations.md)
+
+# Reference: how it behaves in detail
+
+- [Streaming](reference/streaming.md)
+- [Wayland support](reference/protocols.md)
+- [X11 apps](reference/x11.md)
+- [Input and clipboard](reference/input.md)
+- [Sound](reference/sound.md)
+- [Camera and screen sharing](reference/camera.md)
+- [D-Bus and portals](reference/dbus.md)
+- [Password prompts (polkit)](reference/polkit.md)
+- [HTTP API](reference/http-api.md)
+- [Wire protocol](reference/wire-protocol.md)
+
+# Building on WebDE, and changing it
+
+- [Building a shell](SHELLS.md)
+- [Making apps fit in](APPS.md)
+- [Development](reference/development.md)
+- [CI and releases](RELEASING.md)
+- [Architecture](ARCHITECTURE.md)
+- [Conventions](CONVENTIONS.md)
+- [Design](DESIGN.md)
+- [Components](COMPONENTS.md)

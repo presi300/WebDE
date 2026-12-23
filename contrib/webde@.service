@@ -1,6 +1,6 @@
 # WebDE in a login session of its own, for user %i:
 #   cp webde@.service /etc/systemd/system/ && systemctl enable --now webde@you
-# (adjust ExecStart to where webde is installed).
+# (adjust ExecStart to where webde is installed). The .deb brings it.
 #
 # The login session makes WebDE independent of any desktop on the machine:
 # polkit sends WebDE's apps' password prompts to WebDE (not to the host

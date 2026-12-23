@@ -1,0 +1,118 @@
+# CI and releases
+
+What GitHub does by itself for WebDE (checks, the documentation's website, packages, releases, the
+copy on Codeberg), how to set it up once, and how to make a release.
+
+The workflows (`.github/workflows/`) only call what's in the project, so everything they do can be
+done on your own machine too, [as below](#doing-it-on-your-own-machine).
+
+## Making a release
+
+1. Set the new version in `Cargo.toml` (`version = "0.2.0"`), run `cargo check` so `Cargo.lock`
+   follows, and commit both.
+2. Push the commit, then a tag with the same version:
+
+   ```sh
+   git push
+   git tag v0.2.0 && git push origin v0.2.0
+   ```
+
+3. Wait for the **Release** workflow (the repository's Actions tab). It runs every check, builds and
+   tries out the packages, and leaves a **draft release** with them attached. Nobody but you sees it.
+4. Open the draft under Releases. Rewrite the notes (GitHub filled in the merged pull requests), and
+   try a package if you like.
+5. **Publish** it. That makes the Docker image public too, a few minutes later.
+
+`v0.2.0-rc.1` (with the same version in `Cargo.toml`) makes a pre-release: the Docker tag `latest`
+stays where it was.
+
+**If something fails** before the draft exists, nothing has been published. Fix it, then move the tag:
+
+```sh
+git push --delete origin v0.2.0 && git tag -d v0.2.0
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Once a release is published, leave its tag alone and make a new version: people may have it already.
+
+## What runs when
+
+| Workflow | When | What it does |
+|---|---|---|
+| **Checks** (`checks.yml`) | each push to `master` or `main`, each pull request | all of `tests/all.sh`, in three groups side by side; the Nix packages; the NixOS module in a virtual machine |
+| **Packages** (`packages.yml`) | pushes to `master` or `main` and pull requests that change the program or the packages; each release; by hand | builds the `.deb`s, installs each in a clean container and starts WebDE; the same for the Docker image |
+| **Release** (`release.yml`) | a tag `v…` | Checks and Packages, then the draft release |
+| **Docker image** (`image.yml`) | a release is published | makes the image from the release's `.deb`, puts it on `ghcr.io` |
+| **Docs** (`docs.yml`) | a push to `master` or `main` that changes `docs/` | builds [the website](#the-documentations-website), puts it on GitHub Pages |
+| **Mirror to Codeberg** (`mirror.yml`) | each push to `master` or `main`; a release is published | copies the branch, or the release's tag, to Codeberg |
+
+Any of the first two and Docs can be started by hand: Actions → the workflow → Run workflow.
+
+### What CI can't check
+
+GitHub's machines have no GPU, so the tests that need one skip themselves: run `tests/all.sh` on a
+machine with a GPU before a release. Nothing tests NVIDIA, the login screen or the kiosk.
+
+## Setting it up
+
+Once, when the repository is made. Only the first two are needed for a release.
+
+1. **Licence:** add a `LICENSE` file. The Release workflow stops without one: nobody would be
+   allowed to use what it publishes. It also goes into the `.deb`.
+2. **The address:** replace `github:you/webde` and `https://github.com/you/webde` in `README.md`,
+   `docs/guide/install.md`, `docs/guide/docker.md` (`ghcr.io/you/webde`) and `book.toml`.
+3. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
+4. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
+   - make a cache on [cachix.org](https://www.cachix.org) (free for open source, 5 GB), and in it a
+     token that can write;
+   - in Settings → Secrets and variables → Actions, add the variable `CACHIX_CACHE` (the cache's
+     name) and the secret `CACHIX_AUTH_TOKEN`;
+   - tell people about it in the installation guide: `cachix use NAME`.
+5. **Codeberg:**
+   - make an empty repository there, and a token that can write to repositories (Settings →
+     Applications);
+   - on GitHub, add the variable `CODEBERG_REPO` (`name/webde`) and the secret `CODEBERG_TOKEN`.
+
+   Turn off pull requests on Codeberg, or merge them on GitHub: a commit made only there stops the
+   mirror (it never overwrites). Releases' files stay on GitHub; the tags are copied.
+6. **The Docker image** is private after the first release: on its page (your profile → Packages →
+   webde → Package settings), change the visibility to public.
+
+## Doing it on your own machine
+
+The packages need Docker, nothing else.
+
+| To | Run |
+|---|---|
+| run every check | `nix develop -c ./tests/all.sh` |
+| run some of them, by name | `nix develop -c ./tests/all.sh docs clippy` |
+| run them as CI does: its dev shell, and the sound server and D-Bus a login would have | `nix develop .#ci -c ./tests/as-login.sh ./tests/all.sh wire` |
+| build a `.deb`, into `dist/` | `docker build -f contrib/debian/Dockerfile --build-arg BASE=debian:trixie -o dist .` |
+| try it out | `contrib/debian/check.sh debian:trixie dist/webde-*-debian13-amd64.deb` |
+| build the Docker image, from the `.deb` in `dist/` | `docker build -f contrib/docker/Dockerfile -t webde .` |
+| try it out | `contrib/docker/check.sh webde` |
+| read the website while writing | `nix develop -c mdbook serve` |
+
+## The documentation's website
+
+[mdBook](https://rust-lang.github.io/mdBook/) makes it from `docs/`, set up in `book.toml`.
+
+- A new page needs a line in `docs/SUMMARY.md` (the website's table of contents) as well as in
+  [the index](README.md). `tests/docs.py` says so if one is missing.
+- Links are written as for GitHub. `contrib/book-links.py` points those that leave `docs/` (to the
+  tests, say) at the repository.
+
+## Changing the packages
+
+- **Another distribution's `.deb`:** its Docker image in the list `base` in `packages.yml`. It needs
+  FFmpeg 7.1 or newer, which rules out Ubuntu 24.04. There's one `.deb` per distribution
+  because the binary only runs with the FFmpeg version it was built with.
+- **What the `.deb` depends on:** libraries are worked out by themselves; programs WebDE starts are
+  listed in `contrib/debian/package.sh`.
+- **Newer Rust:** `RUST` in `contrib/debian/Dockerfile`. The Nix build has the one of `flake.lock`.
+- **The actions the workflows use** are pinned to exact commits, so a changed tag can't slip code
+  into a release. Dependabot suggests updates each month (`.github/dependabot.yml`).
+
+**ARM** isn't built: WebDE has never been tried on it. **There's no AppImage:** it would have to
+bring FFmpeg and Xwayland but use the machine's own GPU drivers, and couldn't set up the service or
+access for controllers.

@@ -37,6 +37,9 @@ const SIZES: std::ops::RangeInclusive<u32> = 64..=3840;
 const KEEP_BYTES: usize = 2 << 20;
 /// High enough that smooth skies don't show steps.
 const JPEG_QUALITY: i32 = 88;
+/// FFmpeg's flag for how a picture is scaled. Written out: its binding has
+/// another name for each FFmpeg version (the value is the same in all).
+const SWS_BICUBIC: i32 = 4;
 
 /// A picture's format, by its first bytes.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -272,7 +275,7 @@ fn scaled(decoder: *const ff::AVCodec, data: &[u8], kind: Kind, size: u32) -> Re
         let (w, h) = within((f.width, f.height), size as i32);
         let format = std::mem::transmute::<i32, ff::AVPixelFormat>(f.format);
         let to = ff::AVPixelFormat::AV_PIX_FMT_RGBA;
-        d.sws = ff::sws_getContext(f.width, f.height, format, w, h, to, ff::SwsFlags::SWS_BICUBIC as i32, ptr::null_mut(), ptr::null_mut(), ptr::null());
+        d.sws = ff::sws_getContext(f.width, f.height, format, w, h, to, SWS_BICUBIC, ptr::null_mut(), ptr::null_mut(), ptr::null());
         let about = ff::av_pix_fmt_desc_get(format);
         if d.sws.is_null() || about.is_null() {
             return Err(format!("can't convert pixel format {}", f.format));

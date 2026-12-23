@@ -2,7 +2,8 @@
 """The docs hold together: run from anywhere, prints what doesn't. Every file
 and folder they mention exists (only paths from the top of the project are
 checked: `src/…`, `web/…`), links between documents work, down to the heading,
-and every page of docs/ is in its index, docs/README.md."""
+and every page of docs/ is in its index, docs/README.md, and in the website's
+table of contents, docs/SUMMARY.md."""
 
 import functools
 import glob
@@ -14,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGES = sorted(glob.glob("docs/**/*.md", root_dir=ROOT, recursive=True))
 DOCS = ["AGENTS.md", "README.md", "future_work.md", "tests/README.md", "vendor/README.md", *PAGES]
 INDEX = "docs/README.md"
+CONTENTS = "docs/SUMMARY.md"
 # A path in backticks, without placeholders (`src/<job>/`) and patterns.
 PATH = re.compile(r"`((?:src|web|tests|docs|nix|crates|vendor|contrib|examples|fuzz)/[\w./@-]*)`")
 # A link in the project: its file (none: this one) and its heading.
@@ -49,7 +51,7 @@ def headings(doc):
 
 
 wrong = []
-linked = set()
+linked = {INDEX: set(), CONTENTS: set()}
 for doc in DOCS:
     base = "vendor/smithay" if doc.startswith("vendor/") else ""
     for number, line in lines(doc):
@@ -58,13 +60,13 @@ for doc in DOCS:
                 wrong.append(f"{doc}:{number}: {path} doesn't exist")
         for path, heading in LINK.findall(line):
             target = os.path.normpath(os.path.join(os.path.dirname(doc), path)) if path else doc
-            if doc == INDEX:
-                linked.add(target)
+            if doc in linked:
+                linked[doc].add(target)
             if not os.path.exists(os.path.join(ROOT, target)):
                 wrong.append(f"{doc}:{number}: {path} doesn't exist")
             elif heading and target.endswith(".md") and heading not in headings(target):
                 wrong.append(f"{doc}:{number}: {target} has no heading #{heading}")
-wrong += [f"{INDEX}: doesn't list {page}" for page in PAGES if page != INDEX and page not in linked]
+wrong += [f"{doc}: doesn't list {page}" for doc in linked for page in PAGES if page not in (INDEX, CONTENTS) and page not in linked[doc]]
 
 print("\n".join(wrong) or "the docs' paths and links work, and the index is complete")
 sys.exit(bool(wrong))

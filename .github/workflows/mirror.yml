@@ -1,0 +1,32 @@
+# Copies the branch to Codeberg at each push, and a release's tag once it's published (until then the
+# tag may still move, docs/RELEASING.md). Off until the variable CODEBERG_REPO (`name/webde`) and the
+# secret CODEBERG_TOKEN are set. It never overwrites: commits made on Codeberg make it fail.
+name: Mirror to Codeberg
+
+on:
+  push:
+    branches: [master, main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    if: vars.CODEBERG_REPO != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # (GITHUB_REF is the branch, or the release's tag.)
+      - env:
+          REPO: ${{ vars.CODEBERG_REPO }}
+          TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+        run: |
+          # (Through a helper, so the token isn't in the address, which errors print.)
+          # shellcheck disable=SC2016 # git's own shell fills it in
+          git config credential.helper '!f() { echo "username=${REPO%%/*}"; echo "password=$TOKEN"; }; f'
+          git push "https://codeberg.org/$REPO.git" "HEAD:$GITHUB_REF"

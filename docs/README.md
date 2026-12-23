@@ -21,6 +21,7 @@ or in a table row.
 | to share your screen in a meeting | [Share your screen](guide/meetings.md#share-your-screen) |
 | to know why something is slow or soft | [Streaming](reference/streaming.md) |
 | to know whether something is meant to work | [Known limitations](guide/limitations.md) |
+| to make a release, or know what CI does | [CI and releases](RELEASING.md) |
 | the logs, or to report a bug | [Logs, bug reports and builds](guide/logs.md) |
 | an API request | [HTTP API](reference/http-api.md) |
 | a message between the page and a session | [Wire protocol](reference/wire-protocol.md) |
@@ -28,8 +29,9 @@ or in a table row.
 
 ## Guide: setting up and using WebDE
 
-- [Installing WebDE](guide/install.md): NixOS, the Nix flake, the login screen and the kiosk, from
-  source
+- [Installing WebDE](guide/install.md): NixOS, the Nix flake, Debian and Ubuntu, the login screen and
+  the kiosk, from source
+- [WebDE in Docker](guide/docker.md): a desktop in a container, and adding apps to it
 - [Options](guide/options.md): every setting, launch option and environment variable
 - [Using WebDE from other devices](guide/other-devices.md): HTTPS and certificates, installing WebDE
   as an app, how connections are kept
@@ -70,6 +72,7 @@ or in a table row.
 - [SHELLS.md](SHELLS.md): building a shell of your own on the client library
 - [APPS.md](APPS.md): making apps fit in well
 - [Development](reference/development.md): hot reload, builds, checks, fuzz targets
+- [RELEASING.md](RELEASING.md): what CI does, making a release, the packages and the website
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and where things live
 - [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
 - [DESIGN.md](DESIGN.md): how the default shell looks, behaves and reads

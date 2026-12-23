@@ -19,6 +19,9 @@ pub const VP8: u8 = 1;
 
 /// The biggest picture decoded: 4K.
 const MAX_PIXELS: i64 = 3840 * 2160;
+/// FFmpeg's flag for how a picture is scaled. Written out: its binding has
+/// another name for each FFmpeg version (the value is the same in all).
+const SWS_BILINEAR: i32 = 2;
 
 pub struct Decoder {
     pub codec: u8,
@@ -116,7 +119,7 @@ impl Decoder {
                 let format = std::mem::transmute::<i32, ff::AVPixelFormat>(f.format);
                 self.sws = ff::sws_getContext(
                     f.width, f.height, format, fw, fh, to,
-                    ff::SwsFlags::SWS_BILINEAR as i32, ptr::null_mut(), ptr::null_mut(), ptr::null(),
+                    SWS_BILINEAR, ptr::null_mut(), ptr::null_mut(), ptr::null(),
                 );
                 if self.sws.is_null() {
                     return Err(format!("can't convert pixel format {}", f.format));

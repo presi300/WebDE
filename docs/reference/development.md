@@ -37,7 +37,7 @@ settings.
 its own (own port and folders; a running WebDE isn't touched). `nix develop -c ./tests/wire.sh` runs
 those without a browser: the server, what a session does for apps, and recovering from crashes;
 `nix develop -c ./tests/browser.sh` uses the default shell and the example shell in headless
-Chromium. [tests/README.md](../../tests/README.md) says more. `cargo test` runs the unit tests,
+Chromium. CI runs the same for each push ([CI and releases](../RELEASING.md)). [tests/README.md](../../tests/README.md) says more. `cargo test` runs the unit tests,
 `cd web && npm test` the page's.
 
 ## Fuzz targets

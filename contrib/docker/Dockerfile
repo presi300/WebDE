@@ -1,0 +1,26 @@
+# WebDE in a container, from the project's own .deb. From the top of the project, with the Debian 13
+# package in dist/ (contrib/debian/Dockerfile makes it):
+#   docker build -f contrib/docker/Dockerfile -t webde .
+# How to run it, and how to add apps: docs/guide/docker.md.
+#
+# Debian rather than an image made by Nix: the apps run in here too, and people add theirs with apt.
+FROM debian:trixie-slim
+COPY dist/webde-*-debian13-*.deb /tmp/
+# The package brings its recommendations (the GPU's drivers, sound, portals). Besides: a terminal,
+# fonts with emoji, and an init that passes signals on. The two folders are systemd's job elsewhere
+# (X11 apps don't start without the second).
+RUN apt-get update \
+    && apt-get install -y /tmp/webde-*.deb foot fonts-dejavu-core fonts-noto-color-emoji tini \
+    && rm -rf /var/lib/apt/lists/* /tmp/webde-*.deb \
+    && useradd --create-home --uid 1000 --shell /bin/bash webde \
+    && install -d -o webde -g webde -m 700 /run/user/1000 \
+    && install -d -m 1777 /tmp/.X11-unix
+COPY contrib/docker/start.sh /usr/local/bin/webde-container
+USER webde
+WORKDIR /home/webde
+ENV XDG_RUNTIME_DIR=/run/user/1000 LANG=C.UTF-8 WEBDE_LISTEN=0.0.0.0:8080
+# Settings, logins and the apps' own files.
+VOLUME /home/webde
+EXPOSE 8080
+HEALTHCHECK --start-period=20s CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /api/ping HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && grep -q " 200 " <&3'
+ENTRYPOINT ["tini", "-g", "--", "webde-container"]
