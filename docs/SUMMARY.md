@@ -18,6 +18,7 @@
 - [Screenshots](guide/screenshots.md)
 - [Sessions](guide/sessions.md)
 - [Meetings](guide/meetings.md)
+- [AI assistants](guide/assistants.md)
 - [Game controllers](guide/controllers.md)
 - [Logs, bug reports and builds](guide/logs.md)
 - [Known limitations](guide/limitations.md)

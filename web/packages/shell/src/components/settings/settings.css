@@ -208,3 +208,17 @@
 
 /* The scheme about to be added (scheme.tsx). */
 .set-scheme-made { display: flex; flex-direction: column; gap: var(--space-2); width: 240px; }
+
+/* Assistants */
+.set-assistant { align-items: center; }
+.set-assistant > .k-icon { color: var(--text-weak); }
+.set-assistant-may { display: flex; align-items: center; gap: var(--space-2); }
+.set-connect { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.set-connect p { margin: 0; }
+.set-connect > .set-actions { align-self: flex-end; }
+.set-command { display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; }
+.set-command pre {
+  flex: 1; min-width: 0; margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); white-space: pre-wrap; word-break: break-word; user-select: all;
+}
+.set-command .k-btn { flex: none; }

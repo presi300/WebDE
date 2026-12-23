@@ -1,0 +1,164 @@
+// Settings → Devices & sign-in → Assistants: which AI assistants may use
+// WebDE (over MCP), and what of it. One at work: components/Assistant.tsx.
+
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, Copy, Plus } from 'lucide-react';
+import { api, getPath, toasts, type AssistantAddresses, type AssistantInfo, type PasswordSource } from '@webde/client';
+import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '../../kit';
+import { ago, PasswordConfirm } from '../login/Devices';
+import { ask, confirmDialog } from '../ui';
+import { serverNumber, serverToggle } from './controls';
+import type { SettingDef } from './model';
+import { useLoaded } from './state';
+
+/** Who's at work changes while the list is open: read again this often (ms). */
+const RELOAD_EVERY = 5000;
+/** A key that ends within this is said so (s): a week or two of notice. */
+const ENDS_SOON = 14 * 86400;
+
+const failed = (what: string) => (e: any) => toasts.show(`Couldn’t ${what}: ${e?.message || e}`, 5000, 'critical');
+const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
+interface Added { name: string; key: string; addresses: AssistantAddresses }
+
+function Assistants() {
+  const [list, setList] = useState<AssistantInfo[] | null>(null);
+  const [password, setPassword] = useState<PasswordSource>('stored');
+  const [error, setError] = useState('');
+  const [added, setAdded] = useState<Added | null>(null);
+  const server = useLoaded().server;
+  const load = useCallback(() => api.assistants().then((r) => {
+    setList(r.assistants);
+    setPassword(r.password);
+    setError('');
+  }, (e) => setError(String(e?.message || e))), []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, RELOAD_EVERY);
+    return () => clearInterval(t);
+  }, []);
+  if (error) return <p className="k-error">{error}</p>;
+  if (!list || !server) return <p className="k-weak">Loading…</p>;
+  const on = !!getPath(server.info.effective, 'assistants.enabled');
+  const wanted = !!getPath(server.draft, 'assistants.enabled');
+  const days = Number(getPath(server.info.effective, 'assistants.expire_days'));
+  return (
+    <div className="set-devices">
+      <Notice title="An assistant can do what you can">
+        The apps it opens run as you, with all your files. Its own session keeps it out of your windows, but isn’t a sandbox.
+        A web page or document it reads can also try to talk it into something, so add only assistants you trust.
+      </Notice>
+      {list.map((a) => <Row key={a.id} a={a} on={on} load={load} />)}
+      {added ? <HowToConnect added={added} onDone={() => setAdded(null)} />
+        : !on ? <p className="k-weak">{wanted ? 'Save the change above to add one.' : 'Switch it on above to add one.'}</p>
+          : password === 'none' ? <p className="k-weak">Set a WebDE password first. Assistants can only be added once there is one.</p>
+            : <Add days={days} onAdded={(r) => { setAdded(r); load(); }} />}
+    </div>
+  );
+}
+
+function Row({ a, on, load }: { a: AssistantInfo; on: boolean; load: () => void }) {
+  const soon = a.expires - Date.now() / 1000 < ENDS_SOON;
+  return (
+    <Panel className="set-device set-assistant">
+      <Icon icon={Bot} size="lg" />
+      <div className="set-device-main">
+        <div className="set-device-name"><b>{a.name}</b>{on && a.working && <Badge tone="accent">working now</Badge>}</div>
+        <div className="k-weak">
+          {a.used ? `Last used ${ago(a.used)}` : 'Never used'}. Added {day(a.created)}.{soon && ` Its key ends on ${day(a.expires)} unless it’s used.`}
+        </div>
+      </div>
+      <div className="set-assistant-may">
+        <span className="k-weak">May use</span>
+        <Select size="sm" label={`What ${a.name} may use`} value={a.user_sessions ? 'mine' : 'own'} options={[['own', 'Its own sessions'], ['mine', 'Mine too, if I say yes']]}
+          onChange={(v) => api.changeAssistant(a.id, { user_sessions: v === 'mine' }).catch(failed('change it')).then(load)} />
+      </div>
+      <div className="set-device-actions">
+        <Button size="sm" onClick={async () => {
+          const name = await ask('Rename assistant', a.name, 'Rename');
+          if (name?.trim()) await api.changeAssistant(a.id, { name: name.trim() }).catch(failed('rename it')).then(load);
+        }}>Rename</Button>
+        <Button size="sm" variant="danger" onClick={async () => {
+          if (await confirmDialog(`Remove “${a.name}”?`, 'Its key stops working at once. Its sessions and their apps keep running until you end them.', 'Remove', true)) {
+            await api.removeAssistant(a.id).catch(failed('remove it')).then(load);
+          }
+        }}>Remove</Button>
+      </div>
+    </Panel>
+  );
+}
+
+function Add({ days, onAdded }: { days: number; onAdded: (a: Added) => void }) {
+  const [name, setName] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const called = name.trim() || 'Claude Code';
+  return (
+    <>
+      <div className="set-add">
+        <TextField className="set-grow" value={name} placeholder="Claude Code" aria-label="Assistant’s name" onChange={setName} onKeyDown={(e) => { if (e.key === 'Enter') setConfirm(true); }} />
+        <Button variant="primary" icon={Plus} disabled={confirm} onClick={() => setConfirm(true)}>Add an assistant</Button>
+      </div>
+      {confirm && (
+        <PasswordConfirm onCancel={() => setConfirm(false)}
+          label={`Enter the WebDE password to add “${called}”. WebDE asks for it because an assistant stays logged in until you remove it, or until it goes unused for ${days === 1 ? 'a day' : `${days} days`}.`}
+          onConfirm={async (pw) => {
+            const r = await api.addAssistant(called, pw);
+            onAdded(r);
+          }} />
+      )}
+    </>
+  );
+}
+
+/** What to run or paste where the assistant is: the only time its key is
+ * shown. */
+function HowToConnect({ added, onDone }: { added: Added; onDone: () => void }) {
+  const [kind, setKind] = useState<'claude' | 'other'>('claude');
+  const { here, there } = added.addresses;
+  const header = `Bearer ${added.key}`;
+  const text = kind === 'claude'
+    ? `claude mcp add --transport http webde ${here} --header "Authorization: ${header}"`
+    : JSON.stringify({ mcpServers: { webde: { type: 'http', url: here, headers: { Authorization: header } } } }, null, 2);
+  return (
+    <Panel className="set-connect">
+      <div>
+        <b>{added.name} is added</b>
+        <p className="k-weak">{kind === 'claude' ? 'Run this in a terminal on the server.' : 'Most assistants take this in their list of MCP servers.'} The key in it is shown only now.</p>
+      </div>
+      <Tabs label="Assistant" value={kind} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'other', label: 'Another assistant' }]} onChange={setKind} />
+      <div className="set-command">
+        <pre>{text}</pre>
+        <Button icon={Copy} onClick={() => navigator.clipboard?.writeText(text).then(() => toasts.show('Copied.'), failed('copy it'))}>Copy</Button>
+      </div>
+      <p className="k-weak">
+        {there.length
+          ? <>If the assistant runs on another device, use <code>{there[0]}</code> as the address. That device has to trust WebDE’s certificate (Remote access can set up a real one).</>
+          : 'WebDE only listens on the server itself. For an assistant on another device, set up Remote access first.'}
+      </p>
+      <div className="set-actions"><Button variant="primary" onClick={onDone}>Done</Button></div>
+    </Panel>
+  );
+}
+
+const GROUP = 'Assistants';
+
+export const assistants: SettingDef[] = [
+  {
+    id: 'assistants.enabled', section: 'devices', group: GROUP, label: 'Let assistants use WebDE',
+    words: 'ai mcp claude agent bot automation model context protocol', ...serverToggle('assistants.enabled'),
+  },
+  {
+    id: 'assistants', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Your assistants',
+    words: 'ai mcp claude agent bot key token add remove', Control: Assistants,
+  },
+  {
+    id: 'assistants.wait_secs', section: 'devices', group: GROUP, label: 'Wait for you (seconds)',
+    description: 'After you click or type where an assistant works, it waits until you’ve been still this long. 0: it doesn’t wait.',
+    words: 'assistant ai mcp pause still idle', ...serverNumber('assistants.wait_secs', 0, 60, 5),
+  },
+  {
+    id: 'assistants.expire_days', section: 'devices', group: GROUP, label: 'Forget unused assistants after (days)',
+    description: 'An assistant that goes unused this long has to be added again.',
+    words: 'assistant ai mcp key expire token', ...serverNumber('assistants.expire_days', 1, 365, 90),
+  },
+];

@@ -23,6 +23,8 @@ export interface SessionInfo {
   build?: string;
   /** A mobile (phone-style) session. */
   mobile?: boolean;
+  /** The AI assistant whose own session it is; null: the user's. */
+  assistant_name?: string | null;
   /** Names of its running apps (app ids and program names, lowercase). */
   apps?: string[];
   /** Its apps one by one: root process and names. */
@@ -411,6 +413,26 @@ export class PasswordError extends Error {
   constructor(message: string, public unpaired = false, public left?: number, public retryAt?: number) { super(message); }
 }
 
+/** An AI assistant that may use WebDE (over MCP). Times in seconds since
+ * 1970. */
+export interface AssistantInfo {
+  id: string;
+  name: string;
+  created: number;
+  /** When it last asked for something (0: never). */
+  used: number;
+  /** When its key ends unless it's used. */
+  expires: number;
+  /** It asked for something just now. */
+  working: boolean;
+  /** It may ask to use the user's own sessions. */
+  user_sessions: boolean;
+}
+
+/** Where assistants connect: on the server itself, and from other devices
+ * (likeliest to work first). */
+export interface AssistantAddresses { here: string; there: string[] }
+
 /** A login service (WebDE-auth) this WebDE trusts. */
 export interface LoginService {
   id: string;
@@ -498,6 +520,11 @@ export const api = {
   addDevice: (name: string) => call<DeviceLink>('POST', 'devices', { name }),
   renameDevice: (id: string, name: string) => call('POST', `devices/${id}`, { name }),
   removeDevice: (id: string) => call('DELETE', `devices/${id}`),
+  assistants: () => call<{ assistants: AssistantInfo[]; addresses: AssistantAddresses; password: PasswordSource }>('GET', 'assistants'),
+  /** Let an assistant in: `key` is what it logs in with, told only now. */
+  addAssistant: (name: string, password: string) => call<{ id: string; name: string; key: string; addresses: AssistantAddresses }>('POST', 'assistants', { name, password }),
+  changeAssistant: (id: string, what: { name?: string; user_sessions?: boolean }) => call('POST', `assistants/${id}`, what),
+  removeAssistant: (id: string) => call('DELETE', `assistants/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
   sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[] }>('GET', 'sessions'),
   /** Use a shared device's microphone, speakers and camera in a session (none: stop). */

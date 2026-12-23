@@ -17,6 +17,7 @@ import { input } from './input';
 import { shortcutSettings } from './shortcuts';
 import { streaming, STREAMING_GROUPS } from './streaming';
 import { bySection, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SectionId, type SettingDef } from './model';
+import { assistants } from './assistants';
 import { remote } from './remote';
 import { sound } from './sound';
 import { SettingsState, useLoaded, type Server } from './state';
@@ -40,7 +41,8 @@ export const SECTIONS: SectionDef[] = [
   { id: 'streaming', label: 'Streaming', icon: MonitorPlay, words: 'stream quality video network bandwidth fps frame rate resolution latency', groups: STREAMING_GROUPS },
   { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
   { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
-  { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account' },
+  { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account',
+    groups: { Assistants: 'An AI assistant you add, like Claude Code, can open apps, see their windows, click and type. It connects over MCP.' } },
   {
     id: 'remote', label: 'Remote access', icon: Globe, words: 'vpn tailscale wireguard network away internet',
     groups: { Tailscale: 'A private network between your devices: reach WebDE from anywhere, with a real certificate.' },
@@ -49,7 +51,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
 ];
 
-export const SETTINGS: SettingDef[] = [...appearance, ...fonts, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...remote];
+export const SETTINGS: SettingDef[] = [...appearance, ...fonts, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...assistants, ...remote];
 
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
   browser: ['this browser', 'Kept by this browser only'],

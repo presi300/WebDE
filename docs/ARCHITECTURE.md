@@ -446,6 +446,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `dialogs/`: where files dragged in apps are dropped to download them (`DropToDevice.tsx`), and what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
   shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
   the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
+- `Assistant.tsx`: an AI assistant at work in the session: the bar's button with what it did, its mark on
+  the windows, its question
 - `share/`: the page that shares this device (`/?share`), without a session in it
 - `login/`: devices, the first password and the plain screen of a device that isn't paired
   (`Devices.tsx`); the login screen of one that's locked, also as a preview (`Login.tsx`; whether it's
@@ -453,7 +455,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
   (`appearance.tsx` with the colour schemes in `scheme.tsx`, the saved wallpapers in `wallpaper.tsx`, the editor for a shader, a window of its own, in `ShaderEditor.tsx` and the animated ones', the screensaver's and the login screen's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
-  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `remote.tsx`: Tailscale's setup as steps, VPNs and
+  editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `assistants.tsx`: AI assistants and their keys, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for

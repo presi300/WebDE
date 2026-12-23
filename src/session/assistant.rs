@@ -870,6 +870,14 @@ fn finish(state: &mut State, job: Job) {
     state.assistant.seen.retain(|id, _| now.contains(id));
     state.assistant.sizes.retain(|id, _| now.contains(id));
     let new: Vec<u32> = now.iter().copied().filter(|id| !before.contains(id)).collect();
+    match ask.what {
+        What::Windows => say(state, "Looked at which windows are open".into()),
+        What::Look { id, .. } => {
+            let what = format!("Looked at {}", called(state, id));
+            say(state, what);
+        }
+        _ => {}
+    }
     let mut m = json!({"ok": true});
     match &ask.what {
         What::Windows => m["windows"] = now.iter().map(|id| describe(state, *id)).collect(),

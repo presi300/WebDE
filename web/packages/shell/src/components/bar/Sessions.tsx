@@ -186,6 +186,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
                   {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? openElsewhere(info) : 'running in the background'}
                   {info.wayland_display ? ` · ${info.wayland_display}` : ''}
                 </small>
+                {info.assistant_name && <small>{info.assistant_name}’s own session. Open it to watch.</small>}
                 {sessionStats(info, usage[info.id]) && <small className="session-stats" title={started(info)}>{sessionStats(info, usage[info.id])}</small>}
                 {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from its menu.">not responding</small>}
                 {manager.outdated(info.id) && <small className="outdated" title={`Runs ${describeBuild(info.build!)}. WebDE is now ${describeBuild(manager.build)}. End it and start a new session to get the update.`}>older WebDE version</small>}

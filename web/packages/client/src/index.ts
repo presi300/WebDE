@@ -17,7 +17,7 @@
 export {
   api, iconUrl, LoginNeeded, PasswordError, previewUrl, sendPreview, WALLPAPER_URL, wallpaperUrl,
   type App, type ConfigInfo, type DeviceInfo, type DeviceLink, type NetworkInfo, type Networks, type Certificate, type TailscaleStatus, type VpnInfo, type KioskInfo, type KioskPointer,
-  type KioskSettings, type LogLevel, type LoginOption, type LoginService, type Logs, type Me,
+  type KioskSettings, type LogLevel, type LoginOption, type LoginService, type AssistantAddresses, type AssistantInfo, type Logs, type Me,
   type MonitorApp, type MonitorDisk, type MonitorSession, type MonitorStats, type ProcessStat,
   type PasswordSource, type Prefer, type SessionInfo, type SessionUsage, type SessionViewer, type GamesQuality, type GamesStream, type Quality, type Resize, type ServerConfig, type SettingSource, type Sound, type StreamSettings, type VideoCodec, type VideoEncoder,
 } from './api';
@@ -28,7 +28,7 @@ export { describeBuild, parseBuild, type Build } from './build';
 // Sessions and their windows.
 export { manager, isPhone } from './session/manager';
 export {
-  type AccessRequest, type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget, type ScreenRequest,
+  type AccessRequest, type AssistantGo, type AssistantState, type AppNotification, type AppShortcut, type AppShortcuts, type AppShortcutsRequest, type FileDialogReq, type MediaPlayer, type MixerLevel, type MixerStream, type MixerTarget, type ScreenRequest,
   type RunningApp, type Session, type TrayItem, type TrayMenuItem, type Win,
 } from './session/Session';
 export { returnFocusToApp } from './session/Session';

@@ -8,6 +8,7 @@ import { Gamepad2,
   AppWindow, ChevronLeft, Circle, Monitor as MonitorIcon, Play as PlayIcon,
   Square, SquareTerminal, Star as StarIcon, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-react';
+import { AssistantButton } from './Assistant';
 import { gamePanel } from './games/state';
 import { type App, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
@@ -52,6 +53,7 @@ export function StatusBar({ s }: { s: Session }) {
       }}>
       <span className="m-clock">{fmtTime(now)}</span>
       <span className="m-title">{focused ? focused.title : ''}</span>
+      {s.assistant?.on && <AssistantButton s={s} iconOnly />}
       <TrayWidget s={s} vertical={false} />
       {s.audioAvailable && <span className={cls('m-ind', s.place('speakers') === 'off' && 'off')} title={s.place('speakers') !== 'off' ? 'Sound on' : 'Sound off'}><Icon icon={s.place('speakers') !== 'off' ? Volume2 : VolumeX} size="sm" /></span>}
       {live(s).map(({ label, icon }) => <span key={label} className="m-ind live" title={label}><Icon icon={icon} size="sm" /></span>)}

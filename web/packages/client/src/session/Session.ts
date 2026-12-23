@@ -37,7 +37,7 @@ import { EVDEV } from './evdev';
 import { Keyboard } from './keyboard';
 import { becomeOwnTabOf } from './ownTab';
 import { keysink } from './page';
-import { TITLEBAR_H, type AccessRequest, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type MediaPlayer, type MixerState, type MixerTarget, type ScreenRequest,
+import { TITLEBAR_H, type AccessRequest, type AssistantGo, type AssistantState, type AppNotification, type AppShortcuts, type AppShortcutsRequest, type MediaPlayer, type MixerState, type MixerTarget, type ScreenRequest,
   type RunningApp, type SharedUse, type SoundPlace, type TrayItem, type TrayMenuItem } from './types';
 
 export * from './types';
@@ -111,6 +111,8 @@ export class Session extends Keyboard {
   private cameraTimer = 0;
   /** Questions whether an app may do something, waiting for the user. */
   accessRequests: AccessRequest[] = [];
+  /** An AI assistant at work here, or asking to be. */
+  assistant: AssistantState | null = null;
   /** GTK apps' colours are looked after by something else (Stylix, say), so
    * `look.apps` doesn't reach them. */
   gtkManaged = false;
@@ -225,6 +227,7 @@ export class Session extends Keyboard {
         this.camera.stop();
         this.cameraHere = false;
         this.accessRequests = [];
+        this.assistant = null;
         this.screenRequests = [];
         // (Those shared go on: `screens` says which the session still has.)
         this.screens.reconnected();
@@ -323,6 +326,7 @@ export class Session extends Keyboard {
       case 'camera_state': this.onCameraState(m); break;
       case 'camera_apps': this.cameraApps = m.apps; this.changed(); break;
       case 'access': this.accessRequests = [...this.accessRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
+      case 'assistant': this.assistant = m.on || m.asks ? m : null; this.changed(); break;
       case 'screen_request': this.screenRequests = [...this.screenRequests.filter((r) => r.id !== m.id), m]; this.changed(); break;
       case 'screen_request_close': this.screenRequests = this.screenRequests.filter((r) => r.id !== m.id); this.changed(); break;
       case 'screens': for (const id of this.screens.update(m.list)) this.send({ t: 'screen_stop', id }); this.changed(); break;
@@ -375,6 +379,17 @@ export class Session extends Keyboard {
     this.accessRequests = this.accessRequests.filter((r) => r.id !== id);
     this.send({ t: 'access_done', id, ...(allow === null ? {} : { allow, choices }) });
     this.changed();
+  }
+
+  /** Answer an assistant that asks to use this session (`assistant.asks`). */
+  assistantMay(n: number, allow: boolean) {
+    this.send({ t: 'assistant_may', n, allow });
+  }
+
+  /** What the assistant working here may do from now on: go on, wait, or
+   * nothing at all. */
+  assistantGo(go: AssistantGo) {
+    this.send({ t: 'assistant_go', go });
   }
 
   /** An app shares this device's screen. */

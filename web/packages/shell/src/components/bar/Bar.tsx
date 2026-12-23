@@ -5,7 +5,8 @@ import { Pencil as PencilIcon, Plus as PlusIcon } from 'lucide-react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { cls } from '../../kit';
-import { shell, uid, type Bar as BarT, type BarWidget } from '../../shell/config';
+import { shell, uid, useShell, type Bar as BarT, type BarWidget } from '../../shell/config';
+import { AssistantButton } from '../Assistant';
 import { openMenu } from '../ui';
 import { openSettings } from '../WebApps';
 import { MODULES, type ModuleProps } from './modules';
@@ -17,6 +18,12 @@ export function Bar({ bar, inTitle }: { bar: BarT; inTitle?: boolean }) {
   useEmitter(manager);
   const s = manager.active;
   useEmitter(s);
+  // Who else works here shows on the first bar, whatever widgets it has:
+  // where its far side begins.
+  const first = useShell().bars[0]?.id === bar.id;
+  const at = bar.widgets.findLastIndex((w) => w.type === 'tasks' || w.type === 'spacer') + 1 || bar.widgets.length;
+  const modules = bar.widgets.map((w) => <Module key={w.id} w={w} {...{ s, vertical, bar }} size={bar.size} />);
+  if (first && s?.assistant?.on) modules.splice(at, 0, <AssistantButton key="assistant" s={s} iconOnly={vertical} />);
   return (
     <div className={cls('bar', 'panel', `edge-${bar.edge}`, vertical && 'vertical', inTitle && 'in-title')} data-panel
       style={vertical ? { width: bar.size } : { height: bar.size }}
@@ -27,7 +34,7 @@ export function Bar({ bar, inTitle }: { bar: BarT; inTitle?: boolean }) {
           { label: 'Add a bar', icon: PlusIcon, action: () => addBar() },
         ]);
       }}>
-      {bar.widgets.map((w) => <Module key={w.id} w={w} {...{ s, vertical, bar }} size={bar.size} />)}
+      {modules}
     </div>
   );
 }

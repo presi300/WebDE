@@ -18,6 +18,7 @@ or in a table row.
 | a browser to get in, or to stay out | [Logging in](guide/logging-in.md) |
 | what a key does | [Keyboard, mouse and shortcuts](guide/shortcuts.md) |
 | a laptop's camera or microphone in a meeting on the desktop, or a camera in an app | [Meetings](guide/meetings.md) |
+| an AI assistant such as Claude Code to use apps in WebDE | [AI assistants](guide/assistants.md) |
 | to share your screen in a meeting | [Share your screen](guide/meetings.md#share-your-screen) |
 | to know why something is slow or soft | [Streaming](reference/streaming.md) |
 | to know whether something is meant to work | [Known limitations](guide/limitations.md) |
@@ -46,6 +47,7 @@ or in a table row.
 - [Screenshots](guide/screenshots.md): taking them, and the editor
 - [Sessions](guide/sessions.md): several desktops, lost connections, restoring after a crash, phone
   sessions
+- [AI assistants](guide/assistants.md): adding one (MCP), watching it, and stopping it
 - [Meetings](guide/meetings.md): another device's camera, microphone and speakers in a session,
   what apps need to see a camera, and sharing your screen
 - [Game controllers](guide/controllers.md): and the access they need

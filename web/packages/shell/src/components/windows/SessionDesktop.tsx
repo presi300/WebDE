@@ -7,11 +7,13 @@ import { useEmitter } from '@webde/client/react';
 import { Button, Icon, MessageCard } from '../../kit';
 import { LayerSurface, onWindow, Override, WindowFrame } from './Windows';
 import { DropToDevice } from '../dialogs/DropToDevice';
+import { AssistantButton, AssistantQuestion } from '../Assistant';
 import { AccessRequests } from '../dialogs/AccessRequests';
 import { ScreenRequests } from '../dialogs/ScreenRequests';
 import { AppShortcutsRequests } from '../dialogs/AppShortcuts';
 import { lostText } from '../bar/Status';
 import { overview } from '../overview/state';
+import { useShell } from '../../shell/config';
 
 // Seldom needed: loaded when first shown.
 const Overview = lazy(() => import('../overview/Overview'));
@@ -23,6 +25,7 @@ export function SessionDesktop({ s, shown, notice }: { s: Session; shown: boolea
   useEmitter(s);
   useEmitter(manager);
   useEmitter(overview);
+  const bars = useShell().bars.length > 0;
   // The session measures this element: it's the output the apps see.
   const ref = useCallback((el: HTMLDivElement | null) => s.setDesktop(el), [s]);
   const wins = [...s.wins.values()];
@@ -43,6 +46,9 @@ export function SessionDesktop({ s, shown, notice }: { s: Session; shown: boolea
       {shown && s.fileDialogs.some((d) => !onWindow(s, d)) && <Suspense fallback={null}><FileDialogs s={s} /></Suspense>}
       {shown && s.draggedFiles && <DropToDevice files={s.draggedFiles} />}
       {shown && <AppShortcutsRequests s={s} />}
+      {shown && <AssistantQuestion s={s} />}
+      {/* (Without a bar to say it on.) */}
+      {shown && !bars && !s.mobile && s.assistant?.on && <div className="k-panel assistant-alone"><AssistantButton s={s} /></div>}
       {shown && <AccessRequests s={s} />}
       {shown && <ScreenRequests s={s} />}
     </div>

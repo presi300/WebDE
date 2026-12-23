@@ -211,6 +211,26 @@ export interface AccessRequest {
   choices: { id: string; label: string; options: [string, string][]; default: string }[];
 }
 
+/** An AI assistant at work in the session (over MCP), or asking to be. */
+export interface AssistantState {
+  /** One works here (else there's only a question). */
+  on: boolean;
+  name?: string;
+  /** The session is the assistant's own, not the user's. */
+  own?: boolean;
+  /** What the user lets it do: see `assistantGo`. */
+  go?: AssistantGo;
+  /** It waits until the user has been still this long (s). */
+  wait?: number;
+  /** The last things it did, oldest first (`at`: ms since 1970). */
+  log?: { at: number; text: string }[];
+  /** Where it last pointed, in a window's surface. */
+  at?: { id: number; x: number; y: number } | null;
+  /** It asks to use the user's session: answer with `assistantMay`. */
+  asks?: { n: number; name: string };
+}
+export type AssistantGo = 'on' | 'paused' | 'stopped';
+
 /** An app that wants to share the screen (the ScreenCast portal). */
 export interface ScreenRequest {
   id: number;

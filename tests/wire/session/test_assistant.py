@@ -209,6 +209,8 @@ def test_the_user_is_asked(shown):
     told = page.expect(lambda m: m.get("t") == "assistant" and m.get("at") and m["log"], 5, "what it does", since)
     assert told["on"] and told["name"] == "Helper" and not told["own"]
     assert told["log"][-1]["text"] == "Clicked in “probe”"
+    asks("look", id=shown.id)
+    page.expect(lambda m: m.get("t") == "assistant" and any(l["text"] == "Looked at “probe”" for l in m["log"]), 5, "that it looks, too", since)
     # Another one isn't let in along with it.
     assert "Another assistant" in Asks(shown.session, id="other", own=False)("windows")["error"]
 

@@ -10,6 +10,7 @@ import { Icon, TitleBar, type LucideIcon } from '../../kit';
 import { type FileDialogReq, type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
+import { AssistantMark } from '../Assistant';
 import { gamePanel } from '../games/state';
 import { deskMenu } from './Desks';
 import { offersOwnTab } from './OwnTab';
@@ -49,6 +50,7 @@ function Popup({ s, w }: { s: Session; w: Win }) {
   return (
     <div className="content popup" style={{ left: w.px, top: w.py, width: size.w, height: size.h }}>
       <SurfaceHost w={w} />
+      <AssistantMark s={s} w={w} />
       <Popups s={s} parent={w.id} />
     </div>
   );
@@ -59,6 +61,7 @@ export function Override({ s, w }: { s: Session; w: Win }) {
   return (
     <div className={`content popup override ${w.carried ? 'carried' : ''}`} style={{ left: w.ox, top: w.oy, width: size.w, height: size.h }}>
       <SurfaceHost w={w} />
+      <AssistantMark s={s} w={w} />
     </div>
   );
 }
@@ -171,6 +174,7 @@ export const WindowFrame = memo(function WindowFrame({ s, w, focused, blocked, v
       <div className="content" style={{ width: size.w, height: size.h, borderWidth: `${inset.y}px ${inset.x}px` }}>
         {w.kind === 'web' ? <div className="web-content"><WebApp s={s} w={w} /></div> : <SurfaceHost w={w} />}
         {w.preview && <div className="resize-icon"><AppIcon src={w.icon} name={w.icon ? undefined : w.appId} label={w.title} size={48} /></div>}
+        <AssistantMark s={s} w={w} />
         <Popups s={s} parent={w.id} />
       </div>
       {titlebar && !w.maximized && EDGES.map(([cls, edges]) => (

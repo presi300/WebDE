@@ -160,3 +160,30 @@
 
 .apps-panel { width: 380px; max-height: 70vh; }
 .app-row .k-btn { flex: none; }
+
+/* ---------------------------------------------------------------- an AI assistant at work (../Assistant.tsx) */
+
+.assistant-btn.on { background: var(--accent-weak); }
+.assistant-btn > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
+.assistant-alone { position: absolute; top: var(--space-2); left: 50%; transform: translateX(-50%); z-index: 80000; padding: var(--space-1); }
+.assistant-menu { width: 380px; max-width: calc(100vw - var(--space-4)); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.assistant-head { display: flex; gap: var(--space-3); }
+.assistant-head > .k-icon { flex: none; }
+.assistant-head > div { display: flex; flex-direction: column; }
+.assistant-head small { color: var(--text-weak); font-size: var(--text-sm); }
+.assistant-log {
+  margin: 0; padding: var(--space-2) var(--space-3); list-style: none; display: flex; flex-direction: column-reverse; max-height: 40vh; overflow-y: auto;
+  background: var(--surface-sunken); border-radius: var(--radius-sm);
+}
+.assistant-log li { display: flex; gap: var(--space-3); padding: 2px 0; }
+.assistant-log time { flex: none; color: var(--text-weak); font-variant-numeric: tabular-nums; }
+.assistant-log span { min-width: 0; overflow-wrap: anywhere; }
+.assistant-actions { display: flex; justify-content: space-between; }
+/* Where it points: like a pointer of its own, though there's only one. */
+.assistant-mark { position: absolute; z-index: 5; width: 0; height: 0; color: var(--accent); pointer-events: none; }
+/* (The icon's tip is 4 px in.) */
+.assistant-mark svg { position: absolute; left: -3px; top: -3px; stroke: var(--on-accent); }
+.assistant-mark span {
+  position: absolute; left: 14px; top: 14px; padding: 1px var(--space-2); border-radius: var(--radius-sm); white-space: nowrap;
+  background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); font-weight: var(--weight-strong);
+}

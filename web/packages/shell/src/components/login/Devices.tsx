@@ -40,7 +40,7 @@ function until(t: number) {
   return new Date(t * 1000).toLocaleDateString();
 }
 
-function ago(t: number) {
+export function ago(t: number) {
   const s = Date.now() / 1000 - t;
   if (s < 120) return 'just now';
   if (s < 7200) return `${Math.round(s / 60)} minutes ago`;
@@ -172,7 +172,7 @@ export function LoginServicesPanel() {
 }
 
 /** A password field with OK and Cancel, for changes that need it. */
-function PasswordConfirm({ label, onConfirm, onCancel }: { label: string; onConfirm: (pw: string) => Promise<void>; onCancel: () => void }) {
+export function PasswordConfirm({ label, onConfirm, onCancel }: { label: string; onConfirm: (pw: string) => Promise<void>; onCancel: () => void }) {
   const [pw, setPw] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
