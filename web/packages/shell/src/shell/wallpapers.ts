@@ -95,7 +95,8 @@ export function wallpaperName(value: string): string {
     try {
       const url = new URL(value, 'http://server');
       const file = (value.startsWith(WALLPAPER_URL) ? url.searchParams.get('path')! : decodeURIComponent(url.pathname)).split('/').pop()!;
-      const name = file.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
+      // (A Nix store file's name starts with 32 letters and digits.)
+      const name = file.replace(/^[0-9a-z]{32}-/, '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
       return name ? name[0].toUpperCase() + name.slice(1) : url.host;
     } catch { return 'Picture'; }
   }

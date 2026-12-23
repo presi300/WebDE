@@ -128,7 +128,7 @@ a session (closing apps) use its socket's `/.webde-control` WebSocket, which pag
 | `PATCH /api/config` | change your choices: a JSON merge patch (only what changes, `null` back to the default); 409 for a locked setting |
 | `GET /api/shell` | `{defaults, user}`: the system's `[shell]`, and shell.json |
 | `PUT /api/shell` | save shell.json (only what differs from the defaults) |
-| `GET /api/login-screen` | how the login screen looks, also for a locked device: of the default shell's settings (the system's and shell.json together) `login`, and of `theme` the wallpaper (unless `login` has one), colours, font and clock format, and an animated one's speed (`wallpapers`, with only that one, unnamed). Only what's set, without the shell's built-in defaults |
+| `GET /api/login-screen` | how the login screen looks, also for a locked device: of the default shell's settings (the system's and shell.json together) `login`, and of `theme` the wallpaper (unless `login` has one), colours (with the scheme), font and clock format, and an animated one's speed (`wallpapers`, with only that one, unnamed). Only what's set, without the shell's built-in defaults |
 | `GET\|PUT /api/shell/<id>` | the same for another shell (`[shells.<id>]`, `shell-<id>.json`). An id is small letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise) |
 | `GET /api/kiosk` | the kiosk: `{available, outputs, inputs, settings}`. `available`: it runs (otherwise without `outputs` and `inputs`); `outputs`: its screens, with their `modes`; `settings`: config.toml's `[kiosk]` |
 | `PUT /api/kiosk` | save all of the kiosk's settings (an object like `settings` above), and apply them |

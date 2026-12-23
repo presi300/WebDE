@@ -18,4 +18,5 @@ export { Meter } from './meter';
 export { CodeField, type CodeFieldHandle, type CodeToken } from './code';
 export { Combobox, PathField, type Suggestion } from './combobox';
 export { ReorderList, type ReorderItem } from './reorder';
-export { accentColors, applyTheme, contrast, parseHex } from './theme';
+export { contrast, parseHex } from './colors';
+export { accentColors, applyTheme, colorTokens } from './theme';

@@ -205,3 +205,6 @@
 .rs-networks > p { margin: 0 0 var(--space-2); }
 /* Connect and Disconnect take the same room, so the toggles line up. */
 .rs-vpn .set-actions .k-btn:first-child { min-width: 8.5em; justify-content: center; }
+
+/* The scheme about to be added (scheme.tsx). */
+.set-scheme-made { display: flex; flex-direction: column; gap: var(--space-2); width: 240px; }

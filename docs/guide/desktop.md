@@ -185,7 +185,11 @@ address; while you look for a place, it also gets what you type.
 
 ## Appearance
 
-- **Theme:** dark or light, and an accent colour. Apps follow both (the
+- **Colour scheme:** WebDE's own dark and light, Nord, Gruvbox dark, Catppuccin Latte, the system's if
+  it sets one ([Stylix](install.md#stylix), say), or your own: *Add a scheme* takes a
+  [base16](https://github.com/tinted-theming/schemes) file or its text. A scheme brings its own accent
+  colour; choose another of its colours, or any, under **Accent colour**. Text is made lighter or
+  darker where a scheme's own couldn't be read. Apps follow dark or light, and the accent (the
   [Settings portal](../reference/dbus.md#settings)).
 - **Wallpaper:** a list of saved ones to choose from, the same in every browser; a card's ✕ (or
   Delete) removes one. Add more with:

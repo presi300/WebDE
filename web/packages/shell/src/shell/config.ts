@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { api, diff, equal, merge, reportError, toasts } from '@webde/client';
+import { cleanScheme, WEBDE_SCHEME, type Scheme } from './schemes';
 import { BUILT_IN, withCurrent, type SavedWallpaper } from './wallpapers';
 
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
@@ -66,7 +67,12 @@ export interface Widget {
 }
 
 export interface Theme {
+  /** WebDE's own colours, dark or light (a scheme is one or the other). */
   mode: 'dark' | 'light';
+  /** The colour scheme in use (see schemes.ts). */
+  scheme: Scheme;
+  /** The user's own, to choose from. */
+  schemes: Scheme[];
   accent: string;
   /** The one in use (see wallpapers.ts), always one of the list's. */
   wallpaper: string;
@@ -149,7 +155,7 @@ export const ACCENTS: readonly { color: string; name: string }[] = [
 
 export const DEFAULT_CONFIG: ShellConfig = {
   version: 5,
-  theme: { mode: 'dark', accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
+  theme: { mode: 'dark', scheme: WEBDE_SCHEME, schemes: [], accent: '#8ca0ff', wallpaper: 'aurora', wallpapers: [...BUILT_IN], radius: 8, buttons: 'left', buttonStyle: 'icons', blur: true, fontSize: 13, animations: true, cursorTheme: '', cursorSize: 24, fontFamily: '', titleAlign: 'left', titleDoubleClick: 'maximize', clock: 'auto' },
   saver: { minutes: 5, clock: true },
   login: { wallpaper: '', clock: true, greeting: 'Good to see you again' },
   bars: [
@@ -220,7 +226,7 @@ function normalize(raw: unknown): ShellConfig {
   const theme = { ...d.theme, ...(c.theme || {}) };
   return {
     version: 5,
-    theme: { ...theme, wallpapers: withCurrent(Array.isArray(theme.wallpapers) && theme.wallpapers.length ? theme.wallpapers : d.theme.wallpapers, theme.wallpaper) },
+    theme: { ...theme, scheme: cleanScheme(theme.scheme), schemes: Array.isArray(theme.schemes) ? theme.schemes.map(cleanScheme).filter((s) => s.colors.length) : [], wallpapers: withCurrent(Array.isArray(theme.wallpapers) && theme.wallpapers.length ? theme.wallpapers : d.theme.wallpapers, theme.wallpaper) },
     saver: { ...d.saver, ...(c.saver || {}) },
     login: { ...d.login, ...(c.login || {}) },
     bars,
@@ -262,6 +268,7 @@ class ShellStore {
       // (The system's own wallpaper is in the list it starts with.)
       const { theme } = this.defaults;
       theme.wallpapers = withCurrent(theme.wallpapers, theme.wallpaper);
+      theme.scheme = cleanScheme(theme.scheme);
       // (A copy: upgrading an old layout edits its lists in place.)
       const config = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
       // Older versions stored every setting, which would hide the
@@ -278,8 +285,8 @@ class ShellStore {
    * is as this browser last had it. */
   async loadLogin() {
     try {
-      const { accent, animations, clock, fontFamily, fontSize, mode, radius, wallpaper } = DEFAULT_CONFIG.theme;
-      const builtIn = { theme: { accent, animations, clock, fontFamily, fontSize, mode, radius, wallpaper }, login: DEFAULT_CONFIG.login };
+      const { accent, animations, clock, fontFamily, fontSize, mode, radius, scheme, wallpaper } = DEFAULT_CONFIG.theme;
+      const builtIn = { theme: { accent, animations, clock, fontFamily, fontSize, mode, radius, scheme, wallpaper }, login: DEFAULT_CONFIG.login };
       // (Not kept: it isn't all of the settings.)
       this.config = normalize(merge(this.config, merge(structuredClone(builtIn), await api.loginScreen())));
       for (const fn of [...this.listeners]) fn();

@@ -111,7 +111,7 @@ fn shell_path(server: &Server, id: Option<&str>) -> PathBuf {
 /// What of the default shell's settings a locked device gets, for its login
 /// screen: `login`, and these of `theme`. Nothing else: it hasn't given the
 /// password.
-const LOGIN_THEME: [&str; 8] = ["accent", "animations", "clock", "fontFamily", "fontSize", "mode", "radius", "wallpaper"];
+const LOGIN_THEME: [&str; 9] = ["accent", "animations", "clock", "fontFamily", "fontSize", "mode", "radius", "scheme", "wallpaper"];
 
 /// The login screen's look, from the default shell's settings (the system's
 /// and yours; the page has the built-in defaults).

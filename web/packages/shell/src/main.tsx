@@ -22,6 +22,7 @@ import { OwnTab } from './components/windows/OwnTab';
 import { isSharePage, SharePage } from './components/share/Share';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
+import { isDark } from './shell/schemes';
 import './kit';
 import './styles.css';
 
@@ -38,7 +39,7 @@ for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
 setPrompts({ choose });
 const followTheme = () => {
   const t = shell.get().theme;
-  look.set({ dark: t.mode !== 'light', accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24 });
+  look.set({ dark: isDark(t), accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24 });
 };
 followTheme();
 shell.subscribe(followTheme);

@@ -47,6 +47,8 @@ Rules:
   yellow) and a very dark one. `--on-accent` and `--accent-text` handle contrast, so use
   them instead of picking a text colour on the accent.
 - **Both modes.** Every screen is checked in dark and in light (`:root.light`).
+- **Any colour scheme.** A scheme sets these tokens from its sixteen colours (`kit/theme.ts`), so a
+  colour written into a screen stays wrong in all of them but WebDE's own.
 - **Data colours** (graph series, heat tints in tables) use `--accent`, `--ok`,
   `--warning`, `--critical`. Series that must be told apart also differ in lightness, or
   use the kit `Graph`'s `tone: 'second'`.

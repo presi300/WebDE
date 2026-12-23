@@ -17,7 +17,7 @@ test('every section has something in it', async ({ desktop: { settings } }) => {
 test.describe('search', () => {
   for (const [words, ids] of [
     ['microphone', ['sound.input', 'sound.echoCancellation']],
-    ['dark', ['theme.mode']], // one of its choices
+    ['dark', ['theme.scheme']], // one of its choices
     ['frame rate', ['stream.own.max_fps', 'stream.max_fps']], // advanced ones
   ] as const) {
     test(`“${words}” finds ${ids.join(' and ')}`, async ({ desktop: { settings } }) => {
@@ -67,9 +67,9 @@ test('a system setting is saved with the Save bar, and can be reset', async ({ d
 
 test('the theme is picked from pictures and applies at once', async ({ desktop: { page, settings } }) => {
   await settings.openSection('Appearance');
-  await expect(settings.setting('theme.mode').locator('.k-card .k-mini .k-titlebar'), 'each with a window').toHaveCount(2);
+  await expect(settings.setting('theme.scheme').locator('.k-card .k-mini .k-titlebar'), 'each with a window').toHaveCount(5);
   await expect(page.locator('html')).toHaveClass(/light/);
-  await settings.card('theme.mode', 'dark').click();
+  await settings.card('theme.scheme', 'dark').click();
   await expect(page.locator('html')).not.toHaveClass(/light/);
 });
 

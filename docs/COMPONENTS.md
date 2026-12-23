@@ -124,13 +124,15 @@ options: readonly {
   disabled?: boolean;
   /** It can be changed (onEdit). */
   editable?: boolean;
+  /** It can't be taken away (onRemove). */
+  fixed?: boolean;
 }[];
 columns?: number;
 /** Without columns: as many as fit, this wide or more. */
 minWidth?: number;
 /** 'card' (default): the picture (or icon) over the words. 'compact': icon and words in a row. */
 look?: 'card' | 'compact';
-/** Each can be taken away, but for the last: a button on the card (pointed at), or Delete. */
+/** Each can be taken away, but for the last and fixed ones: a button on the card (pointed at), or Delete. */
 onRemove?: (v: T) => void;
 /** For the options that are editable: a pencil on the card, or F2. */
 onEdit?: (v: T) => void;

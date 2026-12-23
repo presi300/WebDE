@@ -1,29 +1,23 @@
 // Settings → Appearance: theme, colours, wallpaper, windows, clock.
 
-import { Swatches } from '../../kit';
-import { ACCENTS, useShell } from '../../shell/config';
+import { BUILT_IN_SCHEMES } from '../../shell/schemes';
 import { BUILT_IN } from '../../shell/wallpapers';
 import { animation } from './animation';
-import { setShell, shellCards, shellSelect, shellSlider, shellToggle, useLabel } from './controls';
-import { buttonsOf, ButtonsPreview, ThemePreview } from './previews';
+import { shellCards, shellSelect, shellSlider, shellToggle } from './controls';
+import { buttonsOf, ButtonsPreview } from './previews';
 import type { SettingDef } from './model';
+import { Accent, ColorScheme } from './scheme';
 import { Wallpaper } from './wallpaper';
-
-function Accent() {
-  const t = useShell().theme;
-  return <Swatches value={t.accent} colors={ACCENTS} label={useLabel()} custom onChange={(a) => setShell((c) => { c.theme.accent = a; })} />;
-}
 
 const clockSample = new Date(2000, 0, 1, 15, 5).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export const appearance: SettingDef[] = [
   {
-    id: 'theme.mode', section: 'appearance', group: 'Style', scope: 'shell', label: 'Theme', layout: 'stacked', words: 'dark mode light mode night colour scheme',
-    ...shellCards((c) => c.theme.mode, (c, v) => { c.theme.mode = v; }, [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }],
-      { columns: 2, preview: (mode, c) => <ThemePreview mode={mode} theme={c.theme} /> }),
+    id: 'theme.scheme', section: 'appearance', group: 'Style', scope: 'shell', label: 'Colour scheme', layout: 'stacked',
+    words: 'theme dark mode light mode night color palette base16 stylix', choices: ['Dark', 'Light', ...Object.values(BUILT_IN_SCHEMES).map((s) => s.name)], Control: ColorScheme,
   },
   {
-    id: 'theme.accent', section: 'appearance', group: 'Style', scope: 'shell', label: 'Accent colour', description: 'Buttons, switches and selections',
+    id: 'theme.accent', section: 'appearance', group: 'Style', scope: 'shell', label: 'Accent colour', description: 'Buttons, switches and selections. Choosing a scheme sets its own.',
     words: 'color highlight tint', Control: Accent,
   },
   {

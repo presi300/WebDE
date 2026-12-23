@@ -405,8 +405,8 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
+| `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
+| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
 
@@ -444,7 +444,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   shown: `state.ts`), and no answer from the server (`Unreachable.tsx`)
 - `settings/`: Settings: every setting as data (`model.ts`: label, description, search
   words, section, advanced, where it's kept, its control), the sections' lists
-  (`appearance.tsx` with the saved wallpapers in `wallpaper.tsx`, the editor for a shader, a window of its own, in `ShaderEditor.tsx` and the animated ones', the screensaver's and the login screen's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
+  (`appearance.tsx` with the colour schemes in `scheme.tsx`, the saved wallpapers in `wallpaper.tsx`, the editor for a shader, a window of its own, in `ShaderEditor.tsx` and the animated ones', the screensaver's and the login screen's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
   editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
@@ -477,7 +477,7 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   uses the same code
 - `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
   [vendor/README.md](../vendor/README.md) describes the patch
-- `nix/`: package, NixOS module (and its test in a virtual machine), login-screen session
+- `nix/`: package, NixOS module (what it takes from Stylix in `stylix.nix`; its tests: one in a virtual machine, one evaluated), login-screen session
 - `contrib/`: for everyone without Nix: a systemd unit, the controllers' udev rule, the `.deb`
   (`debian/`) and the Docker image (`docker/`), each with a script that tries it out. Also
   `book-links.py`, for the documentation's website (`book.toml`)

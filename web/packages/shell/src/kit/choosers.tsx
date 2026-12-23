@@ -17,13 +17,15 @@ export interface CardOption<T extends string> {
   disabled?: boolean;
   /** It can be changed (`onEdit`). */
   editable?: boolean;
+  /** It can't be taken away (`onRemove`). */
+  fixed?: boolean;
 }
 
 /** One of a few choices, as cards (a radio group): 'card' puts each one's
  * picture (or its icon) over its name and a line about it; 'compact' its
  * icon and words in a row. The chosen one has the accent's ring and a
  * check. The arrows move between them, past disabled ones. With `onRemove`
- * each can be taken away, but for the last: a button on it, or Delete. */
+ * each can be taken away, but for the last and `fixed` ones: a button on it, or Delete. */
 export function OptionCards<T extends string>({ value, options, onChange, onRemove, onEdit, label, columns, minWidth, look = 'card' }: {
   value: T;
   options: readonly CardOption<T>[];
@@ -48,7 +50,7 @@ export function OptionCards<T extends string>({ value, options, onChange, onRemo
     onChange(next.value);
     focus(next.value);
   };
-  const removable = !!onRemove && options.length > 1;
+  const removable = (o: CardOption<T>) => !!onRemove && !o.fixed && options.length > 1;
   const remove = (v: T) => {
     // The keyboard goes to the next card, or the one before the last.
     const i = open.findIndex((o) => o.value === v), next = open[i + 1] ?? open[i - 1];
@@ -63,12 +65,12 @@ export function OptionCards<T extends string>({ value, options, onChange, onRemo
         const on = o.value === value;
         const card = (
           <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={on} disabled={o.disabled}
-            aria-keyshortcuts={[removable && 'Delete', onEdit && o.editable && 'F2'].filter(Boolean).join(' ') || undefined} tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
+            aria-keyshortcuts={[removable(o) && 'Delete', onEdit && o.editable && 'F2'].filter(Boolean).join(' ') || undefined} tabIndex={on || (!chosen && o === open[0]) ? 0 : -1}
             className={cls('k-card', on && 'k-on', o.preview !== undefined && 'k-has-preview')} onClick={() => onChange(o.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(e, 1);
               else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(e, -1);
-              else if (e.key === 'Delete' && removable) { e.preventDefault(); remove(o.value); }
+              else if (e.key === 'Delete' && removable(o)) { e.preventDefault(); remove(o.value); }
               else if (e.key === 'F2' && onEdit && o.editable) { e.preventDefault(); onEdit(o.value); }
             }}>
             {o.preview !== undefined && <span className="k-card-preview">{o.preview}</span>}
@@ -86,7 +88,7 @@ export function OptionCards<T extends string>({ value, options, onChange, onRemo
           <div key={o.value} className="k-card-slot">
             {card}
             {onEdit && o.editable && <IconButton icon={Pencil} size="sm" label={`Edit ${o.label}`} className="k-card-remove k-card-edit" tabIndex={-1} onClick={() => onEdit(o.value)} />}
-            {removable && <IconButton icon={X} size="sm" label={`Remove ${o.label}`} className="k-card-remove" tabIndex={-1} onClick={() => remove(o.value)} />}
+            {removable(o) && <IconButton icon={X} size="sm" label={`Remove ${o.label}`} className="k-card-remove" tabIndex={-1} onClick={() => remove(o.value)} />}
           </div>
         ) : card;
       })}
