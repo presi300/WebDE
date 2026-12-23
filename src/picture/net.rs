@@ -94,10 +94,20 @@ const CONGESTED_RATE_WINDOW: Duration = Duration::from_secs(1);
 /// The ceiling starts at this share of what got through while data queued...
 const CEILING_SHARE: f64 = 0.85;
 /// ...and rises by this much a second: back where it failed after some 5 s.
-/// Half as fast each time it fails again, down to the second value: each try
-/// may cost a stutter, but a link that got better should be found out.
+/// Half as fast each time it fails there again, down to the second value:
+/// each try may cost a stutter, but a link that got better should be found
+/// out.
 const CEILING_RISE: f64 = 0.04;
 const CEILING_SLOWEST: f64 = 0.005;
+/// "There" is where at least this share of what got through then does now.
+/// Data that queues with less, or before the ceiling is back, is no try that
+/// failed but a link that got slower: in a bad spell it does so many times in
+/// a few seconds. (When each counted, the picture stayed poor for minutes
+/// after.)
+const CEILING_THERE: f64 = 0.7;
+/// Once this much more gets through than when it failed, the link is better
+/// than it was, and the tries are forgotten.
+const CEILING_PROVEN: f64 = 1.1;
 /// What got through is counted over this long.
 const DELIVERED_WINDOW: Duration = Duration::from_secs(1);
 /// TCP is up to speed this long after data began to flow: some ten round
@@ -126,8 +136,6 @@ pub struct Caps {
 /// What the link proved to carry, for as long as it counts.
 struct Ceiling {
     kbps: f64,
-    /// Its rise, as a share a second.
-    rise: f64,
     /// Data had only just begun to flow (`STARTING`).
     guess: bool,
 }
@@ -177,6 +185,11 @@ pub struct Net {
     congested_since: Option<Instant>,
     pub congested: bool,
     ceiling: Option<Ceiling>,
+    /// How fast ceilings rise (a share a second), and what got through when
+    /// data last queued (0: it hasn't, or more has since). They outlast the
+    /// ceiling: one that has risen out of the way was a try too.
+    rise: f64,
+    failed: f64,
     /// The latest answer that spoke of a queue.
     queued_at: Option<Instant>,
     /// Since when there's been enough on the way to try the link.
@@ -210,6 +223,8 @@ impl Net {
             congested_since: None,
             congested: false,
             ceiling: None,
+            rise: CEILING_RISE,
+            failed: 0.0,
             queued_at: None,
             flowing: None,
             carried: 0.0,
@@ -323,10 +338,13 @@ impl Net {
         if !self.congested {
             self.bw_kbps = self.bw_kbps.max(self.carried);
         }
+        // More got through in the last second, all without a queue.
+        let clear = self.queued_at.is_some_and(|t| now.saturating_duration_since(t) > DELIVERED_WINDOW);
+        if clear && delivered > self.failed * CEILING_PROVEN {
+            (self.rise, self.failed) = (CEILING_RISE, 0.0);
+        }
         if let Some(c) = self.ceiling.as_mut().filter(|_| !self.congested) {
-            c.kbps *= 1.0 + c.rise * since.as_secs_f64().min(1.0);
-            // More got through in the last second, all without a queue.
-            let clear = self.queued_at.is_some_and(|t| now.saturating_duration_since(t) > DELIVERED_WINDOW);
+            c.kbps *= 1.0 + self.rise * since.as_secs_f64().min(1.0);
             let wrong = c.guess && clear && delivered > c.kbps;
             if wrong || c.kbps > self.bw_kbps {
                 self.ceiling = None;
@@ -362,9 +380,14 @@ impl Net {
                 if self.rates.is_empty() {
                     self.bw_kbps = delivered.clamp(1_000.0, self.bw_kbps.max(1_000.0));
                 }
-                let rise = self.ceiling.as_ref().map_or(CEILING_RISE, |c| (c.rise / 2.0).max(CEILING_SLOWEST));
+                if delivered < self.failed * CEILING_THERE {
+                    self.rise = CEILING_RISE;
+                } else if self.failed > 0.0 && self.ceiling.as_ref().is_none_or(|c| c.kbps >= self.failed) {
+                    self.rise = (self.rise / 2.0).max(CEILING_SLOWEST);
+                }
+                self.failed = self.carried;
                 let guess = now.saturating_duration_since(flowing) < STARTING;
-                self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), rise, guess });
+                self.ceiling = Some(Ceiling { kbps: (self.carried * CEILING_SHARE).max(1_000.0), guess });
             }
         } else if floor < limit / 4 {
             self.congested_since = None;
@@ -473,6 +496,7 @@ impl Net {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::picture::bitrate::Bitrate;
 
     /// A link that carries `kbps` and answers after `base`, with a video of
     /// `video_kbps` on it for 8 s at 60 frames a second. Every `late`th
@@ -695,5 +719,79 @@ mod tests {
         let net = net_after(20_000.0, 10, 30_000.0, 0);
         assert!(net.congested);
         assert!(net.bw_kbps < 25_000.0, "{} kbit/s", net.bw_kbps);
+    }
+
+    /// A game's video that uses what it's given, for `secs`, over a link that
+    /// carries `mbit(s)` after so many seconds, 40 ms there and back: what
+    /// its encoder was given each second (kbit/s), and for how many frames
+    /// data queued.
+    fn given(secs: u64, mbit: impl Fn(f64) -> f64) -> (Vec<u32>, u32) {
+        let mut net = Net::new(StreamConfig::default());
+        let (start, base) = (Instant::now(), Duration::from_millis(40));
+        let (mut free, mut acks) = (0f64, VecDeque::<(Instant, Instant, usize)>::new());
+        let (mut out, mut congested) = (Vec::new(), 0);
+        let mut encoder = Bitrate::new((net.budget_kbps() * 0.75) as u32, 60, None, start);
+        for i in 0..secs * 60 {
+            let now = i as f64 / 60.0;
+            let sent = start + Duration::from_secs_f64(now);
+            while let Some((at, s, bytes)) = acks.front().copied().filter(|a| a.0 <= sent) {
+                let on_the_way = acks.iter().map(|a| a.2).sum();
+                acks.pop_front();
+                net.on_ack(s, bytes, on_the_way, Duration::ZERO, at);
+            }
+            if let Some(n) = net.probe(sent, acks.iter().map(|a| a.2).sum()) {
+                net.on_pong(n, start + Duration::from_secs_f64(free.max(now)) + base);
+            }
+            congested += net.congested as u32;
+            if i % 60 == 0 {
+                out.push(encoder.kbps());
+            }
+            if acks.len() >= net.in_flight(true) as usize {
+                continue;
+            }
+            if let Some(kbps) = encoder.change((net.budget_kbps() * 0.75) as u32, false, net.congested, sent) {
+                encoder = Bitrate::new(kbps, 60, Some(&encoder), sent);
+            }
+            let bytes = encoder.kbps() as usize * 1000 / 60 / 8;
+            encoder.sent(bytes);
+            // In steps of a millisecond, for a link that changes meanwhile.
+            let (mut left, mut t) = (bytes as f64 * 8.0, free.max(now));
+            while left > 0.0 {
+                let step = (left / (mbit(t) * 1e6)).min(0.001);
+                left -= step * mbit(t) * 1e6;
+                t += step;
+            }
+            free = t;
+            acks.push_back((start + Duration::from_secs_f64(free) + base, sent, bytes));
+        }
+        (out, congested)
+    }
+
+    #[test]
+    fn a_bad_spell_is_forgotten_once_its_over() {
+        // 30 Mbit/s, but for 15 s it comes and goes, down to nearly nothing
+        // (as measured over a VPN). Every halt in it used to count as one
+        // more try at going faster that failed: a minute after, the video
+        // still had a tenth of the link.
+        let (given, _) = given(60, |s| match s {
+            s if !(10.0..25.0).contains(&s) => 30.0,
+            s if s % 2.5 < 0.5 => 0.3,
+            _ => 6.0,
+        });
+        println!("{given:?}");
+        assert!(given[24] < 6_000, "the spell is to be felt");
+        assert!(given[56] > 12_000, "{} kbit/s half a minute after", given[56]);
+    }
+
+    #[test]
+    fn a_link_that_stays_slow_isnt_tried_all_the_time() {
+        // (A try is a rise past what the link carries. The time between them
+        // grows to about a minute, `CEILING_SLOWEST`, and then stays.)
+        let (given, congested) = given(300, |s| if s < 10.0 { 30.0 } else { 5.0 });
+        let tries: Vec<usize> = (31..300).filter(|s| given[*s] > 5_000 && given[s - 1] <= 5_000).collect();
+        println!("congested for {congested} of 18000 frames, tried at {tries:?} s");
+        assert!(congested < 1800, "congested for {congested} of 18000 frames");
+        assert!(tries.len() <= 6, "tried at {tries:?} s");
+        assert!(tries.windows(3).all(|t| t[2] - t[1] + 5 >= t[1] - t[0]), "tried at {tries:?} s, not ever more rarely");
     }
 }

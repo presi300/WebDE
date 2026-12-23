@@ -174,7 +174,9 @@ s). While it isn't congested the estimate is never below what just got through, 
 answers unevenly isn't taken for a slow one, and up to 30 frames may be in flight, a half-second's
 worth on a train. Then fewer frames are in flight and they're planned smaller. What got through just
 before is remembered: for a while no more than 85 % of that is planned with, rising by 4 % a second,
-and half as fast each time the link chokes again. If data had flowed for less than 2 seconds, that's
+and half as fast each time the link chokes again at about the same rate. If it chokes with much less
+(under 70 %), it got slower, and the rise starts at 4 % again: so a bad spell, in which a link chokes
+many times in a few seconds, is left behind about half a minute after it ends. If data had flowed for less than 2 seconds, that's
 only a guess (TCP starts slowly, so data queues on a fast link too): it's dropped as soon as more
 gets through for a second without a queue.
 

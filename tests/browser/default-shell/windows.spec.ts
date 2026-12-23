@@ -274,8 +274,9 @@ test('a full-screen window smaller than the screen is in the middle, on black', 
   const middle = (box: { x: number; y: number; width: number; height: number } | null) => box && [box.x + box.width / 2, box.y + box.height / 2];
   const { width, height } = page.viewportSize()!;
   await expect.poll(async () => middle(await app.frame.locator('canvas').boundingBox())).toEqual([width / 2, height / 2]);
-  const size = (await app.frame.locator('canvas').boundingBox())!;
-  expect([size.width, size.height], 'at its own size').toEqual([400, 300]);
+  // (Waited for too: the window's opening animation may be a hair from its end.)
+  const size = (box: { width: number; height: number } | null) => box && [box.width, box.height];
+  await expect.poll(async () => size(await app.frame.locator('canvas').boundingBox()), { message: 'at its own size' }).toEqual([400, 300]);
   await expect(app.frame.locator('.content')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
 });
 
