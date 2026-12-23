@@ -60,6 +60,11 @@ only if the video uses what it has, or sends more than it should. If data queued
 meanwhile, little may have got through because the connection held it back: then it's lowered anyway,
 to about 85 % of what did get through. x264 changes it as it runs.
 
+A big game or video (over 1.6 MP) whose bitrate falls below 0.03 bits per pixel goes on at half its
+width and height until the bitrate is raised again (`softer` in `src/picture/bitrate.rs`): the full
+picture that comes with the fall is about a third as big, just when the connection has no room for
+it. Not with Motion at *Prefer sharpness*.
+
 ## Quality
 
 `stream.quality` says how much video may use, if the link has it:
@@ -93,13 +98,13 @@ smaller before they're encoded, and the page enlarges them, sharply if it's set 
 ## Motion
 
 Settings → Streaming; the default for every browser is under Advanced. Full-screen windows (games)
-aren't affected.
+aren't affected, but for the last row's last point.
 
 | Choice | What it does |
 |---|---|
 | Prefer smoothness | switches to video after two quick big changes, on 2× screens sends big windows (over about 1.6 MP) at half resolution while they move, and waits a little longer before sharpening |
 | Balanced | the default |
-| Prefer sharpness | uses video only for lasting motion (sooner where the connection can't keep up with still pictures), at a higher bitrate, and sharpens sooner |
+| Prefer sharpness | uses video only for lasting motion (sooner where the connection can't keep up with still pictures), at a higher bitrate, sharpens sooner, and never halves a game's size on a slow connection |
 
 ## Resolution
 

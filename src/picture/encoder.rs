@@ -10,7 +10,7 @@ use smithay::reexports::calloop::channel::Sender as LoopSender;
 use tungstenite::Message;
 
 use crate::config::VideoEncoder;
-use crate::picture::bitrate::{Bitrate, worth_it_free};
+use crate::picture::bitrate::{Bitrate, softer, worth_it_free};
 use crate::picture::frame::Shot;
 use crate::picture::pixels::{Image, unpremultiply};
 use crate::picture::video;
@@ -51,11 +51,11 @@ pub enum Work {
     /// Changed regions.
     Still(Vec<Region>),
     /// The whole window as a video frame (`half`: encoded at half the
-    /// width and height; the browser scales it up).
-    /// `congested`: data queues on the link.
+    /// width and height; the browser scales it up. `soften`: it may be while
+    /// the link is slow, see bitrate.rs). `congested`: data queues on it.
     /// `shape`: the window's see-through areas, if there's news (shape.rs).
     /// `hevc`: in HEVC if it can be, else H.264.
-    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, hevc: bool, render_node: String, time_ms: i64, half: bool, congested: bool },
+    Video { img: Picture, shape: Option<Vec<Region>>, key: bool, kbps: u32, fps: u32, encoder: VideoEncoder, hevc: bool, render_node: String, time_ms: i64, half: bool, soften: bool, congested: bool },
 }
 
 /// A frame to be encoded as video.
@@ -224,7 +224,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                 })
                 .collect(),
-            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, congested } => {
+            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, soften, congested } => {
                 let (w, h) = img.size();
                 // A new size needs a new encoder (and so a keyframe). So
                 // does a new bitrate, unless the encoder can change it.
@@ -239,14 +239,15 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     _ => None,
                 };
                 let kbps = changed.unwrap_or(kbps);
-                let (ow, oh) = if half { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
+                let soft = soften && bitrate.as_ref().is_some_and(|b| if changed.is_some() { softer(b.kbps(), kbps, w, h, fps) } else { b.soft });
+                let (ow, oh) = if half || soft { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
                 // A new codec too (only the GPU encodes HEVC: x264 stays).
                 let hevc = hevc && !HEVC_BROKEN.load(Ordering::Relaxed);
                 let other_codec = |e: &video::Encoder| e.hevc != hevc && (e.kind == video::Kind::Vaapi || !hevc);
                 let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some();
                 if reopen {
-                    bitrate = Some(Bitrate::new(kbps, fps, bitrate.as_ref(), t0));
+                    bitrate = Some(Bitrate::new(kbps, fps, bitrate.as_ref(), t0).with_softness(soft));
                     enc = None;
                     for &kind in video::candidates(encoder) {
                         if broken(kind).load(Ordering::Relaxed) {

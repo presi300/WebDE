@@ -8,6 +8,11 @@
 //! less than it may use looks no better with more, and doesn't fill the link
 //! any less for being allowed less. (Unless data queues: then it's the link
 //! that holds it back, however little gets through.)
+//!
+//! When it falls far, the picture gets softer too (`softer`): the keyframe
+//! comes just when the link has no room for one, and at half the width and
+//! height it's about a third as big. The next rise needs a keyframe anyway,
+//! and makes it sharp again.
 
 use std::time::{Duration, Instant};
 
@@ -33,6 +38,12 @@ const THROUGH: f64 = 0.85;
 /// Raised only if the video takes at least this share of what it may.
 const USED: f64 = 0.7;
 
+/// Only big videos are softened: a small one has a small keyframe...
+const SOFT_PIXELS: u32 = 1600 * 1000;
+/// ...and only below so many bits a pixel (10 Mbit/s at 2940x1846): with
+/// more, a game still looks good at full size, and half of it doesn't.
+const SOFT_BPP: f64 = 0.03;
+
 /// The estimate has been well off the bitrate.
 struct Off {
     higher: bool,
@@ -55,11 +66,20 @@ pub struct Bitrate {
     since: Instant,
     raise_after: Duration,
     off: Option<Off>,
+    /// Its picture has half the width and height, until it's raised.
+    pub soft: bool,
 }
 
 /// Is `want` far enough from `now` for a change that costs nothing?
 pub fn worth_it_free(now: u32, want: u32) -> bool {
     !(LOWER_FREE..HIGHER_FREE).contains(&(want as f64 / now.max(1) as f64))
+}
+
+/// Is a video of this size to go on at half its width and height, now that
+/// its bitrate changes from `before` to `kbps`?
+pub fn softer(before: u32, kbps: u32, w: u32, h: u32, fps: u32) -> bool {
+    let bpp = kbps as f64 * 1000.0 / (w as f64 * h as f64 * fps.max(1) as f64);
+    kbps < before && w * h > SOFT_PIXELS && bpp < SOFT_BPP
 }
 
 impl Bitrate {
@@ -70,7 +90,15 @@ impl Bitrate {
             Some(b) if kbps == b.kbps => b.raise_after,
             _ => RAISE_AFTER,
         };
-        Bitrate { kbps, fps, since: now, raise_after, off: None }
+        Bitrate { kbps, fps, since: now, raise_after, off: None, soft: false }
+    }
+
+    pub fn with_softness(self, soft: bool) -> Bitrate {
+        Bitrate { soft, ..self }
+    }
+
+    pub fn kbps(&self) -> u32 {
+        self.kbps
     }
 
     /// The next frame is to have `want` kbit/s: the bitrate to start the
@@ -103,7 +131,8 @@ impl Bitrate {
         let needs = kbit / off.frames.max(1) as f64 * self.fps as f64;
         let kbps = off.kbps;
         let change = if higher {
-            (needs >= self.kbps as f64 * USED).then_some(kbps)
+            // (A soft one may need little because it's soft.)
+            (self.soft || needs >= self.kbps as f64 * USED).then_some(kbps)
         } else if off.queued && needs > kbps as f64 {
             Some(kbps.min(want.max((through * THROUGH) as u32)))
         } else {
@@ -197,6 +226,25 @@ mod tests {
         let swings = |t: f64| if t % 20.0 < 10.0 { 10_000 } else { 4000 };
         assert_eq!(run(10_000, 80, 1.0, swings), [(12, 4000)], "a link that swings: the lower");
         assert_eq!(run(10_000, 60, 1.0, |t| if (10.0..20.0).contains(&t) { 4000 } else { 10_000 }), [(12, 4000), (40, 10_000)]);
+    }
+
+    #[test]
+    fn softer_when_a_big_video_falls_low() {
+        assert!(softer(15_000, 8000, 2940, 1846, 60));
+        assert!(!softer(8000, 15_000, 2940, 1846, 60), "it's raised");
+        assert!(!softer(25_000, 15_000, 2940, 1846, 60), "still plenty");
+        assert!(!softer(4000, 2000, 1280, 720, 60), "a small one");
+    }
+
+    #[test]
+    fn a_soft_one_is_raised_even_if_it_needs_little() {
+        let t0 = Instant::now();
+        let mut b = Bitrate::new(5000, 60, None, t0).with_softness(true);
+        let raised = (1..600).find_map(|n| {
+            b.sent(1000);
+            b.change(12_000, false, false, t0 + Duration::from_secs_f64(n as f64 / 60.0))
+        });
+        assert_eq!(raised, Some(12_000));
     }
 
     #[test]

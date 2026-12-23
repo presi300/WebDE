@@ -5,6 +5,7 @@
 use serde_json::json;
 use tungstenite::Message;
 
+use crate::config::Prefer;
 use crate::picture::encoder::{Codec, Region, hardware_video};
 use crate::picture::gpu::Gpu;
 use crate::picture::net::Net;
@@ -294,6 +295,7 @@ fn pump_once(state: &mut State) {
                     render_node: render_node.clone(),
                     time_ms: start.elapsed().as_millis() as i64,
                     half: !fullscreen && WinStream::half_video(&net.prefs, iw, ih, scale),
+                    soften: game && net.prefs.prefer != Prefer::Sharpness,
                     congested: net.congested,
                 }
             };
