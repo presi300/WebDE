@@ -7,7 +7,7 @@
 //! lock; from then on the browser sends raw mouse deltas, which become
 //! relative-pointer events. If the browser refuses (no recent click) or the
 //! user leaves pointer lock (Esc), the constraint is deactivated and stays
-//! off until the next click in that window.
+//! off until the next click or key press in that window.
 //!
 //! Confinement is accepted but not enforced: the browser can't confine the
 //! real cursor to a region.
@@ -33,7 +33,8 @@ pub struct PointerExtra {
     pub loc: Point<f64, Logical>,
     /// Surface whose lock the browser is (asked to be) holding.
     pub locked: Option<WlSurface>,
-    /// Don't re-activate this surface's constraint until the next click.
+    /// Don't re-activate this surface's constraint until the next click or
+    /// key press.
     pub suppressed: Option<WlSurface>,
     /// Buttons the browser has pressed and not yet released. The browser
     /// can lose a release (pointer lock ending mid-click, focus moving to
@@ -155,10 +156,24 @@ impl State {
         !ordinary || self.focused == Some(w.id)
     }
 
-    /// A click: the user may want the pointer captured again.
+    /// A click (or a key): the user may want the pointer captured again.
     pub fn pointer_clicked(&mut self) {
         if self.pointer.suppressed.take().is_some() {
             self.update_pointer_constraint();
+        }
+    }
+
+    /// A key pressed in a window that lost the pointer: whoever plays on wants
+    /// it back. (Not Esc, which browsers let go of it with, nor a modifier,
+    /// which may be the start of a shortcut.)
+    pub fn key_pressed(&mut self, code: u32) {
+        const NOT_PLAYING: &[u32] = &[1, 29, 97, 42, 54, 56, 100, 125, 126, 58];
+        if NOT_PLAYING.contains(&code) {
+            return;
+        }
+        let Some(s) = &self.pointer.suppressed else { return };
+        if self.focused.is_some() && self.win_for_surface(s) == self.focused {
+            self.pointer_clicked();
         }
     }
 

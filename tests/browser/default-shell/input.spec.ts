@@ -79,6 +79,22 @@ test.describe('a game that fills the screen and holds the mouse', () => {
     expect(await front(desktop)).toEqual({ title: 'protocols named', keyboard: true });
   });
 
+  test('gets the mouse back with a key, once the browser let go of it', async ({ desktop }) => {
+    const { page } = desktop;
+    const game = await startGame(desktop);
+    await game.giveMouse();
+    const holding = () => page.evaluate(holdsTheMouse);
+    // (What Esc does in a browser. Chromium takes the key itself, so Playwright's wouldn't.)
+    await page.evaluate(() => document.exitPointerLock());
+    await expect.poll(holding).toBe(false);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift');
+    await page.waitForTimeout(500);
+    expect(await holding(), 'not with these').toBe(false);
+    await page.keyboard.press('w');
+    await expect.poll(holding).toBe(true);
+  });
+
   test('all windows show over it, with the mouse free to pick one', async ({ desktop }) => {
     const { page } = desktop;
     const game = await startGame(desktop);

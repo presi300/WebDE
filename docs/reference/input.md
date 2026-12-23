@@ -48,10 +48,12 @@ tablet itself (browsers don't report them).
 
 When an app (typically a game) locks the pointer, the page requests the browser's Pointer Lock and
 sends raw movement as relative-pointer events (unaccelerated where the browser supports it).
-Browsers only grant this right after a click, always release it on Esc, and may show a banner. Only
+Browsers only grant this right after a click or a key press, always release it on Esc, and may show
+a banner. Only
 the window in front can hold the mouse: it's let go when another window comes forward or the shell
 opens something (all windows, the launcher, a dialog). When refused or released, the lock is paused
-until the next click in the window. Confinement isn't enforced (the browser can't confine the real
+until the next click or key press in the window (Esc and modifiers don't count; Chromium refuses for
+about a second after Esc). Confinement isn't enforced (the browser can't confine the real
 cursor).
 
 ## Clipboard

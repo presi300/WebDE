@@ -176,8 +176,7 @@ export abstract class Pointer extends Moving {
       if (w.kind === 'layer' && w.keyboard !== 'none') this.setKeyLayer(w.id);
       else if (w.kind !== 'layer' && w.kind !== 'popup') this.keyLayer = null;
       // A click is the gesture the browser wanted: capture now.
-      const locking = this.softLock && this.lockWin === w && !this.lockPending;
-      if (locking) this.pointerLock(w);
+      const locking = this.recapture(w);
       // Implicit grab, like Wayland: the window keeps getting motion while
       // a button is held, even outside its bounds.
       // (The browser refuses that while it captures the mouse, or is about
@@ -288,8 +287,8 @@ export abstract class Pointer extends Moving {
   //
   // An app (usually a game) locked the pointer. Browsers only grant pointer
   // lock shortly after a user gesture, and Esc always releases it; either
-  // way the host is told, and the app gets the pointer back on its next
-  // click.
+  // way the host is told, and the app gets the pointer back on the next
+  // click or key press in its window.
 
   /** End a touchpad scroll: apps wait for this to snap back content
    * scrolled past its end, and to let go of the widget being scrolled. */
@@ -315,7 +314,7 @@ export abstract class Pointer extends Moving {
   }
 
   /** Let go of a mouse an app holds, as the user moves on to something
-   * else: the app gets it back on the next click in its window. */
+   * else: the app gets it back on the next click or key press in its window. */
   freeMouse() {
     if (!this.lockWin) return;
     clearTimeout(this.unlockTimer);
@@ -341,6 +340,13 @@ export abstract class Pointer extends Moving {
       return;
     }
     this.pointerLock(w);
+  }
+
+  /** Ask the browser for the mouse again, if it refused it to this window. */
+  protected recapture(w: Win | null) {
+    if (!w || !this.softLock || this.lockWin !== w || this.lockPending) return false;
+    this.pointerLock(w);
+    return true;
   }
 
   protected async pointerLock(w: Win | null) {
@@ -372,9 +378,10 @@ export abstract class Pointer extends Moving {
         // camera doesn't jump when it re-centres. Clicking the window
         // tries again.
         if (this.lockWin === w) {
+          const said = this.softLock;
           this.softLock = true;
           this.lockError = `${e?.name || 'Error'}: ${e?.message || e}`;
-          toasts.show('Click the window to capture the mouse.');
+          if (!said) toasts.show('Click the window to capture the mouse.');
         }
       }
     } finally {

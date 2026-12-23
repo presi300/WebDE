@@ -533,6 +533,9 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
         In::PenAway => state.pen_away(),
         In::Key { code, pressed } => {
             state.user_activity();
+            if pressed {
+                state.key_pressed(code);
+            }
             let kb = state.seat.get_keyboard().unwrap();
             let st = if pressed { KeyState::Pressed } else { KeyState::Released };
             // xkb keycodes are evdev codes + 8.

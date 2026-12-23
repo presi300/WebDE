@@ -126,6 +126,9 @@ export abstract class Keyboard extends Pointer {
     if (e.repeat || this.pressedKeys.has(code)) return; // clients do their own repeat
     this.pressedKeys.add(code);
     this.send({ t: 'key', code, pressed: true });
+    // The browser refused the mouse before: a key press lets it ask again, as a click does. (Esc
+    // doesn't, and a modifier may be the start of a shortcut.)
+    if (phys !== EVDEV.Escape && !MODIFIERS.has(phys)) this.recapture(this.keyTarget);
   }
 
   /** Send a translated shortcut (macShortcut) as taps. */

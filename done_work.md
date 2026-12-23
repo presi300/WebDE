@@ -48,6 +48,7 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Chromium on Linux takes video decoded on the GPU for BT.601 whatever it's marked as, so its colours were up to 20 (of 255) off, next to parts that are exact. The video is BT.601 now, and marked so (src/picture/video.rs, `MATRIX`); Firefox and decoding on the CPU show it right too.*
     - *The test browser draws without a GPU and shows neither: unit tests check that nothing is clipped and that the video is marked as what it is.*
 23. VS Code didn't come back with a restored session (reported 2026-12-19). *Fixed 2026-12-19, two causes.* Electron writes its title over its command line, so all of it was saved as the name of one program, which failed to start: such an app is now started as its desktop file says. And a shutdown stops the apps and the session at once, so the layout saved on the way out lacked the apps already gone (VS Code), and had a Flatpak's path from inside its sandbox (Fluxer): the layout saved last (every 10 s) is now kept. *Tried with VS Code 1.150: saved as `code`, and kept through a stop.*
+22. X11 apps: a key pressed right after switching to an X11 window could get lost when the machine was busy (it showed as a test failing now and then, on GitHub too). *Fixed 2026-12-23: the X server hears of the focus and of keys over two connections and could read the key first; WebDE now waits until the focus has moved. With 12 of the test at once: 21 of 120 failed before, none of 60 after.*
 
 ## Phases
 
@@ -354,4 +355,5 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Files copied on the device can be pasted into apps: uploaded to the drop folder, then pasted. The keys are let go of meanwhile, so a big upload doesn't get in the way of typing.*
     - *Apps come to the front with a token: after a click on a notification or tray item, and when started from the launcher while they're running already (those that open only once weren't let through before).*
     - *Found and fixed on the way: pictures copied in X11 apps reached nothing else (a bug in Smithay, vendor/README.md 9); text copied in an office suite was pasted as a picture of it; each copy in an app was an error on a page over HTTP; activation tokens were never forgotten; unused styles.*
+    - *A game gets the mouse back after Esc with the next key press, not only with a click.*
     - *Tests have a drop folder of their own, and dropping files is tested.*
