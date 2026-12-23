@@ -65,7 +65,8 @@ pub fn plan(names: &[String]) -> (Vec<String>, Vec<String>) {
     (forward, block)
 }
 
-/// The standard session bus configuration (which ours includes).
+/// The standard session bus configuration: the one that came with the `dbus-daemon` we run.
+/// `--session` isn't enough: Nix's looks in /etc/dbus-1, which other distributions don't have.
 fn session_conf() -> Option<PathBuf> {
     let exe = std::env::var_os("PATH")
         .and_then(|p| std::env::split_paths(&p).map(|d| d.join("dbus-daemon")).find(|p| p.is_file()))
@@ -84,7 +85,10 @@ impl Bus {
         let address = format!("unix:path={}", path.display());
         let mut cmd = Command::new("dbus-daemon");
         let mut extra = Vec::new();
-        match session_conf().filter(|_| !block.is_empty()) {
+        match session_conf() {
+            Some(standard) if block.is_empty() => {
+                cmd.arg(format!("--config-file={}", standard.display()));
+            }
             Some(standard) => {
                 let services = dir.join(format!("{id}.services"));
                 let conf = dir.join(format!("{id}.bus.conf"));
