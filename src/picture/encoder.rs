@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use smithay::backend::allocator::dmabuf::Dmabuf;
+use smithay::backend::allocator::{Buffer, Modifier};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 use tungstenite::Message;
 
@@ -85,14 +87,13 @@ impl Picture {
                 e.encode_rows(i.px(), i.w, i.h, i.w as usize * 4, i.flipped, time_ms, key)
             }
             Picture::Gpu(s) => {
-                if e.kind.about().takes_gpu_frames && !s.wait(DRAW_TIMEOUT) {
+                if !from_gpu(e.kind) {
+                    return Err(format!("{:?} takes no frames from the GPU; they're fetched for it", e.kind));
+                }
+                if !s.wait(DRAW_TIMEOUT) {
                     return Err("the GPU didn't finish drawing".into());
                 }
-                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| {
-                    if e.kind.about().takes_gpu_frames {
-                        crate::picture::gpu::target_refused(&s.buf);
-                    }
-                })
+                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| refused(e.kind, &s.buf))
             }
         }
     }
@@ -115,6 +116,9 @@ pub struct Done {
     /// The encoder couldn't take the frame from the GPU: it's to be sent
     /// again, read back this time.
     pub gpu_failed: bool,
+    /// Whether the window's video encoder takes frames from the GPU, if it
+    /// has one: not always the one other windows get (`only_here`).
+    pub from_gpu: Option<bool>,
     /// How long encoding took.
     pub took: Duration,
 }
@@ -126,6 +130,23 @@ static HEVC_BROKEN: [AtomicBool; video::Kind::ALL.len()] = [const { AtomicBool::
 
 /// Those that have opened, for H.264 and for HEVC.
 static WORKED: [[AtomicBool; 2]; video::Kind::ALL.len()] = [const { [const { AtomicBool::new(false) }; 2] }; video::Kind::ALL.len()];
+
+/// Those that take frames from the GPU, but not the ones drawn here.
+static NOT_FROM_GPU: [AtomicBool; video::Kind::ALL.len()] = [const { AtomicBool::new(false) }; video::Kind::ALL.len()];
+
+fn from_gpu(kind: video::Kind) -> bool {
+    kind.about().takes_gpu_frames && !NOT_FROM_GPU[kind as usize].load(Ordering::Relaxed)
+}
+
+/// It couldn't take this one: windows are drawn in plain rows next, and if it
+/// doesn't take those either, fetched for it.
+fn refused(kind: video::Kind, buf: &Dmabuf) {
+    if buf.format().modifier != Modifier::Linear {
+        crate::picture::gpu::target_refused(buf);
+    } else if !NOT_FROM_GPU[kind as usize].swap(true, Ordering::Relaxed) {
+        tracing::warn!("video: {kind:?} can't take windows from the GPU directly; they're fetched for it");
+    }
+}
 
 /// A size every encoder takes: one that doesn't open at it never will.
 const USUAL_SIZE: (u32, u32) = (1280, 720);
@@ -147,27 +168,27 @@ fn makes_hevc(k: video::Kind) -> bool {
 
 /// What the encoder that will be used can do (the first that works, as far
 /// as is known). None: there's none.
-fn expected(choice: VideoEncoder) -> Option<&'static video::About> {
+fn expected(choice: VideoEncoder) -> Option<video::Kind> {
     first_working(video::candidates(choice), |k| broken(k).load(Ordering::Relaxed))
 }
 
-fn first_working(kinds: &[video::Kind], broken: impl Fn(video::Kind) -> bool) -> Option<&'static video::About> {
-    kinds.iter().find(|&&k| !broken(k)).map(|k| k.about())
+fn first_working(kinds: &[video::Kind], broken: impl Fn(video::Kind) -> bool) -> Option<video::Kind> {
+    kinds.iter().copied().find(|&k| !broken(k))
 }
 
 /// Whether video is encoded by the GPU.
 pub fn hardware_video(choice: VideoEncoder) -> bool {
-    expected(choice).is_some_and(|a| a.hardware)
+    expected(choice).is_some_and(|k| k.about().hardware)
 }
 
 /// Whether video can be HEVC.
 pub fn hevc_video(choice: VideoEncoder) -> bool {
-    expected(choice).is_some_and(|a| a.hevc.is_some())
+    expected(choice).is_some_and(|k| k.about().hevc.is_some())
 }
 
 /// Whether the encoder takes frames that are on the GPU.
 pub fn video_from_gpu(choice: VideoEncoder) -> bool {
-    expected(choice).is_some_and(|a| a.takes_gpu_frames)
+    expected(choice).is_some_and(from_gpu)
 }
 
 /// Frame message (one per region of a frame):
@@ -258,7 +279,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
         for m in job.pre {
             let _ = job.out.send(m);
         }
-        let (mut video_failed, mut gpu_failed) = (false, false);
+        let (mut video_failed, mut gpu_failed, mut takes) = (false, false, None);
         let t0 = Instant::now();
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
@@ -321,9 +342,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                                 break;
                             }
                             Err(e) => {
-                                // (Where frames come straight from the GPU, they'd go on
-                                // coming that way, and none but this one takes them.)
-                                if !kind.about().takes_gpu_frames && only_here(kind, false, &render_node) {
+                                if only_here(kind, false, &render_node) {
                                     tracing::info!("window {}: {kind:?} can't encode it at {ew}x{eh} ({e}); another encoder does", job.id);
                                     continue;
                                 }
@@ -335,7 +354,9 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     key = true;
                 }
                 let codec = if enc.as_ref().is_some_and(|e| e.hevc) { Codec::Hevc } else { Codec::H264 };
-                match enc.as_mut().map(|e| img.encode(e, time_ms, key)) {
+                let encoded = enc.as_mut().map(|e| img.encode(e, time_ms, key));
+                takes = enc.as_ref().map(|e| from_gpu(e.kind));
+                match encoded {
                     Some(Ok((au, is_key))) => {
                         if let Some(b) = &mut bitrate {
                             b.sent(au.len());
@@ -387,7 +408,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
             }
             let _ = job.out.send(Message::Binary(m.into()));
         }
-        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, took: t0.elapsed(), sent: Instant::now() }).is_err() {
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, from_gpu: takes, took: t0.elapsed(), sent: Instant::now() }).is_err() {
             return;
         }
     }
@@ -401,9 +422,9 @@ mod tests {
     #[test]
     fn what_video_can_be_goes_by_the_first_encoder_that_works() {
         let auto = video::candidates(VideoEncoder::Auto);
-        let gpu = first_working(auto, |_| false).unwrap();
+        let gpu = first_working(auto, |_| false).unwrap().about();
         assert!(gpu.hardware && gpu.hevc.is_some() && gpu.takes_gpu_frames);
-        let cpu = first_working(auto, |k| k.about().hardware).unwrap();
+        let cpu = first_working(auto, |k| k.about().hardware).unwrap().about();
         assert!(!cpu.hardware && cpu.hevc.is_none() && !cpu.takes_gpu_frames);
         assert!(first_working(auto, |_| true).is_none());
         assert!(first_working(video::candidates(VideoEncoder::Vaapi), |k| k == Kind::Vaapi).is_none(), "the one asked for, or none");

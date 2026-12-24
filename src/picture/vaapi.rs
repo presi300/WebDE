@@ -12,7 +12,7 @@ use ffmpeg_sys_next as ff;
 use smithay::backend::allocator::Buffer;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 
-use super::video::{About, Backend, MATRIX_FILTER, Options, Setup, check};
+use super::video::{About, Backend, MATRIX_FILTER, Options, Setup, check, inode};
 
 pub const ABOUT: About = About {
     h264: c"h264_vaapi",
@@ -84,15 +84,6 @@ impl Drop for Vaapi {
             ff::av_buffer_unref(&mut self.frames);
             ff::av_buffer_unref(&mut self.device);
         }
-    }
-}
-
-/// Tells the same dmabuf from another.
-fn inode(fd: i32) -> Option<u64> {
-    // SAFETY: fstat fills in a plain struct.
-    unsafe {
-        let mut s: libc::stat = std::mem::zeroed();
-        (libc::fstat(fd, &mut s) == 0).then_some(s.st_ino)
     }
 }
 
@@ -183,7 +174,7 @@ impl Import {
                     // Planes of one buffer are one object, however many file
                     // descriptors it has: drivers refuse it otherwise.
                     let inode = inode(fd);
-                    let known = desc.objects[..desc.nb_objects as usize].iter().position(|o| self::inode(o.fd) == inode);
+                    let known = desc.objects[..desc.nb_objects as usize].iter().position(|o| super::video::inode(o.fd) == inode);
                     let object = known.unwrap_or_else(|| {
                         let o = desc.nb_objects as usize;
                         desc.objects[o].fd = fd;

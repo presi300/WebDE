@@ -19,4 +19,5 @@ pub mod surfaces;
 pub mod vaapi;
 pub mod video;
 pub mod vulkan;
+pub mod vulkan_frames;
 pub mod x264;

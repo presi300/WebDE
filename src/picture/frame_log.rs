@@ -19,6 +19,7 @@ pub struct FrameLog {
     pub(super) bytes: usize,
     pub(super) composed: u32,
     pub(super) drawn: u32,
+    pub(super) fetched: u32,
     pub(super) compose: Duration,
     pub(super) encode: Duration,
     pub(super) waits: Waits,
@@ -106,6 +107,11 @@ impl FrameLog {
         self.composed(took);
     }
 
+    /// One composed by the GPU is fetched for an encoder that needs it in memory.
+    pub fn fetched(&mut self) {
+        self.fetched += 1;
+    }
+
     pub(super) fn encoded(&mut self, d: &Done) {
         self.encoded += 1;
         self.encode += d.took;
@@ -157,6 +163,7 @@ impl FrameLog {
             reads: l.reads,
             compose: each(l.compose, l.composed),
             by_gpu: l.drawn,
+            fetched: l.fetched,
             encode: each(l.encode, l.encoded),
             gap: w.gap,
             encoder: w.encoder,
@@ -185,6 +192,8 @@ pub struct Second {
     pub reads: u32,
     pub compose: Duration,
     pub by_gpu: u32,
+    /// Those of `by_gpu` that went through memory to the encoder.
+    pub fetched: u32,
     pub encode: Duration,
     /// The longest time between two frames sent.
     pub gap: Duration,
@@ -209,7 +218,7 @@ impl std::fmt::Display for Second {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         write!(
             f,
-            "in {:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode; longest gap {:.0} ms; waited {:.0} ms for the encoder, {:.0} for the browser, the app {:.0} to draw on; slowest answer {:.0} ms ({:.0} in the browser)",
+            "in {:.1} s: {} frames drawn, {} sent ({}), {:.1} Mbit/s; each took {:.1} ms to take, {:.1} to read from the GPU ({} read), {:.1} to compose ({} by the GPU), {:.1} to encode ({} fetched for it); longest gap {:.0} ms; waited {:.0} ms for the encoder, {:.0} for the browser, the app {:.0} to draw on; slowest answer {:.0} ms ({:.0} in the browser)",
             self.secs,
             self.drawn,
             self.sent,
@@ -221,6 +230,7 @@ impl std::fmt::Display for Second {
             ms(self.compose),
             self.by_gpu,
             ms(self.encode),
+            self.fetched,
             ms(self.gap),
             ms(self.encoder),
             ms(self.browser),

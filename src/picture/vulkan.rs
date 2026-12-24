@@ -1,6 +1,6 @@
 //! Video encoded by the GPU through Vulkan Video: the same on every GPU whose
 //! driver has it, so also on NVIDIA's (untested there), which has no VAAPI
-//! encoding. For now it takes pixels in memory only.
+//! encoding. From pixels in memory, or frames on the GPU (vulkan_frames.rs).
 
 // (As in video.rs.)
 #![allow(clippy::unnecessary_cast)]
@@ -9,14 +9,16 @@ use std::ffi::CString;
 use std::ptr;
 
 use ffmpeg_sys_next as ff;
+use smithay::backend::allocator::dmabuf::Dmabuf;
 
 use super::video::{About, Backend, Options, Setup, check};
+use super::vulkan_frames::Converter;
 
 pub const ABOUT: About = About {
     h264: c"h264_vulkan",
     hevc: Some(c"hevc_vulkan"),
     hardware: true,
-    takes_gpu_frames: false,
+    takes_gpu_frames: true,
     changes_kbps: false,
     pixels: ff::AVPixelFormat::AV_PIX_FMT_NV12,
     set_up,
@@ -30,10 +32,12 @@ const KEY_EVERY: i32 = u16::MAX as i32;
 struct Vulkan {
     device: *mut ff::AVBufferRef,
     frames: *mut ff::AVBufferRef,
+    /// For frames already on the GPU (opened with the first one).
+    converter: Option<Converter>,
 }
 
 fn set_up(s: &Setup, c: &mut ff::AVCodecContext, opts: &mut Options) -> Result<Box<dyn Backend>, String> {
-    let mut v = Vulkan { device: ptr::null_mut(), frames: ptr::null_mut() };
+    let mut v = Vulkan { device: ptr::null_mut(), frames: ptr::null_mut(), converter: None };
     let node = CString::new(s.render_node).map_err(|e| e.to_string())?;
     // SAFETY: standard FFmpeg setup; every allocation is checked and freed in
     // Drop (also on the error paths, since `v` owns them).
@@ -73,10 +77,27 @@ impl Backend for Vulkan {
         // SAFETY: the caller's promise.
         unsafe { super::video::upload(self.frames, pixels) }
     }
+
+    fn gpu_frame(&mut self, buf: &Dmabuf, size: (u32, u32)) -> Result<*mut ff::AVFrame, String> {
+        // SAFETY: the device is this encoder's alone and outlives the converter;
+        // the frame is freed if it isn't returned.
+        unsafe {
+            if self.converter.is_none() {
+                self.converter = Some(Converter::new(self.device, size)?);
+            }
+            let mut hw = ff::av_frame_alloc();
+            let r = check(ff::av_hwframe_get_buffer(self.frames, hw, 0), "GPU surface").and_then(|()| self.converter.as_ref().unwrap().convert(buf, hw));
+            if r.is_err() {
+                ff::av_frame_free(&mut hw);
+            }
+            r.map(|()| hw)
+        }
+    }
 }
 
 impl Drop for Vulkan {
     fn drop(&mut self) {
+        self.converter = None;
         // SAFETY: each pointer is either null or owned by us.
         unsafe {
             ff::av_buffer_unref(&mut self.frames);

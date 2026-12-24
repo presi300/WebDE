@@ -9,7 +9,7 @@
 //! Without the `embedded-shell` feature nothing is built or embedded: the
 //! server then serves a shell from `shell_dir`.
 //!
-//! Also collects the licences of the libraries in the program (build/licences.rs).
+//! Also compiles the shader for Vulkan's video encoder, and collects the licences of the libraries in the program (build/licences.rs).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -79,7 +79,26 @@ fn utc(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rest / 3600, rest % 3600 / 60)
 }
 
+/// The colour conversion for Vulkan's video encoder (src/picture/nv12.wgsl), as
+/// Vulkan takes it.
+fn shader() {
+    let path = "src/picture/nv12.wgsl";
+    let source = std::fs::read_to_string(path).unwrap();
+    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{path}: {}", e.emit_to_string(&source)));
+    let capabilities = naga::valid::Capabilities::IMMEDIATES;
+    let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities).validate(&module).unwrap_or_else(|e| panic!("{path}: {e:?}"));
+    let words = naga::back::spv::write_vec(&module, &info, &Default::default(), None).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_ne_bytes()).collect();
+    std::fs::write(Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("nv12.spv"), bytes).unwrap();
+}
+
 fn main() {
+    shader();
+    // FFmpeg's Vulkan device says how its queues were made from 9.0 on.
+    println!("cargo:rustc-check-cfg=cfg(ffmpeg_queue_flags)");
+    if std::env::var_os("DEP_FFMPEG_FFMPEG_9_0").is_some_and(|v| v == "true") {
+        println!("cargo:rustc-cfg=ffmpeg_queue_flags");
+    }
     // Identifies this build: which commit, and when it was built (sessions
     // outlive upgrades; the client points out sessions still running an
     // older build, and the page and `--version` say which this is).

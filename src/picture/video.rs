@@ -138,6 +138,15 @@ pub(super) unsafe fn upload(frames: *mut ff::AVBufferRef, pixels: *mut ff::AVFra
     }
 }
 
+/// Tells the same dmabuf from another.
+pub(super) fn inode(fd: i32) -> Option<u64> {
+    // SAFETY: fstat fills in a plain struct.
+    unsafe {
+        let mut s: libc::stat = std::mem::zeroed();
+        (libc::fstat(fd, &mut s) == 0).then_some(s.st_ino)
+    }
+}
+
 /// Options for FFmpeg.
 pub struct Options(*mut ff::AVDictionary);
 

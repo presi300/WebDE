@@ -10,7 +10,7 @@ use smithay::reexports::calloop::{Interest, Mode, PostAction};
 use tungstenite::Message;
 
 use crate::config::Prefer;
-use crate::picture::encoder::{Codec, Region, hardware_video, video_from_gpu};
+use crate::picture::encoder::{Codec, Region, hardware_video};
 use crate::picture::gpu::{Fetch, Gpu};
 use crate::picture::net::Net;
 use crate::picture::{frame, pixels, surfaces};
@@ -308,9 +308,10 @@ fn pump_once(state: &mut State) {
             match changed {
                 Composed::Gpu(shot) => {
                     let Some(mut shot) = shot else { continue };
-                    if !video_from_gpu(net.prefs.video)
+                    if !w.stream.takes_gpu_frames(net)
                         && let Some((fetch, done, pixels)) = state.gpu.as_mut().and_then(|g| g.fetch(&shot.buf)) {
                         shot.pixels = Some(pixels);
+                        w.stream.log.fetched();
                         fetches.push((id, fetch, done));
                     }
                     w.stream.drawn(shot.share, net, now);

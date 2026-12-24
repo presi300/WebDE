@@ -40,7 +40,7 @@ why it isn't HEVC.
 
 ## On the GPU
 
-With VAAPI, the frames of a busy window never reach the CPU. The GPU draws the window, scales it,
+With VAAPI or Vulkan, the frames of a busy window never reach the CPU. The GPU draws the window, scales it,
 converts its colours and encodes it. That needs a window that has its contents in GPU buffers and is
 solid but for its edges, as its app describes it (shadows, round corners: only those are read back,
 to notice when they change). A surface on top that's solid counts too: Wine's games on Wayland
@@ -53,8 +53,10 @@ settle. `--check-damage` also compares each frame the GPU draws with what the CP
 session's log (at `debug`) says how many of a window's frames were read back and how many the GPU
 composed.
 
-Vulkan and x264 take their frames from memory. The GPU draws those windows too, and copies them there
-while the session goes on; the encoder's own thread waits for them and converts the colours.
+x264 takes its frames from memory. The GPU draws those windows too, and copies them there while the
+session goes on; the encoder's own thread waits for them and converts the colours. So it goes for a
+window whose size the GPU can't encode, and for a GPU whose encoder doesn't take the buffers windows
+are drawn into. The log's `fetched for it` counts these frames.
 
 FFmpeg gives the GPU's encoders another bitrate only with a full picture (a keyframe), which for a
 big, detailed window can be a second's worth of data. So the bitrate follows the connection only when

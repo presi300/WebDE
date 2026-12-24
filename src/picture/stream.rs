@@ -145,6 +145,8 @@ pub struct WinStream {
     history: VecDeque<(Instant, f32)>,
     pub video: bool,
     video_failed: bool,
+    /// Its encoder's `Done::from_gpu`.
+    encoder_takes_gpu: bool,
     /// When the window last left video mode: a window that was busy a
     /// moment ago goes straight back to video on its next big change.
     video_left: Option<Instant>,
@@ -189,6 +191,7 @@ impl Default for WinStream {
             history: VecDeque::new(),
             video: false,
             video_failed: false,
+            encoder_takes_gpu: true,
             video_left: None,
             need_key: true,
             shape: Shape::default(),
@@ -372,6 +375,9 @@ impl WinStream {
         if self.video && d.bytes > 0 && self.quiet < QUIET_FRAMES {
             self.quiet = if d.bytes < TINY { self.quiet + 1 } else { 0 };
         }
+        if let Some(takes) = d.from_gpu {
+            self.encoder_takes_gpu = takes;
+        }
         if d.video_failed {
             self.video_failed = true;
             self.video = false;
@@ -532,8 +538,13 @@ impl WinStream {
             && !(self.is_quiet() && self.incomparable)
             && !self.shape.stale
             && self.video_ok(net)
-            && (video_from_gpu(net.prefs.video) || crate::picture::gpu::fetching_works())
+            && (self.takes_gpu_frames(net) || crate::picture::gpu::fetching_works())
             && crate::picture::gpu::targets_work()
+    }
+
+    /// Does its encoder take frames that are on the GPU? Else they're fetched.
+    pub fn takes_gpu_frames(&self, net: &Net) -> bool {
+        self.encoder_takes_gpu && video_from_gpu(net.prefs.video)
     }
 
     fn video_ok(&self, net: &Net) -> bool {

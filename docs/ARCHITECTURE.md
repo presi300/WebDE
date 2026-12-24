@@ -120,10 +120,11 @@ device shows the desktop as it was.
    for small or translucent changes, JPEG when bandwidth is short, H.264 or HEVC (`src/picture/video.rs`,
    VAAPI, Vulkan or x264) for windows that keep changing. The job goes to the window's encoder
    thread (`src/picture/encoder.rs`), so the event loop moves on. For a window drawn on the GPU, that thread waits
-   for the drawing to finish, and with VAAPI the GPU converts the colours (FFmpeg's `scale_vaapi`)
-   and encodes. Other encoders take pixels: the GPU copies the drawn window to memory
-   (`Gpu::fetch`), and the encoder's thread reads it there (`Fetched`). If the encoder can't take our buffers, plain ones (linear) are tried, then
-   windows are read back for it as before.
+   for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`, or our shader
+   for Vulkan, `vulkan_frames.rs`) and encodes. x264 takes pixels: the GPU copies the drawn window to
+   memory (`Gpu::fetch`), and the encoder's thread reads it there (`Fetched`). The same goes for one
+   window whose size the GPU doesn't encode, and for a GPU's encoder that takes our buffers neither
+   as they are nor in plain rows (linear).
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.
 5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame
@@ -347,6 +348,7 @@ In `src/picture/`:
 | `video.rs` | H.264 and HEVC through FFmpeg: what all encoders share, and how to add one |
 | `vaapi.rs` | the GPU's encoder on AMD and Intel, also for frames that are already on the GPU |
 | `vulkan.rs` | the GPU's encoder through Vulkan Video, where there's no VAAPI (NVIDIA) |
+| `vulkan_frames.rs`, `nv12.wgsl` | frames already on the GPU for it: taken into Vulkan, their colours converted by a shader (compiled by `build.rs`) |
 | `x264.rs` | the encoder on the CPU |
 
 ### Sound

@@ -204,6 +204,8 @@ def test_video_through_vulkan(gpu, new_webde):
     log = session.log()
     assert f"window {huge}: Vulkan can't encode it" in log
     assert f"window {huge}: X264 H.264 encoder" in log
+    fetched = re.findall(rf"window {huge}: in .*\((\d+) fetched for it\)", log)
+    assert fetched and int(fetched[-1]) > 0, "its frames come through memory"
     assert page.codecs[huge][-1] == H264
     since = len(log)
     again = open_cube(page, (640, 360), mode=2)
@@ -231,8 +233,8 @@ def test_without_vaapi_video_goes_through_vulkan(gpu, new_webde):
 @pytest.mark.parametrize("video", ["vaapi", "vulkan", "x264"])
 def test_video_shows_the_window_upright(gpu, new_webde, video):
     """What the browser decodes: the window's upper half is dark and its lower
-    half bright. Drawn on the GPU for every encoder, and never waited for:
-    those that take no frames there get them from memory."""
+    half bright, in the colour it has. Drawn on the GPU for every encoder, and
+    never waited for: those that take no frames there get them from memory."""
     webde = new_webde(gpu=True, WEBDE_VIDEO=video, WEBDE_LOG="debug")
     webde.set_up()
     session = webde.new_session()
@@ -247,11 +249,18 @@ def test_video_shows_the_window_upright(gpu, new_webde, video):
     by_gpu = re.findall(r"\((\d+) by the GPU\)", log)
     assert by_gpu and int(by_gpu[-1]) >= 20, f"frames drawn by the GPU: {by_gpu}"
 
+    fetched = int(re.findall(r"\((\d+) fetched for it\)", log)[-1])
+    assert (fetched > 0) == (video == "x264"), f"through memory only for x264: {fetched} frames"
+
     if not shutil.which("ffmpeg"):
         pytest.skip("no ffmpeg to decode it with")
     stream = b"".join(data for codec, _, data in page.pieces[app.id] if codec == H264)
-    decoded = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", "-", "-f", "rawvideo", "-pix_fmt", "gray", "-"], input=stream, stdout=subprocess.PIPE, check=True).stdout
+    decoded = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", "-", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"], input=stream, stdout=subprocess.PIPE, check=True).stdout
     w, h = page.sizes[app.id]
-    frame = decoded[-w * h:]
+    frame = decoded[-w * h * 3 // 2:]
     above, below = (frame[w * (h * at // 4) + w // 2] for at in (1, 3))
     assert below > 200 and above < below - 30, f"brightness above {above}, below {below}"
+    # (Above: below it's too bright for the colour to fit.)
+    middle = (w // 2) * (h // 8) + w // 4
+    colour = tuple(frame[w * h + plane * (w * h // 4) + middle] for plane in (0, 1))
+    assert all(abs(got - want) <= 3 for got, want in zip(colour, (75, 182))), f"its colour (U, V): {colour}"
