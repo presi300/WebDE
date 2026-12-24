@@ -25,7 +25,7 @@ export const SOUND: readonly { value: Sound; label: string; description: string;
   { value: 'uncompressed', label: 'Uncompressed', description: 'About 1,500 kbit/s while sound is playing.', icon: AudioWaveform },
 ];
 const VIDEO: readonly { value: VideoEncoder; label: string }[] = [
-  { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'Hardware' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
+  { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'VAAPI' }, { value: 'vulkan', label: 'Vulkan' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
 ];
 const PREFER: readonly { value: Prefer; label: string }[] = [
   { value: 'smoothness', label: 'Smoothness' }, { value: 'balanced', label: 'Balanced' }, { value: 'sharpness', label: 'Sharpness' },
@@ -210,7 +210,7 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.video', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Video encoder',
-    description: 'What compresses games and videos on the server. Hardware uses the GPU (VAAPI) and is required for HEVC.', words: 'h264 encoder hardware vaapi gpu x264 games',
+    description: 'What compresses games and videos on the server. VAAPI and Vulkan use the GPU, which HEVC requires.', words: 'h264 encoder hardware vaapi vulkan gpu cpu x264 nvidia amd intel games',
     choices: VIDEO.map((x) => x.label), Control: segmented('video', VIDEO),
   },
   {
@@ -265,7 +265,7 @@ export const streaming: SettingDef[] = [
     words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0, 'kbit/s'),
   },
   {
-    id: 'stream.video', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 vaapi x264',
+    id: 'stream.video', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 hardware vaapi vulkan x264',
     ...serverSelect('stream.video', pairs(VIDEO), 'auto'),
   },
   {

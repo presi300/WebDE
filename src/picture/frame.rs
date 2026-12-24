@@ -2,7 +2,7 @@
 //! into an image, or on the GPU (gpu.rs) when it's sent as video from there.
 
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -13,7 +13,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes, SurfaceData, with_states};
 
-use crate::picture::gpu::{Gpu, Layer, Readback};
+use crate::picture::gpu::{Fetched, Gpu, Layer, Readback};
 use crate::picture::net::Net;
 use crate::picture::shape::{Needs, Shape};
 use crate::picture::stream::WinStream;
@@ -298,6 +298,8 @@ pub struct Shot {
     pub see_through: bool,
     /// Readable once the GPU has drawn it.
     pub done: Option<OwnedFd>,
+    /// For an encoder that takes none from the GPU: its pixels come here.
+    pub pixels: Option<mpsc::Receiver<Fetched>>,
 }
 
 impl Shot {
@@ -410,7 +412,7 @@ fn solid_parts(states: &SurfaceData, scale: f64, at: R) -> Vec<R> {
         .collect()
 }
 
-/// Draw a window on the GPU, to be encoded from there. Only for a window
+/// Draw a window on the GPU, to be encoded from there (or fetched: gpu.rs). Only for a window
 /// that's solid apart from its edges, with something in a GPU buffer;
 /// `None` if it can't be done: then `compose_window`. Returns the root's logical size and, unless nothing
 /// changed, the picture. `stream` is told what did, and what it wants
@@ -539,7 +541,7 @@ pub fn draw_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, stream: &m
     if !news {
         return Some((logical, None));
     }
-    Some((logical, Some(Shot { buf, w, h, share, see_through, done })))
+    Some((logical, Some(Shot { buf, w, h, share, see_through, done, pixels: None })))
 }
 
 /// Debug aid (WEBDE_CHECK_DAMAGE=true): compare what the GPU drew with what

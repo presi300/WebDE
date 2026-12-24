@@ -307,10 +307,10 @@ def moving(c, gpu, two):
                 pass
 
 
-def covered(c):
+def covered(c, below=None):
     W, H = 1280, 900
-    w = Window(c, "protocols covered", W, H)
-    pictures = [Nv12(c, W, H, y, 80, 180).id for y in (60, 120, 180)]
+    w = Window(c, f"protocols {WHAT}", W, H)
+    pictures = [Nv12(c, W, H, y, 80, 180, below).id for y in (60, 120, 180)]
     surface = make(c, w.compositor, 0)
     sub = make(c, c.bind("wl_subcompositor"), 1, surface, w.surface)
     c.send(sub, 5)  # its changes show without the window's
@@ -638,6 +638,8 @@ try:
         moving(client, gpu=WHAT == "moving-gpu", two=WHAT == "moving-two")
     elif WHAT == "covered":
         covered(client)
+    elif WHAT == "covered-halves":
+        covered(client, below=235)  # always brighter than above
     elif WHAT == "windows":
         windows(client)
     elif WHAT == "tab":

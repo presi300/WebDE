@@ -509,11 +509,13 @@ impl Stream {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoEncoder {
-    /// The GPU if it can, otherwise the CPU.
+    /// The GPU if it can (VAAPI, or else Vulkan), otherwise the CPU.
     #[default]
     Auto,
-    /// The GPU, using VAAPI. Required for HEVC.
+    /// The GPU, using VAAPI.
     Vaapi,
+    /// The GPU, using Vulkan Video.
+    Vulkan,
     /// The CPU, using x264.
     X264,
     /// Never send video, only pictures.

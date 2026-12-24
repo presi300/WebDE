@@ -205,7 +205,9 @@ impl Device {
         if self.kind != Kind::Kiosk || self.failures < 3 {
             return 0;
         }
-        self.failed_at + (1u64 << (self.failures - 3).min(8)).min(300)
+        // (And one more: `failed_at` is the second it was in, which may be
+        // all but over.)
+        self.failed_at + (1u64 << (self.failures - 3).min(8)) + 1
     }
 }
 
@@ -813,10 +815,15 @@ mod tests {
         let t = new_link(&d, "", Kind::Kiosk).unwrap();
         let (_, k) = a.redeem(&t, None, true, "", 2).unwrap();
         assert_eq!(k.state(&changed, now()), State::Locked);
-        for _ in 0..4 {
+        for wait in [0, 0, 1, 2, 4] {
             a.unlock_failed(&k.id);
+            let k = a.get(&k.id).unwrap();
+            if wait == 0 {
+                assert_eq!(k.retry_at(), 0);
+            } else {
+                assert!(k.retry_at() > k.failed_at + wait, "all of it, even if the second was nearly over");
+            }
         }
-        assert!(a.get(&k.id).unwrap().retry_at() > now());
         // Ticket logins don't lock.
         let tk = Device { kind: Kind::Ticket, ..Default::default() };
         assert_eq!(tk.state(&none, now()), State::Ok);

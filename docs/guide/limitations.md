@@ -38,14 +38,18 @@ available on the server itself. Only make it available on a network you trust, s
 
 ## GPUs
 
-- **Without NixOS:** `nix run` only provides drivers for AMD and Intel. See [Without
-  NixOS](install.md#without-nixos).
-- **Without VAAPI encoding**, which is usually the case with NVIDIA, every frame is copied from the
-  GPU to the processor and put together there before it's encoded. Games run, but a 4K window uses
-  more processor time than it should.
-- **Tested hardware:** WebDE has only been tested on AMD. Intel should work the same way.
-- **NVIDIA:** explicit sync hasn't been tested with NVIDIA's driver. Copying frames uses GBM and
-  EGL, which recent NVIDIA drivers support.
+- **Without NixOS:** `nix run` only provides drivers for AMD and Intel. See
+  [Without NixOS](install.md#without-nixos).
+- **Without video encoding on the GPU,** every frame is copied to memory, and the processor converts
+  its colours and encodes it. Games run, but a 4K window uses a lot of processor time.
+- **Tested hardware:** video encoding on the GPU has only been tested on AMD. Intel should work the
+  same way.
+- **NVIDIA** hasn't been tested. The GPU should encode video through Vulkan Video, which requires a
+  recent driver. Otherwise, the processor encodes it. To see which one is used, start WebDE with
+  `--log-level debug` and look in the session's log for `Vulkan H.264 encoder`, or for `Vulkan encoder
+  unavailable` and the reason. [Reports](logs.md#bug-reports) are welcome, whether it works or not.
+- **Explicit sync** hasn't been tested with NVIDIA's driver either. Copying frames uses GBM and EGL,
+  which recent NVIDIA drivers support.
 
 ## Sound
 

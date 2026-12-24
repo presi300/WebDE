@@ -151,7 +151,7 @@ For details, see [Streaming](../reference/streaming.md).
 |---|---|---|
 | `stream.quality`<br>`--quality auto\|best\|high\|balanced\|low`<br>`WEBDE_QUALITY` | `auto` | The picture [quality](../reference/streaming.md#quality). The older value `lossless` means `best`. |
 | `stream.games_quality`<br>`--games-quality same\|auto\|best\|high\|balanced\|low`<br>`WEBDE_GAMES_QUALITY` | `same` | The quality of games, videos and full-screen windows. |
-| `stream.video`<br>`--video auto\|vaapi\|x264\|off`<br>`WEBDE_VIDEO` | `auto` | The video encoder: hardware (`vaapi`), software (`x264`) or none. |
+| `stream.video`<br>`--video auto\|vaapi\|vulkan\|x264\|off`<br>`WEBDE_VIDEO` | `auto` | The video encoder: the GPU (`vaapi` or `vulkan`), the processor (`x264`) or none. `auto` uses the first of these that works. |
 | `stream.codec`<br>`--codec auto\|h264\|hevc`<br>`WEBDE_CODEC` | `auto` | The video codec. `auto` uses HEVC for games, videos and full-screen windows, and H.264 for the rest. `hevc` uses HEVC for every window. If the GPU can't encode HEVC or the browser can't decode it, H.264 is used. See [HEVC or H.264](../reference/streaming.md#hevc-or-h264). |
 | `stream.max_fps`<br>`--max-fps N`<br>`WEBDE_MAX_FPS` | `60` | The maximum frame rate. |
 | `stream.max_kbps`<br>`--max-kbps N`<br>`WEBDE_MAX_KBPS` | `0` | The bandwidth limit in kbit/s. Set to 0 for no limit. |

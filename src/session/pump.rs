@@ -2,12 +2,16 @@
 //! (picture/frame.rs) and handed to their encoder (picture/stream.rs), and
 //! apps are told when to draw on. Also what happens once a frame is encoded.
 
+use std::os::fd::OwnedFd;
+
 use serde_json::json;
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{Interest, Mode, PostAction};
 use tungstenite::Message;
 
 use crate::config::Prefer;
 use crate::picture::encoder::{Codec, Region, hardware_video};
-use crate::picture::gpu::Gpu;
+use crate::picture::gpu::{Fetch, Gpu};
 use crate::picture::net::Net;
 use crate::picture::{frame, pixels, surfaces};
 use crate::picture::frame_log::WaitsFor;
@@ -83,6 +87,8 @@ fn pump_once(state: &mut State) {
     let now = std::time::Instant::now();
     let render_node = state.gpu.as_ref().map(|g| g.path.to_string_lossy().into_owned()).unwrap_or_else(|| "/dev/dri/renderD128".into());
     let ids: Vec<u32> = state.windows.iter().map(|w| w.id).collect();
+    // Windows the GPU is copying to memory for their encoders.
+    let mut fetches = Vec::new();
     // Earliest frame slot a waiting window needs.
     let mut wake: Option<std::time::Instant> = None;
     for id in ids {
@@ -301,7 +307,13 @@ fn pump_once(state: &mut State) {
             };
             match changed {
                 Composed::Gpu(shot) => {
-                    let Some(shot) = shot else { continue };
+                    let Some(mut shot) = shot else { continue };
+                    if !w.stream.takes_gpu_frames(net)
+                        && let Some((fetch, done, pixels)) = state.gpu.as_mut().and_then(|g| g.fetch(&shot.buf)) {
+                        shot.pixels = Some(pixels);
+                        w.stream.log.fetched();
+                        fetches.push((id, fetch, done));
+                    }
                     w.stream.drawn(shot.share, net, now);
                     let size = (shot.w, shot.h);
                     if !shot.see_through {
@@ -403,8 +415,36 @@ fn pump_once(state: &mut State) {
             state.content_taken(&root, Some(shown));
         }
     }
+    for (id, fetch, done) in fetches {
+        deliver_when_done(state, id, fetch, done);
+    }
     if let Some(t) = wake {
         state.pump_at(t);
+    }
+}
+
+/// Hand a window's pixels to its encoder once the GPU has copied them.
+fn deliver_when_done(state: &mut State, id: u32, fetch: Fetch, done: Option<OwnedFd>) {
+    let deliver = move |state: &mut State| {
+        let t0 = std::time::Instant::now();
+        let Some(gpu) = state.gpu.as_mut() else { return };
+        fetch.deliver(gpu);
+        if let Some(w) = state.win_mut(id) {
+            w.stream.log.read(t0.elapsed());
+        }
+    };
+    // (Without a file descriptor to wait for, it waits for the GPU itself.)
+    let Some(done) = done else { return deliver(state) };
+    let mut deliver = Some(deliver);
+    let listening = state.loop_handle.insert_source(Generic::new(done, Interest::READ, Mode::OneShot), move |_, _, state| {
+        if let Some(deliver) = deliver.take() {
+            deliver(state);
+        }
+        Ok(PostAction::Remove)
+    });
+    if let Err(e) = listening {
+        // The encoder gets nothing, and the window is drawn by us again.
+        tracing::warn!("can't wait for the GPU: {e}");
     }
 }
 

@@ -1,20 +1,29 @@
 #![allow(dead_code)]
-// Video encoder speed (H.264 and HEVC on VAAPI, H.264 on x264) on synthetic frames:
+// Video encoder speed (each encoder, H.264 and HEVC) on synthetic frames:
 //   cargo run --release --example video_bench [-- WIDTH HEIGHT]
 #[path = "../src/config.rs"] mod config;
-#[path = "../src/picture/video.rs"] mod video;
+#[path = "../src/picture"]
+mod picture {
+    pub mod vaapi;
+    pub mod video;
+    pub mod vulkan;
+    pub mod vulkan_frames;
+    pub mod x264;
+}
 /// What config.rs needs from logging.rs (all of it would pull in the rest
 /// of WebDE).
 mod logging {
     pub const LEVELS: &[&str] = &["error", "warn", "info", "debug", "trace"];
 }
+use picture::video;
 use std::time::Instant;
 
 fn main() {
     video::init_logging();
     let args: Vec<u32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let (w, h) = if args.len() == 2 { (args[0], args[1]) } else { (1921, 1080) }; // odd width on purpose
-    for (kind, hevc) in [(video::Kind::Vaapi, false), (video::Kind::Vaapi, true), (video::Kind::X264, false)] {
+    let all = video::Kind::ALL.into_iter().flat_map(|k| [(k, false), (k, true)]);
+    for (kind, hevc) in all.filter(|(k, hevc)| !hevc || k.about().hevc.is_some()) {
         let t = Instant::now();
         let mut enc = match video::Encoder::new(kind, hevc, (w, h), (w, h), 60, 8000, "/dev/dri/renderD128") {
             Ok(e) => e, Err(e) => { println!("{kind:?} hevc {hevc}: {e}"); continue }

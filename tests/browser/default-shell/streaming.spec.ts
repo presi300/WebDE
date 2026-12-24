@@ -35,6 +35,15 @@ test('the video codec is kept and told to the session; a browser that can’t de
   await expect.poll(() => page.evaluate(() => (webde.manager.active as any).net?.prefs?.codec)).toBe('h264');
 });
 
+test('the video encoder is kept and told to the session', async ({ desktop: { page, settings } }) => {
+  await settings.unfold('Motion and video');
+  const encoder = settings.setting('stream.own.video');
+  await expect(encoder.getByRole('tab')).toHaveText(['Automatic', 'VAAPI', 'Vulkan', 'Software', 'Off']);
+  await encoder.getByRole('tab', { name: 'Vulkan' }).click();
+  await expect.poll(() => page.evaluate(kept)).toMatchObject({ video: 'vulkan' });
+  await expect.poll(() => page.evaluate(() => (webde.manager.active as any).net?.prefs?.video)).toBe('vulkan');
+});
+
 test('what slows the session down shows where it’s looked for', async ({ desktop }) => {
   const { page, settings } = desktop;
   const line = settings.window.locator('.set-now');

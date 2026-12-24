@@ -17,8 +17,8 @@ the quality is Best.
 
 Busy windows (games, video, animations, scrolling: three large changes within 0.4 s) switch to H.264
 video, and a window that was video in the last 30 s goes straight back on its next big change. Video
-is hardware-encoded with VAAPI where available, otherwise with x264, and decoded by the browser's
-WebCodecs.
+is encoded by the GPU where it can be, with VAAPI (AMD, Intel) or else Vulkan Video, otherwise with
+x264, and decoded by the browser's WebCodecs.
 
 What holds still in such a window is sharpened to lossless while the rest moves on: the text next to
 a playing video is sharp. A window returns to lossless updates when it calms down.
@@ -40,18 +40,23 @@ why it isn't HEVC.
 
 ## On the GPU
 
-With VAAPI, the frames of a busy window never reach the CPU. The GPU draws the window, scales it,
+With VAAPI or Vulkan, the frames of a busy window never reach the CPU. The GPU draws the window, scales it,
 converts its colours and encodes it. That needs a window that has its contents in GPU buffers and is
 solid but for its edges, as its app describes it (shadows, round corners: only those are read back,
 to notice when they change). A surface on top that's solid counts too: Wine's games on Wayland
 (`PROTON_ENABLE_WAYLAND=1`) cover an otherwise empty window with one. Others (shared memory,
-windows see-through all over, x264) are composited on the CPU first. A hardware-decoded video goes from the decoder to the encoder this way,
+windows see-through all over) are composited on the CPU first. A hardware-decoded video goes from the decoder to the encoder this way,
 with the colours the player describes (`color-representation`: BT.601, BT.709 or BT.2020, limited or
 full range; undescribed ones count as BT.709 from 720 lines up, as BT.601 below). After 30 frames
 with nothing new in them, an app that keeps redrawing is compared pixel by pixel, so its window can
 settle. `--check-damage` also compares each frame the GPU draws with what the CPU would. The
 session's log (at `debug`) says how many of a window's frames were read back and how many the GPU
 composed.
+
+x264 takes its frames from memory. The GPU draws those windows too, and copies them there while the
+session goes on; the encoder's own thread waits for them and converts the colours. So it goes for a
+window whose size the GPU can't encode, and for a GPU whose encoder doesn't take the buffers windows
+are drawn into. The log's `fetched for it` counts these frames.
 
 FFmpeg gives the GPU's encoders another bitrate only with a full picture (a keyframe), which for a
 big, detailed window can be a second's worth of data. So the bitrate follows the connection only when

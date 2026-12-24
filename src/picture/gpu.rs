@@ -7,18 +7,22 @@
 //! unavailable and clients fall back to wl_shm.
 //!
 //! Windows sent as video aren't read back: they're drawn into GPU buffers of
-//! ours (`Targets`), which the video encoder takes as they are.
+//! ours (`Targets`), which the video encoder takes as they are, or which are
+//! copied to memory for it while the session goes on (`Fetch`).
 
 use std::fs::OpenOptions;
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::allocator::{Allocator, Buffer, Modifier};
 use smithay::backend::drm::DrmNode;
+use smithay::backend::egl::fence::EGLFence;
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesMapping, GlesRenderer, GlesTarget, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi};
 use smithay::backend::allocator::dmabuf::AsDmabuf;
@@ -53,6 +57,21 @@ pub fn target_refused(buf: &Dmabuf) {
     }
 }
 
+/// Set once a drawn window couldn't be fetched (`Gpu::fetch`).
+static NO_FETCHING: AtomicBool = AtomicBool::new(false);
+
+/// One never came: windows are drawn by us for such encoders from now on.
+pub fn fetch_failed() {
+    if !NO_FETCHING.swap(true, Ordering::Relaxed) {
+        tracing::warn!("windows drawn on the GPU can't be fetched for the video encoder; they're drawn on the CPU for it");
+    }
+}
+
+/// Can drawn windows be fetched for an encoder that takes none from the GPU?
+pub fn fetching_works() -> bool {
+    !NO_FETCHING.load(Ordering::Relaxed)
+}
+
 /// One with the encoder, one waiting for it, one being drawn, the last one to
 /// compare that with, and one over.
 const MAX_TARGETS: usize = 5;
@@ -72,6 +91,56 @@ pub struct Targets {
 pub struct Readback {
     pub r: R,
     mapping: GlesMapping,
+}
+
+/// A drawn window on its way to memory, for an encoder that takes pixels only.
+/// The GPU copies it while the session goes on; the encoder's thread waits.
+pub struct Fetch {
+    all: Readback,
+    to: mpsc::Sender<Fetched>,
+}
+
+impl Fetch {
+    /// Hand it over. Waits for the GPU, unless it's done by now.
+    pub fn deliver(self, gpu: &mut Gpu) {
+        let (w, h) = (self.all.r.w as usize, self.all.r.h as usize);
+        let mapped = gpu.renderer.map_texture(&self.all.mapping).map(|d| (d.as_ptr(), d.len()));
+        match (mapped, gpu.rows_flipped) {
+            (Ok((px, len)), Some(flipped)) if len >= w * h * 4 => {
+                let _ = self.to.send(Fetched { w: w as u32, h: h as u32, flipped, px, len, _mapping: self.all.mapping, _of: gpu.fetched.clone() });
+            }
+            // (The encoder notices, and the window is drawn by us.)
+            _ => fetch_failed(),
+        }
+    }
+}
+
+/// A window in memory the GPU has copied it to. Reading it there is for the
+/// encoder's thread: copying it once more held the main loop up for 7 ms a
+/// frame at 1440p, longer than the GPU takes.
+pub struct Fetched {
+    pub w: u32,
+    pub h: u32,
+    /// Its first row is the lowest.
+    pub flipped: bool,
+    px: *const u8,
+    len: usize,
+    /// Keeps `px` mapped: the renderer unmaps it only once this is dropped.
+    _mapping: GlesMapping,
+    _of: Arc<()>,
+}
+
+// SAFETY: `px` is memory of this process, whichever thread reads it, and
+// nobody writes to it any more (the GPU is done: mapping it waited for that).
+// Dropping the mapping only sends the renderer a message.
+unsafe impl Send for Fetched {}
+
+impl Fetched {
+    /// R, G, B, A, without gaps between the rows.
+    pub fn px(&self) -> &[u8] {
+        // SAFETY: mapped as long as `_mapping` lives, with this length.
+        unsafe { std::slice::from_raw_parts(self.px, self.len) }
+    }
 }
 
 /// Video has no transparency: this takes the colours as they are without
@@ -150,8 +219,24 @@ pub struct Gpu {
     straight: Option<GlesTexProgram>,
     /// `DIFFERENCE`, likewise.
     difference: Option<GlesTexProgram>,
+    /// Each `Fetched` has one of these: they're read from this GPU's memory.
+    fetched: Arc<()>,
     // Keep the EGL display (and thus the GBM device) alive.
     _display: EGLDisplay,
+}
+
+/// The end of a session waits this long for encoders still at a frame. (One
+/// that takes longer hangs in its driver, and reads nothing any more.)
+const LAST_FRAMES: Duration = Duration::from_secs(5);
+
+impl Drop for Gpu {
+    /// What was fetched is gone with the renderer: not while it's being read.
+    fn drop(&mut self) {
+        let t0 = Instant::now();
+        while Arc::strong_count(&self.fetched) > 1 && t0.elapsed() < LAST_FRAMES {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
 }
 
 impl Gpu {
@@ -204,7 +289,7 @@ impl Gpu {
         let straight = renderer.compile_custom_texture_shader(STRAIGHT, &[]).map_err(|e| tracing::warn!("windows with see-through parts are drawn on the CPU: {e}")).ok();
         let uniforms = [UniformName::new("before", UniformType::_1i), UniformName::new("size", UniformType::_2f), UniformName::new("flipped", UniformType::_1f)];
         let difference = renderer.compile_custom_texture_shader(DIFFERENCE, &uniforms).map_err(|e| tracing::warn!("frames can't be compared on the GPU: {e}")).ok();
-        Ok(Gpu { straight, difference, renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, _display: display })
+        Ok(Gpu { straight, difference, renderer, node, drm, path: path.to_path_buf(), scratch: None, rows_flipped: None, allocator, layouts, fetched: Arc::new(()), _display: display })
     }
 
     /// A buffer of `size` that nobody uses. None: the encoder is behind, or
@@ -242,7 +327,8 @@ impl Gpu {
         let parts = if self.rows_flipped.is_some() { parts } else { &[] };
         let flipped = self.rows_flipped.unwrap_or_default();
         let mut target = target.clone();
-        let mut fb = self.renderer.bind(&mut target).map_err(|e| tracing::warn!("bind: {e}")).ok()?;
+        let whole = target.clone();
+        let mut fb = self.renderer.bind(&mut target).map_err(|e| cant_draw_into(&whole, e)).ok()?;
         let phys = Size::<i32, Physical>::from((size.w, size.h));
         let mut draw = || {
             let mut frame = self.renderer.render(&mut fb, phys, Transform::Normal)?;
@@ -279,15 +365,42 @@ impl Gpu {
         let layer = |w, h| Layer { tex: blended.clone(), src, dst: R::new(0, 0, w, h), alpha: 1.0, opaque: true };
         // (An odd size: the repeated column and row are from one that fills it.)
         let layers = if (full.w, full.h) == (w, h) { vec![layer(w, h)] } else { vec![layer(full.w, full.h), layer(w, h)] };
+        let whole = target.clone();
         let mut target = target.clone();
         let mut draw = || {
-            let mut fb = self.renderer.bind(&mut target)?;
+            let mut fb = self.renderer.bind(&mut target).inspect_err(|_| target_refused(&whole))?;
             let mut frame = self.renderer.render(&mut fb, (full.w, full.h).into(), Transform::Normal)?;
             draw_layers(&mut frame, &layers, Some(&program))?;
             frame.finish()
         };
         let done = draw().map_err(|e| tracing::warn!("drawing a window: {e}")).ok()?;
         Some((done, parts))
+    }
+
+    /// Start copying a drawn target to memory. Doesn't wait for the GPU: it's
+    /// to be delivered once the file descriptor is readable (none: at once),
+    /// and comes out at the receiver.
+    pub fn fetch(&mut self, target: &Dmabuf) -> Option<(Fetch, Option<OwnedFd>, mpsc::Receiver<Fetched>)> {
+        let started = self.start_fetch(target).map_err(|e| {
+            tracing::warn!("fetching a window: {e}");
+            fetch_failed();
+        });
+        let (all, done) = started.ok()?;
+        let (to, pixels) = mpsc::channel();
+        Some((Fetch { all, to }, done, pixels))
+    }
+
+    fn start_fetch(&mut self, target: &Dmabuf) -> Result<(Readback, Option<OwnedFd>), Box<dyn std::error::Error>> {
+        let flipped = self.rows_flipped.ok_or("its rows' order isn't known")?;
+        let size = target.size();
+        let mut target = target.clone();
+        let fb = self.renderer.bind(&mut target)?;
+        let all = read_parts(&mut self.renderer, &fb, size.h, flipped, &[R::new(0, 0, size.w, size.h)])?.pop().ok_or("nothing was read")?;
+        drop(fb);
+        let fence = EGLFence::create(self.renderer.egl_context().display());
+        // SAFETY: only sends off what was asked for (the fence with it).
+        self.renderer.with_context(|gl| unsafe { gl.Flush() })?;
+        Ok((all, fence.ok().and_then(|f| f.export().ok())))
     }
 
     /// Which tiles (lossy.rs) of two targets differ, row by row from the top.
@@ -366,7 +479,7 @@ impl Gpu {
         if (img.w, img.h) != (size.w as u32, size.h as u32) {
             return None;
         }
-        let t0 = std::time::Instant::now();
+        let t0 = Instant::now();
         // Until we know the row order, read everything.
         let r = if self.rows_flipped.is_none() { R::new(0, 0, size.w, size.h) } else { r };
         let Ok(tex) = self.renderer.import_dmabuf(dmabuf, None).map_err(|e| tracing::warn!("dmabuf import: {e}")) else {
@@ -436,6 +549,12 @@ impl Gpu {
         tracing::trace!("gpu read {r:?}: draw+readback {t1:?}, map {t2:?}, total {:?}", t0.elapsed());
         Some(changed)
     }
+}
+
+/// The GPU doesn't draw into a target of this layout: another is tried.
+fn cant_draw_into(target: &Dmabuf, e: GlesError) {
+    tracing::warn!("bind: {e}");
+    target_refused(target);
 }
 
 /// Have `parts` of what was drawn, `h` rows high, read back.

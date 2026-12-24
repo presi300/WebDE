@@ -15,6 +15,7 @@ default = ["embedded-shell"]
 embedded-shell = []
 
 [dependencies]
+ash = { version = "0.38", default-features = false, features = ["std"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 ffmpeg-sys-next = { version = "9", default-features = false, features = ["avcodec", "avfilter", "swscale"] }
 libc = "0.2"
@@ -43,6 +44,8 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 # Smithay 0.7.0 with fixes of ours, described in vendor/README.md.
 # (build/licences.rs reads what cargo says is linked in.)
 [build-dependencies]
+# Compiles the shader for Vulkan (build.rs).
+naga = { version = "31", default-features = false, features = ["wgsl-in", "spv-out"] }
 serde_json = "1.0.154"
 
 [patch.crates-io]
