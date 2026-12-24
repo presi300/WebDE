@@ -77,7 +77,7 @@ impl Agent {
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // What it starts itself mustn't open on this machine's own screen:
         // for windows it has WebDE's sessions.
-        for var in crate::session::launch::ENV_REMOVE.iter().chain(&["WAYLAND_DISPLAY"]) {
+        for var in crate::session::launch::env_remove().into_iter().chain(["WAYLAND_DISPLAY"]) {
             cmd.env_remove(var);
         }
         // Its own process session: Ctrl+C in the server's terminal isn't

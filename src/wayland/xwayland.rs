@@ -73,7 +73,8 @@ fn start_on(state: &mut State, display: Option<u32>) {
     let spawned = XWayland::spawn(
         &dh,
         display,
-        std::iter::empty::<(String, String)>(),
+        // (It gets nothing else of our environment.)
+        crate::drivers::vars(),
         true,
         Stdio::null(),
         Stdio::inherit(),

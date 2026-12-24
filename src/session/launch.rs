@@ -48,10 +48,15 @@ pub fn app_env(state: &State) -> Vec<(String, String)> {
 /// apps: started from VS Code, CHROME_DESKTOP=code.desktop made Chromium
 /// call itself VS Code (and get its icon); GIO/startup ids would point at
 /// the wrong launcher.
-pub const ENV_REMOVE: &[&str] = &[
+const ENV_REMOVE: &[&str] = &[
     "DISPLAY", "PIPEWIRE_NODE", "CHROME_DESKTOP", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID",
     "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN", "BAMF_DESKTOP_FILE_HINT", "DBUS_SESSION_BUS_PID",
 ];
+
+/// All that's removed: those above, and what points at drivers of WebDE's own.
+pub fn env_remove() -> Vec<&'static str> {
+    ENV_REMOVE.iter().copied().chain(crate::drivers::not_for_apps()).collect()
+}
 
 /// Browsers built on Chromium, by their program or Flatpak id.
 const CHROMIUMS: &[&str] = &[
@@ -139,7 +144,7 @@ pub fn spawn_app(state: &State, cmd: &str, token: Option<String>) {
     let mut command = std::process::Command::new("sh");
     let nixos_wayland = std::env::var_os("NIXOS_OZONE_WL").is_some_and(|v| !v.is_empty());
     command.arg("-c").arg(if state.config.session.camera { with_camera(cmd, nixos_wayland, is_electron) } else { cmd.into() });
-    for var in ENV_REMOVE {
+    for var in env_remove() {
         command.env_remove(var);
     }
     command.envs(app_env(state));

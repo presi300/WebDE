@@ -455,7 +455,7 @@ pub fn start_audio(state: &mut State) -> bool {
 pub fn start_bus(state: &mut State) {
     let env = launch::app_env(state);
     let (forward, block) = dbus::plan(&state.config.session.dbus_forward);
-    state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, launch::ENV_REMOVE, &block);
+    state.bus = dbus::Bus::start(&state.session.dir, &state.session.id, &env, &launch::env_remove(), &block);
     let (Some(bus), Some(tx), Some(ptx)) = (&state.bus, state.to_page.clone(), state.portal_events.clone()) else { return };
     dbus::forward(&bus.address, &forward);
     state.portal = portal::Portal::start(&bus.address, state.appearance.clone(), tx.clone(), ptx);

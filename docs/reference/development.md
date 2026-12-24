@@ -26,6 +26,17 @@ default `127.0.0.1:8080`).
 In the browser console, `webde.manager` and `webde.shell` give access to the sessions and the shell
 settings.
 
+### The GPU on systems other than NixOS
+
+The libraries from Nix don't find your system's drivers there. For AMD and Intel, get them from Nix too:
+
+```sh
+export WEBDE_DRIVERS=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#mesa)
+```
+
+before `cargo run` (`nix run .` does it by itself). WebDE's own processes use them, apps don't: the
+test apps, which come from Nix, have no GPU there, so tests about it can fail.
+
 ## Building without the web client
 
 `WEBDE_SKIP_WEB_BUILD=1 cargo build` skips rebuilding the client.

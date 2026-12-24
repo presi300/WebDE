@@ -31,6 +31,11 @@
         # ffmpeg (with VAAPI) encodes busy windows as H.264 video;
         # libjpeg-turbo encodes lossy stills; PipeWire gives apps the camera.
         runtimeLibs = with pkgs; [ libxkbcommon wayland libglvnd libgbm libdrm ffmpeg libjpeg_turbo libva pipewire ];
+        # Mesa: AMD, and Intel, whose video encoding is a driver of its own.
+        drivers = pkgs.symlinkJoin {
+          name = "webde-drivers";
+          paths = [ pkgs.mesa ] ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isx86_64 pkgs.intel-media-driver;
+        };
         # `extra`: programs only a person at the keyboard needs.
         shell = extra: pkgs.mkShell {
           # clang (via bindgenHook) generates the ffmpeg and PipeWire bindings; Node.js
@@ -75,10 +80,18 @@
         packages.webde-server = pkgs.callPackage ./nix/package.nix { embedShell = false; inherit rev; };
         packages.webde-shell = self.packages.${system}.webde.web;
         packages.default = self.packages.${system}.webde;
-        apps.default = flake-utils.lib.mkApp { drv = self.packages.${system}.webde; };
+        # `nix run`: on systems other than NixOS with GPU drivers from Nix, as Nix's libraries
+        # can't use the system's (src/drivers.rs). Not in the package: it's twice the download.
+        apps.default = flake-utils.lib.mkApp {
+          drv = pkgs.writeShellScriptBin "webde" ''
+            [ -e /run/opengl-driver ] || export WEBDE_DRIVERS="''${WEBDE_DRIVERS-${drivers}}"
+            exec ${self.packages.${system}.webde}/bin/webde "$@"
+          '';
+        };
 
-        # The NixOS module's `session` mode in a virtual machine (tests/README.md).
+        # The NixOS module's `session` and `login` modes in virtual machines (tests/README.md).
         checks.session-mode = pkgs.callPackage ./nix/test-session-mode.nix { module = self.nixosModules.default; };
+        checks.login-mode = pkgs.callPackage ./nix/test-login-mode.nix { module = self.nixosModules.default; };
         checks.stylix = pkgs.callPackage ./nix/test-stylix.nix { inherit (nixpkgs.lib) nixosSystem; inherit system; module = self.nixosModules.default; };
 
         devShells.default = shell (with pkgs; [ rustfmt rust-analyzer steam ]);
@@ -91,4 +104,3 @@
         };
       });
 }
-        checks.login-mode = pkgs.callPackage ./nix/test-login-mode.nix { module = self.nixosModules.default; };

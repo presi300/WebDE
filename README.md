@@ -88,6 +88,9 @@ nix run github:presi300/WebDE      # then open the login link it prints
 
 ### From source
 
+It brings the GPU drivers for AMD and Intel along. With NVIDIA's own driver it runs without the GPU
+([more](docs/guide/install.md#without-nixos)).
+
 ```sh
 git clone … && cd webde
 nix develop                   # Rust, Node.js, ffmpeg and some test apps

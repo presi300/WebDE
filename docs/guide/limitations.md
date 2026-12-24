@@ -34,6 +34,8 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - Without VAAPI encoding (usually NVIDIA), GPU buffers are read back to the CPU for every frame sent
   and composited there before encoding. Games run, but a 4K window costs more CPU than it should.
   Tested on AMD only; Intel should work the same way.
+- `nix run` on systems other than NixOS brings drivers for AMD and Intel only: see
+  [Without NixOS](install.md#without-nixos).
 - Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes through
   GBM/EGL, which NVIDIA supports on recent drivers.
 

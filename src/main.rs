@@ -5,6 +5,7 @@
 
 mod config;
 mod downloads;
+mod drivers;
 mod feed;
 mod icons;
 mod input;
@@ -25,6 +26,7 @@ use login::{access, password, trust};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Before anything starts, so nothing inherits it.
     password::take_from_env();
+    drivers::take_from_env();
     let cli = config::Cli::parse_with_sources();
     if cli.licences {
         // (Not println!, which panics when `| head` has enough.)
