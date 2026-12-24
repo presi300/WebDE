@@ -64,8 +64,7 @@ After all the improvements and bug fixes:
 ## Prepare for release
 
 - Make sure all tests pass, all basic functionality works and the UI is consistent.
-- Packages (the CI, the website, the `.deb`s for Debian 13 and Ubuntu 26.04 and the Docker image are there: docs/RELEASING.md). Left:
-    - Fedora. An AppImage and ARM if people ask.
+- Packages (the CI, the website, the `.deb`s for Debian 13 and Ubuntu 26.04 and the Docker image are there: docs/RELEASING.md). An AppImage and ARM if people ask. Not Fedora (the user's decision, 2026-12-24): there's the Docker image, and its FFmpeg lacks encoders WebDE needs, so a package would mean shipping one of our own.
 
 ## Pinned for later
 
