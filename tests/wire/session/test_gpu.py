@@ -26,8 +26,9 @@ def desktop(gpu, new_webde):
 
 def open_cube(page, size, mode):
     """vkcube; mode 1 (mailbox) never waits for the screen, 2 (fifo) does."""
+    since = len(page.seen)
     page.spawn(f"vkcube --wsi wayland --present_mode {mode} --width {size[0]} --height {size[1]} --suppress_popups")
-    window = page.expect(message("new_toplevel"), 20, "the cube's window")["id"]
+    window = page.expect(message("new_toplevel"), 20, "the cube's window", since)["id"]
     page.wait_frame(window)
     return window
 
@@ -179,3 +180,47 @@ def test_colours_of_a_video_players_buffers(desktop):
     ):
         app.do(said)
         wait_corner(page, app.id, colour, f"the colour as {said}", tolerance=2)
+
+
+def test_video_through_vulkan(gpu, new_webde):
+    """Encoded by the GPU through Vulkan, if asked for. A window it doesn't
+    take (GPUs have a largest size) goes to another encoder, alone."""
+    webde = new_webde(gpu=True, WEBDE_VIDEO="vulkan", WEBDE_LOG="debug")
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.send({"t": "caps", "h264": True, "webp": True})
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(3)
+    if "Vulkan encoder unavailable" in session.log():
+        pytest.skip("no Vulkan video encoder here")
+    assert page.codecs[cube][-5:] == [H264] * 5
+    assert f"window {cube}: Vulkan H.264 encoder" in session.log()
+
+    huge = open_cube(page, (4200, 2600), mode=2)
+    page.pump(4)
+    log = session.log()
+    assert f"window {huge}: Vulkan can't encode it" in log
+    assert f"window {huge}: X264 H.264 encoder" in log
+    assert page.codecs[huge][-1] == H264
+    since = len(log)
+    again = open_cube(page, (640, 360), mode=2)
+    page.pump(3)
+    assert f"window {again}: Vulkan H.264 encoder" in session.log()[since:], "the others still get it"
+
+
+def test_without_vaapi_video_goes_through_vulkan(gpu, new_webde):
+    """As with NVIDIA's driver: here VAAPI's isn't found."""
+    webde = new_webde(gpu=True, LIBVA_DRIVERS_PATH="/nonexistent", WEBDE_LOG="debug")
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.send({"t": "caps", "h264": True, "hevc": True, "webp": True})
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(4)
+    log = session.log()
+    if "Vulkan encoder unavailable" in log:
+        pytest.skip("no Vulkan video encoder here")
+    assert "Vaapi encoder unavailable" in log
+    assert f"window {cube}: Vulkan H.264 encoder" in log
+    assert page.codecs[cube][-5:] == [H264] * 5

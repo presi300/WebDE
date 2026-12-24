@@ -64,17 +64,8 @@ fn set_up(s: &Setup, c: &mut ff::AVCodecContext, opts: &mut Options) -> Result<B
 
 impl Backend for Vaapi {
     unsafe fn frame(&mut self, pixels: *mut ff::AVFrame) -> Result<*mut ff::AVFrame, String> {
-        // SAFETY: `pixels` is valid (the caller's promise); the new frame is
-        // freed if it isn't returned.
-        unsafe {
-            let mut hw = ff::av_frame_alloc();
-            let r = check(ff::av_hwframe_get_buffer(self.frames, hw, 0), "VAAPI surface")
-                .and_then(|()| check(ff::av_hwframe_transfer_data(hw, pixels, 0), "VAAPI upload"));
-            if r.is_err() {
-                ff::av_frame_free(&mut hw);
-            }
-            r.map(|()| hw)
-        }
+        // SAFETY: the caller's promise.
+        unsafe { super::video::upload(self.frames, pixels) }
     }
 
     fn gpu_frame(&mut self, buf: &Dmabuf, size: (u32, u32)) -> Result<*mut ff::AVFrame, String> {

@@ -18,4 +18,5 @@ pub mod stream;
 pub mod surfaces;
 pub mod vaapi;
 pub mod video;
+pub mod vulkan;
 pub mod x264;

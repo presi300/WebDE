@@ -6,6 +6,7 @@
 mod picture {
     pub mod vaapi;
     pub mod video;
+    pub mod vulkan;
     pub mod x264;
 }
 /// What config.rs needs from logging.rs (all of it would pull in the rest

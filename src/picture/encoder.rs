@@ -117,6 +117,18 @@ static BROKEN: [AtomicBool; video::Kind::ALL.len()] = [const { AtomicBool::new(f
 /// Those whose HEVC failed to open (or that have none): H.264 it is.
 static HEVC_BROKEN: [AtomicBool; video::Kind::ALL.len()] = [const { AtomicBool::new(false) }; video::Kind::ALL.len()];
 
+/// Those that have opened, for H.264 and for HEVC.
+static WORKED: [[AtomicBool; 2]; video::Kind::ALL.len()] = [const { [const { AtomicBool::new(false) }; 2] }; video::Kind::ALL.len()];
+
+/// A size every encoder takes: one that doesn't open at it never will.
+const USUAL_SIZE: (u32, u32) = (1280, 720);
+
+/// An encoder didn't open: is that only for this window? GPUs refuse sizes
+/// (small and huge ones) and more than so many videos at once.
+fn only_here(kind: video::Kind, hevc: bool, render_node: &str) -> bool {
+    WORKED[kind as usize][hevc as usize].load(Ordering::Relaxed) || video::Encoder::new(kind, hevc, USUAL_SIZE, USUAL_SIZE, 60, 8000, render_node).is_ok()
+}
+
 fn broken(k: video::Kind) -> &'static AtomicBool {
     &BROKEN[k as usize]
 }
@@ -233,6 +245,8 @@ fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, Strin
 pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
     let mut enc: Option<video::Encoder> = None;
     let mut bitrate: Option<Bitrate> = None;
+    // The video's size that this window got no HEVC at.
+    let mut no_hevc_at = None;
     while let Ok(job) = jobs.recv() {
         for m in job.pre {
             let _ = job.out.send(m);
@@ -268,6 +282,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 let soft = soften && bitrate.as_ref().is_some_and(|b| if changed.is_some() { softer(b.kbps(), kbps, w, h, fps) } else { b.soft });
                 let (ow, oh) = if half || soft { ((w / 2).max(64), (h / 2).max(64)) } else { (w, h) };
                 let (ew, eh) = ((ow + 1) & !1, (oh + 1) & !1);
+                let hevc = hevc && no_hevc_at != Some((ew, eh));
                 // A new codec too (one that makes no HEVC stays with H.264).
                 let other_codec = |e: &video::Encoder| e.hevc != (hevc && makes_hevc(e.kind));
                 let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some();
@@ -284,16 +299,27 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                                 return Err(e);
                             }
                             tracing::warn!("video: no HEVC encoder ({e}), so H.264");
-                            HEVC_BROKEN[kind as usize].store(true, Ordering::Relaxed);
+                            if only_here(kind, true, &render_node) {
+                                no_hevc_at = Some((ew, eh));
+                            } else {
+                                HEVC_BROKEN[kind as usize].store(true, Ordering::Relaxed);
+                            }
                             video::Encoder::new(kind, false, (w, h), (ow, oh), fps, kbps, &render_node)
                         });
                         match made {
                             Ok(e) => {
                                 tracing::debug!("window {}: {kind:?} {} encoder {}x{} (from {}x{}) at {kbps} kbit/s", job.id, if e.hevc { "HEVC" } else { "H.264" }, ow, oh, w, h);
+                                WORKED[kind as usize][e.hevc as usize].store(true, Ordering::Relaxed);
                                 enc = Some(e);
                                 break;
                             }
                             Err(e) => {
+                                // (Where frames come straight from the GPU, they'd go on
+                                // coming that way, and none but this one takes them.)
+                                if !kind.about().takes_gpu_frames && only_here(kind, false, &render_node) {
+                                    tracing::info!("window {}: {kind:?} can't encode it at {ew}x{eh} ({e}); another encoder does", job.id);
+                                    continue;
+                                }
                                 tracing::warn!("video: {kind:?} encoder unavailable ({e})");
                                 broken(kind).store(true, Ordering::Relaxed);
                             }

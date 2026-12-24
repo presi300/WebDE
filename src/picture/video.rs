@@ -1,7 +1,7 @@
 //! H.264 or HEVC encoding of busy windows (games, video), through FFmpeg.
 //!
 //! What all encoders share is here. What sets one apart is in its own file
-//! (vaapi.rs, x264.rs): what it can do (`About`), its settings, and how it
+//! (vaapi.rs, vulkan.rs, x264.rs): what it can do (`About`), its settings, and how it
 //! takes a frame (`Backend`). Another one is such a file, a `Kind`, and its
 //! place in `candidates`; everything else goes by what `About` says.
 //!
@@ -22,7 +22,7 @@ use ffmpeg_sys_next as ff;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer;
 
-use super::{vaapi, x264};
+use super::{vaapi, vulkan, x264};
 use crate::config::VideoEncoder;
 
 /// How RGB becomes the video's YUV: BT.601, and marked so, rather than the
@@ -62,16 +62,18 @@ unsafe impl Send for Encoder {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Vaapi,
+    Vulkan,
     X264,
 }
 
 impl Kind {
     /// All of them, in the enum's order.
-    pub const ALL: [Kind; 2] = [Kind::Vaapi, Kind::X264];
+    pub const ALL: [Kind; 3] = [Kind::Vaapi, Kind::Vulkan, Kind::X264];
 
     pub fn about(self) -> &'static About {
         match self {
             Kind::Vaapi => &vaapi::ABOUT,
+            Kind::Vulkan => &vulkan::ABOUT,
             Kind::X264 => &x264::ABOUT,
         }
     }
@@ -120,6 +122,22 @@ pub trait Backend {
     }
 }
 
+/// `pixels` as a frame on the GPU, from those of `frames`.
+///
+/// # Safety
+/// Both are valid, and of the same size and pixel format.
+pub(super) unsafe fn upload(frames: *mut ff::AVBufferRef, pixels: *mut ff::AVFrame) -> Result<*mut ff::AVFrame, String> {
+    // SAFETY: the caller's promise; the new frame is freed if it isn't returned.
+    unsafe {
+        let mut hw = ff::av_frame_alloc();
+        let r = check(ff::av_hwframe_get_buffer(frames, hw, 0), "GPU surface").and_then(|()| check(ff::av_hwframe_transfer_data(hw, pixels, 0), "upload to the GPU"));
+        if r.is_err() {
+            ff::av_frame_free(&mut hw);
+        }
+        r.map(|()| hw)
+    }
+}
+
 /// Options for FFmpeg.
 pub struct Options(*mut ff::AVDictionary);
 
@@ -154,8 +172,10 @@ pub(super) fn check(e: i32, what: &str) -> Result<(), String> {
 /// Encoders to try for a setting, best first.
 pub fn candidates(setting: VideoEncoder) -> &'static [Kind] {
     match setting {
-        VideoEncoder::Auto => &[Kind::Vaapi, Kind::X264],
+        VideoEncoder::Auto => &[Kind::Vaapi, Kind::Vulkan, Kind::X264],
         VideoEncoder::Vaapi => &[Kind::Vaapi],
+        // (A window it doesn't take still has to be encoded.)
+        VideoEncoder::Vulkan => &[Kind::Vulkan, Kind::X264],
         VideoEncoder::X264 => &[Kind::X264],
         VideoEncoder::Off => &[],
     }
@@ -390,11 +410,11 @@ mod tests {
 
     /// What a decoder makes of a keyframe: its Y, U and V at 32, 32 and the
     /// matrix it's marked with.
-    fn decode(data: &[u8]) -> ([u8; 3], ff::AVColorSpace) {
+    fn decode(hevc: bool, data: &[u8]) -> ([u8; 3], ff::AVColorSpace) {
         // SAFETY: FFmpeg's documented send/receive protocol; everything is
         // checked, and freed at the end.
         unsafe {
-            let mut ctx = ff::avcodec_alloc_context3(ff::avcodec_find_decoder(ff::AVCodecID::AV_CODEC_ID_H264));
+            let mut ctx = ff::avcodec_alloc_context3(ff::avcodec_find_decoder(if hevc { ff::AVCodecID::AV_CODEC_ID_HEVC } else { ff::AVCodecID::AV_CODEC_ID_H264 }));
             assert_eq!(ff::avcodec_open2(ctx, ptr::null(), ptr::null_mut()), 0);
             let (mut pkt, mut frame) = (ff::av_packet_alloc(), ff::av_frame_alloc());
             assert_eq!(ff::av_new_packet(pkt, data.len() as i32), 0);
@@ -417,7 +437,7 @@ mod tests {
         for (n, k) in Kind::ALL.into_iter().enumerate() {
             assert_eq!(k as usize, n, "{k:?}");
         }
-        for choice in [VideoEncoder::Auto, VideoEncoder::Vaapi, VideoEncoder::X264] {
+        for choice in [VideoEncoder::Auto, VideoEncoder::Vaapi, VideoEncoder::Vulkan, VideoEncoder::X264] {
             assert!(!candidates(choice).is_empty(), "{choice:?}");
         }
         assert!(candidates(VideoEncoder::Off).is_empty());
@@ -453,18 +473,35 @@ mod tests {
         assert!(after * 2 < before, "{before} bytes a second, then {after}");
     }
 
+    /// Every encoder that works on this machine (x264 does on all).
     #[test]
     fn colours_are_marked_as_what_they_are() {
         const ORANGE: [u8; 4] = [230, 110, 30, 255];
-        let mut e = Encoder::new(Kind::X264, false, (128, 128), (128, 128), 60, 4000, "").unwrap();
-        let (data, key) = e.encode(&ORANGE.repeat(128 * 128), 128, 128, 128 * 4, 0, true).unwrap();
-        assert!(key);
-        let (yuv, matrix) = decode(&data);
-        assert_eq!(matrix, ff::AVColorSpace::AVCOL_SPC_SMPTE170M);
-        // Limited range: Y from 16 to 235, U and V from 16 to 240.
-        let [r, g, b] = [230.0, 110.0, 30.0f64];
-        let y = 0.299 * r + 0.587 * g + 0.114 * b;
-        let want = [16.0 + y * 219.0 / 255.0, 128.0 + (b - y) / 1.772 * 224.0 / 255.0, 128.0 + (r - y) / 1.402 * 224.0 / 255.0];
-        assert!(yuv.iter().zip(want).all(|(got, want)| (*got as f64 - want).abs() <= 2.0), "{yuv:?}, not {want:?}");
+        let (w, h) = (320, 240);
+        for (kind, hevc) in Kind::ALL.into_iter().flat_map(|k| [(k, false), (k, true)]) {
+            let mut e = match Encoder::new(kind, hevc, (w, h), (w, h), 60, 4000, "/dev/dri/renderD128") {
+                Ok(e) => e,
+                Err(e) if kind != Kind::X264 || hevc => {
+                    println!("{kind:?}, HEVC {hevc}: not here ({e})");
+                    continue;
+                }
+                Err(e) => panic!("{e}"),
+            };
+            // The second keyframe is one that's asked for, and decodes by itself.
+            for (n, wanted) in [true, false, true].into_iter().enumerate() {
+                let (data, key) = e.encode(&ORANGE.repeat((w * h) as usize), w, h, w as usize * 4, n as i64 * 16, wanted).unwrap();
+                assert_eq!(key, wanted, "{kind:?}, HEVC {hevc}: frame {n}");
+                if !key {
+                    continue;
+                }
+                let (yuv, matrix) = decode(hevc, &data);
+                assert_eq!(matrix, ff::AVColorSpace::AVCOL_SPC_SMPTE170M, "{kind:?}, HEVC {hevc}");
+                // Limited range: Y from 16 to 235, U and V from 16 to 240.
+                let [r, g, b] = [230.0, 110.0, 30.0f64];
+                let y = 0.299 * r + 0.587 * g + 0.114 * b;
+                let want = [16.0 + y * 219.0 / 255.0, 128.0 + (b - y) / 1.772 * 224.0 / 255.0, 128.0 + (r - y) / 1.402 * 224.0 / 255.0];
+                assert!(yuv.iter().zip(want).all(|(got, want)| (*got as f64 - want).abs() <= 2.0), "{kind:?}, HEVC {hevc}: {yuv:?}, not {want:?}");
+            }
+        }
     }
 }

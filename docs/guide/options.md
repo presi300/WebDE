@@ -133,7 +133,7 @@ What they do in detail: [Streaming](../reference/streaming.md).
 |---|---|---|---|
 | `--quality auto\|best\|high\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` ([the levels](../reference/streaming.md#quality); the old `lossless` reads as `best`) |
 | `--games-quality same\|auto\|best\|high\|balanced\|low` | `WEBDE_GAMES_QUALITY` | `stream.games_quality` | `same` (the quality of games, videos and full-screen windows) |
-| `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
+| `--video auto\|vaapi\|vulkan\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` (VAAPI, else Vulkan, else x264) |
 | `--codec auto\|h264\|hevc` | `WEBDE_CODEC` | `stream.codec` | `auto` (HEVC for games, videos and full-screen windows, H.264 for the rest; `hevc`: HEVC for every window. HEVC only where the GPU encodes it and the browser decodes it, else H.264; see [HEVC or H.264](../reference/streaming.md#hevc-or-h264)) |
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |

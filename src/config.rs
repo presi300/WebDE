@@ -499,10 +499,12 @@ impl Stream {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoEncoder {
-    /// Hardware (VAAPI) if available, otherwise software (x264).
+    /// Hardware (VAAPI, else Vulkan) if available, otherwise software (x264).
     #[default]
     Auto,
     Vaapi,
+    /// Hardware, through Vulkan Video.
+    Vulkan,
     X264,
     /// Never use video.
     Off,
