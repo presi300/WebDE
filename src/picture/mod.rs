@@ -16,4 +16,5 @@ pub mod shape;
 pub mod still;
 pub mod stream;
 pub mod surfaces;
+pub mod vaapi;
 pub mod video;

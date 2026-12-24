@@ -344,6 +344,7 @@ In `src/picture/`:
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 and HEVC through FFmpeg |
+| `vaapi.rs` | frames on the GPU, taken into VAAPI |
 
 ### Sound
 
