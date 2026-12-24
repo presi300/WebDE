@@ -11,8 +11,9 @@ to any browser.
 
 ## Settings
 
-A window like any other, with sections for Appearance, Desktop & bars, Sound, Displays & input,
-Streaming, Apps, Sessions, Devices & sign-in, System and About, each with its rarely needed settings
+A window like any other, with sections for Appearance, Fonts & cursors, Desktop & bars, Sound,
+Displays & input, Keyboard shortcuts, Streaming, Apps, Sessions, Devices & sign-in, Remote access,
+System and About, each with its rarely needed settings
 folded under Advanced. The search above the sections (Ctrl+F) looks through every setting by its
 name, description, other words for it and its choices, and shows the matches from all sections with
 their controls, the words marked; Enter shows the first one in its section, Escape clears the

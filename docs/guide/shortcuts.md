@@ -86,8 +86,8 @@ Or make Command Super.
 
 Under Advanced in Displays & input:
 
-- The **key tester** shows what the browser reports, for keyboards and input methods that misbehave.
-- The **mouse capture test** shows whether the browser grants pointer lock (games) and what movement
+- The **Key test** shows what the browser reports, for keyboards and input methods that misbehave.
+- The **Mouse capture test** shows whether the browser grants pointer lock (games) and what movement
   it reports.
 
 When a game locks the pointer and the browser won't capture the mouse, the game still gets the

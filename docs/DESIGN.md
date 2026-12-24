@@ -90,14 +90,15 @@ Rules:
 Short and plain: `--ease` transitions only, and only in answer to something the person
 did (open, close, select, press). Nothing animates on its own. `:root.no-anim` and reduced
 motion set `--ease` to 0, so never put a state change in an animation that only shows if
-it plays. Spring physics, glass, shaders, the island bar and the zoomable canvas are pinned
-in `future_work.md`: don't add them.
+it plays. (The wallpaper is the exception: an animated one moves while nobody works, as the
+screensaver.) Spring physics, glass, shaders on the shell's own surfaces, the island bar and the
+zoomable canvas are pinned in `future_work.md`: don't add them.
 
 ## Build from reusable components
 
-Every part of the shell is built from the kit's components (backlog items 11 and 12), so
+Every part of the shell is built from the kit's components, so
 that apps and new modules are easy to write. [COMPONENTS.md](COMPONENTS.md) lists the
-components, their states and props, and the order to build the missing ones. In practice:
+components, their states and props. In practice:
 
 - A screen is a composition of kit components. If a design needs something the kit
   doesn't have, the new component (or a new option on an existing one) goes into the kit
@@ -108,19 +109,6 @@ components, their states and props, and the order to build the missing ones. In 
 - Previews (of a theme, a bar's position, window buttons) are drawn with the real
   components at a small size, not hand-drawn look-alikes, so they can't drift from what
   they show.
-
-What the round 2 mockups need from the kit:
-
-| In the mockups | Kit today | Needed |
-|---|---|---|
-| Pictures for theme, wallpaper, window buttons, icon size | `OptionCards` with `preview`, `Miniature`, `TitleBar` | Icon size's pictures |
-| Accent colour circles | `Swatches` | Nothing new |
-| A bar's edge | `Tabs` | Nothing new |
-| A bar's widgets as a draggable strip | `List` with up and down buttons | A reorderable list (drag and keyboard) |
-| The screen with its bars | Nothing | Composed from the real bar and window frame, scaled down |
-| Rows, groups, switches in Settings | `SettingRow` (with `stacked`), `Section`, `Toggle` | Nothing new |
-| Launcher tiles and rows | `ListItem`, launcher CSS | A `Tile`, shared with the mobile home screen and desktop icons |
-| Process table with groups | `SortHeader` | A table with group rows, if other screens need one |
 
 ## Patterns
 

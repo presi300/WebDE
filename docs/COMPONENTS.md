@@ -1,8 +1,8 @@
-# The shell's components: what to build
+# The shell's components
 
-The plan for the default shell's component kit (`web/packages/shell/src/kit/`): what's
-there, what each part should become, and what's still missing, so that every screen in the
-mockups can be put together from kit parts and nothing else. Read it with
+The default shell's component kit (`web/packages/shell/src/kit/`): what's there and what each part
+is for. Every screen is put together from kit parts and nothing else. `#gallery` on a WebDE page
+shows them all. Read it with
 [DESIGN.md](DESIGN.md) (how things should look and behave) and the kit rules in
 [CONVENTIONS.md](CONVENTIONS.md).
 
@@ -34,74 +34,71 @@ code shows a better one, but keep each component's job and its rules.
 
 ## At a glance
 
-Status: **keep** (fine as it is), **extend** (change it as described), **new** (add it),
-**promote** (exists outside the kit; move it in and make it general).
-
-| Component | Status | Used by |
-|---|---|---|
-| Icon, Button, IconButton | keep | everywhere |
-| Badge | extend | settings rows, sessions, devices |
-| Chip | keep | widget options, filters |
-| Kbd | new | launcher, menus, hints |
-| StatusDot | new | bar, sessions, status menu, devices |
-| TextField, TextArea, SearchField | keep | everywhere |
-| CodeField | built | shaders of one's own |
-| Prose | built | the assistant's answers |
-| Select | keep | settings |
-| Toggle | keep | settings, menus |
-| Slider | keep | settings, sound |
-| Tabs | extend | monitor, edge choice, small choices |
-| OptionCards | built | theme, wallpaper, window buttons, quality; motion, icon size |
-| Swatches | built | accent colour, screenshot marks |
-| AreaSelect | built | screenshots: the area to capture, cropping |
-| Combobox | built | file dialog path, anything with suggestions |
-| PathField | built | file dialog |
-| ReorderList | built | bar widgets, pinned apps |
-| Panel, Section | keep | everywhere |
-| SettingRow | extend | settings |
-| NavList | built | settings, monitor, file dialog places |
-| SidebarLayout, Toolbar | built | settings, monitor, file dialog, shortcuts |
-| List, ListItem | extend | menus, launcher, devices, running apps |
-| ListGroup | built | shortcuts; launcher, processes, running apps |
-| SliderRow | built | sound menu, sound settings, quick settings |
-| Stats | new | status menu, streaming "Right now", performance |
-| Notice | built | what slows the session down: status menu, quick settings, streaming |
-| Progress | built | installing the chat's programs |
-| EmptyState | new | lists with nothing in them |
-| DataTable | built | processes, sessions; file dialog, devices |
-| Graph, SortHeader | keep (SortHeader goes into DataTable) | monitor, status |
-| Meter | built | monitor resources; status menu |
-| Calendar | built | clock |
-| Popover, ContextMenu, Tooltip | keep | everywhere |
-| Menu | extend | right-click menus, bar menus |
-| Dialog | keep | questions, renaming, passwords |
-| Toast | extend | confirmations, connection notices |
-| DropTarget | built | downloading files dragged in an app |
-| NotificationCard | built | app notifications |
-| ActionBar | built | the Save bar, selection actions |
-| MessageCard | built (was `NoticeCard`) | log in, unlock, session states |
-| TitleBar | built | windows, previews |
-| Tile | built | launcher, mobile home screen, desktop icons |
-| WindowCard | built | window previews, the window switcher, mobile app switcher |
-| ToggleTile | built | quick settings (desktop and phone) |
-| Miniature | built | previews in settings |
+| Component | Used by |
+|---|---|
+| Icon, Button, IconButton | everywhere |
+| Badge | settings rows, sessions, devices |
+| Chip | widget options, filters |
+| Kbd | launcher, menus, hints |
+| StatusDot | bar, sessions, status menu, devices |
+| TextField, TextArea, SearchField | everywhere |
+| CodeField | shaders of one's own |
+| Prose | the assistant's answers |
+| Select | settings |
+| Toggle | settings, menus |
+| Slider | settings, sound |
+| Tabs | monitor, edge choice, small choices |
+| OptionCards | theme, wallpaper, window buttons, quality; motion, icon size |
+| Swatches | accent colour, screenshot marks |
+| AreaSelect | screenshots: the area to capture, cropping |
+| Combobox | file dialog path, anything with suggestions |
+| PathField | file dialog |
+| ReorderList | bar widgets, pinned apps |
+| Panel, Section | everywhere |
+| SettingRow | settings |
+| NavList | settings, monitor, file dialog places |
+| SidebarLayout, Toolbar | settings, monitor, file dialog, shortcuts |
+| List, ListItem | menus, launcher, devices, running apps |
+| ListGroup | shortcuts; launcher, processes, running apps |
+| SliderRow | sound menu, sound settings, quick settings |
+| Stats | status menu, streaming "Right now", performance |
+| Notice | what slows the session down: status menu, quick settings, streaming |
+| Progress | installing the chat's programs |
+| EmptyState | lists with nothing in them |
+| DataTable | processes, sessions; file dialog, devices |
+| Graph | monitor, status |
+| Meter | monitor resources; status menu |
+| Calendar | clock |
+| Popover, ContextMenu, Tooltip | everywhere |
+| Menu | right-click menus, bar menus |
+| Dialog | questions, renaming, passwords |
+| Toast | confirmations, connection notices |
+| DropTarget | downloading files dragged in an app |
+| NotificationCard | app notifications |
+| ActionBar | the Save bar, selection actions |
+| MessageCard | log in, unlock, session states |
+| TitleBar | windows, previews |
+| Tile | launcher, mobile home screen, desktop icons |
+| WindowCard | window previews, the window switcher, mobile app switcher |
+| ToggleTile | quick settings (desktop and phone) |
+| Miniature | previews in settings |
 
 ## Small pieces
 
 ### Badge
 
-*Extend.* Add `icon?: LucideIcon`. Tones stay neutral, accent, ok, warning,
+With `icon?: LucideIcon`. Tones: neutral, accent, ok, warning,
 critical. For short facts ("this browser", "3 windows"), never for actions.
 
 ### Kbd
 
-*New.* `<Kbd keys="Super" />`, `<Kbd keys={['Ctrl', 'F']} />`: keys as people
+`<Kbd keys="Super" />`, `<Kbd keys={['Ctrl', 'F']} />`: keys as people
 see them. On a Mac it shows ⌘ for the Command key (use `isMac`). Used in menus (the
 `shortcut` of a MenuItem renders one), the launcher's search and hints.
 
 ### StatusDot
 
-*New.* `{ tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label:
+`{ tone: 'ok' | 'warning' | 'critical' | 'idle' | 'accent'; label:
 string; showLabel?: boolean }`. A dot plus words. When `showLabel` is false the label is
 still the tooltip and what screen readers say, because state is never colour alone.
 
@@ -109,13 +106,13 @@ still the tooltip and what screen readers say, because state is never colour alo
 
 ### Tabs
 
-*Extend.* Add `size?: 'sm' | 'md'` and `full?: boolean` (stretch to the width).
+With `size?: 'sm' | 'md'` and `full?: boolean` (stretch to the width).
 It's the segmented control: one choice among two to five short options, shown at once.
 Keys: arrows move and choose, Home and End.
 
 ### OptionCards
 
-*Built, in `kit/fields.tsx`.* The visual chooser.
+In `kit/fields.tsx`. The visual chooser.
 
 ```ts
 options: readonly {
@@ -147,19 +144,19 @@ makes one for a shell setting, with pictures made from the settings as they are.
 
 ### TextArea for messages
 
-*Built, in `kit/fields.tsx`.* With `onEnter`, a TextArea is for writing to someone: Enter sends,
+In `kit/fields.tsx`. With `onEnter`, a TextArea is for writing to someone: Enter sends,
 Shift+Enter starts a new line, and it's in the page's font and grows with what's in it. `onChange` hears
 every key; `onCommit`, as elsewhere, when it's left. `prose` gives one that doesn't send the same look.
 
 ### Prose
 
-*Built, in `kit/prose.tsx`.* Text somebody else wrote, in Markdown: `{ text: string }`. Paragraphs,
+In `kit/prose.tsx`. Text somebody else wrote, in Markdown: `{ text: string }`. Paragraphs,
 headings, lists, quotes, tables and code. Everything becomes React elements, never HTML, links open in a
 new tab and only to websites, and pictures aren't loaded.
 
 ### CodeField
 
-*Built, in `kit/code.tsx`.* Code, with line numbers and colours. A plain textarea under it all, so
+In `kit/code.tsx`. Code, with line numbers and colours. A plain textarea under it all, so
 typing, undo and screen readers work as in any other.
 
 ```ts
@@ -176,7 +173,7 @@ pieces come from outside (`saver/glsl.ts`).
 
 ### Swatches
 
-*Built.* Colours to pick from, plus your own.
+Colours to pick from, plus your own.
 
 ```ts
 { value: string; colors: readonly { color: string; name: string }[];
@@ -189,7 +186,7 @@ move, and the name is each swatch's label.
 
 ### AreaSelect
 
-*Built, in `kit/area.tsx`.* A rectangle over a picture or the screen.
+In `kit/area.tsx`. A rectangle over a picture or the screen.
 
 ```ts
 { value: Area | null; onChange: (a: Area | null) => void; label: string;
@@ -203,7 +200,7 @@ Shift and the arrows resize it, Ctrl makes the steps single pixels.
 
 ### Combobox
 
-*Built, in `kit/combobox.tsx`.* A text field with suggestions under it.
+In `kit/combobox.tsx`. A text field with suggestions under it.
 
 ```ts
 { value: string; onChange: (v: string) => void;
@@ -225,7 +222,7 @@ keyboard. The caller works out the suggestions, so the kit never reads files.
 
 ### PathField
 
-*Built, on Combobox.* Typing or pasting a path. As you type, it lists the
+Built on Combobox. Typing or pasting a path. As you type, it lists the
 folders inside the folder typed so far that start with the rest, with what matched in bold.
 
 ```ts
@@ -246,7 +243,7 @@ button.
 
 ### ReorderList
 
-*Built, in `kit/reorder.tsx`.* Items you put in order: drag them, or use the keyboard.
+In `kit/reorder.tsx`. Items you put in order: drag them, or use the keyboard.
 
 ```ts
 { items: readonly { id: string; label: string; icon?: LucideIcon; media?: ReactNode;
@@ -273,21 +270,21 @@ icons aren't on it: they have places on the desktop, not an order.
 
 ### SettingRow
 
-*Extend.* Two looks only: inline (control on the right) and `stacked`
-(control under the words, for pickers and lists). Add `aside?: ReactNode` (a link or a
+Two looks only: inline (control on the right) and `stacked`
+(control under the words, for pickers and lists). With `aside?: ReactNode` (a link or a
 legend on the right of the label), `note?: ReactNode` (something about it on this machine, now)
 and `disabledReason?: string`. The reason shows under
 the description, so it's never just greyed out without saying why.
 
 ### Section
 
-*Keep.* The group title above a framed set of rows. A whole section kept in
+The group title above a framed set of rows. A whole section kept in
 one place says so once, in `description` or by the page title, not as a badge on every
 row.
 
 ### NavList
 
-*Built, in `kit/layout.tsx`.* The list of sections down the left of Settings,
+In `kit/layout.tsx`. The list of sections down the left of Settings,
 the monitor and the file dialog.
 
 ```ts
@@ -302,7 +299,7 @@ item (Settings while searching) marks none.
 
 ### SidebarLayout
 
-*Built.* `{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
+`{ sidebar: ReactNode; toolbar?: ReactNode; children; footer?:
 ReactNode; bodyClassName?; bodyRef?; divided?: boolean }`: a NavList beside the content,
 with an optional toolbar on top and footer below; the content scrolls between them. It's
 a size container: under 600 px wide (the window's width, not the screen's) the NavList
@@ -312,12 +309,12 @@ ReactNode; end?: ReactNode; label? }`, a row that wraps on narrow windows.
 
 ### ListItem
 
-*Extend.* Add `description?: string` (a second line that isn't the subtitle
+With `description?: string` (a second line that isn't the subtitle
 style), `badge?: ReactNode` and `disabled`. Its `media` takes an AppIcon or any picture.
 
 ### ListGroup
 
-*New.* A heading over a run of rows that can fold.
+A heading over a run of rows that can fold.
 
 ```ts
 { title: string; count?: number; open?: boolean; onToggle?: (open: boolean) => void;
@@ -332,7 +329,7 @@ the launcher, "With windows" and "Running in the background", and inside DataTab
 
 ### SliderRow
 
-*Built.* A volume or level.
+A volume or level.
 
 ```ts
 { media?: ReactNode; label: string; detail?: ReactNode; value: number; onChange: (v: number) => void;
@@ -348,7 +345,7 @@ mobile) and the quick settings' volume use it.
 
 ### Notice
 
-*Built.* A state worth knowing, in place among what it's about: its icon, a
+A state worth knowing, in place among what it's about: its icon, a
 title, and a line on what to do. It comes and goes with the state; something that
 *happened* is a Toast.
 
@@ -358,7 +355,7 @@ title, and a line on what to do. It comes and goes with the state; something tha
 
 ### Progress
 
-*Built, in `kit/progress.tsx`.* How far something is that takes a while, in
+In `kit/progress.tsx`. How far something is that takes a while, in
 place: words, a thin bar, and room at the end for a button that cancels. With
 `value` null it only shows that it goes on.
 
@@ -368,7 +365,7 @@ place: words, a thin bar, and room at the end for a button that cancels. With
 
 ### Stats
 
-*New.* Facts as name and value pairs, aligned, with tabular numbers.
+Facts as name and value pairs, aligned, with tabular numbers.
 
 ```ts
 { items: readonly { label: string; value: ReactNode; title?: string }[]; columns?: 1 | 2 | 3; look?: 'well' | 'plain' }
@@ -379,7 +376,7 @@ value, as on the Performance tab. It renders as a `<dl>`.
 
 ### EmptyState
 
-*New.* `{ icon?: LucideIcon; title: string; children?; action?: ReactNode
+`{ icon?: LucideIcon; title: string; children?; action?: ReactNode
 }`: what's missing and what to do next ("No sessions running", then "Start one"). Used in
 place of a list that's empty.
 
@@ -387,7 +384,7 @@ place of a list that's empty.
 
 ### DataTable
 
-*Built, in `kit/table.tsx`.*
+In `kit/table.tsx`.
 
 ```ts
 interface Column<R> {
@@ -418,7 +415,7 @@ only the rows in view is for when a table needs it.
 
 ### Meter
 
-*Built, in `kit/meter.tsx`.* One resource: its name, its value, a detail line and
+In `kit/meter.tsx`. One resource: its name, its value, a detail line and
 its recent history.
 
 ```ts
@@ -431,7 +428,7 @@ It draws a Graph: beside the words ('sm', the Performance tab's list) or under t
 
 ### Calendar
 
-*Built, in `kit/data.tsx`.* `{ month: Date; onMonth: (d: Date) => void; today:
+In `kit/data.tsx`. `{ month: Date; onMonth: (d: Date) => void; today:
 Date; selected?: Date; onPick?: (d: Date) => void; weekStart?: number }`. A month grid with
 today marked, previous and next buttons, and "Back to this month" away from it. A grid:
 arrows move by a day or a week, PageUp and PageDown by a month, Home and End to the week's
@@ -442,13 +439,13 @@ Monday (as the clock always did) unless `weekStart` says otherwise.
 
 ### Menu
 
-*Extend.* MenuItem gains `description?: string` (a second line, for the status
+A MenuItem has `description?: string` (a second line, for the status
 menu's actions) and `heading?: string` (a group title in a menu). Destructive items go
 last, after a separator. `shortcut` renders as a Kbd.
 
 ### Toast
 
-*Extend.* Add `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
+With `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
 `action?: { label: string; onClick: () => void }`. Short confirmations ("Session renamed")
 close by themselves. Ones with an action or a problem stay until they're dealt with. The
 connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
@@ -456,14 +453,14 @@ the bottom centre.
 
 ### DropTarget
 
-*Built, in `kit/layout.tsx`.* A place to drop what's being dragged, shown while there is something for
+In `kit/layout.tsx`. A place to drop what's being dragged, shown while there is something for
 it: `{ icon: LucideIcon; title: string; detail?: string; onDrop: () => void }`. The title says what
 dropping does, `detail` what's dragged. It works by pointer events: for drags the browser doesn't know
 of (an app's).
 
 ### NotificationCard
 
-*Built, in `kit/shell.tsx`.* An app's notification.
+In `kit/shell.tsx`. An app's notification.
 
 ```ts
 { app: string; icon?: ReactNode; title: string; body?: string; time: string;
@@ -477,7 +474,7 @@ button shows on hover or focus (always on touch screens).
 
 ### ActionBar
 
-*Built, in `kit/shell.tsx`.* A bar along the bottom of a view while
+In `kit/shell.tsx`. A bar along the bottom of a view while
 something is pending: `{ message: ReactNode; actions: ReactNode; tone?: 'accent' |
 'warning'; label?: string }`, with a line of its tone along its top. It's the Save bar
 for system settings ("1 system setting changed. It applies after Save." with Undo and
@@ -486,7 +483,7 @@ Save), and actions on a selection. It's a `status` region, and it never covers t
 
 ### MessageCard
 
-*Built, in `kit/shell.tsx`; it was `NoticeCard`.* A card in the middle
+In `kit/shell.tsx`. A card in the middle
 of the screen, over a dimmed backdrop: `{ icon: LucideIcon; tone?: 'neutral' | 'accent' |
 'critical'; title: string; children?; actions?; soft?: boolean }`: an icon, a title, words,
 then actions. `soft` dims less (nothing went wrong). `MessageIcon` is its round icon alone,
@@ -497,7 +494,7 @@ session shown, a session in another tab, and a session that stopped.
 
 ### TitleBar
 
-*Built, in `kit/shell.tsx`, taken out of `Windows.tsx`.* `{ title: string;
+In `kit/shell.tsx`. `{ title: string;
 icon?: ReactNode; focused: boolean; buttons: { style: 'icons' | 'circles'; placement:
 'left' | 'right' }; maximized?: boolean; canMinimize?: boolean; align?: 'start' | 'center'; onMinimize,
 onMaximize, onClose }`, and the bar's own events (dragging, double clicks, its menu). The
@@ -508,7 +505,7 @@ leaves that button out (dialogs in their window's own tab).
 
 ### Tile
 
-*Built, in `kit/shell.tsx`.* An app or a place as an icon over its name.
+In `kit/shell.tsx`. An app or a place as an icon over its name.
 
 ```ts
 { media: ReactNode; label: string; size?: 'sm' | 'md' | 'lg'; running?: number;
@@ -526,7 +523,7 @@ ends in "…".
 
 ### WindowCard
 
-*Built, in `kit/shell.tsx`.* A window's still with its icon, title and a
+In `kit/shell.tsx`. A window's still with its icon, title and a
 close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
 minimized?: boolean; ownTab?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
 windows are dimmed and marked "Minimized", those in a browser tab of their own (`ownTab`)
@@ -538,14 +535,14 @@ clicks).
 
 ### ToggleTile
 
-*Built, in `kit/shell.tsx`.* A big on/off button with a state line: `{
+In `kit/shell.tsx`. A big on/off button with a state line: `{
 icon; label; state?: string; on?: boolean; onChange; disabled? }`. It's used in the mobile
 quick settings. `aria-pressed`, and the state line always in words ("On", "Off", "Not
 available"). Without `on` it's an action (Settings, Log out): no `aria-pressed`, no state.
 
 ### Miniature
 
-*Built, in `kit/layout.tsx`.* Draws real components small, for previews.
+In `kit/layout.tsx`. Draws real components small, for previews.
 
 ```ts
 { width: number; height: number; scale?: number; fit?: boolean; children: ReactNode; label: string }
@@ -558,22 +555,8 @@ the window-button pictures are built from it, so a preview can't drift from the 
 thing; `.k-dark` and `.k-light` (tokens.css) give a preview a palette of its own. The
 screen with its bars (Desktop & bars) is next.
 
-## Building them
+## Adding or changing one
 
-Order, so each step builds on what's there (all six steps are done):
-
-1. Small pieces and extensions: Badge, Kbd, StatusDot, Tabs, ListItem, Menu, Toast,
-   SettingRow, Stats, EmptyState.
-2. Layout: NavList, SidebarLayout, Toolbar, ListGroup. Then move Settings, the monitor and
-   the file dialog onto them.
-3. Choosers: Miniature, TitleBar, then OptionCards with previews, Swatches, SliderRow.
-   Then Appearance, Sound and Streaming.
-4. Data: DataTable (with ListGroup), Meter, Calendar. Then the monitor and the clock.
-5. Input: Combobox, PathField, ReorderList. Then the file dialog and Desktop & bars.
-6. Shell pieces: Tile, WindowCard, ToggleTile, NotificationCard, ActionBar, MessageCard.
-   Then the launcher, task previews, the mobile shell, notifications and the session
-   screens.
-
-Each step updates the gallery, keeps the screens that already use a component working,
-and passes `tests/all.sh`. Screens move onto a component in the same change that adds it,
-or in the very next one, so nothing is left half on the old code.
+It goes into the kit and the gallery first, then into the screen that needs it, in the same change or
+the very next one, so nothing is left half on the old code. Screens that already use a component keep
+working, and `tests/all.sh` passes.

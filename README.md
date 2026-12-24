@@ -27,6 +27,8 @@ the apps themselves run on the host, with its GPU.
   back where you left them from any device.
 - **A phone mode**: on a phone, WebDE behaves like one (full-screen apps, home screen,
   app switcher, on-screen keyboard).
+- **AI assistants, if you want them**: off by default. One you add can use apps in a session of its
+  own while you watch, or answer in a chat ([more](docs/guide/assistants.md)).
 - **Fits in**: password prompts (polkit), media keys, dark mode and accent colours for
   apps, Mac keyboard shortcuts, a system monitor.
 
@@ -86,10 +88,10 @@ A desktop in a container, with its own apps: [WebDE in Docker](docs/guide/docker
 nix run github:presi300/WebDE      # then open the login link it prints
 ```
 
-### From source
-
 It brings the GPU drivers for AMD and Intel along. With NVIDIA's own driver it runs without the GPU
 ([more](docs/guide/install.md#without-nixos)).
+
+### From source
 
 ```sh
 git clone … && cd webde
@@ -139,11 +141,11 @@ the app menu; its search finds any setting):
 |---|---|
 | it's choppy or blurry over Wi-Fi | **Streaming → Motion: Smoothness**, or a lower **Quality** |
 | your screen is high-DPI and the link is slow | **Streaming → Resolution**: a lower share, such as 50 % (a quarter of the data) |
-| you're on a Mac | **Displays & input → Command key** (Ctrl, Mac-style, is the default) |
-| keys or the mouse misbehave | the **key tester** and **mouse capture test** in Displays & input (under Advanced) |
+| you're on a Mac | **Displays & input → Command (⌘) key** (Ctrl, Mac-style, is the default) |
+| keys or the mouse misbehave | the **Key test** and **Mouse capture test** in Displays & input (under Advanced) |
 | you want to see what's using the CPU or network, or end an app that hangs | the **System monitor** (Apps menu, or click the connection status): Processes, Performance and Sessions, like Task Manager |
 | an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers, microphone and camera, or [another device's](docs/guide/meetings.md) |
-| you use the machine's own screen (the login session) | **Displays & input → This screen**: mouse acceleration, keyboard, resolution and scale, shortcuts |
+| you use the machine's own screen (the login session) | **Displays & input → Kiosk**: mouse acceleration, keyboard, resolution and scale; its shortcuts are under **Keyboard shortcuts** |
 | WebDE was updated | **System → Restart WebDE** (your apps keep running) |
 
 ## Security
@@ -169,7 +171,7 @@ you open it to your network:
 | Password prompts appear on the host's own screen | Use the login screen's WebDE session or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
 | Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/guide/controllers.md) |
-| Keyboard doesn't work on a Mac | Check the key tester in Settings → Displays & input (under Advanced) and report what it shows |
+| Keyboard doesn't work on a Mac | Try the Key test in Settings → Displays & input (under Advanced) and report what it shows |
 | Wrong keyboard layout | Set the layout of the device you browse from in Settings → Displays & input → Keyboard layout for apps |
 | Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/guide/logs.md) |
 
@@ -183,8 +185,7 @@ you open it to your network:
   [shortcuts](docs/guide/shortcuts.md) and [sessions](docs/guide/sessions.md)
 - [streaming](docs/reference/streaming.md), and [what doesn't work](docs/guide/limitations.md)
 
-Changing WebDE's code? Start with [how it works inside](docs/ARCHITECTURE.md) and
-[the conventions](docs/CONVENTIONS.md).
+Want to help, or change WebDE's code? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

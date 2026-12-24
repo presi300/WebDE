@@ -19,7 +19,7 @@ anything started inside the session), an app gets:
 | | |
 |---|---|
 | `WAYLAND_DISPLAY`, `DISPLAY` | the session's compositor, and its Xwayland |
-| `XDG_CURRENT_DESKTOP=WebDE` | portals: WebDE's backend for settings, file chooser, inhibit, notifications; GTK's or KDE's for the rest |
+| `XDG_CURRENT_DESKTOP=WebDE` | portals: WebDE's backend for settings, file chooser, inhibit, notifications, global shortcuts, the camera and screen sharing; GTK's or KDE's for the rest |
 | `DBUS_SESSION_BUS_ADDRESS` | the session's own bus (the keyring and document portal forwarded to the host's) |
 | `PULSE_SINK`, `PULSE_SOURCE` | the session's speakers and microphone, streamed to and from the browser |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | the shell's cursor |
@@ -55,7 +55,8 @@ as on any desktop:
 
 - **One output**: the browser tab's desktop area. Its size and scale follow the browser
   window and zoom (`fractional-scale`), and change as it's resized.
-- **No screen capture, output management or session lock**: the browser is the shell.
+- **No Wayland protocols for screen capture, output management or session lock**: the browser is the
+  shell. Sharing the screen goes through the ScreenCast portal.
 - **Single-instance apps** that find a running copy by a socket or lock file (Chromium,
   Electron apps, Firefox, Steam) hand over to the copy on the host if there is one; WebDE
   offers to close it there or use a separate profile.

@@ -138,7 +138,7 @@ header gets a new file.
 - **Names** follow each language's usual style. Wire messages are named in snake_case
   (`t: 'new_toplevel'`), and their fields are short.
 - **Text people read** (UI, errors shown in the page, docs) is plain and short. It says what
-  happens, not how it's built (backlog item 25 is the full pass).
+  happens, not how it's built.
 - **The default shell's UI** is built from its component kit (`web/packages/shell/src/kit/`,
   shown at `#gallery` on the page):
   - Sizes, colours and corners come from the tokens in `kit/tokens.css` (`--space-*`,

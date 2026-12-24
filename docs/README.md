@@ -22,6 +22,7 @@ or in a table row.
 | to share your screen in a meeting | [Share your screen](guide/meetings.md#share-your-screen) |
 | to know why something is slow or soft | [Streaming](reference/streaming.md) |
 | to know whether something is meant to work | [Known limitations](guide/limitations.md) |
+| to help with WebDE | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | to make a release, or know what CI does | [CI and releases](RELEASING.md) |
 | the logs, or to report a bug | [Logs, bug reports and builds](guide/logs.md) |
 | an API request | [HTTP API](reference/http-api.md) |
@@ -71,6 +72,7 @@ or in a table row.
 
 ## Building on WebDE, and changing it
 
+- [CONTRIBUTING.md](../CONTRIBUTING.md): helping with WebDE: reports, setting up, sending a change
 - [SHELLS.md](SHELLS.md): building a shell of your own on the client library
 - [APPS.md](APPS.md): making apps fit in well
 - [Development](reference/development.md): hot reload, builds, checks, fuzz targets

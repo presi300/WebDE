@@ -137,6 +137,7 @@ What they do in detail: [Streaming](../reference/streaming.md).
 | `--codec auto\|h264\|hevc` | `WEBDE_CODEC` | `stream.codec` | `auto` (HEVC for games, videos and full-screen windows, H.264 for the rest; `hevc`: HEVC for every window. HEVC only where the GPU encodes it and the browser decodes it, else H.264; see [HEVC or H.264](../reference/streaming.md#hevc-or-h264)) |
 | `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
+| | | `stream.prefer` | `balanced` (Motion in Settings: what matters more while things move, `smoothness` or `sharpness`; see [Motion](../reference/streaming.md#motion)) |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see [Window resizing](../reference/streaming.md#window-resizing)) |
 | `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; see [Sound](../reference/sound.md#sent-to-the-browser)) |
 | | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
@@ -149,6 +150,27 @@ What they do in detail: [Streaming](../reference/streaming.md).
 | | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
 | | | `browser.sound` | `true` (play the session's sound) |
 | | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
+
+## The kiosk
+
+For [WebDE on the server's own screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They
+apply at once.
+
+| Launch option | Environment | Setting | Default, and what it does |
+|---|---|---|---|
+| | | `kiosk.mouse.accel_profile`, `kiosk.touchpad.accel_profile` | `adaptive` (faster movements go further), or `flat` |
+| | | `kiosk.mouse.speed`, `kiosk.touchpad.speed` | `0` (from -1 to 1) |
+| | | `kiosk.mouse.natural_scroll`, `kiosk.touchpad.natural_scroll` | `false` for the mouse, `true` for the touchpad (what's on screen follows the fingers) |
+| | | `kiosk.mouse.left_handed`, `kiosk.touchpad.left_handed` | `false` (swaps the left and right buttons) |
+| | | `kiosk.mouse.scroll_factor`, `kiosk.touchpad.scroll_factor` | `1.0` (how far it scrolls) |
+| | | `kiosk.touchpad.tap` | `true` (a tap clicks) |
+| | | `kiosk.touchpad.disable_while_typing` | `true` |
+| | | `kiosk.keyboard.layout`, `.variant`, `.options` | `""` (for typing into WebDE itself; apps go by `keyboard.*`) |
+| | | `kiosk.keyboard.repeat_delay`, `kiosk.keyboard.repeat_rate` | `400` ms, `30` a second |
+| | | `[[kiosk.outputs]]` | none; one for each screen that shouldn't use the mode it prefers: `name` (`HDMI-A-1`), `mode` (`1920x1080@60Hz`), `scale`, `adaptive_sync`, `enabled` |
+| | | `[[kiosk.shortcuts]]` | Ctrl+Alt+BackSpace logs out; each has `keys` (as sway writes them), `action` (`logout`, `screen_off` or `command`) and `command` |
+| | `WEBDE_KIOSK_BROWSER` | | the first Chromium-based browser found (the program that shows it) |
+| | `WEBDE_HEADLESS` | | `1`: the login screen's session runs WebDE without showing it |
 
 ## Logs
 

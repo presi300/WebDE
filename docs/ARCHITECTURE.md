@@ -117,7 +117,7 @@ device shows the desktop as it was.
    read, when it's needed again: the window settles and is sharpened, it turns
    see-through, or the encoder is behind and no buffer is free.
 3. `src/picture/stream.rs` picks a codec for each changed region (`WinStream::plan`): PNG or WebP
-   for small or translucent changes, JPEG when bandwidth is short, H.264 (`src/picture/video.rs`,
+   for small or translucent changes, JPEG when bandwidth is short, H.264 or HEVC (`src/picture/video.rs`,
    VAAPI or x264) for windows that keep changing. The job goes to the window's encoder
    thread (`src/picture/encoder.rs`), so the event loop moves on. For a window drawn on the GPU, that thread waits
    for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`)
@@ -126,7 +126,7 @@ device shows the desktop as it was.
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.
 5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame
-   (`createImageBitmap`, or WebCodecs for H.264) and draws it into the window's
+   (`createImageBitmap`, or WebCodecs for video) and draws it into the window's
    OffscreenCanvas, so frames never touch the page's main thread. It acknowledges each frame
    once it's drawn. Video that comes in bunches is drawn one picture per refresh of the
    screen (`pace`); a full-screen game with fewer pixels than the screen is enlarged to it
@@ -343,7 +343,7 @@ In `src/picture/`:
 | `bitrate.rs` | when a window's video gets another bitrate, which costs the GPU's encoders a keyframe |
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
-| `video.rs` | H.264 through FFmpeg |
+| `video.rs` | H.264 and HEVC through FFmpeg |
 
 ### Sound
 
@@ -396,6 +396,7 @@ In `packages/client/src/`:
 | `session/audio.ts`, `camera.ts`, `media.ts`, `gamepads.ts` | sound and microphone, the camera, media keys, controllers |
 | `session/screens.ts`, `pictures.ts` | sharing the screen; compressing the camera's and screens' pictures |
 | `fullscreen.ts` | the browser's full screen, and what's left of it while this tab is shared |
+| `session/streamPrefs.ts` | this browser's streaming choices, as something to watch |
 | `session/textEdit.ts` | what an input method changed in the text it was given |
 | `session/globalInput.ts`, `keys.ts`, `shortcuts.ts`, `shortcutFile.ts`, `evdev.ts`, `prefs.ts` | page-wide input, keyboard settings, the shortcut registry, its list as a file, key codes, streaming settings |
 | `session/policy.ts` | the shell's hooks into the window manager (placing and maximizing windows) |
@@ -464,7 +465,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   (`appearance.tsx` with the colour schemes in `scheme.tsx`, the saved wallpapers in `wallpaper.tsx`, the editor for a shader, a window of its own, in `ShaderEditor.tsx` and the animated ones', the screensaver's and the login screen's in `animation.tsx`, `fonts.tsx`, `desktop.tsx`, `sound.tsx`, `input.tsx`, `shortcuts.tsx` with its
   editors in `shortcutEditor.tsx`, `streaming.tsx`, `apps.tsx`, `system.tsx`, `assistants.tsx`: AI assistants and their keys, `chatPrograms.tsx`: the chat's program, and installing one, `remote.tsx`: Tailscale's setup as steps, VPNs and
   the networks served), the kiosk's
-  (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), the pictures of choices
+  (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), how heavy an animated wallpaper is, in words (`speed.ts`), controls bound to a setting (`controls.tsx`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for
   system settings (`state.tsx`)
 - `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history, one

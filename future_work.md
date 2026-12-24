@@ -38,7 +38,6 @@ More will be added as I use WebDE more.
     - Half see-through text (a terminal with a see-through background): its shape changes with every line, so it's still sent as lossless stills. It would need the transparency as a video of its own.
     - Left soft next to something moving: up to 32 pixels around it, a window's see-through edge, and without GPU encoding what's between two things that move at once.
     - If hitches are left when the bitrate changes: libva itself takes a bitrate with any frame, without the keyframe FFmpeg needs. It would mean encoding without FFmpeg, or patching its calls.
-23. Documentation, what's left: a guide to contributing (CONTRIBUTING.md) for people, and a read-through of all the pages before a release.
 30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours). Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. 0.7.1 (2026-12-16) has only small fixes, none of which we need. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs can go. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.

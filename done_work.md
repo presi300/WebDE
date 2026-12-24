@@ -428,3 +428,8 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Which apps assistants use (browser, music player and so on) can be chosen in Settings (the user's wish, 2026-12-23): told to all of them over MCP, and `launch_app` takes the kind.*
     - *Asked from the app menu's search, and standing instructions for every assistant: a system prompt for the chat's program (both the user's wish, 2026-12-24).*
     - *The common programs can be installed, updated, removed and logged in to in Settings, from the Agent Client Protocol's registry (the user's wish, 2026-12-24). None comes with WebDE: Claude Code's terms don't allow passing it on, and it's 490 MB. Really installed: Claude Code, Codex, Gemini CLI, Goose; only Claude Code was chatted with.*
+23. Documentation, the last of it (the rest is with 24), and packages. *Done 2026-12-24; not yet tried by the user:*
+    - *CONTRIBUTING.md, for people. All pages read through: old names, missing settings (`stream.prefer`, the kiosk's) and plans that were carried out long ago put right.*
+    - *The licences of the libraries built in go along: `webde --licences`, Settings → About, the packages.*
+    - *WebDE on the login screen, and the kiosk, in the `.deb`: one script (contrib/webde-session) for it and Nix. Tried from login to logout in virtual machines with Ubuntu 26.04 and Debian 13 (GDM), and NixOS in CI; not on real graphics cards and screens. On Debian 13 in a machine without 3D the screen stays blank.*
+    - *`nix run` outside NixOS brings GPU drivers for AMD and Intel (src/drivers.rs). Tried with an AMD card in a Debian container; Intel isn't tried, and NVIDIA's own driver isn't covered.*

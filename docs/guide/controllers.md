@@ -28,7 +28,7 @@ users.users.you.extraGroups = [ "uinput" ];
 ```
 
 ```sh
-# elsewhere: a udev rule, then log in again
+# elsewhere: a udev rule (the .deb brings one), then log in again
 echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-webde-uinput.rules
 sudo usermod -aG input "$USER"
 ```

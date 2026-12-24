@@ -24,6 +24,9 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 - A session shows in one tab at a time (no shared viewing), but for
   [windows in their own tabs](windows.md#a-window-in-its-own-browser-tab).
 - Popup grabs are simplified (outside clicks are detected by the browser).
+- Wayland apps are told a screen up to 15 pixels smaller than it is, a multiple of 16 each way,
+  because Proton 11 can end a game otherwise. Windows still get all of it. Only Wine's own full
+  screen (`PROTON_ENABLE_WAYLAND=1`) goes by the screen's size: it has a thin black edge.
 - GTK3 ignores the toplevel size hint, so some GTK3 apps open larger than the viewport.
 - Terminal apps from the app menu (`Terminal=true`) are started in the terminal chosen under
   [the apps assistants use](assistants.md), else in the first of foot, kitty and other common ones that's
@@ -31,11 +34,11 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 
 ## GPUs
 
+- `nix run` on systems other than NixOS brings drivers for AMD and Intel only: see
+  [Without NixOS](install.md#without-nixos).
 - Without VAAPI encoding (usually NVIDIA), GPU buffers are read back to the CPU for every frame sent
   and composited there before encoding. Games run, but a 4K window costs more CPU than it should.
   Tested on AMD only; Intel should work the same way.
-- `nix run` on systems other than NixOS brings drivers for AMD and Intel only: see
-  [Without NixOS](install.md#without-nixos).
 - Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes through
   GBM/EGL, which NVIDIA supports on recent drivers.
 
@@ -67,10 +70,6 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
   as browsers can't put files on the clipboard. Primary selection (middle-click) stays between host apps.
 - An X11 app can't be given more than 16 MB in one drop. (Files don't count: apps get their names.)
 - Dragging with a pen in an X11 app doesn't reach Wayland apps; with a mouse or a finger it does.
-
-- Wayland apps are told a screen up to 15 pixels smaller than it is, a multiple of 16 each way,
-  because Proton 11 can end a game otherwise. Windows still get all of it. Only Wine's own full
-  screen (`PROTON_ENABLE_WAYLAND=1`) goes by the screen's size: it has a thin black edge.
 
 ## X11 apps
 
