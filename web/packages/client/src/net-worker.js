@@ -647,11 +647,16 @@ function noteDecode(ms) {
 // Which video pictures are seen: one drawn over before the screen refreshed
 // never is (and another stays for two refreshes: a stutter, though every
 // frame came). `bunched`: those that had come right before the next one, so
-// the connection is to blame, not this browser. Counted while video plays.
+// the connection is to blame, not this browser. Unless the screen's refreshes
+// were late as well: a browser held up gets round to several frames at once,
+// however evenly they came. Counted while video plays.
 const shown = { drawn: 0, refreshes: 0, skipped: 0, bunched: 0 };
 const WARM_UP = 2000; // ms a video's first pictures (and the decoder) get to settle
 let watching = 0, lastDraw = 0, between = 0; // watching: since when
-let lastRefresh = 0;
+let lastRefresh = 0, refreshTook = 0; // and how long after the one before it was
+/** Refreshes further apart than this (ms) mean the browser is held up: even a
+ * screen of 30 Hz is quicker. */
+const LATE_REFRESH = 40;
 const starts = watchStarts(
   (start) => send(JSON.stringify({ t: 'start', ...start })),
   (then) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(then); },
@@ -663,17 +668,20 @@ function noteDraw(w, arrived) {
   if (counts) shown.drawn++;
   if (w.draws++ && counts) {
     shown.skipped++;
-    if (apart < between / 2) shown.bunched++;
+    if (apart < between / 2 && Math.max(refreshTook, now - lastRefresh) < LATE_REFRESH) shown.bunched++;
   }
   w.lastIn = arrived;
   lastDraw = now;
   if (!watching && typeof requestAnimationFrame === 'function') {
     watching = lastRefresh = now;
+    refreshTook = 0;
     requestAnimationFrame(refreshed);
   }
 }
 function refreshed() {
-  const now = lastRefresh = performance.now();
+  const now = performance.now();
+  refreshTook = now - lastRefresh;
+  lastRefresh = now;
   for (const w of wins.values()) nextPicture(w);
   if (now - lastDraw > 500) { watching = 0; return; }
   if (now - watching > WARM_UP) shown.refreshes++;

@@ -75,6 +75,40 @@ describe('video pictures', () => {
   });
 });
 
+/** Three seconds of 30 pictures a second, sent evenly, to a browser that
+ * gets round to things every `turn` ms (`late`: the connection brings them in
+ * pairs instead): what the page counts. */
+function count(turn: number, late = false) {
+  let now = 0, refresh = () => {};
+  const { newWin, wins, noteDraw, shown } = worker({
+    performance: { now: () => now },
+    requestAnimationFrame: (f: () => void) => { refresh = f; },
+  }, 'newWin', 'wins', 'noteDraw', 'shown');
+  const w = newWin({ width: 100, height: 100, getContext: () => ({ drawImage() {} }), addEventListener() {} });
+  wins.set(w.id = 1, w);
+  const due = Array.from({ length: 150 }, (_, i) => (late ? Math.floor(i / 2) * 2 + 2 : i) * (1000 / 30));
+  for (now = 0; now < 5000; now += turn) {
+    const next = refresh;
+    refresh = () => {};
+    next();
+    while (due.length && due[0] <= now) { due.shift(); now += 0.5; noteDraw(w, now); }
+  }
+  return shown as { skipped: number; bunched: number };
+}
+
+describe('pictures never seen', () => {
+  it('came bunched up, if the screen refreshed in time', () => {
+    const { skipped, bunched } = count(REFRESH, true);
+    expect(skipped).toBeGreaterThan(20);
+    expect(bunched).toBeGreaterThan(skipped / 2);
+  });
+  it('are the browser’s doing, if it was held up itself', () => {
+    const { skipped, bunched } = count(90);
+    expect(skipped).toBeGreaterThan(20);
+    expect(bunched).toBeLessThan(skipped / 4);
+  });
+});
+
 /** A window of 640 × 400 whose picture comes as video, a GPU that takes
  * `takes` ms to enlarge it (and 20 to say so), and what the page's canvas shows. */
 function game(takes: number) {

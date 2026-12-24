@@ -21,8 +21,12 @@ More will be added as I use WebDE more.
 ### Order
 
 1. 18, when a real slow connection shows what's left to do.
-2. 16's networking for the kiosk.
-3. 23, then what's under "Prepare for release".
+2. Weak hardware (see "Basic functionality"). Measured 2026-12-24 with CPU limits on a fast machine, 1366×768, everything drawn by the CPU, not on real weak devices:
+    - The server needs little: about 1 % of a core and 47 MB for an idle session. With one core, a scrolling terminal keeps its 28 frames a second and a 720p film 29; with half a core 24 and 9, where the player's own drawing takes most of the CPU.
+    - A browser with half a core is where it hurts, and see-through panels (their blur) cost it the most: without them typing shows after 26 ms instead of 44, and windows are dragged at 44 frames a second instead of 30.
+    - Fixed: Settings drew every animated wallpaper's picture before it appeared, each time (first opening 2.2 s, now 1.3); a slow browser was reported as a slow connection.
+    - Left: slow devices should get by without see-through panels by themselves, or be told (to be decided); a try on a real weak device.
+3. What's under "Prepare for release".
 4. The extra apps, last.
 
 3, 6, 10, 12, 30 and 31 are filler between larger items.
@@ -33,7 +37,6 @@ More will be added as I use WebDE more.
 6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 10. Smaller polish, still to try with the real thing: SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari; the Tailscale setup in Settings → Remote access.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
-16. The kiosk: configure networking.
 18. Further performance optimizations for clients not on the local network, what's left:
     - Half see-through text (a terminal with a see-through background): its shape changes with every line, so it's still sent as lossless stills. It would need the transparency as a video of its own.
     - Left soft next to something moving: up to 32 pixels around it, a window's see-through edge, and without GPU encoding what's between two things that move at once.
@@ -66,6 +69,7 @@ After all the improvements and bug fixes:
 
 ## Pinned for later
 
+- 16, the kiosk: configure networking (joining Wi-Fi from WebDE on the machine's own screen). Pinned 2026-12-24: the user can't test the kiosk at the moment.
 - 5, a login for WebDE itself: WebDE-auth (step C: passkeys, password + TOTP, recovery codes; axum/tokio/SQLite), then OIDC/forward-auth, NixOS auto-pairing and Docker (step D), and the web login greeter. Pinned 2026-12-09. The requirements and the design:
     - PAM (regular Linux user auth).
     - Per-device client login.
