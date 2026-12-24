@@ -9,8 +9,8 @@
 //!   (`opus.rs`), or as that PCM where the browser can't decode Opus or
 //!   chose uncompressed sound;
 //! - a null sink for the microphone plus a remap source on its monitor, so
-//!   apps see a normal input device (`PULSE_SOURCE`); PCM from the browser
-//!   is played into that sink.
+//!   apps see a normal input device (`PULSE_SOURCE`); what comes from the
+//!   browser, Opus or PCM, is played into that sink.
 //!
 //! The modules are unloaded when WebDE exits. A crashed session can't do
 //! that, so at startup a session removes leftovers: those with its own
@@ -42,6 +42,8 @@ pub struct Audio {
     /// pacat playing into the mic sink, fed by a writer thread (so a stalled
     /// sound server can't block the compositor).
     mic: Option<(Child, SyncSender<Vec<u8>>)>,
+    /// For a microphone that comes as Opus.
+    mic_opus: Option<crate::sound::opus::Decoder>,
     /// Messages for the browser (`u8 4 | PCM` or `u8 8 | flags | Opus`).
     tx: Sender<Vec<u8>>,
     /// Opus's bitrate in kbit/s for the browser, 0 for PCM: set by the
@@ -167,7 +169,7 @@ impl Audio {
             &format!("source_properties=device.description=\"WebDE microphone ({label})\""),
         ]));
         let (tx, rx) = channel::channel();
-        let audio = Audio { sink, mic_sink, mic_source, modules, capture: None, mic: None, tx, opus_kbps: Arc::new(AtomicU32::new(0)) };
+        let audio = Audio { sink, mic_sink, mic_source, modules, capture: None, mic: None, mic_opus: None, tx, opus_kbps: Arc::new(AtomicU32::new(0)) };
         if audio.modules.len() < 3 {
             tracing::warn!("audio disabled: couldn't create the virtual devices");
             return None; // Drop unloads what was created
@@ -266,8 +268,32 @@ impl Audio {
         }
     }
 
-    /// Microphone PCM from the browser (48 kHz mono s16le).
-    pub fn mic_data(&mut self, pcm: &[u8]) {
+    /// Sound of the microphone, a message from the browser: `u8 2 | s16le mono
+    /// 48 kHz` or `u8 7 | u8 flags | Opus packet` (flags: 1 = a new stream).
+    pub fn mic_message(&mut self, msg: &[u8]) {
+        match msg {
+            [2, pcm @ ..] => self.mic_data(pcm),
+            [7, flags, packet @ ..] => {
+                if flags & 1 != 0 {
+                    self.mic_opus = None;
+                }
+                if self.mic_opus.is_none() {
+                    match crate::sound::opus::Decoder::new() {
+                        Ok(d) => self.mic_opus = Some(d),
+                        Err(e) => return tracing::warn!("audio: can't decode the microphone: {e}"),
+                    }
+                }
+                match self.mic_opus.as_mut().unwrap().decode(packet) {
+                    Ok(pcm) if !pcm.is_empty() => self.mic_data(&pcm),
+                    Ok(_) => {}
+                    Err(e) => tracing::debug!("audio: the microphone's Opus: {e}"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn mic_data(&mut self, pcm: &[u8]) {
         if self.mic.as_mut().is_none_or(|(c, _)| c.try_wait().ok().flatten().is_some()) {
             let child = dies_with_session(&mut Command::new("pacat"))
                 .args([
@@ -308,6 +334,7 @@ impl Audio {
     }
 
     pub fn mic_stop(&mut self) {
+        self.mic_opus = None;
         if let Some((mut c, tx)) = self.mic.take() {
             drop(tx);
             let _ = c.kill();

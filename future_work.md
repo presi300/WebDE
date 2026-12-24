@@ -30,12 +30,11 @@ More will be added as I use WebDE more.
 3. What's under "Prepare for release".
 4. The extra apps, last.
 
-3, 6, 10, 12, 30 and 31 are filler between larger items.
+3, 10, 12, 30 and 31 are filler between larger items.
 
 ### Items
 
 3. Session improvements, what's left: a live preview of a session no tab shows (the compositor drawing a still on its own). For now the preview is the one the last tab took, with its age.
-6. Compress the microphone with Opus too (app sound is done, see done_work.md): it's still sent as PCM (~770 kbit/s while on). For later (2026-12-10).
 10. Smaller polish, still to try with the real thing: SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari; the Tailscale setup in Settings → Remote access.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 18. Further performance optimizations for clients not on the local network, what's left:

@@ -20,7 +20,7 @@ KEYS = {"t": 20, "o": 24, "u": 22, "c": 46, "h": 35, "k": 37, " ": 57, "\n": 28,
 
 # Binary messages, by their first byte, and the codecs of frames
 # (see docs/reference/wire-protocol.md).
-SOUND, ICON, FRAME, OPUS_SOUND, MICROPHONE = 4, 5, 7, 8, 2
+SOUND, ICON, FRAME, OPUS_SOUND, MICROPHONE, OPUS_MICROPHONE = 4, 5, 7, 8, 2, 7
 PNG, H264, HEVC = 1, 4, 5
 
 

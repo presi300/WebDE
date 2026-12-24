@@ -139,7 +139,7 @@ What they do in detail: [Streaming](../reference/streaming.md).
 | `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
 | | | `stream.prefer` | `balanced` (Motion in Settings: what matters more while things move, `smoothness` or `sharpness`; see [Motion](../reference/streaming.md#motion)) |
 | `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see [Window resizing](../reference/streaming.md#window-resizing)) |
-| `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; see [Sound](../reference/sound.md#sent-to-the-browser)) |
+| `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; the microphone follows, at 64, 40 or 24; see [Sound](../reference/sound.md#sent-to-the-browser)) |
 | | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
 | | | `stream.sharp_upscaling` | `true` (full-screen games and videos with fewer pixels than the screen are enlarged with FSR 1; see [Sharp upscaling](../reference/streaming.md#sharp-upscaling)) |
 

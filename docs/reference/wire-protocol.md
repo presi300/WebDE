@@ -63,8 +63,9 @@ windows, and nothing else it sends counts.
 | page | `device` | `name`, `microphone`, `speakers`, `camera`, `opus`, `sound` | what's used of it; `opus` and `sound` as in `audio` and `stream` |
 | page | `bye` |  | it isn't used any more |
 | page | `pong` |  | the answer to `ping` |
-| page | binary 2 |  | the [microphone](#clipboard-image-microphone-and-files) |
+| page | binary 2, 7 |  | the [microphone](#clipboard-image-microphone-and-files) |
 | page | binary 5 |  | the [camera](#camera-and-shared-screens) |
+| session | `microphone` | `opus` | after a `device` with its microphone: whether it can come as Opus |
 | session | `camera` | `on` | send the camera's pictures from now, beginning with a key picture, or stop |
 | session | `ping` |  | every second; after 5 s without a word the device is lost |
 | session | binary 4, 8 |  | the [sound](#sound) |
@@ -258,7 +259,7 @@ Coordinates are relative to the window.
 
 | Message | Fields | Meaning |
 |---|---|---|
-| `hello` | `protocol`, `socket`, `audio`, `tray`, `mobile`, `desktop`, `window`, `app_shortcuts_problem` | the first message. `protocol`: the [version](http-api.md#versions); `socket`: its `WAYLAND_DISPLAY`; `audio`, `tray`: whether they're available; `mobile`: a mobile session; `desktop`: a page has the desktop; `window`: whose own tab this is; `app_shortcuts_problem`: why apps can't ask for global shortcuts here (`dbus_off`, `no_bus`, `no_backend`, `no_portal`: xdg-desktop-portal isn't installed), or null |
+| `hello` | `protocol`, `socket`, `audio`, `microphone_opus`, `tray`, `mobile`, `desktop`, `window`, `app_shortcuts_problem` | the first message. `protocol`: the [version](http-api.md#versions); `socket`: its `WAYLAND_DISPLAY`; `audio`, `tray`: whether they're available; `microphone_opus`: the microphone can come as Opus; `mobile`: a mobile session; `desktop`: a page has the desktop; `window`: whose own tab this is; `app_shortcuts_problem`: why apps can't ask for global shortcuts here (`dbus_off`, `no_bus`, `no_backend`, `no_portal`: xdg-desktop-portal isn't installed), or null |
 | `replaced` |  | another tab took the session |
 | `desktop` | `on` | to own tabs: a page took or left the desktop |
 | `desks` | `s` | the desktops as the last page left them, after `hello` and before the windows |
@@ -402,7 +403,7 @@ Both directions begin with a byte for the kind; numbers are little-endian.
 | From | Kind | What it is |
 |---|---|---|
 | browser | 1 | [clipboard image](#clipboard-image-microphone-and-files) |
-| browser | 2 | [microphone](#clipboard-image-microphone-and-files) |
+| browser | 2, 7 | [microphone](#clipboard-image-microphone-and-files) |
 | browser | 3, 4 | [dropped and pasted file data](#clipboard-image-microphone-and-files) |
 | browser | 5, 6 | [pictures of the camera and of shared screens](#camera-and-shared-screens) |
 | session | 2 | [cursor image](#cursor-and-drag-icon) |
@@ -464,7 +465,8 @@ data: the window is all solid.
 From the browser:
 
 - clipboard image: `u8 1 | PNG`
-- microphone: `u8 2 | s16le mono 48 kHz`
+- microphone: `u8 2 | s16le mono 48 kHz`, or `u8 7 | u8 flags | Opus packet` when the session said it takes that
+  (`microphone_opus` in `hello`; `microphone` to a shared device); flags: 1 = the first packet of a new stream
 - dropped file data: `u8 3 | u32 file index | bytes`; pasted, the same with `u8 4`
 
 ### Camera and shared screens

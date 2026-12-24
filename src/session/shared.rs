@@ -167,6 +167,9 @@ pub fn text(state: &mut State, conn: u64, text: &str) -> bool {
         Ok(In::Device { name, microphone, speakers, camera, opus, sound }) => {
             tracing::info!("shared device {name:?}: microphone {microphone}, speakers {speakers}, camera {camera}");
             (s.name, s.microphone, s.speakers, s.camera, s.opus, s.quality) = (name, microphone, speakers, camera, opus, sound);
+            if microphone {
+                s.send(crate::web::text(json!({"t": "microphone", "opus": crate::sound::opus::can_decode()}).to_string()));
+            }
             let told = s.state_now();
             apply(state);
             state.send_json(told);
@@ -184,9 +187,9 @@ pub fn binary(state: &mut State, conn: u64, data: &[u8]) -> bool {
     s.heard = Instant::now();
     if data.first() == Some(&5) {
         camera::picture(state, conn, data);
-    } else if s.microphone && data.first() == Some(&2)
+    } else if s.microphone && matches!(data.first(), Some(2 | 7))
         && let Some(a) = state.audio.as_mut() {
-        a.mic_data(&data[1..]);
+        a.mic_message(data);
     }
     true
 }

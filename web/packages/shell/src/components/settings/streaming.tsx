@@ -234,8 +234,8 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.sound', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Sound quality',
-    description: 'How much the session’s sound is compressed (Opus). Lower uses less of the connection.',
-    words: 'audio sound opus compression bitrate music uncompressed pcm', choices: SOUND.map((x) => x.label), Control: SoundCards,
+    description: 'How much the session’s sound and your microphone are compressed (Opus). Lower uses less of the connection.',
+    words: 'audio sound microphone opus compression bitrate music uncompressed pcm', choices: SOUND.map((x) => x.label), Control: SoundCards,
   },
   {
     id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'This browser’s streaming settings',

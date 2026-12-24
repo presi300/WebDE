@@ -4,10 +4,11 @@
 // AudioWorklet plays it from a jitter buffer that grows when the connection
 // stalls (a lost packet holds up all behind it until it's sent again) and
 // shrinks again when it doesn't. The microphone, when
-// shared, goes the other way as 48 kHz mono PCM. One AudioContext serves
+// shared, goes the other way, 48 kHz mono (voice.ts). One AudioContext serves
 // all sessions of the tab; each session has its own player.
 
-import { serverSettings } from './prefs';
+import { effectiveStreamPrefs, serverSettings } from './prefs';
+import { canEncodeOpus, Voice, VOICE_BITRATE } from './voice';
 
 /** The players, in the audio thread. Exported for tests. */
 export const WORKLET = `
@@ -417,10 +418,13 @@ export class Mic {
   private stream: MediaStream | null = null;
   private src: MediaStreamAudioSourceNode | null = null;
   private node: AudioWorkletNode | null = null;
+  private voice: Voice | null = null;
 
   get on() { return !!this.stream; }
 
-  async start(onPcm: (bytes: Uint8Array) => void) {
+  /** `send` gets the messages for the session; `takesOpus`: whether that
+   * decodes Opus (one from before an update doesn't). */
+  async start(send: (msg: Uint8Array) => void, takesOpus: () => boolean) {
     if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('the microphone needs a secure page (HTTPS)');
     const c = await audioContext();
     await c.resume();
@@ -438,24 +442,23 @@ export class Mic {
       }
       throw e;
     });
+    const encodes = await canEncodeOpus();
+    const voice = new Voice(send, () => (encodes && takesOpus() ? VOICE_BITRATE[effectiveStreamPrefs()?.sound ?? 'high'] : null));
     const src = c.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(c, 'webde-mic', { numberOfInputs: 1, numberOfOutputs: 0 });
-    node.port.onmessage = (e) => {
-      const msg = new Uint8Array(e.data.byteLength + 1);
-      msg[0] = 2; // kind: microphone PCM
-      msg.set(new Uint8Array(e.data), 1);
-      onPcm(msg);
-    };
+    node.port.onmessage = (e) => voice.push(new Int16Array(e.data as ArrayBuffer));
     src.connect(node);
-    Object.assign(this, { stream, src, node });
+    Object.assign(this, { stream, src, node, voice });
   }
 
   stop() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.src?.disconnect();
     if (this.node) this.node.port.onmessage = null;
+    this.voice?.close();
     this.stream = null;
     this.src = null;
     this.node = null;
+    this.voice = null;
   }
 }

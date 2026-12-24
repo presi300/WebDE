@@ -44,8 +44,7 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
 
 ## Sound
 
-- The microphone is sent uncompressed (48 kHz mono PCM, ~770 kbit/s while it's on); app sound is
-  compressed (Opus). An app that uses PipeWire directly may play
+- An app that uses PipeWire directly may play
   on the server's own speakers for an instant, until its stream is moved to the session's; JACK apps
   aren't moved at all.
 - With [another device's speakers](meetings.md), that device plays all of the session's sound, not one

@@ -3,6 +3,7 @@
 // sound controls that use it. (How the sound gets there: tests/wire's
 // session/test_sound.py.)
 
+import { existsSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../support/test.ts';
 import type { WebDE } from '../support/webde.ts';
@@ -29,10 +30,14 @@ async function openLaptop(desktop: Page, webde: WebDE): Promise<Page> {
 test('a laptop’s microphone and speakers, used on the desktop', async ({ desktop, webde }) => {
   const laptop = await openLaptop(desktop.page, webde);
   // What goes over its connection to the session, by kind.
-  const sound = { sent: 0, received: 0 };
+  const sound = { sent: 0, compressed: 0, largest: 0, received: 0 };
   laptop.on('websocket', (ws) => {
     if (!ws.url().includes('/s/')) return;
-    ws.on('framesent', (f) => { if (typeof f.payload !== 'string' && f.payload[0] === 2) sound.sent++; });
+    ws.on('framesent', (f) => {
+      if (typeof f.payload === 'string' || ![2, 7].includes(f.payload[0])) return;
+      sound.sent++;
+      if (f.payload[0] === 7) { sound.compressed++; sound.largest = Math.max(sound.largest, f.payload.length); }
+    });
     ws.on('framereceived', (f) => { if (typeof f.payload !== 'string' && [4, 8].includes(f.payload[0])) sound.received++; });
   });
   await laptop.getByLabel('Name').fill('Laptop');
@@ -50,7 +55,11 @@ test('a laptop’s microphone and speakers, used on the desktop', async ({ deskt
   await expect(mic.locator('option:checked')).toHaveText('Laptop');
   await expect(desktop.bar).toContainText('Microphone on');
   await expect(laptop.getByRole('heading')).toHaveText(/^In use by /);
-  await expect.poll(() => sound.sent, 'the microphone is sent').toBeGreaterThan(20);
+  await expect.poll(() => sound.compressed, 'the microphone is sent as Opus').toBeGreaterThan(20);
+  expect(sound.largest, 'uncompressed, as much sound is 1920 bytes').toBeLessThan(600);
+  const recording = `${webde.folder}/recording`;
+  await desktop.spawn(`timeout 4 parec --raw --format=s16le --rate=48000 --channels=1 --property=node.dont-reconnect=true > ${recording}`);
+  await expect.poll(() => existsSync(recording) && readFileSync(recording).some((b) => b !== 0), { message: 'an app hears its beeps', timeout: 10_000 }).toBe(true);
   await desktop.spawn('head -c 1500000 /dev/urandom | timeout 9 pacat --rate=48000 --channels=2 --format=s16le --property=node.dont-reconnect=true');
   await expect.poll(() => sound.received, 'the session’s sound comes').toBeGreaterThan(20);
 

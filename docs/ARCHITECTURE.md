@@ -348,7 +348,7 @@ In `src/picture/`:
 ### Sound
 
 `src/sound/`: `audio.rs` (the session's sound devices and streaming them),
-`opus.rs` (Opus encoding through FFmpeg's libopus), `mixer.rs` (volumes).
+`opus.rs` (Opus through FFmpeg's libopus: encoding the sound, decoding the microphone), `mixer.rs` (volumes).
 
 ### Camera and shared screens
 
@@ -393,7 +393,7 @@ In `packages/client/src/`:
 | `session/Session.ts` and its layers | one attached session, built in layers (below) |
 | `session/manager.ts` | the sessions attached to this tab |
 | `session/apps.ts` | launching apps, and apps open in other sessions |
-| `session/audio.ts`, `camera.ts`, `media.ts`, `gamepads.ts` | sound and microphone, the camera, media keys, controllers |
+| `session/audio.ts`, `voice.ts` (the microphone as Opus), `camera.ts`, `media.ts`, `gamepads.ts` | sound and microphone, the camera, media keys, controllers |
 | `session/screens.ts`, `pictures.ts` | sharing the screen; compressing the camera's and screens' pictures |
 | `fullscreen.ts` | the browser's full screen, and what's left of it while this tab is shared |
 | `session/streamPrefs.ts` | this browser's streaming choices, as something to watch |

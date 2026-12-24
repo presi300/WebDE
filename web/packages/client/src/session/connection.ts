@@ -46,6 +46,8 @@ export abstract class Connection extends Emitter {
   hevcFailed = false;
   net: NetStats | null = null;
   audioAvailable = false;
+  /** The session decodes Opus, so the microphone can be sent as that. */
+  protected microphoneOpus = false;
   /** A mobile session: phone-style shell, every app window fills the
    * screen. */
   mobile = false;

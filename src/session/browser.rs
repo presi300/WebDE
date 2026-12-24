@@ -143,12 +143,12 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             match data.first() {
                 // u8 kind=1 | PNG: an image on the browser's clipboard.
                 Some(1) => state.set_clipboard_image(data[1..].to_vec()),
-                // u8 kind=2 | s16le mono 48 kHz: microphone audio.
-                // (Not while a shared device's is used: they'd be mixed up.)
-                Some(2) => {
+                // The microphone. (Not while a shared device's is used:
+                // they'd be mixed up.)
+                Some(2 | 7) => {
                     if !shared_mic(state)
                         && let Some(a) = state.audio.as_mut() {
-                        a.mic_data(&data[1..]);
+                        a.mic_message(&data);
                     }
                 }
                 Some(5) => camera::picture(state, conn, &data),
@@ -187,7 +187,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
 
 /// What a page hears first.
 fn hello(state: &State) -> Json {
-    json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "tray": state.tray.is_some(), "mobile": state.mobile, "desktop": state.desk.web.is_some(),
+    json!({"t": "hello", "protocol": crate::web::PROTOCOL, "socket": state.socket_name, "audio": state.audio.is_some(), "microphone_opus": crate::sound::opus::can_decode(), "tray": state.tray.is_some(), "mobile": state.mobile, "desktop": state.desk.web.is_some(),
         "app_shortcuts_problem": crate::services::portal::shortcuts_problem(state.config.session.dbus, state.bus.is_some(), state.portal.is_some())})
 }
 

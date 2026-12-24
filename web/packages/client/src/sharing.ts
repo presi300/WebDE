@@ -60,8 +60,10 @@ const SILENCE = 16_000;
 /** As in src/server/sharing.rs. */
 const RETURN_WITHIN = 60_000;
 /** Sound of the microphone waiting to be sent, in bytes: over this (half a
- * second) it's dropped, or people would hear it ever later. */
-const MIC_BACKLOG = 48_000;
+ * second, uncompressed or as Opus) it's dropped, or people would hear it ever
+ * later. (The camera's pictures wait in the same queue, so with it on more
+ * has to fit.) */
+const MIC_BACKLOG = 48_000, MIC_BACKLOG_OPUS = 4000;
 /** The camera's pictures waiting to be sent, in bytes (most of a second):
  * over this, some are skipped. */
 const PICTURE_BACKLOG = 200_000;
@@ -77,6 +79,8 @@ class Sharing extends Emitter {
   get filming() { return this.camera.on; }
   use: Use | null = null;
   private readonly mic = new Mic();
+  /** The session decodes Opus, so the microphone can be sent as that. */
+  private takesOpus = false;
   private readonly player = new Player();
   private readonly camera = new Camera();
   private server: WebSocket | null = null;
@@ -277,11 +281,13 @@ class Sharing extends Emitter {
     const ws = socket(`/s/${encodeURIComponent(u.session)}?share=${encodeURIComponent(u.id)}`);
     ws.binaryType = 'arraybuffer';
     this.session = ws;
+    this.takesOpus = false; // until it says so
     ws.onopen = () => this.describe();
     ws.onmessage = (e) => {
       if (typeof e.data !== 'string') { this.player.push(e.data); return; }
       const m = JSON.parse(e.data);
       if (m.t === 'ping') ws.send('{"t":"pong"}');
+      else if (m.t === 'microphone') this.takesOpus = m.opus === true;
       else if (m.t === 'camera') this.film(m.on);
     };
     ws.onclose = () => {
@@ -334,10 +340,10 @@ class Sharing extends Emitter {
       if (this.mic.on && (!wanted || again)) this.mic.stop();
       if (!wanted || this.mic.on) return;
       try {
-        await this.mic.start((pcm) => {
-          const s = this.session;
-          if (s?.readyState === WebSocket.OPEN && s.bufferedAmount < MIC_BACKLOG) s.send(pcm as Uint8Array<ArrayBuffer>);
-        });
+        await this.mic.start((msg) => {
+          const s = this.session, most = msg[0] === 7 && !this.camera.on ? MIC_BACKLOG_OPUS : MIC_BACKLOG;
+          if (s?.readyState === WebSocket.OPEN && s.bufferedAmount < most) s.send(msg as Uint8Array<ArrayBuffer>);
+        }, () => this.takesOpus);
         // (Not wanted any more by the time the browser had it.)
         if (!this.use?.microphone) this.mic.stop();
       } catch (e: any) {

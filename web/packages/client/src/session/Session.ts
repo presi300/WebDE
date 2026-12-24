@@ -217,6 +217,7 @@ export class Session extends Keyboard {
         checkProtocol(`Session “${this.name}”`, m.protocol, 'end it and start a new one');
         this.socketName = m.socket;
         this.audioAvailable = !!m.audio;
+        this.microphoneOpus = !!m.microphone_opus;
         this.trayAvailable = !!m.tray;
         this.appShortcutsProblem = m.app_shortcuts_problem ?? null;
         this.mobile = !!m.mobile;
@@ -506,11 +507,13 @@ export class Session extends Keyboard {
     this.send({ t: 'volume', target, ...(id !== undefined ? { id } : {}), ...change });
   }
 
+  private startMic() { return this.mic.start((msg) => this.sendBinary(msg), () => this.microphoneOpus); }
+
   /** Restart the microphone (other device or settings). */
   async restartMic() {
     if (!this.mic.on) return;
     this.mic.stop();
-    try { await this.mic.start((msg) => this.sendBinary(msg)); } catch (err: any) {
+    try { await this.startMic(); } catch (err: any) {
       this.send({ t: 'mic_off' });
       toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
     }
@@ -627,7 +630,7 @@ export class Session extends Keyboard {
       this.send({ t: 'mic_off' });
     } else {
       try {
-        await this.mic.start((msg) => this.sendBinary(msg));
+        await this.startMic();
       } catch (err: any) {
         toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
       }

@@ -40,6 +40,14 @@ app to the browser's speakers takes about 80 ms on a good connection.
 Opus is encoded with FFmpeg's libopus and decoded by the browser with WebCodecs, which needs a
 secure page. Without it, or when a browser's decoder keeps failing, the sound comes uncompressed.
 
+## The microphone
+
+It's sent in mono, compressed as the browser's sound quality says: Opus at 64 (High), 40 (Standard) or
+24 kbit/s (Low), or as PCM (Uncompressed, about 770 kbit/s while it's on). The browser encodes it with
+WebCodecs and the session decodes it with FFmpeg's libopus. It's sent as PCM where either can't, and to a
+session that was started before an update brought this. Compressed, it arrives up to 10 ms later, as a
+packet holds 20 ms of sound.
+
 ## From another device
 
 A device's page (`/?share`) can offer its microphone, speakers and [camera](camera.md) to the sessions

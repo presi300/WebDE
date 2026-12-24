@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from harness.page import MICROPHONE, OPUS_SOUND, SOUND, Page, message
+from harness.page import MICROPHONE, OPUS_MICROPHONE, OPUS_SOUND, SOUND, Page, message
 from harness.server import sound_server
 from harness.wait import Failed, until
 from harness.websocket import WebSocket
@@ -93,6 +93,34 @@ def test_the_microphone_reaches_an_app(page):
     for _ in range(150):
         page.send(bytes([MICROPHONE]) + os.urandom(48000 * 2 // 50))
         page.pump(0.02)
+    page.send({"t": "mic_off"})
+
+    def heard():
+        with open(recorded, "rb") as f:
+            return any(f.read())
+
+    page.until(heard, 6, "something other than silence in the recording")
+
+
+def test_the_microphone_reaches_an_app_as_opus(page):
+    """As a page that can encode it sends it, once `hello` said it may."""
+    assert page.hello["microphone_opus"] is True
+    # Packets to send: the session's own, of an app's noise.
+    page.send({"t": "audio", "on": True, "opus": True})
+    play_noise(page, "webde-opus-source", seconds=4)
+    page.until(lambda: sum(m[0] == OPUS_SOUND for m in page.sounds) >= 200, 15, "2 s of Opus")
+    packets = [m[2:] for m in page.sounds if m[0] == OPUS_SOUND]
+    page.send({"t": "audio", "on": False})
+
+    name = "webde_" + "".join(c if c.isalnum() else "_" for c in page.hello["socket"]) + "_mic"
+    recorded = f"{page.folder}/recorded"
+    page.spawn(f"timeout 5 parec --device={name} --raw --format=s16le --rate=48000 --channels=1 "
+               f"--client-name=webde-opus-mic --property=node.dont-reconnect=true > {recorded}")
+    page.pump(1)
+    page.send(bytes([OPUS_MICROPHONE, 1]) + b"\xff" * 40)  # (not Opus: skipped)
+    for i, packet in enumerate(packets[:200]):
+        page.send(bytes([OPUS_MICROPHONE, 1 if i == 0 else 0]) + packet)
+        page.pump(0.01)
     page.send({"t": "mic_off"})
 
     def heard():
