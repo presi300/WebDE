@@ -78,7 +78,7 @@ test('a conversation, with a question', async ({ desktop, webde: server }) => {
   await page.evaluate(() => { const c = webde.chat.conversations[0]; webde.chat.stop(c.id); });
   const said = page.locator('.k-toast', { hasText: 'The assistant is done' });
   await said.getByRole('button', { name: 'Open' }).click();
-  await expect(log).toContainText('Stopped.');
+  await expect(log).toContainText('You stopped the assistant.');
   await expect(said, 'it’s seen now').toHaveCount(0);
 
   await chat.getByRole('button', { name: 'Delete conversation' }).click();

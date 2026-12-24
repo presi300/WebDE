@@ -679,7 +679,7 @@ pub struct Cli {
     /// Where files dropped from the browser are saved [default: ~/Downloads/WebDE]
     #[arg(long, env = "WEBDE_DROP_DIR", value_name = "DIR")]
     pub drop_dir: Option<PathBuf>,
-    /// Apps that run once per user, which the page offers to close on the host first (comma-separated program names; "none" for none)
+    /// Apps that run once per user, which WebDE offers to close on the server first (comma-separated program names; "none" for none)
     #[arg(long, env = "WEBDE_SINGLE_INSTANCE_APPS", value_name = "NAMES")]
     pub single_instance_apps: Option<String>,
     /// Keyboard layout, e.g. "us", "de" or "us,ru" [default: XKB_DEFAULT_LAYOUT or us]

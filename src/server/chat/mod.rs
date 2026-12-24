@@ -636,10 +636,10 @@ impl Chat {
         }
         let note = match &end {
             Ok(why) => match why.as_deref() {
-                Some("cancelled") => Some("Stopped. It does nothing more until you write again."),
-                Some("max_tokens") => Some("It stopped there: the answer reached the longest its program allows."),
-                Some("max_turn_requests") => Some("It stopped there: it took as many steps as its program allows. Write to have it go on."),
-                Some("refusal") => Some("It declined to go on with this."),
+                Some("cancelled") => Some("You stopped the assistant. Send a message to continue."),
+                Some("max_tokens") => Some("The answer is incomplete, because it reached the program’s length limit."),
+                Some("max_turn_requests") => Some("The assistant reached the program’s limit of steps. Send a message to continue."),
+                Some("refusal") => Some("The assistant declined to continue with this request."),
                 _ => None,
             },
             Err(e) => Some(e.as_str()),

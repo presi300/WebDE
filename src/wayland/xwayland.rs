@@ -631,11 +631,11 @@ impl XwmHandler for State {
         let number = self.xdisplay.take();
         if !self.xwayland_restarts.allow() {
             tracing::error!("Xwayland keeps stopping; not restarting it (X11 apps won't work until the session restarts)");
-            self.error_to_page("X11 apps keep stopping (Xwayland quit several times), so they're off until this session restarts.".into());
+            self.error_to_page("X11 support (Xwayland) keeps stopping. X11 apps don’t work until you start a new session.".into());
             return;
         }
         tracing::warn!("Xwayland stopped; restarting it on display {number:?}");
-        self.error_to_page("X11 apps stopped (Xwayland quit unexpectedly). It was restarted: open them again.".into());
+        self.error_to_page("X11 support (Xwayland) stopped and was restarted. The X11 apps in this session were closed, so open them again.".into());
         let timer = Timer::from_duration(crate::session::restart::RESTART_DELAY);
         let _ = self.loop_handle.insert_source(timer, move |_, _, state| {
             start_on(state, number);

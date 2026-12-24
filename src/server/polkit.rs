@@ -360,7 +360,7 @@ impl Auth {
             r.stop = None;
             r.prompt = None;
             if r.error.is_empty() && r.attempt > 0 {
-                r.error = "That didn't work. Try again.".into();
+                r.error = "Authentication failed. Try again.".into();
             }
             auth.changed(&mut g);
             drop(g);
@@ -448,7 +448,7 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
                 ("unix-session", HashMap::from([("session-id", Value::from(id.clone()))])),
                 if own { format!("login session {id}") } else { format!("login session {id} (the server’s graphical session)") },
             ),
-            None => return (false, "WebDE isn’t running in a login session, so it can’t receive password prompts. Start it in a login session (see docs/reference/polkit.md).".into()),
+            None => return (false, "WebDE isn’t running in a login session, so it can’t receive password prompts. Start it in a login session, as described under Password prompts in the documentation.".into()),
         }
     };
     let r = conn.call_method(
@@ -462,7 +462,7 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
         Ok(_) => (true, format!("Password prompts for {what} appear in WebDE.")),
         Err(e) if e.to_string().contains("already exists") => (
             false,
-            format!("Password prompts for {what} appear in the desktop that’s running on the server, not in WebDE. To get them here, start WebDE in a login session of its own (see docs/reference/polkit.md)."),
+            format!("Password prompts for {what} appear in the desktop that’s running on the server, not in WebDE. To get them here, start WebDE in a login session of its own, as described under Password prompts in the documentation."),
         ),
         Err(e) => (false, format!("The system’s authorization service (polkit) refused: {e}")),
     }

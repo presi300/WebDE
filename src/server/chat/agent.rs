@@ -94,7 +94,7 @@ impl Agent {
                 Ok(())
             });
         }
-        let mut child = cmd.spawn().map_err(|e| format!("It can't be started in {}: {e}.", folder.display()))?;
+        let mut child = cmd.spawn().map_err(|e| format!("It can’t be started in {}: {e}.", folder.display()))?;
         let (out, err) = (child.stdout.take(), child.stderr.take());
         let agent = Arc::new(Agent {
             number: NUMBER.fetch_add(1, Ordering::Relaxed),
@@ -302,7 +302,7 @@ fn failed(error: &Value) -> Failed {
     }
     // (Some say only here what went wrong.)
     let details = error["data"].as_str().or(error["data"]["details"].as_str()).or(error["data"]["message"].as_str());
-    let message = error["message"].as_str().unwrap_or("It failed without saying why.");
+    let message = error["message"].as_str().unwrap_or("It failed without giving a reason.");
     Failed::Said(match details {
         Some(d) if !message.contains(d) => format!("{message}: {d}"),
         _ => message.into(),

@@ -184,7 +184,7 @@ def test_stopping(chat):
     id = chat.ask("wait")
     chat.until(lambda: texts(chat.items.get(id, [])), "it to work")
     chat.socket.send({"t": "stop", "id": id})
-    assert "Stopped" in texts(chat.done(id), "note")[0]
+    assert "You stopped the assistant" in texts(chat.done(id), "note")[0]
     # With a question open, that's answered too.
     chat.ask("run", id)
     n, _ = chat.question(id)

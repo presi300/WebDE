@@ -103,7 +103,7 @@ def test_keys_stay_off_the_open_network(helper):
     """A proxy on this machine that was itself asked over plain HTTP."""
     assert helper.ask("tools/list", headers=REMOTE | {"X-Forwarded-Proto": "https"})[0] == 200
     status, _, answer = helper.ask("tools/list", headers=REMOTE | {"X-Forwarded-Proto": "http"})
-    assert status == 403 and "only over HTTPS" in answer["error"]
+    assert status == 403 and "only accepts assistant keys over HTTPS" in answer["error"]
 
 
 def test_websites_are_refused(own_webde, helper):

@@ -107,14 +107,14 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     let loopback = peer.is_some_and(|p| p.to_canonical().is_loopback());
     let open_before = req.header("x-forwarded-proto").is_some_and(|p| p.eq_ignore_ascii_case("http"));
     if !(secure || loopback) || open_before {
-        return refuse(stream, "403 Forbidden", "WebDE takes assistants' keys only over HTTPS. This one was just sent unprotected: remove the assistant in WebDE's settings and add it again.");
+        return refuse(stream, "403 Forbidden", "WebDE only accepts assistant keys over HTTPS. This key was sent without encryption, so other people may have seen it. Remove the assistant under Assistants in Settings, then add it again.");
     }
     if req.method != "POST" {
         return respond(stream, "405 Method Not Allowed", "text/plain", b"POST only", &[("Allow", "POST")]);
     }
     let (config, ..) = lock_now(server);
     if !config.assistants.enabled {
-        return refuse(stream, "404 Not Found", "Assistants are turned off in WebDE (in Settings, under Assistants).");
+        return refuse(stream, "404 Not Found", "Assistants are turned off. Turn on Let assistants use WebDE under Assistants in Settings.");
     }
     let key = req.header("authorization").and_then(|a| a.split_once(' ')).filter(|(kind, _)| kind.eq_ignore_ascii_case("bearer")).map(|(_, key)| key.trim());
     // (The chat's program has a key of its conversation's.)
@@ -123,7 +123,7 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
         None => server.assistants.check(k, config.assistants.expire_days).map(|a| (a, None)),
     });
     let Some((assistant, conversation)) = found else {
-        let body = json!({"error": "This needs the key WebDE gave when the assistant was added (in Settings, under Assistants), as \"Authorization: Bearer …\". Keys end when they go unused for long."});
+        let body = json!({"error": "The key is missing, wrong or expired. Send the key that WebDE showed when the assistant was added, as \"Authorization: Bearer …\". Keys expire when they aren’t used for a long time. To get a new one, add the assistant again under Assistants in Settings."});
         return respond(stream, "401 Unauthorized", "application/json", body.to_string().as_bytes(), &[("WWW-Authenticate", "Bearer")]);
     };
     let body = match read_body(stream, req) {

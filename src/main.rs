@@ -154,15 +154,15 @@ fn login_link(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dyn 
     let minutes = access::LINK_TTL.as_secs() / 60;
     if kind == Kind::Local {
         println!("http://127.0.0.1:{port}/login?t={token}");
-        eprintln!("Open it in a browser on the server. It works once, for {minutes} minutes.");
+        eprintln!("Open this link in a browser on the server. It works once and expires in {minutes} minutes.");
     } else {
         let urls = server::link_urls(tls, port, None, &token, &served);
         for u in &urls {
             println!("{u}");
         }
-        eprintln!("Open one of these on the device (the first that it can reach), or type the code {} on its login page. It works once, for {minutes} minutes.", access::show_code(&token));
+        eprintln!("Open one of these links on the other device, or enter the code {} on its login page. If a link doesn’t load, try the next one. The links and the code log in one device and expire in {minutes} minutes.", access::show_code(&token));
         if loopback_only {
-            eprintln!("Note: WebDE only listens on the server itself, so other devices can't reach it (see --networks).");
+            eprintln!("Note: WebDE only listens on the server itself, so other devices can’t reach it. To change that, see --networks in webde --help.");
         }
     }
     Ok(())
@@ -177,7 +177,7 @@ fn set_password(cli: &config::Cli, config: &config::Config) -> Result<(), Box<dy
     }
     let p = password::prompt_new()?;
     store.set(&p)?;
-    eprintln!("Password set. Every paired device has to unlock with it (they stay paired).");
+    eprintln!("Password set. Paired devices stay paired, but need the new password to unlock.");
     Ok(())
 }
 
@@ -189,7 +189,7 @@ fn pair(cli: &config::Cli) -> Result<(), Box<dyn std::error::Error>> {
     let instance = trust::Trust::open(&config_dir, &dir).instance();
     let code = trust::new_code(&dir)?;
     println!("{code}");
-    eprintln!("Pairing code for a login service (WebDE-auth): enter it there. It works once, for {} minutes.", trust::CODE_TTL.as_secs() / 60);
+    eprintln!("Enter this pairing code in the login service (WebDE-auth). It works once and expires in {} minutes.", trust::CODE_TTL.as_secs() / 60);
     eprintln!("This WebDE's id: {instance}");
     Ok(())
 }

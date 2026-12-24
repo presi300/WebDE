@@ -29,7 +29,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             json_response(stream, "200 OK", &v)
         }
         _ if parts.first() == Some(&"vpns") && !ctx.config.network_manager => {
-            json_response(stream, "409 Conflict", &json!({"error": "Managing VPNs is turned off (network_manager)"}))
+            json_response(stream, "409 Conflict", &json!({"error": "Managing VPNs is turned off. Turn on Manage VPNs under Remote access in Settings."}))
         }
         ("GET", ["vpns"]) => match crate::server::vpn::list() {
             Ok(vpns) => json_response(stream, "200 OK", &json!({"vpns": vpns})),
