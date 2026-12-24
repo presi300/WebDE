@@ -120,8 +120,9 @@ device shows the desktop as it was.
    for small or translucent changes, JPEG when bandwidth is short, H.264 or HEVC (`src/picture/video.rs`,
    VAAPI, Vulkan or x264) for windows that keep changing. The job goes to the window's encoder
    thread (`src/picture/encoder.rs`), so the event loop moves on. For a window drawn on the GPU, that thread waits
-   for the drawing to finish, and the GPU converts the colours (FFmpeg's `scale_vaapi`)
-   and encodes. If the encoder can't take our buffers, plain ones (linear) are tried, then
+   for the drawing to finish, and with VAAPI the GPU converts the colours (FFmpeg's `scale_vaapi`)
+   and encodes. Other encoders take pixels: the GPU copies the drawn window to memory
+   (`Gpu::fetch`), and the encoder's thread reads it there (`Fetched`). If the encoder can't take our buffers, plain ones (linear) are tried, then
    windows are read back for it as before.
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.

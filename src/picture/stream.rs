@@ -523,7 +523,8 @@ impl WinStream {
     }
 
     /// Should the window's frames stay on the GPU (frame::draw_window)? Once
-    /// it's sent as video, if the GPU also encodes it. Not while its frames
+    /// it's sent as video, if the encoder takes them there or they can be
+    /// fetched for it without waiting. Not while its frames
     /// hold nothing new, if it can't tell: some apps redraw all the time, and
     /// only comparing pixels tells that they've settled (and can be sharpened).
     pub fn on_gpu(&self, net: &Net) -> bool {
@@ -531,7 +532,7 @@ impl WinStream {
             && !(self.is_quiet() && self.incomparable)
             && !self.shape.stale
             && self.video_ok(net)
-            && video_from_gpu(net.prefs.video)
+            && (video_from_gpu(net.prefs.video) || crate::picture::gpu::fetching_works())
             && crate::picture::gpu::targets_work()
     }
 

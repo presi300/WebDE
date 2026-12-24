@@ -62,7 +62,7 @@ pub enum Work {
 pub enum Picture {
     /// Composed by us.
     Pixels(Image),
-    /// Drawn on the GPU, and encoded from there.
+    /// Drawn on the GPU, and encoded from there or fetched meanwhile.
     Gpu(Shot),
 }
 
@@ -77,6 +77,13 @@ impl Picture {
     fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
         match self {
             Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key),
+            Picture::Gpu(s) if s.pixels.is_some() => {
+                let i = s.pixels.as_ref().unwrap().recv_timeout(DRAW_TIMEOUT).map_err(|_| {
+                    crate::picture::gpu::fetch_failed();
+                    "the GPU didn't hand over what it drew"
+                })?;
+                e.encode_rows(i.px(), i.w, i.h, i.w as usize * 4, i.flipped, time_ms, key)
+            }
             Picture::Gpu(s) => {
                 if e.kind.about().takes_gpu_frames && !s.wait(DRAW_TIMEOUT) {
                     return Err("the GPU didn't finish drawing".into());

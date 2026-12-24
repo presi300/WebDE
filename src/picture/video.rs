@@ -296,14 +296,24 @@ impl Encoder {
     /// repeated). Returns the access unit and whether it's a
     /// keyframe.
     pub fn encode(&mut self, rgba: &[u8], w: u32, h: u32, stride: usize, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+        self.encode_rows(rgba, w, h, stride, false, time_ms, key)
+    }
+
+    /// `encode`, also for a frame whose first row is its lowest (`flipped`).
+    #[allow(clippy::too_many_arguments)] // (a frame's description)
+    pub fn encode_rows(&mut self, rgba: &[u8], w: u32, h: u32, stride: usize, flipped: bool, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+        if w == 0 || h == 0 || rgba.len() < stride * (h as usize - 1) + w as usize * 4 {
+            return Err("not a whole frame".into());
+        }
         // Window sizes can be odd; the encoder's is even. Pad by repeating
         // the last row/column.
         let padded;
-        let (src, stride) = if (w, h) != (self.src_w, self.src_h) {
+        let (src, stride, flipped) = if (w, h) != (self.src_w, self.src_h) {
             let ew = self.src_w as usize;
             let mut p = vec![0u8; ew * 4 * self.src_h as usize];
             for y in 0..self.src_h as usize {
                 let sy = y.min(h as usize - 1);
+                let sy = if flipped { h as usize - 1 - sy } else { sy };
                 let row = &rgba[sy * stride..sy * stride + w as usize * 4];
                 let out = &mut p[y * ew * 4..(y + 1) * ew * 4];
                 out[..row.len()].copy_from_slice(row);
@@ -312,9 +322,9 @@ impl Encoder {
                 }
             }
             padded = p;
-            (&padded[..], ew * 4)
+            (&padded[..], ew * 4, false)
         } else {
-            (rgba, stride)
+            (rgba, stride, flipped)
         };
         // SAFETY: buffers are sized for the encoder's dimensions (checked
         // above); FFmpeg calls follow the documented send/receive protocol.
@@ -325,8 +335,10 @@ impl Encoder {
             (*input).format = ff::AVPixelFormat::AV_PIX_FMT_RGBA as i32;
             (*input).width = self.src_w as i32;
             (*input).height = self.src_h as i32;
-            (*input).data[0] = src.as_ptr() as *mut u8;
-            (*input).linesize[0] = stride as i32;
+            // (Upside down: from the last row back.)
+            let first = if flipped { stride * (self.src_h as usize - 1) } else { 0 };
+            (*input).data[0] = src.as_ptr().add(first) as *mut u8;
+            (*input).linesize[0] = if flipped { -(stride as i32) } else { stride as i32 };
             let r = ff::sws_scale_frame(self.sws, self.sw, input);
             ff::av_frame_free(&mut input);
             check(r, "colour conversion")?;
@@ -442,6 +454,18 @@ mod tests {
         }
         assert!(candidates(VideoEncoder::Off).is_empty());
         assert!(!candidates(VideoEncoder::Auto).last().unwrap().about().hardware, "software is the last resort");
+    }
+
+    #[test]
+    fn a_frame_can_come_lowest_row_first() {
+        let (w, h) = (128, 128);
+        let row = |y: u32| [y as u8 * 2, 90, 200 - y as u8, 255].repeat(w as usize);
+        let encoded = |flipped: bool| {
+            let mut e = Encoder::new(Kind::X264, false, (w, h), (w, h), 60, 4000, "").unwrap();
+            let px: Vec<u8> = (0..h).flat_map(|y| row(if flipped { h - 1 - y } else { y })).collect();
+            e.encode_rows(&px, w, h, w as usize * 4, flipped, 0, true).unwrap().0
+        };
+        assert!(encoded(false) == encoded(true));
     }
 
     #[test]

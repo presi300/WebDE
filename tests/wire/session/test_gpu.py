@@ -1,6 +1,8 @@
 """Frames that apps draw on the GPU. Skipped where there's none."""
 
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -224,3 +226,32 @@ def test_without_vaapi_video_goes_through_vulkan(gpu, new_webde):
     assert "Vaapi encoder unavailable" in log
     assert f"window {cube}: Vulkan H.264 encoder" in log
     assert page.codecs[cube][-5:] == [H264] * 5
+
+
+@pytest.mark.parametrize("video", ["vaapi", "vulkan", "x264"])
+def test_video_shows_the_window_upright(gpu, new_webde, video):
+    """What the browser decodes: the window's upper half is dark and its lower
+    half bright. Drawn on the GPU for every encoder, and never waited for:
+    those that take no frames there get them from memory."""
+    webde = new_webde(gpu=True, WEBDE_VIDEO=video, WEBDE_LOG="debug")
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.send({"t": "caps", "h264": True, "webp": True, "shape": True})
+    app = Protocols(page, "covered-halves")
+    page.pump(4)
+    log = session.log()
+    if re.search("(Vaapi|Vulkan) encoder unavailable|GPU buffer:|can't take windows", log):
+        pytest.skip("no such video encoder here")
+    assert "can't be fetched" not in log
+    by_gpu = re.findall(r"\((\d+) by the GPU\)", log)
+    assert by_gpu and int(by_gpu[-1]) >= 20, f"frames drawn by the GPU: {by_gpu}"
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("no ffmpeg to decode it with")
+    stream = b"".join(data for codec, _, data in page.pieces[app.id] if codec == H264)
+    decoded = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", "-", "-f", "rawvideo", "-pix_fmt", "gray", "-"], input=stream, stdout=subprocess.PIPE, check=True).stdout
+    w, h = page.sizes[app.id]
+    frame = decoded[-w * h:]
+    above, below = (frame[w * (h * at // 4) + w // 2] for at in (1, 3))
+    assert below > 200 and above < below - 30, f"brightness above {above}, below {below}"
