@@ -3,12 +3,13 @@
 // Appearance. (A device that isn't paired gets the plain PairingScreen in
 // Devices.tsx, which knows nothing of these.)
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, PasswordError, returnFocusToApp, type Me } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { applyTheme, Button, cls, TextField } from '../../kit';
+import { Button, cls, TextField } from '../../kit';
 import { useShell } from '../../shell/config';
+import { useTheme } from '../../shell/panels';
 import { wallpaperCss } from '../../shell/wallpapers';
 import { BigTime } from '../saver/BigTime';
 import { saver } from '../saver/state';
@@ -25,7 +26,7 @@ export function LoginHost({ me, onUnlocked }: { me?: Me; onUnlocked?: () => Prom
 function Login({ me, onUnlocked }: { me?: Me; onUnlocked?: () => Promise<void> }) {
   const cfg = useShell(), { preview } = loginScreen, leaving = loginScreen.phase === 'leaving';
   useEmitter(saver);
-  useLayoutEffect(() => applyTheme(cfg.theme), [cfg.theme]);
+  useTheme(cfg.theme);
   const ref = useRef<HTMLDivElement>(null);
   // The keyboard stays here, also when an app's window behind a preview is
   // focused.

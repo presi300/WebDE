@@ -13,6 +13,8 @@ interface Options {
   env: Record<string, string>;
   /** Errors the test causes on purpose (matched to their text). */
   expectedErrors: RegExp[];
+  /** See-through panels are left on Automatic, which looks at how fast the browser is. */
+  slowBrowser: boolean;
 }
 
 interface Fixtures {
@@ -24,6 +26,7 @@ interface Fixtures {
 export const test = base.extend<Options & Fixtures>({
   env: [{}, { option: true }],
   expectedErrors: [[], { option: true }],
+  slowBrowser: [false, { option: true }],
 
   webde: async ({ env, pageErrors }, use, info) => {
     const webde = await WebDE.start(env);
@@ -46,7 +49,10 @@ export const test = base.extend<Options & Fixtures>({
     expect(errors.list.filter((text) => !expectedErrors.some((expected) => expected.test(text))), 'the page reported errors').toEqual([]);
   }, { auto: true }],
 
-  desktop: async ({ page, webde }, use) => {
+  desktop: async ({ page, webde, slowBrowser }, use) => {
+    // (Busy with other tests, this one is slow too: the notice would be in the way.)
+    // (A sandboxed page has no storage.)
+    if (!slowBrowser) await page.addInitScript(() => { if (origin !== 'null' && !localStorage.getItem('webde.panels')) localStorage.setItem('webde.panels', '{"choice":"on"}'); });
     await page.goto(webde.loginLink());
     const desktop = new Desktop(page, webde);
     await desktop.newSession();

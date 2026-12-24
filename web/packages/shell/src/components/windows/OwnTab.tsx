@@ -2,15 +2,16 @@
 // window and nothing else, with a small bar that comes when asked for), and
 // the desktop's offer to open a full-screen app that way.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppWindow, CircleStop, Expand, Gamepad2, Minimize, SquareArrowOutUpRight, Undo2, X } from 'lucide-react';
 import { OverGame } from '../games/Over';
 import { gamePanel } from '../games/state';
 import { WidgetPicker } from '../widgets/Board';
 import { iconUrl, kiosk, manager, toasts, toggleFullscreen, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { applyTheme, Button, cls, Icon, IconButton, MessageCard } from '../../kit';
+import { Button, cls, Icon, IconButton, MessageCard } from '../../kit';
 import { shell, useShell } from '../../shell/config';
+import { useTheme } from '../../shell/panels';
 import { AuthHost } from '../dialogs/Auth';
 import { ContextMenuHost, DialogHost, Toasts } from '../ui';
 import { SessionDesktop } from './SessionDesktop';
@@ -34,7 +35,7 @@ const TOUCH_EDGE = 12;
 export function OwnTab() {
   const cfg = useShell();
   useEmitter(manager);
-  useLayoutEffect(() => applyTheme(cfg.theme), [cfg.theme]);
+  useTheme(cfg.theme);
   const s = manager.active;
   useEmitter(s);
   const w = s && s.ownWindow !== null ? s.wins.get(s.ownWindow) : undefined;

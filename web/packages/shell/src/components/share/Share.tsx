@@ -2,12 +2,13 @@
 // and camera, for a session that's open on another device. A page of its own, with no
 // session in it, so a laptop needs nothing more open in a meeting.
 
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mic, Video, Volume2 } from 'lucide-react';
 import { audioDevices, canPickOutput, devicePrefs, named, saveDevicePrefs, sharing, type Devices, type SharedParts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { applyTheme, Button, cls, Icon, Select, StatusDot, TextField, Toggle, type LucideIcon } from '../../kit';
+import { Button, cls, Icon, Select, StatusDot, TextField, Toggle, type LucideIcon } from '../../kit';
 import { useShell } from '../../shell/config';
+import { useTheme } from '../../shell/panels';
 import { Toasts } from '../ui';
 import { wallpaperCss } from '../../shell/wallpapers';
 import './share.css';
@@ -65,7 +66,7 @@ function Part({ part, icon, label, devices }: { part: keyof SharedParts; icon: L
 export function SharePage({ name }: { name: string }) {
   const cfg = useShell();
   useEmitter(sharing);
-  useLayoutEffect(() => applyTheme(cfg.theme), [cfg.theme]);
+  useTheme(cfg.theme);
   const { inputs, outputs, cameras } = useDevices();
   const [called, setCalled] = useState(sharing.name || name);
   const { on, use, state, hasCamera } = sharing;

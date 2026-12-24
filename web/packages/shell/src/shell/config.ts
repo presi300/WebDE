@@ -87,7 +87,8 @@ export interface Theme {
   buttons: 'right' | 'left';
   /** How they look: symbols, or coloured circles. */
   buttonStyle: 'icons' | 'circles';
-  /** Frosted, translucent bars and menus. */
+  /** Frosted, translucent bars and menus, in browsers without a choice of
+   * their own (panels.ts). */
   blur: boolean;
   /** Windows, menus and panels animate. */
   animations: boolean;

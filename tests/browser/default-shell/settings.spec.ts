@@ -108,12 +108,40 @@ test('the order of the bar’s widgets is changed by keyboard and by dragging', 
   await expect(names).toHaveText(before);
 });
 
+test.describe('in a browser that can’t keep up', () => {
+  test.use({ slowBrowser: true });
+
+  test('Automatic makes the panels solid, says so, and tries again when asked', async ({ desktop, page }) => {
+    const translucent = () => page.evaluate(() => getComputedStyle(document.querySelector('.bar')!).backdropFilter !== 'none');
+    expect(await translucent()).toBe(true);
+    // Its page is kept busy, while a terminal scrolls.
+    const busy = () => page.evaluate(() => { const w = window as { busy?: number }; w.busy = window.setInterval(() => { const until = performance.now() + 70; while (performance.now() < until); }, 75); });
+    const rest = () => page.evaluate(() => clearInterval((window as { busy?: number }).busy));
+    await desktop.openScrolling({ columns: 35 });
+    await busy();
+    const notice = page.locator('.toasts .k-toast').filter({ hasText: 'its panels are solid now' });
+    await expect(notice).toBeVisible({ timeout: 25_000 });
+    await rest();
+    expect(await translucent()).toBe(false);
+    await desktop.openSettings('appearance');
+    const row = desktop.settings.body.locator('[data-setting="theme.blur"]');
+    await expect(row).toContainText('this browser couldn’t keep up');
+    await row.getByRole('button', { name: 'Try again' }).click();
+    await expect(row).not.toContainText('couldn’t keep up');
+    expect(await translucent()).toBe(true);
+    await notice.getByRole('button', { name: 'Undo' }).click();
+    await expect(row.getByRole('tab', { name: 'On', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.reload();
+    expect(await page.evaluate(() => localStorage.getItem('webde.panels'))).toContain('"on"');
+  });
+});
+
 // Blurring what's behind them is most of what drawing the shell costs a
 // browser without a GPU.
 test('without translucent panels nothing is see-through, nor blurred', async ({ desktop, page }) => {
   await desktop.openTerminal();
   await desktop.settings.search.fill('transparency');
-  await desktop.settings.body.locator('[data-setting="theme.blur"]').getByRole('switch').click();
+  await desktop.settings.body.locator('[data-setting="theme.blur"]').getByRole('tab', { name: 'Off' }).click();
   const glass = () => page.evaluate(() => [...document.querySelectorAll('body *')]
     .filter((el) => getComputedStyle(el).backdropFilter !== 'none').map((el) => el.className));
   const background = (of: string) => page.locator(of).evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -137,5 +165,4 @@ test('About says which build this is, and where its source is', async ({ desktop
   const build = settings.body.locator('.set-about dt', { hasText: 'Build' }).locator('xpath=following-sibling::dd[1]');
   await expect(build).toHaveText(/^([0-9a-f]{7,}|unknown)( with uncommitted changes)?, built .*\d:\d\d/);
   await expect(settings.body.getByRole('link', { name: 'github.com/presi300/WebDE' })).toHaveAttribute('href', 'https://github.com/presi300/WebDE');
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

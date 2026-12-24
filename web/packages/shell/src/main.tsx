@@ -10,6 +10,7 @@ import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { watchTimers } from './components/widgets/timers';
 import { installed, keepShellFiles } from './shell/installed';
+import { watchPanels } from './shell/panels';
 import { Unreachable } from './components/login/Unreachable';
 import { PairingScreen, SetupScreen } from './components/login/Devices';
 import { LoginHost } from './components/login/Login';
@@ -51,7 +52,10 @@ installGlobalInput();
 // The shell's shortcuts (Super or Alt+F1: Apps; Settings changes them).
 if (!isSharePage) installShortcuts(!!ownTab);
 // (The desktop's tab says it, not each window's too.)
-if (!ownTab && !isSharePage) watchTimers();
+if (!ownTab && !isSharePage) {
+  watchTimers();
+  watchPanels();
+}
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,

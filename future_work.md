@@ -25,7 +25,8 @@ More will be added as I use WebDE more.
     - The server needs little: about 1 % of a core and 47 MB for an idle session. With one core, a scrolling terminal keeps its 28 frames a second and a 720p film 29; with half a core 24 and 9, where the player's own drawing takes most of the CPU.
     - A browser with half a core is where it hurts, and see-through panels (their blur) cost it the most: without them typing shows after 26 ms instead of 44, and windows are dragged at 44 frames a second instead of 30.
     - Fixed: Settings drew every animated wallpaper's picture before it appeared, each time (first opening 2.2 s, now 1.3); a slow browser was reported as a slow connection.
-    - Left: slow devices should get by without see-through panels by themselves, or be told (to be decided); a try on a real weak device.
+    - Done 2026-12-24 (mockup, https://claude.ai/artifact/MnqRh4mXxkFdCuR7jspYGi, approved): "Translucent panels" is each browser's own choice, and Automatic makes them solid in one that keeps falling behind. With half a core it did, and the shell drew 31 frames a second instead of 13 while a web page scrolled; at full speed it didn't.
+    - Left: a try on a real weak device.
 3. What's under "Prepare for release".
 4. The extra apps, last.
 

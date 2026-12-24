@@ -419,7 +419,7 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`) |
+| `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`), whether this browser has see-through panels (`panels.ts`) |
 | `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), Markdown as text (`prose.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |

@@ -3,10 +3,13 @@
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 
+import { Button, Tabs } from '../../kit';
+import { useShell } from '../../shell/config';
+import { panels, type Translucent } from '../../shell/panels';
 import { BUILT_IN_SCHEMES } from '../../shell/schemes';
 import { BUILT_IN } from '../../shell/wallpapers';
 import { animation } from './animation';
-import { shellCards, shellSelect, shellSlider, shellToggle } from './controls';
+import { shellCards, shellSelect, shellSlider, shellToggle, useLabel, type Options } from './controls';
 import { buttonsOf, ButtonsPreview } from './previews';
 import type { SettingDef } from './model';
 import { AppFont, IconTheme } from './fonts';
@@ -27,6 +30,25 @@ function GtkManagedIn({ s }: { s: NonNullable<typeof manager.active> }) {
   return s.gtkManaged ? <div className="k-setting-reason">GTK apps keep the colours they have: another program, such as Stylix or Home Manager, manages their gtk.css.</div> : null;
 }
 
+const TRANSLUCENT: Options<Translucent> = [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']];
+
+function PanelsHere() {
+  useEmitter(panels);
+  return <Tabs label={useLabel()} value={panels.choice(useShell().theme)} options={TRANSLUCENT.map(([value, label]) => ({ value, label }))} onChange={(v) => panels.choose(v)} />;
+}
+
+/** Said when Automatic has made them solid. */
+function PanelsNote() {
+  useEmitter(panels);
+  if (!panels.gaveUp(useShell().theme)) return null;
+  return (
+    <div className="set-again">
+      <span className="k-setting-reason">Solid now: this browser couldn’t keep up.</span>
+      <Button size="sm" onClick={() => panels.choose('auto')}>Try again</Button>
+    </div>
+  );
+}
+
 export const appearance: SettingDef[] = [
   {
     id: 'theme.scheme', section: 'appearance', group: 'Style', scope: 'shell', label: 'Colour scheme', layout: 'stacked',
@@ -41,9 +63,9 @@ export const appearance: SettingDef[] = [
     words: 'background desktop picture image photo colour link', choices: BUILT_IN.map((w) => w.name), Control: Wallpaper,
   },
   {
-    id: 'theme.blur', section: 'appearance', group: 'Style', scope: 'shell', label: 'Translucent panels',
-    description: 'Frosted-glass bars, menus and All windows. Turn it off if the desktop feels slow.', words: 'blur glass transparency transparent effects performance slow gpu',
-    ...shellToggle((c) => c.theme.blur, (c, v) => { c.theme.blur = v; }),
+    id: 'theme.blur', section: 'appearance', group: 'Style', scope: 'browser', label: 'Translucent panels',
+    description: 'Frosted-glass bars, menus and All windows. Automatic makes them solid if this browser is too slow for them.', words: 'blur glass transparency transparent effects performance slow gpu',
+    choices: TRANSLUCENT.map(([, l]) => l), Control: PanelsHere, Note: PanelsNote,
   },
   {
     id: 'theme.animations', section: 'appearance', group: 'Style', scope: 'shell', label: 'Animations',

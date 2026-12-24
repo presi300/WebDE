@@ -234,7 +234,11 @@ address; while you look for a place, it also gets what you type.
 - **Login screen:** its wallpaper, the time and the greeting ([below](#login-screen)).
 - **Windows:** corner radius, the title bar buttons' side and look, title alignment, and what
   double-clicking a title bar does.
-- **Translucent panels.** Off: the whole shell is drawn solid, for browsers that draw slowly.
+- **Translucent panels** is this browser's own choice too. *Automatic* draws the whole shell solid once
+  this browser has fallen behind for several seconds while something moved (fewer than 25 frames a
+  second), and says so; **Try again** in Settings gives them another go. *Off* is the first thing to
+  try on a slow device: blurring what's behind the panels is most of what drawing the shell costs a
+  browser without a graphics card.
 - **Animations:** windows opening, closing and minimizing, menus, dialogs, the mobile shell. Off
   when the system asks for reduced motion.
 - **Clock:** 12 or 24 hours.

@@ -150,7 +150,12 @@ test.describe('a session for a phone', () => {
   });
 
   test('is solid without translucent panels', async ({ desktop: { page } }) => {
-    await page.evaluate(() => webde.shell.update((c) => { c.theme.blur = false; return c; }));
+    // (Off for every browser, as it was once chosen: this one has no choice of its own.)
+    await page.evaluate(() => {
+      localStorage.removeItem('webde.panels');
+      dispatchEvent(new StorageEvent('storage', { key: 'webde.panels' }));
+      webde.shell.update((c) => { c.theme.blur = false; return c; });
+    });
     const look = (of: string) => page.locator(of).evaluate((el) => { const { backgroundColor, backdropFilter } = getComputedStyle(el); return [backgroundColor, backdropFilter]; });
     const solid = [expect.stringMatching(/^rgb\(/), 'none'];
     expect(await look('.m-home')).toEqual(solid);
