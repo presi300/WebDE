@@ -36,7 +36,7 @@ testers.runNixOSTest {
 
     with subtest("a login session of its own, with its password prompts"):
         machine.succeed(f"grep -E 'session-[^/]+[.]scope' /proc/{first}/cgroup")
-        machine.wait_until_succeeds("grep -r 'prompts for login session .* come to WebDE' /home/alice/.local/state/webde/logs", timeout=30)
+        machine.wait_until_succeeds("grep -r 'Password prompts for login session .* appear in WebDE' /home/alice/.local/state/webde/logs", timeout=30)
 
     with subtest("connections keep their speed over a pause"):
         assert machine.succeed("cat /proc/sys/net/ipv4/tcp_slow_start_after_idle").strip() == "0"
