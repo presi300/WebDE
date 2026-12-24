@@ -273,6 +273,8 @@ fn encode_still(img: &Image, codec: Codec, quality: u8) -> Result<Vec<u8>, Strin
 pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) {
     let mut enc: Option<video::Encoder> = None;
     let mut bitrate: Option<Bitrate> = None;
+    // The setting it was opened for.
+    let mut asked = None;
     // The video's size that this window got no HEVC at.
     let mut no_hevc_at = None;
     while let Ok(job) = jobs.recv() {
@@ -295,7 +297,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
             Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, soften, congested } => {
                 let (w, h) = img.size();
                 // A new size needs a new encoder (and so a keyframe). So
-                // does a new bitrate, unless the encoder can change it.
+                // does another choice of encoder, and a new bitrate, unless the encoder can change it.
                 let changed = match (enc.as_mut(), bitrate.as_mut()) {
                     (Some(e), _) if e.kind.about().changes_kbps => {
                         if worth_it_free(e.kbps, kbps) {
@@ -313,8 +315,9 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 let hevc = hevc && no_hevc_at != Some((ew, eh));
                 // A new codec too (one that makes no HEVC stays with H.264).
                 let other_codec = |e: &video::Encoder| e.hevc != (hevc && makes_hevc(e.kind));
-                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some();
+                let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some() || asked != Some(encoder);
                 if reopen {
+                    asked = Some(encoder);
                     bitrate = Some(Bitrate::new(kbps, fps, bitrate.as_ref(), t0).with_softness(soft));
                     enc = None;
                     for &kind in video::candidates(encoder) {

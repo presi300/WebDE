@@ -230,6 +230,28 @@ def test_without_vaapi_video_goes_through_vulkan(gpu, new_webde):
     assert page.codecs[cube][-5:] == [H264] * 5
 
 
+def test_another_video_encoder_takes_over_at_once(gpu, new_webde):
+    """Chosen while a window is already sent as video, and staying the same size."""
+    webde = new_webde(gpu=True, WEBDE_VIDEO="x264", WEBDE_LOG="debug")
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.send({"t": "caps", "h264": True, "webp": True})
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(2)
+    assert f"window {cube}: X264 H.264 encoder" in session.log()
+    for video, name in (("vulkan", "Vulkan"), ("x264", "X264"), ("vaapi", "Vaapi")):
+        since = len(session.log())
+        page.send({"t": "stream", "video": video})
+        page.pump(1.5)
+        log = session.log()
+        if f"{name} encoder unavailable" in log:
+            continue
+        assert f"window {cube}: {name} H.264 encoder" in log[since:]
+        assert log[since:].count(" H.264 encoder ") == 1, "opened once, not for each frame"
+        assert page.codecs[cube][-5:] == [H264] * 5
+
+
 @pytest.mark.parametrize("video", ["vaapi", "vulkan", "x264"])
 def test_video_shows_the_window_upright(gpu, new_webde, video):
     """What the browser decodes: the window's upper half is dark and its lower
@@ -263,4 +285,8 @@ def test_video_shows_the_window_upright(gpu, new_webde, video):
     # (Above: below it's too bright for the colour to fit.)
     middle = (w // 2) * (h // 8) + w // 4
     colour = tuple(frame[w * h + plane * (w * h // 4) + middle] for plane in (0, 1))
-    assert all(abs(got - want) <= 3 for got, want in zip(colour, (75, 182))), f"its colour (U, V): {colour}"
+    # The app draws three pictures in turn, and any of them may be the last:
+    # each one's brightness above, and its colour.
+    pictures = {70: (97, 179), 125: (75, 182), 178: (79, 170)}
+    wanted = pictures[min(pictures, key=lambda brightness: abs(brightness - above))]
+    assert all(abs(got - want) <= 3 for got, want in zip(colour, wanted)), f"its colour (U, V): {colour}, not {wanted}"
