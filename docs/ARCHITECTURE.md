@@ -223,7 +223,7 @@ In `src/`:
 |---|---|
 | `main.rs` | picks the role; the command-line tools (login links, pairing, passwords) |
 | `drivers.rs` | GPU drivers brought along, for `nix run` on systems other than NixOS |
-| `config.rs` | the settings and their built-in defaults; command-line options |
+| `config.rs` | the settings and their built-in defaults; command-line options. `config/man.rs`: the manual page, written from those options (`webde --man`), and how `--help` looks |
 | `settings.rs` | the settings' layers (built-in, system defaults, config.toml, command line), where each value comes from, saving changes |
 | `downloads.rs` | files apps copy or drag, offered by a session and sent by the server |
 | `sessions.rs` | starting, finding and ending sessions (runtime-directory files) |

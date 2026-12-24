@@ -23,7 +23,8 @@ parts in capitals are lowercased) or `--set stream.max_fps=30` (repeatable). The
 (`30`, `true`, `["foot", "kitty"]`), else text. Unknown names are warned about and ignored (`--set`
 refuses them).
 
-`webde --print-config` prints the settings in effect; `webde --help` lists every option.
+`webde --print-config` prints the settings in effect; `webde --help` lists every option
+(`webde -h` in short), and the manual page, `man webde`, has them all with examples and the files WebDE uses.
 
 ### Settings fixed by the system
 
@@ -189,5 +190,7 @@ These do one thing and exit.
 | `--pair` | | | prints a code to pair a login service with (see [Login services](logging-in.md#login-services)) |
 | `--set-password` | | | sets the WebDE password (asks for it) |
 | `--hash-password` | | | prints a hash for `password_hash` (asks for the password) |
+| `--print-config` | | | prints the settings in effect, as config.toml |
+| `--man` | | | prints the manual page; the packages install it. From a build of your own: `webde --man \| man -l -` |
 | `--licences` | | | prints the libraries built into WebDE, and their licences |
 | `--report` | | | prints a bug report (see [Bug reports](logs.md#bug-reports)) |

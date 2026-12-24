@@ -7,6 +7,7 @@
   buildNpmPackage,
   pkg-config,
   makeWrapper,
+  installShellFiles,
   addDriverRunpath,
   libxkbcommon,
   wayland,
@@ -87,6 +88,7 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     pkg-config
     makeWrapper
+    installShellFiles
     rustPlatform.bindgenHook # ffmpeg and PipeWire bindings
     addDriverRunpath
   ];
@@ -116,6 +118,12 @@ rustPlatform.buildRustPackage {
   # There are no tests, and `cargo test` would also build the benchmarks in
   # examples/, which need extra crates.
   doCheck = false;
+
+  # The manual page: WebDE writes it from its options.
+  postInstall = ''
+    $out/bin/webde --man > webde.1
+    installManPage webde.1
+  '';
 
   postFixup = ''
     # EGL is loaded at run time (by smithay); the GPU drivers (and VAAPI's)

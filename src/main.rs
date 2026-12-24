@@ -33,6 +33,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = std::io::Write::write_all(&mut std::io::stdout(), server::licences().as_bytes());
         return Ok(());
     }
+    if cli.man {
+        let _ = std::io::Write::write_all(&mut std::io::stdout(), config::Cli::manual().as_bytes());
+        return Ok(());
+    }
     if let Some(id) = &cli.session_id
         && !sessions::valid_id(id) {
         return Err(format!("invalid session id {id:?}").into());

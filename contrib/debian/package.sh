@@ -25,6 +25,8 @@ install -Dm755 contrib/webde-session "$root/usr/bin/webde-session"
 sed -i '1s|.*|#!/bin/bash|' "$root/usr/bin/webde-session"
 install -Dm644 contrib/webde.desktop "$root/usr/share/wayland-sessions/webde.desktop"
 install -Dm644 contrib/60-webde-uinput.rules "$root/usr/lib/udev/rules.d/60-webde-uinput.rules"
+mkdir -p "$root/usr/share/man/man1"
+"$binary" --man | gzip -9n > "$root/usr/share/man/man1/webde.1.gz"
 doc=$root/usr/share/doc/webde
 mkdir -p "$doc"
 {

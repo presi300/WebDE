@@ -11,6 +11,10 @@ use clap::{ArgAction, CommandFactory, FromArgMatches, Parser};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+// (With its path: examples/video_bench.rs includes this file from elsewhere.)
+#[path = "config/man.rs"]
+mod man;
+
 /// Effective settings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -370,16 +374,14 @@ pub enum Restore {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Resize {
-    /// Live on this machine, in the kiosk and on a fast link; when the
-    /// pointer pauses otherwise.
+    /// Like live on fast networks, otherwise like pause.
     #[default]
     Auto,
-    /// Continuously while dragging (each size is a redraw and a full
-    /// frame over the network).
+    /// While you drag, which can lag on slow networks.
     Live,
-    /// When the pointer pauses, and on release.
+    /// When the pointer pauses, and when you let go.
     Pause,
-    /// Only on release.
+    /// Only when you let go.
     Release,
 }
 
@@ -399,14 +401,14 @@ pub enum Prefer {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Sound {
-    /// 48 kHz stereo PCM, ~1.5 Mbit/s while something plays.
+    /// About 1.5 Mbit/s while sound is playing.
     Uncompressed,
-    /// Opus at 160 kbit/s: hard to tell from uncompressed.
+    /// 160 kbit/s. Sounds nearly identical to uncompressed.
     #[default]
     High,
-    /// Opus at 96 kbit/s.
+    /// 96 kbit/s. Good for music and calls.
     Standard,
-    /// Opus at 48 kbit/s, for slow connections.
+    /// 48 kbit/s. Suits slow connections.
     Low,
 }
 
@@ -425,17 +427,19 @@ impl Sound {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Quality {
-    /// As good as the connection allows, up to `Best`.
+    /// Adjusts to the connection, up to best.
     #[default]
     Auto,
-    /// Stills are always exact, video gets all it can use. ("lossless"
-    /// was a level of its own, without video; it reads as this one.)
+    // ("lossless" was a level of its own, without video.)
+    /// Up to 150 Mbit/s in games.
     #[serde(alias = "lossless")]
     #[value(alias = "lossless")]
     Best,
+    /// Up to 100 Mbit/s in games.
     High,
+    /// Up to 50 Mbit/s in games.
     Balanced,
-    /// Minimal bandwidth: strong compression everywhere.
+    /// Up to 10 Mbit/s in games.
     Low,
 }
 
@@ -457,12 +461,18 @@ impl Quality {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum GamesQuality {
+    /// The same as --quality.
     #[default]
     Same,
+    /// Adjusts to the connection, up to best.
     Auto,
+    /// Up to 150 Mbit/s.
     Best,
+    /// Up to 100 Mbit/s.
     High,
+    /// Up to 50 Mbit/s.
     Balanced,
+    /// Up to 10 Mbit/s.
     Low,
 }
 
@@ -499,12 +509,14 @@ impl Stream {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoEncoder {
-    /// Hardware (VAAPI) if available, otherwise software (x264).
+    /// The GPU if it can, otherwise the CPU.
     #[default]
     Auto,
+    /// The GPU, using VAAPI. Required for HEVC.
     Vaapi,
+    /// The CPU, using x264.
     X264,
-    /// Never use video.
+    /// Never send video, only pictures.
     Off,
 }
 
@@ -516,12 +528,12 @@ pub enum VideoEncoder {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoCodec {
-    /// HEVC for games, videos and full-screen windows where it can be, else
-    /// H.264.
+    /// HEVC for games, videos and full-screen windows, H.264 for the rest.
     #[default]
     Auto,
+    /// H.264 for every window.
     H264,
-    /// HEVC for every window, where it can be.
+    /// HEVC for every window.
     Hevc,
 }
 
@@ -622,153 +634,244 @@ fn bool_arg(s: &str) -> Result<bool, String> {
     }
 }
 
+/// The options' headings, in `--help` and in the manual page.
+mod heading {
+    pub const COMMANDS: &str = "Commands (each does one thing, then exits)";
+    pub const SETTINGS: &str = "Settings files";
+    pub const SERVER: &str = "Server and network";
+    pub const LOGIN: &str = "Logging in";
+    pub const SESSIONS: &str = "Sessions and apps";
+    pub const KEYBOARD: &str = "Keyboard";
+    pub const STREAMING: &str = "Streaming";
+    pub const LOGS: &str = "Logs";
+}
+
+// The first paragraph is what `-h` shows; the rest is for `--help` and the
+// manual page (config/man.rs). `[default: …]` ends the first paragraph.
 #[derive(Parser, Debug, Default)]
-#[command(name = "webde", version = env!("WEBDE_BUILD_TEXT"), about = "A Wayland desktop whose window manager runs in the browser")]
+#[command(
+    name = "webde",
+    version = env!("WEBDE_BUILD_TEXT"),
+    about = "A Linux desktop that you use from a web browser",
+    override_usage = "webde [OPTIONS] [APP]...\n       webde COMMAND",
+    after_help = "Use --help for details, or see the manual page: man webde",
+    after_long_help = man::AFTER_HELP,
+    disable_help_flag = true,
+    disable_version_flag = true
+)]
 pub struct Cli {
-    /// Address to serve the web client on [default: 127.0.0.1:8080]
-    #[arg(long, short, env = "WEBDE_LISTEN", value_name = "ADDR:PORT")]
-    pub listen: Option<String>,
-    /// Network interfaces to serve on too, at the same port, comma-separated: e.g. tailscale0, or * for every network, none for none [default: none]
-    #[arg(long, env = "WEBDE_NETWORKS", value_name = "NAMES")]
-    pub networks: Option<String>,
-    /// Serve HTTPS too (on the same port) [default: true]
-    #[arg(long, env = "WEBDE_TLS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
-    pub tls: Option<bool>,
-    /// TLS certificate (PEM) [default: a self-signed one in $XDG_CONFIG_HOME/webde/tls]
-    #[arg(long, env = "WEBDE_TLS_CERT", value_name = "FILE")]
-    pub tls_cert: Option<PathBuf>,
-    /// TLS private key (PEM)
-    #[arg(long, env = "WEBDE_TLS_KEY", value_name = "FILE")]
-    pub tls_key: Option<PathBuf>,
-    /// Use Tailscale where it's installed: a real certificate for its name, who's connecting [default: true]
-    #[arg(long, env = "WEBDE_TAILSCALE", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
-    pub tailscale: Option<bool>,
-    /// Manage VPN connections through NetworkManager in Settings [default: true]
-    #[arg(long, env = "WEBDE_NETWORK_MANAGER", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
-    pub network_manager: Option<bool>,
-    /// Only these tailnet users may reach WebDE over Tailscale, comma-separated (name@github), none for anyone [default: anyone]
-    #[arg(long, env = "WEBDE_TAILNET_USERS", value_name = "LOGINS")]
-    pub tailnet_users: Option<String>,
-    /// Config file: your choices, as Settings saves them [default: $XDG_CONFIG_HOME/webde/config.toml]
-    #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE")]
+    /// Apps to start in each new session, each one a shell command
+    #[arg(value_name = "APP")]
+    pub apps: Vec<String>,
+
+    /// Print a one-time link for logging in on the server
+    ///
+    /// Open the link in a browser on the server itself. With --device, the link is for another device.
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub login_link: bool,
+    /// With --login-link: make the link for another device, with this name
+    ///
+    /// Also prints a pairing code, which can be entered on the device’s login page instead.
+    #[arg(long, value_name = "NAME", requires = "login_link", help_heading = heading::COMMANDS)]
+    pub device: Option<String>,
+    /// Set the WebDE password
+    ///
+    /// Asks for the new password. Paired devices stay paired, but need the new password to unlock.
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub set_password: bool,
+    /// Print a hash of a password, for --password-hash
+    ///
+    /// Asks for the password and prints an Argon2id hash. The WebDE password doesn’t change.
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub hash_password: bool,
+    /// Print a code for pairing a login service (WebDE-auth)
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub pair: bool,
+    /// Print the settings in effect, in the format of config.toml
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub print_config: bool,
+    /// Print a bug report
+    ///
+    /// The report contains system details, settings, sessions, recent logs and crash reports. Check it before you share it.
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub report: bool,
+    /// Print the licences of the libraries included in WebDE
+    #[arg(long, alias = "licenses", help_heading = heading::COMMANDS)]
+    pub licences: bool,
+    /// Print the manual page, in roff format
+    ///
+    /// To read it without installing it, run: webde --man | man -l -
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub man: bool,
+    /// Print help (-h prints a summary)
+    #[arg(long, short, action = ArgAction::Help, help_heading = heading::COMMANDS)]
+    pub help: Option<bool>,
+    /// Print the version
+    #[arg(long, short = 'V', action = ArgAction::Version, help_heading = heading::COMMANDS)]
+    pub version: Option<bool>,
+
+    /// File with your own settings [default: $XDG_CONFIG_HOME/webde/config.toml]
+    ///
+    /// Holds only what you changed. Settings in WebDE writes to this file.
+    #[arg(long, env = "WEBDE_CONFIG", value_name = "FILE", help_heading = heading::SETTINGS)]
     pub config: Option<PathBuf>,
-    /// System defaults (TOML, any settings), under your choices; the Nix module writes it
-    #[arg(long, env = "WEBDE_DEFAULTS", value_name = "FILE")]
+    /// File with the system’s defaults, in the format of config.toml [default: none]
+    ///
+    /// Your own settings take precedence over this file. On NixOS, the module writes it.
+    #[arg(long, env = "WEBDE_DEFAULTS", value_name = "FILE", help_heading = heading::SETTINGS)]
     pub defaults: Option<PathBuf>,
-    /// Set any setting for this run, e.g. --set stream.max_fps=30 (repeatable; the value is TOML)
-    #[arg(long = "set", value_name = "KEY=VALUE")]
+    /// Change any setting for this run, such as stream.max_fps=30
+    ///
+    /// The value is written as in config.toml. Can be used more than once. --print-config lists the names.
+    #[arg(long = "set", value_name = "NAME=VALUE", help_heading = heading::SETTINGS)]
     pub set: Vec<String>,
-    /// Import GPU buffers (dmabuf) [default: true]
-    #[arg(long, env = "WEBDE_GPU", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
-    pub gpu: Option<bool>,
-    /// GPU render node [default: first /dev/dri/renderD*]
-    #[arg(long, env = "WEBDE_RENDER_NODE", value_name = "PATH")]
-    pub render_node: Option<PathBuf>,
-    /// Run X11 apps through Xwayland [default: true]
-    #[arg(long, env = "WEBDE_XWAYLAND", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+
+    /// Address and port to listen on [default: 127.0.0.1:8080]
+    ///
+    /// With the default, only the server itself can connect. Use 0.0.0.0:8080 for every network, or --networks to choose networks by name.
+    #[arg(long, short, env = "WEBDE_LISTEN", value_name = "ADDR:PORT", help_heading = heading::SERVER)]
+    pub listen: Option<String>,
+    /// Network interfaces to serve WebDE on as well, at the same port [default: none]
+    ///
+    /// A comma-separated list, such as tailscale0,wg0. Use * for every network and none for no networks.
+    #[arg(long, env = "WEBDE_NETWORKS", value_name = "NAMES", help_heading = heading::SERVER)]
+    pub networks: Option<String>,
+    /// Serve HTTPS, on the same port as HTTP [default: true]
+    ///
+    /// Browsers on other devices only allow video, sound, the microphone and the clipboard over HTTPS.
+    #[arg(long, env = "WEBDE_TLS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SERVER)]
+    pub tls: Option<bool>,
+    /// Certificate for HTTPS, as a PEM file [default: a self-signed certificate]
+    #[arg(long, env = "WEBDE_TLS_CERT", value_name = "FILE", help_heading = heading::SERVER)]
+    pub tls_cert: Option<PathBuf>,
+    /// Private key of the certificate, as a PEM file
+    #[arg(long, env = "WEBDE_TLS_KEY", value_name = "FILE", help_heading = heading::SERVER)]
+    pub tls_key: Option<PathBuf>,
+    /// Use Tailscale if it’s installed [default: true]
+    ///
+    /// Provides a trusted certificate for the server’s Tailscale name and shows which device each browser runs on.
+    #[arg(long, env = "WEBDE_TAILSCALE", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SERVER)]
+    pub tailscale: Option<bool>,
+    /// Tailscale users who can open WebDE over Tailscale [default: everyone in the tailnet]
+    ///
+    /// A comma-separated list, such as name@github. They still need to log in. Use none to allow everyone.
+    #[arg(long, env = "WEBDE_TAILNET_USERS", value_name = "USERS", help_heading = heading::SERVER)]
+    pub tailnet_users: Option<String>,
+    /// Manage the server’s VPN connections in Settings, using NetworkManager [default: true]
+    #[arg(long, env = "WEBDE_NETWORK_MANAGER", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SERVER)]
+    pub network_manager: Option<bool>,
+    /// Folder with another shell to serve [default: the built-in shell]
+    ///
+    /// The folder holds the shell’s build output: the web page that WebDE shows.
+    #[arg(long, env = "WEBDE_SHELL_DIR", value_name = "DIR", help_heading = heading::SERVER)]
+    pub shell_dir: Option<PathBuf>,
+    /// Folder for the sockets of running sessions [default: $XDG_RUNTIME_DIR/webde]
+    ///
+    /// Each WebDE that runs at the same time needs a folder of its own.
+    #[arg(long, env = "WEBDE_RUNTIME_DIR", value_name = "DIR", help_heading = heading::SERVER)]
+    pub runtime_dir: Option<PathBuf>,
+
+    /// File that contains the WebDE password
+    ///
+    /// Replaces a password set in WebDE. The password can also be given in the environment variable WEBDE_PASSWORD.
+    #[arg(long, env = "WEBDE_PASSWORD_FILE", value_name = "FILE", help_heading = heading::LOGIN)]
+    pub password_file: Option<PathBuf>,
+    /// WebDE password as an Argon2id hash
+    ///
+    /// Create the hash with --hash-password.
+    #[arg(long, env = "WEBDE_PASSWORD_HASH", value_name = "HASH", help_heading = heading::LOGIN)]
+    pub password_hash: Option<String>,
+    /// Allow login links for other devices [default: true]
+    ///
+    /// If this is off, other devices can only log in through a login service.
+    #[arg(long, env = "WEBDE_DEVICE_LINKS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::LOGIN)]
+    pub device_links: Option<bool>,
+
+    /// Folder for files that are dropped onto WebDE [default: ~/Downloads/WebDE]
+    #[arg(long, env = "WEBDE_DROP_DIR", value_name = "DIR", help_heading = heading::SESSIONS)]
+    pub drop_dir: Option<PathBuf>,
+    /// Apps that can only run once [default: common browsers, Electron apps and Steam]
+    ///
+    /// A comma-separated list of program names. If one is already open on the server’s desktop, WebDE offers to close it there first. Use none for no apps.
+    #[arg(long, env = "WEBDE_SINGLE_INSTANCE_APPS", value_name = "NAMES", help_heading = heading::SESSIONS)]
+    pub single_instance_apps: Option<String>,
+    /// Run X11 apps, using Xwayland [default: true]
+    #[arg(long, env = "WEBDE_XWAYLAND", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SESSIONS)]
     pub xwayland: Option<bool>,
-    /// Virtual audio devices streamed to the browser [default: true]
-    #[arg(long, env = "WEBDE_AUDIO", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    /// Play the sound of apps in the browser, and offer them its microphone [default: true]
+    #[arg(long, env = "WEBDE_AUDIO", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SESSIONS)]
     pub audio: Option<bool>,
-    /// A camera for apps, showing a browser's [default: true]
-    #[arg(long, env = "WEBDE_CAMERA", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    /// Offer apps the browser’s camera [default: true]
+    ///
+    /// Works in apps that support PipeWire cameras.
+    #[arg(long, env = "WEBDE_CAMERA", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SESSIONS)]
     pub camera: Option<bool>,
     /// Give each session its own D-Bus session bus [default: true]
-    #[arg(long, env = "WEBDE_DBUS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
+    ///
+    /// Without it, links, file managers and notifications can open on the server’s desktop.
+    #[arg(long, env = "WEBDE_DBUS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SESSIONS)]
     pub dbus: Option<bool>,
-    /// Where files dropped from the browser are saved [default: ~/Downloads/WebDE]
-    #[arg(long, env = "WEBDE_DROP_DIR", value_name = "DIR")]
-    pub drop_dir: Option<PathBuf>,
-    /// Apps that run once per user, which WebDE offers to close on the server first (comma-separated program names; "none" for none)
-    #[arg(long, env = "WEBDE_SINGLE_INSTANCE_APPS", value_name = "NAMES")]
-    pub single_instance_apps: Option<String>,
-    /// Keyboard layout, e.g. "us", "de" or "us,ru" [default: XKB_DEFAULT_LAYOUT or us]
-    #[arg(long, env = "WEBDE_XKB_LAYOUT", value_name = "LAYOUT")]
-    pub xkb_layout: Option<String>,
-    /// Keyboard layout variant, e.g. "dvorak"
-    #[arg(long, env = "WEBDE_XKB_VARIANT", value_name = "VARIANT")]
-    pub xkb_variant: Option<String>,
-    /// xkb options, e.g. "ctrl:nocaps,compose:ralt"
-    #[arg(long, env = "WEBDE_XKB_OPTIONS", value_name = "OPTIONS")]
-    pub xkb_options: Option<String>,
-    /// Streaming quality [default: auto]
-    #[arg(long, env = "WEBDE_QUALITY", value_enum)]
-    pub quality: Option<Quality>,
-    /// Streaming quality of games, videos and full-screen windows [default: same]
-    #[arg(long, env = "WEBDE_GAMES_QUALITY", value_enum)]
-    pub games_quality: Option<GamesQuality>,
-    /// Video encoder for busy windows [default: auto]
-    #[arg(long, env = "WEBDE_VIDEO", value_enum)]
-    pub video: Option<VideoEncoder>,
-    /// Video codec: HEVC where the GPU and the browser can, else H.264 [default: auto]
-    #[arg(long, env = "WEBDE_CODEC", value_enum)]
-    pub codec: Option<VideoCodec>,
-    /// Frame rate cap per window [default: 60]
-    #[arg(long, env = "WEBDE_MAX_FPS", value_name = "FPS")]
-    pub max_fps: Option<u32>,
-    /// Bandwidth cap in kbit/s, 0 = none [default: 0]
-    #[arg(long, env = "WEBDE_MAX_KBPS", value_name = "KBPS")]
-    pub max_kbps: Option<u32>,
-    /// When a window being resized is told its new size [default: auto]
-    #[arg(long, env = "WEBDE_RESIZE", value_enum)]
-    pub resize: Option<Resize>,
-    /// How sound is sent: Opus at high/standard/low quality, or uncompressed [default: high]
-    #[arg(long, env = "WEBDE_SOUND", value_enum)]
-    pub sound: Option<Sound>,
-    /// Debug: check partial frame updates against full copies
-    #[arg(long, env = "WEBDE_CHECK_DAMAGE", action = ArgAction::SetTrue)]
+    /// Let apps draw with the GPU [default: true]
+    ///
+    /// Apps share the result with WebDE directly (dmabuf).
+    #[arg(long, env = "WEBDE_GPU", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg, help_heading = heading::SESSIONS)]
+    pub gpu: Option<bool>,
+    /// GPU to use [default: the first /dev/dri/renderD*]
+    #[arg(long, env = "WEBDE_RENDER_NODE", value_name = "PATH", help_heading = heading::SESSIONS)]
+    pub render_node: Option<PathBuf>,
+    /// Compare each window update with a full copy, and log differences
+    ///
+    /// Helps to find drawing problems, but is slow.
+    #[arg(long, env = "WEBDE_CHECK_DAMAGE", action = ArgAction::SetTrue, help_heading = heading::SESSIONS)]
     pub check_damage: bool,
-    /// Print the effective settings (as config.toml) and exit
-    #[arg(long)]
-    pub print_config: bool,
-    /// How much to log: error, warn, info, debug or trace [default: info]
-    #[arg(long, env = "WEBDE_LOG", value_name = "LEVEL", value_parser = ["error", "warn", "info", "debug", "trace"])]
+
+    /// Keyboard layout for apps, such as us or us,de [default: XKB_DEFAULT_LAYOUT, or us]
+    #[arg(long, env = "WEBDE_XKB_LAYOUT", value_name = "LAYOUT", help_heading = heading::KEYBOARD)]
+    pub xkb_layout: Option<String>,
+    /// Variant of the keyboard layout, such as dvorak
+    #[arg(long, env = "WEBDE_XKB_VARIANT", value_name = "VARIANT", help_heading = heading::KEYBOARD)]
+    pub xkb_variant: Option<String>,
+    /// Keyboard layout options, such as ctrl:nocaps,compose:ralt
+    #[arg(long, env = "WEBDE_XKB_OPTIONS", value_name = "OPTIONS", help_heading = heading::KEYBOARD)]
+    pub xkb_options: Option<String>,
+
+    /// Picture quality [default: auto]
+    #[arg(long, env = "WEBDE_QUALITY", value_name = "LEVEL", value_enum, help_heading = heading::STREAMING)]
+    pub quality: Option<Quality>,
+    /// Picture quality of games, videos and full-screen windows [default: same]
+    #[arg(long, env = "WEBDE_GAMES_QUALITY", value_name = "LEVEL", value_enum, help_heading = heading::STREAMING)]
+    pub games_quality: Option<GamesQuality>,
+    /// What encodes video [default: auto]
+    #[arg(long, env = "WEBDE_VIDEO", value_name = "ENCODER", value_enum, help_heading = heading::STREAMING)]
+    pub video: Option<VideoEncoder>,
+    /// Video codec [default: auto]
+    ///
+    /// HEVC is only used if the server’s GPU can encode it and the browser can decode it. Otherwise, video is sent as H.264.
+    #[arg(long, env = "WEBDE_CODEC", value_name = "CODEC", value_enum, help_heading = heading::STREAMING)]
+    pub codec: Option<VideoCodec>,
+    /// Maximum frame rate of each window [default: 60]
+    #[arg(long, env = "WEBDE_MAX_FPS", value_name = "FPS", help_heading = heading::STREAMING)]
+    pub max_fps: Option<u32>,
+    /// Bandwidth limit in kbit/s, or 0 for no limit [default: 0]
+    #[arg(long, env = "WEBDE_MAX_KBPS", value_name = "KBPS", help_heading = heading::STREAMING)]
+    pub max_kbps: Option<u32>,
+    /// When apps redraw while you resize their windows [default: auto]
+    #[arg(long, env = "WEBDE_RESIZE", value_name = "WHEN", value_enum, help_heading = heading::STREAMING)]
+    pub resize: Option<Resize>,
+    /// Sound quality [default: high]
+    #[arg(long, env = "WEBDE_SOUND", value_name = "LEVEL", value_enum, help_heading = heading::STREAMING)]
+    pub sound: Option<Sound>,
+
+    /// How much detail to log [default: info]
+    #[arg(long, env = "WEBDE_LOG", value_name = "LEVEL", value_parser = ["error", "warn", "info", "debug", "trace"], help_heading = heading::LOGS)]
     pub log_level: Option<String>,
-    /// Print a bug report (system, settings, sessions, recent logs and crashes) and exit
-    #[arg(long)]
-    pub report: bool,
-    /// Allow one-time login links for other devices [default: true]
-    #[arg(long, env = "WEBDE_DEVICE_LINKS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true", value_parser = bool_arg)]
-    pub device_links: Option<bool>,
-    /// Print a code to pair a login service (WebDE-auth) with and exit
-    #[arg(long)]
-    pub pair: bool,
-    /// Serve the shell from this folder (a shell's build output) instead of the built-in one
-    #[arg(long, env = "WEBDE_SHELL_DIR", value_name = "DIR")]
-    pub shell_dir: Option<PathBuf>,
-    /// A file holding the WebDE password (WEBDE_PASSWORD also works, and is removed from the environment)
-    #[arg(long, env = "WEBDE_PASSWORD_FILE", value_name = "FILE")]
-    pub password_file: Option<PathBuf>,
-    /// The WebDE password as an Argon2id hash (see --hash-password)
-    #[arg(long, env = "WEBDE_PASSWORD_HASH", value_name = "HASH", hide_env_values = true)]
-    pub password_hash: Option<String>,
-    /// Set the WebDE password (asks for it) and exit; every other device has to unlock again
-    #[arg(long)]
-    pub set_password: bool,
-    /// Print an Argon2id hash of a password (asks for it), for password_hash, and exit
-    #[arg(long)]
-    pub hash_password: bool,
-    /// Print the licences of the libraries built into WebDE and exit
-    #[arg(long, alias = "licenses")]
-    pub licences: bool,
-    /// Print a one-time link to log in with on the server (with --device: for another device) and exit
-    #[arg(long)]
-    pub login_link: bool,
-    /// With --login-link: a link for another device, with this name
-    #[arg(long, value_name = "NAME", requires = "login_link")]
-    pub device: Option<String>,
+
     /// Print a one-time login token for the kiosk and exit (used by the login session)
     #[arg(long, hide = true)]
     pub kiosk_token: bool,
-    /// Where sessions keep their sockets and logs [default: $XDG_RUNTIME_DIR/webde]
-    #[arg(long, env = "WEBDE_RUNTIME_DIR", value_name = "DIR")]
-    pub runtime_dir: Option<PathBuf>,
     /// Internal: run as the compositor of this session (started by the server)
     #[arg(long, hide = true, value_name = "ID")]
     pub session_id: Option<String>,
-    /// Apps to launch in each new session (each one a shell command)
-    #[arg(value_name = "APP")]
-    pub apps: Vec<String>,
     /// Options given on the command line (not through their environment
     /// variable): they win over everything, for this run.
     #[arg(skip)]
@@ -800,9 +903,14 @@ fn parse_names(v: &str) -> Vec<String> {
 }
 
 impl Cli {
+    /// The manual page (`--man`), in roff.
+    pub fn manual() -> String {
+        man::page(&Cli::command())
+    }
+
     /// The command line, noting which options were given on it.
     pub fn parse_with_sources() -> Cli {
-        let matches = Cli::command().get_matches();
+        let matches = man::for_terminal(Cli::command()).get_matches();
         let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
         cli.from_command_line = matches
             .ids()
@@ -880,16 +988,5 @@ impl Keyboard {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn user_dirs() {
-        let home = Path::new("/home/ana");
-        let text = "# made by xdg-user-dirs\nXDG_MUSIC_DIR=\"$HOME/\"\nXDG_PICTURES_DIR=\"$HOME/Снимки\"\nXDG_VIDEOS_DIR=\"/data/video\"\n";
-        assert_eq!(user_dir(text, "XDG_PICTURES_DIR", home), Some(home.join("Снимки")));
-        assert_eq!(user_dir(text, "XDG_VIDEOS_DIR", home), Some("/data/video".into()));
-        assert_eq!(user_dir(text, "XDG_MUSIC_DIR", home), None, "off: the home folder itself");
-        assert_eq!(user_dir(text, "XDG_DESKTOP_DIR", home), None);
-    }
-}
+#[path = "config/tests.rs"]
+mod tests;
