@@ -254,6 +254,22 @@ def test_another_video_encoder_takes_over_at_once(gpu, new_webde):
         assert told["encoder"] == video, "the page is told what's really used"
 
 
+def test_after_an_encoder_that_does_not_work_another_does(gpu, new_webde):
+    """The window it failed for isn't left with pictures."""
+    webde = new_webde(gpu=True, WEBDE_VIDEO="vaapi", LIBVA_DRIVERS_PATH="/nonexistent", WEBDE_LOG="debug")
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.send({"t": "caps", "h264": True, "webp": True})
+    cube = open_cube(page, (501, 301), mode=2)
+    page.pump(2)
+    assert "Vaapi encoder unavailable" in session.log()
+    assert H264 not in page.codecs[cube]
+    page.send({"t": "stream", "video": "x264"})
+    page.pump(2)
+    assert page.codecs[cube][-5:] == [H264] * 5
+
+
 @pytest.mark.parametrize("video", ["vaapi", "vulkan", "x264"])
 def test_video_shows_the_window_upright(gpu, new_webde, video):
     """What the browser decodes: the window's upper half is dark and its lower

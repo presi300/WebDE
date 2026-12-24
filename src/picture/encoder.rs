@@ -111,8 +111,9 @@ pub struct Done {
     /// When the frame was handed to the connection: its round trip starts
     /// there (encoding time isn't the network's).
     pub sent: Instant,
-    /// Video couldn't be encoded: don't try again for this window.
-    pub video_failed: bool,
+    /// Video couldn't be encoded with this setting: don't try it again for
+    /// this window. (Another may work.)
+    pub video_failed: Option<VideoEncoder>,
     /// The encoder couldn't take the frame from the GPU: it's to be sent
     /// again, read back this time.
     pub gpu_failed: bool,
@@ -283,7 +284,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
         for m in job.pre {
             let _ = job.out.send(m);
         }
-        let (mut video_failed, mut gpu_failed, mut takes, mut used) = (false, false, None, None);
+        let (mut video_failed, mut gpu_failed, mut takes, mut used) = (None, false, None, None);
         let t0 = Instant::now();
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
@@ -395,11 +396,11 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                         enc = None;
                         vulkan::forget_device();
                         gpu_failed = matches!(img, Picture::Gpu(_));
-                        video_failed = !gpu_failed;
+                        video_failed = (!gpu_failed).then_some(encoder);
                         Vec::new()
                     }
                     None => {
-                        video_failed = true;
+                        video_failed = Some(encoder);
                         Vec::new()
                     }
                 }

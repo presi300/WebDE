@@ -144,7 +144,8 @@ pub struct WinStream {
     /// (time, fraction of the window changed) for recent frames.
     history: VecDeque<(Instant, f32)>,
     pub video: bool,
-    video_failed: bool,
+    /// The setting its video failed with.
+    video_failed: Option<VideoEncoder>,
     /// Its encoder's `Done::from_gpu`.
     encoder_takes_gpu: bool,
     /// When the window last left video mode: a window that was busy a
@@ -190,7 +191,7 @@ impl Default for WinStream {
             refreshes: 0,
             history: VecDeque::new(),
             video: false,
-            video_failed: false,
+            video_failed: None,
             encoder_takes_gpu: true,
             video_left: None,
             need_key: true,
@@ -378,8 +379,8 @@ impl WinStream {
         if let Some(takes) = d.from_gpu {
             self.encoder_takes_gpu = takes;
         }
-        if d.video_failed {
-            self.video_failed = true;
+        if d.video_failed.is_some() {
+            self.video_failed = d.video_failed;
             self.video = false;
         }
         if d.bytes == 0 {
@@ -548,7 +549,7 @@ impl WinStream {
     }
 
     fn video_ok(&self, net: &Net) -> bool {
-        net.prefs.video != VideoEncoder::Off && net.caps.h264 && !self.video_failed
+        net.prefs.video != VideoEncoder::Off && net.caps.h264 && self.video_failed != Some(net.prefs.video)
     }
 
     /// Do its frames seem to hold nothing new?
