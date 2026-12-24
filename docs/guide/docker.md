@@ -27,6 +27,22 @@ docker run -d --name webde -p 8080:8080 \
 Add WebDE's own [options](options.md) after the image's name (`ghcr.io/presi300/webde --max-fps 30`)
 or as environment variables (`-e WEBDE_MAX_FPS=30`).
 
+### With Docker Compose
+
+[compose.yaml](../../contrib/docker/compose.yaml) has the same options. Save it in a folder of its
+own, and run these commands there:
+
+```sh
+echo "RENDER_GID=$(stat -c %g /dev/dri/renderD128)" > .env   # the group that may use the GPU
+docker compose up -d
+```
+
+On a machine without a GPU, remove `devices` and `group_add` from the file instead of creating
+`.env`. WebDE also starts again when the machine does, unless you stopped it.
+
+In the rest of this page, use `docker compose exec webde` in place of `docker exec webde` and
+`docker exec -it webde`.
+
 ## Let a browser in
 
 WebDE treats every browser as another device, even one on the same machine. You therefore need to
@@ -59,7 +75,9 @@ USER webde
 docker build -t my-webde .
 ```
 
-Then use `my-webde` as the image in the command above. Apps that you install in a running container
+Then use `my-webde` as the image in the command above. With Docker Compose, you don't need a separate
+file: replace the `image` line in `compose.yaml` with the `build` lines below it, and run
+`docker compose up -d --build`. Apps that you install in a running container
 are lost when you replace it.
 
 ## Update it
@@ -70,6 +88,9 @@ docker rm -f webde      # ends the sessions in it; the volume stays
 ```
 
 Then start it again as described above.
+
+With Docker Compose, run `docker compose pull && docker compose up -d`. If you added apps, run
+`docker compose build --pull && docker compose up -d` instead. Both end the sessions too.
 
 ## What's different
 

@@ -1,0 +1,38 @@
+# WebDE in a container, with Docker Compose. In a folder with this file:
+#   echo "RENDER_GID=$(stat -c %g /dev/dri/renderD128)" > .env
+#   docker compose up -d
+# Then let a browser in, as docs/guide/docker.md says. It also explains the options here.
+services:
+  webde:
+    image: ghcr.io/presi300/webde
+    # To add apps, replace the line above with these (and run `docker compose up -d --build`):
+    # build:
+    #   dockerfile_inline: |
+    #     FROM ghcr.io/presi300/webde
+    #     USER root
+    #     RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/apt/lists/*
+    #     USER webde
+    restart: unless-stopped
+    ports:
+      # The whole network can reach this. For this machine only: "127.0.0.1:8080:8080"
+      - "8080:8080"
+    # The GPU (AMD and Intel). Without one, remove `devices` and `group_add`.
+    devices:
+      - /dev/dri
+    group_add:
+      - "${RENDER_GID:?put it in .env, as the top of compose.yaml says}"
+    # Browsers crash with Docker's default of 64 MB.
+    shm_size: 1g
+    # Keeps scrolling smooth from afar. Only affects the container.
+    sysctls:
+      net.ipv4.tcp_slow_start_after_idle: 0
+    # WebDE's own options (docs/guide/options.md):
+    # environment:
+    #   WEBDE_MAX_FPS: 30
+    volumes:
+      - home:/home/webde
+
+volumes:
+  # Settings, logins and the apps' files. The same volume as the guide's `docker run` uses.
+  home:
+    name: webde-home

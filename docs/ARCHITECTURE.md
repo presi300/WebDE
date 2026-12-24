@@ -503,7 +503,7 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   [vendor/README.md](../vendor/README.md) describes the patch
 - `nix/`: package, NixOS module (what it takes from Stylix in `stylix.nix`; its tests: two in virtual machines, one evaluated), login-screen session
 - `contrib/`: for everyone without Nix: the login screen's session (Nix uses it too), a systemd unit, the controllers' udev rule, the `.deb`
-  (`debian/`) and the Docker image (`docker/`), each with a script that tries it out. Also
+  (`debian/`) and the Docker image (`docker/`, with a Compose file), each with a script that tries it out. Also
   `book-links.py`, for the documentation's website (`book.toml`)
 - `.github/workflows/`: CI; [RELEASING.md](RELEASING.md) says what each does
 - `tests/`: every check in one command (`tests/all.sh`; where nobody is logged in, through
