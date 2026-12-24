@@ -116,7 +116,7 @@
 
 /* Quick settings (the bar's panel, and the phone's sheet). */
 .quick-btn { gap: 7px; padding-inline: 10px; }
-.quick-popover { width: 372px; max-width: calc(100vw - 16px); padding: var(--space-3); }
+.quick-popover { width: calc(var(--font-size) * 28.6); max-width: calc(100vw - 16px); padding: var(--space-3); }
 .quick { display: flex; flex-direction: column; gap: var(--space-3); }
 .quick-head { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); }
 .quick-head-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }

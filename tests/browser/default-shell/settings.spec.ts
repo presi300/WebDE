@@ -2,7 +2,7 @@
 
 import { expect, test } from '../support/test.ts';
 
-const SECTIONS = ['Appearance', 'Fonts & cursors', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & sign-in', 'Remote access', 'System', 'About'];
+const SECTIONS = ['Appearance', 'Fonts & cursors', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & login', 'Remote access', 'System', 'About'];
 
 test.beforeEach(({ desktop }) => desktop.openSettings());
 
@@ -53,7 +53,7 @@ test('a system setting is saved with the Save bar, and can be reset', async ({ d
   await settings.search.fill('restore sessions');
   const restore = settings.setting('session.restore'), select = restore.getByRole('combobox');
   await select.selectOption('never');
-  await expect(settings.saveBar).toContainText('1 system setting changed');
+  await expect(settings.saveBar).toContainText('1 setting changed');
   await settings.saveBar.getByRole('button', { name: 'Save' }).click();
   await expect(settings.saveBar).toBeHidden();
   expect(webde.read('config/config.toml')).toMatch(/\[session\]\s+restore = "never"/);
@@ -119,7 +119,7 @@ test.describe('in a browser that can’t keep up', () => {
     const rest = () => page.evaluate(() => clearInterval((window as { busy?: number }).busy));
     await desktop.openScrolling({ columns: 35 });
     await busy();
-    const notice = page.locator('.toasts .k-toast').filter({ hasText: 'its panels are solid now' });
+    const notice = page.locator('.toasts .k-toast').filter({ hasText: 'Translucent panels were turned off' });
     await expect(notice).toBeVisible({ timeout: 25_000 });
     await rest();
     expect(await translucent()).toBe(false);

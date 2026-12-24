@@ -26,8 +26,8 @@ function AccessDialog({ s, r }: { s: Session; r: AccessRequest }) {
         <Button variant="primary" onClick={() => s.accessDone(r.id, true, chosen)}>{r.allow || 'Allow'}</Button>
       </>}>
       {r.camera ? <>
-        <p className="k-weak">You can change this later in Settings → Sound.</p>
-        <div className="access-choice"><span>Camera</span><DeviceChoice s={s} part="camera" label="Camera used" size="md" /></div>
+        <p className="k-weak">You can change this later under Sound in Settings.</p>
+        <div className="access-choice"><span>Camera</span><DeviceChoice s={s} part="camera" label="Camera" size="md" /></div>
       </> : <>
         {r.subtitle && <p>{r.subtitle}</p>}
         {r.body && <p className="k-weak">{r.body}</p>}

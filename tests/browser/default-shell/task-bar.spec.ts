@@ -41,7 +41,7 @@ test('a button per window instead of the icons', async ({ desktop }) => {
   await desktop.openTerminal();
   await desktop.openSettings();
   await desktop.settings.openSection('Desktop & bars');
-  const option = desktop.settings.window.locator('.set-bar').getByRole('button', { name: 'A button per window' });
+  const option = desktop.settings.window.locator('.set-bar').getByRole('button', { name: 'Separate windows' });
   await option.click();
   await expect(desktop.bar.locator('.tasks .task'), 'the terminal and Settings').toHaveCount(2);
   await expect(desktop.bar.locator('.task-icons')).toHaveCount(0);

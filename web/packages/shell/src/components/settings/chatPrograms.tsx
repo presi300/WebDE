@@ -1,4 +1,4 @@
-// Settings → Devices & sign-in → Assistants: the program the chat is with,
+// Settings → Devices & login → Assistants: the program the chat is with,
 // and installing those on the server (src/server/chat/install.rs).
 
 import { useEffect, useRef, useState } from 'react';
@@ -61,14 +61,14 @@ export function ChatWith() {
   const set = (v: string) => server.set('assistants.chat', v);
   return (
     <div className="set-chat">
-      <Select label="Chat with" value={own ? OTHER : command} options={[['', 'Nothing (no chat)'], ...programs.found.map((p) => [p.command, p.name] as [string, string]), [OTHER, 'Another command…']]}
+      <Select label="Chat program" value={own ? OTHER : command} options={[['', 'None'], ...programs.found.map((p) => [p.command, p.name] as [string, string]), [OTHER, 'Another command…']]}
         onChange={(v) => { setOther(v === OTHER); if (v !== OTHER) set(v); else if (known) set(''); }} />
-      {own && <TextField value={command} placeholder="my-agent --acp" aria-label="Command that starts it" onCommit={(v) => set(v.trim())} />}
-      {known?.login && programs.terminal && <Button size="sm" icon={LogIn} title="Opens its own login in a terminal, in this session" onClick={() => logIn(known.name, known.login!, programs.terminal!)}>Log in to {known.name}</Button>}
-      {known?.login && !programs.terminal && <p className="k-weak">There’s no terminal app on the server to log in to {known.name} with. Install one, or run this over SSH: <code>{known.login}</code></p>}
-      {!programs.found.length && !own && <p className="k-weak">There’s none on the server yet. You can install one below.</p>}
-      {programs.missing.map((p) => <p key={p.name} className="k-weak">{p.name} is installed, but needs <code>{p.needs}</code> to chat here.</p>)}
-      {!!command && !getPath(server.draft, 'assistants.enabled') && <p className="k-weak">Switch on “Let assistants use WebDE” above, too.</p>}
+      {own && <TextField value={command} placeholder="my-agent --acp" aria-label="Command that starts the program" onCommit={(v) => set(v.trim())} />}
+      {known?.login && programs.terminal && <Button size="sm" icon={LogIn} title="Opens the program’s login in a terminal in this session" onClick={() => logIn(known.name, known.login!, programs.terminal!)}>Log in to {known.name}</Button>}
+      {known?.login && !programs.terminal && <p className="k-weak">Logging in to {known.name} requires a terminal app. Install one on the server, or run this command over SSH: <code>{known.login}</code></p>}
+      {!programs.found.length && !own && <p className="k-weak">No chat programs are installed. You can install one below.</p>}
+      {programs.missing.map((p) => <p key={p.name} className="k-weak">{p.name} is installed, but requires <code>{p.needs}</code> to work here.</p>)}
+      {!!command && !getPath(server.draft, 'assistants.enabled') && <p className="k-weak">The chat also requires Let assistants use WebDE to be on.</p>}
     </div>
   );
 }
@@ -109,19 +109,19 @@ export function ChatPrograms() {
     begun.current = null;
     if (offers) look();
     if (job.error) return;
-    if (update) { toasts.show(`${job.name} is up to date.`, 4000, 'ok'); return; }
+    if (update) { toasts.show(`${job.name} updated.`, 4000, 'ok'); return; }
     server?.set('assistants.chat', job.command);
-    toasts.show(`${job.name} is installed. Save to chat with it.`, 6000, 'ok');
+    toasts.show(`${job.name} installed. Save your changes to start using it.`, 6000, 'ok');
   }, [job?.ended, job?.id]);
   if (!programs) return store.error ? <p className="k-error">{store.error}</p> : <p className="k-weak">Loading…</p>;
 
   const remove = async (id: string, name: string, command: string) => {
-    if (!await confirmDialog(`Remove ${name}?`, 'It’s deleted from the server. Conversations stay, but can only be read without it. Its own login and settings stay, too.', 'Remove', true)) return;
+    if (!await confirmDialog(`Remove ${name}?`, 'The program is deleted from the server. You can still read its conversations, but not continue them. Its login and settings are kept.', 'Remove', true)) return;
     try {
       await api.removeProgram(id);
       if (server && getPath(server.draft, 'assistants.chat') === command) server.set('assistants.chat', '');
     } catch (e: any) {
-      toasts.show(`Couldn’t remove it: ${e?.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t remove ${name}: ${e?.message || e}`, 5000, 'critical');
     }
     store.load();
     if (offers) look();
@@ -138,7 +138,7 @@ export function ChatPrograms() {
           <Panel key={r.id} className="set-device set-program">
             <Icon icon={Bot} size="lg" />
             <div className="set-device-main">
-              <div className="set-device-name"><b>{r.name}</b>{has ? <Badge tone="ok">installed</Badge> : o?.elsewhere && <Badge>on the server</Badge>}</div>
+              <div className="set-device-name"><b>{r.name}</b>{has ? <Badge tone="ok">Installed</Badge> : o?.elsewhere && <Badge>Already on the server</Badge>}</div>
               <div className="k-weak">{about(r)}</div>
               {o?.problem && !has && !o.elsewhere && <div className="k-weak">{o.problem}</div>}
               {job?.id === r.id && job.error && <p className="k-error" role="alert">{job.error}</p>}
@@ -150,7 +150,7 @@ export function ChatPrograms() {
               {has && running?.id !== r.id && <Button size="sm" variant="danger" aria-label={`Remove ${r.name}`} onClick={() => remove(r.id, r.name, command)}>Remove</Button>}
             </div>
             {asking === r.id && o && (
-              <PasswordConfirm label={`Enter the WebDE password to install ${r.name}. It’s a program that will run as you.`} onCancel={() => setAsking('')}
+              <PasswordConfirm label={`Enter the WebDE password to install ${r.name}. The program will run with your permissions.`} onCancel={() => setAsking('')}
                 onConfirm={async (pw) => {
                   await api.installProgram(o.id, o.version, pw);
                   begun.current = { id: o.id, update };
@@ -166,8 +166,8 @@ export function ChatPrograms() {
       {state.error && <p className="k-error" role="alert">{state.error}</p>}
       {(!offers || state.error) && (
         <div className="set-actions">
-          <Button icon={Download} disabled={state.looking} onClick={look}>{state.looking ? 'Looking…' : rows.length ? 'Look for more, and for updates' : 'Look for programs'}</Button>
-          <span className="k-weak">Loads the list from agentclientprotocol.com.</span>
+          <Button icon={Download} disabled={state.looking} onClick={look}>{state.looking ? 'Loading…' : rows.length ? 'Check for more programs and updates' : 'Show available programs'}</Button>
+          <span className="k-weak">The list comes from agentclientprotocol.com.</span>
         </div>
       )}
     </div>
@@ -190,7 +190,7 @@ function about({ installed, offer: o }: Row) {
 function Running({ job }: { job: NonNullable<Programs['install']> }) {
   const words = {
     download: `Downloading ${job.name}`, unpack: `Unpacking ${job.name}`, npm: `npm is installing ${job.name}`,
-    wait: `Waiting for ${job.name} to finish what it’s doing in the chat`,
+    wait: `Waiting for ${job.name} to finish its current task`,
   }[job.step];
   const known = job.step === 'download' && !!job.size;
   return (

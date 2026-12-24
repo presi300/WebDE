@@ -111,7 +111,7 @@ fn verify_hash(password: &str, hash: &str) -> bool {
 pub fn check_new(password: &str) -> Result<(), String> {
     let n = password.chars().count();
     if n < MIN_LEN {
-        return Err(format!("The password needs at least {MIN_LEN} characters."));
+        return Err(format!("The password must have at least {MIN_LEN} characters."));
     }
     if password.len() > MAX_LEN {
         return Err("The password is too long.".into());
@@ -262,7 +262,7 @@ pub fn prompt_new() -> Result<String, String> {
     let p = prompt("New WebDE password: ").map_err(|e| e.to_string())?;
     check_new(&p)?;
     if std::io::stdin().is_terminal() && prompt("Again: ").map_err(|e| e.to_string())? != p {
-        return Err("The passwords don't match.".into());
+        return Err("The passwords don’t match.".into());
     }
     Ok(p)
 }

@@ -69,11 +69,11 @@ fn bus_died(state: &mut State) {
     state.send_json(json!({"t": "media", "players": []}));
     if !state.bus_restarts.allow() {
         tracing::error!("the session's D-Bus bus keeps stopping; not restarting it");
-        state.error_to_page("This session's D-Bus bus keeps stopping, so tray icons, notifications and file dialogs are off until it restarts.".into());
+        state.error_to_page("This session’s message bus (D-Bus) keeps stopping. Tray icons, notifications and file dialogs don’t work until you start a new session.".into());
         return;
     }
     tracing::warn!("the session's D-Bus bus stopped; restarting it");
-    state.error_to_page("This session's D-Bus bus stopped and was restarted. Tray icons and media players come back as their apps restart.".into());
+    state.error_to_page("This session’s message bus (D-Bus) stopped and was restarted. Restart an app if its tray icon or media controls are missing.".into());
     let _ = state.loop_handle.insert_source(Timer::from_duration(RESTART_DELAY), |_, _, state| {
         crate::session::start_bus(state);
         TimeoutAction::Drop
@@ -90,11 +90,11 @@ pub fn audio_lost(state: &mut State) {
     state.mixer = None;
     if !state.audio_restarts.allow() {
         tracing::error!("the session's sound devices keep going away; not setting them up again");
-        state.error_to_page("This session's sound devices keep going away, so sound is off until it restarts.".into());
+        state.error_to_page("This session’s sound devices keep disconnecting. Sound doesn’t work until you start a new session.".into());
         return;
     }
     tracing::warn!("the session's sound devices are gone; setting them up again");
-    state.error_to_page("This session's sound devices went away (did the sound server restart?) and are being set up again. Apps playing may need to be restarted.".into());
+    state.error_to_page("This session’s sound devices were disconnected and are being set up again. Restart an app if its sound doesn’t return.".into());
     retry_audio(state, AUDIO_TRIES);
 }
 
@@ -110,7 +110,7 @@ fn retry_audio(state: &mut State, tries: u32) {
             retry_audio(state, tries - 1);
         } else {
             tracing::error!("couldn't set up the session's sound devices again");
-            state.error_to_page("This session's sound devices couldn't be set up again, so sound is off until it restarts.".into());
+            state.error_to_page("This session’s sound devices couldn’t be set up again. Sound doesn’t work until you start a new session.".into());
         }
         TimeoutAction::Drop
     });

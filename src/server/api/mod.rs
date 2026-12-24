@@ -69,7 +69,7 @@ pub(super) fn serve_api(server: &Server, stream: &mut Conn, req: &Req, api: &str
         } else {
             let dir = session_config(server).map(|c| c.session.screenshot_dir).unwrap_or_else(|_| crate::config::Session::default().screenshot_dir);
             if let Err(e) = std::fs::create_dir_all(&dir) {
-                return json_response(stream, "500 Internal Server Error", &json!({"error": format!("can't make {}: {e}", dir.display())}));
+                return json_response(stream, "500 Internal Server Error", &json!({"error": format!("the folder {} couldn’t be created: {e}", dir.display())}));
             }
             dir
         };
@@ -98,7 +98,7 @@ fn receive_file(stream: &mut Conn, req: &Req, dir: &std::path::Path, name: &str)
     let len: u64 = req.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
     let name = std::path::Path::new(name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if name.is_empty() || !dir.is_dir() {
-        return json_response(stream, "400 Bad Request", &json!({"error": "no such folder"}));
+        return json_response(stream, "400 Bad Request", &json!({"error": "This folder no longer exists."}));
     }
     let mut path = dir.join(&name);
     let (stem, ext) = match name.rsplit_once('.') {

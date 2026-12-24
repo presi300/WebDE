@@ -10,7 +10,7 @@ test('shows the connection, its tiles and where else to go', async ({ desktop })
   await expect(panel).toContainText('fps');
   const tiles = await panel.locator('.quick-tile .k-toggle-tile-label').allInnerTexts();
   expect(tiles).toEqual(expect.arrayContaining(['Sound', 'Microphone', 'Do not disturb', 'Full screen']));
-  for (const name of ['Paste to apps', 'Monitor', 'Settings']) await expect(panel.locator('.quick-head-actions').getByRole('button', { name })).toBeVisible();
+  for (const name of ['Send clipboard to apps', 'System monitor', 'Settings']) await expect(panel.locator('.quick-head-actions').getByRole('button', { name })).toBeVisible();
   await panel.locator('.quick-head-actions').getByRole('button', { name: 'Settings' }).click();
   await expect(desktop.settings.window).toBeVisible();
 });

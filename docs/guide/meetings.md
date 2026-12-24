@@ -36,7 +36,7 @@ Every session has one camera for apps, called **WebDE camera**. It shows what yo
 camera only runs while an app uses it.
 
 The first time an app wants it, WebDE asks whether it may. The answer is kept: Settings → Sound lists
-the **Apps that asked for the camera**, and **Ask again** there forgets one's answer. Apps that don't
+the **Camera permissions**, and **Ask again** there forgets one's answer. Apps that don't
 say who they are, such as browsers that aren't Flatpaks, share one answer; the browser's own question
 for each website comes on top.
 
@@ -69,7 +69,7 @@ was. Its own full screen still works: click **Full screen** in the quick setting
 the tab is shared stays at the top, and the browser keeps shortcuts such as Ctrl+W. To keep WebDE's
 usual full screen, share the whole screen instead of the tab.
 
-The taskbar says **Sharing your screen: stop** until you click it or the app ends it. Reloading the
+The taskbar shows **Stop sharing** until you click it or the app ends it. Reloading the
 WebDE tab ends it too.
 
 This needs HTTPS, a browser on a computer (phones can't share theirs), and PipeWire and

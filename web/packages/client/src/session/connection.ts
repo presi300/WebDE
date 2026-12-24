@@ -253,7 +253,7 @@ function slowDecodeNotice(ms: number) {
   if (slowNoticeShown) return;
   slowNoticeShown = true;
   const firefox = /firefox/i.test(navigator.userAgent);
-  toasts.show(`This browser takes ~${ms} ms to decode each video frame, too slow for smooth games.`
-    + (firefox ? ' Firefox decodes WebCodecs video slowly here; a Chromium-based browser works much better.'
+  toasts.show(`This browser needs about ${ms} ms to decode each video frame, which is too slow for smooth games.`
+    + (firefox ? ' Firefox decodes this kind of video slowly. Try a Chromium-based browser.'
       : ' Check that hardware video decoding is enabled, or try a Chromium-based browser.'), 12000);
 }

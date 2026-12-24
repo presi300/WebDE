@@ -15,9 +15,9 @@ export function checkProtocol(who: string, theirs: unknown, update: string) {
   const v = typeof theirs === 'number' ? theirs : 1;
   if (v === PROTOCOL) return true;
   const msg = v < PROTOCOL
-    ? `${who} is older than this page (protocol version ${v}, the page's ${PROTOCOL}) and may not work with it: ${update}.`
-    : `This page is older than ${who.charAt(0).toLowerCase() + who.slice(1)} (protocol version ${PROTOCOL}, its ${v}) and may not work with it: update the shell.`;
-  reportError('protocol', msg);
+    ? `${who} is older than this page and may not work correctly. To fix this, ${update}.`
+    : `This page is older than ${who.charAt(0).toLowerCase() + who.slice(1)} and may not work correctly. To fix this, reload the page.`;
+  reportError('protocol', `${msg} (Protocol ${v} there, ${PROTOCOL} here.)`);
   toasts.show(msg, 10000);
   return false;
 }

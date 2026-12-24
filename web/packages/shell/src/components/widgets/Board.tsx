@@ -37,7 +37,7 @@ class Guard extends Component<{ of: string; children: ReactNode }, { failed: boo
   componentDidCatch(e: Error) { reportError('widget', e); }
   // Changed since: another try.
   componentDidUpdate(before: { of: string }) { if (this.state.failed && before.of !== this.props.of) this.setState({ failed: false }); }
-  render() { return this.state.failed ? <p className="k-weak">This widget stopped working. Its settings may help, or remove it.</p> : this.props.children; }
+  render() { return this.state.failed ? <p className="k-weak">This widget has stopped working. Check its settings, or remove it and add it again.</p> : this.props.children; }
 }
 
 /** A widget as it looks, wherever it's drawn. */
@@ -150,7 +150,7 @@ function Frame({ w, place, playing }: { w: Widget; place: Place; playing?: boole
             <Row label="Size"><Tabs size="sm" value={given.size} label="Size" options={[...def.sizes].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((v) => ({ value: v, label: SIZE_NAMES[v] }))}
               onChange={(size) => changeWidget(place, w.id, (o) => ({ ...o, size }))} /></Row>
           )}
-          {over && <Row label="Keep on screen while playing" hint="It lets clicks through to the game."><Toggle value={!!w.pinned} label="Keep on screen while playing" onChange={pin} /></Row>}
+          {over && <Row label="Keep on screen while playing" hint="Clicks go through to the game."><Toggle value={!!w.pinned} label="Keep on screen while playing" onChange={pin} /></Row>}
         </Popover>
       )}
     </div>

@@ -78,7 +78,7 @@ export function viewerDetail(v: SessionViewer): string {
   const since = new Date(v.since * 1000).toLocaleTimeString(undefined, { timeStyle: 'short' });
   const name = v.kind === 'kiosk' ? 'The kiosk' : v.name || 'A device';
   let text = `${name}, ${v.addr ? `from ${v.addr}` : 'on the server'}, since ${since}.`;
-  if (v.tailnet) text += ` It’s ${v.tailnet.user}’s ${v.tailnet.device} on the tailnet${v.tailnet.relay ? `, connected through ${relayName(v.tailnet.relay)}` : ''}.`;
+  if (v.tailnet) text += ` On the tailnet, it’s ${v.tailnet.device}, owned by ${v.tailnet.user}${v.tailnet.relay ? `, relayed through ${relayName(v.tailnet.relay)}` : ''}.`;
   return text;
 }
 
@@ -86,7 +86,7 @@ export function viewerDetail(v: SessionViewer): string {
 function openElsewhere(info: SessionInfo): string {
   // Another tab of this browser: as before. Other devices: by name.
   const others = (info.viewers || []).filter((v) => !v.this_device || v.kind === 'kiosk');
-  return others.length ? `open on ${others.map(viewerName).join(' and ')}. Click to move it here.` : 'open in another tab. Click to move it here.';
+  return others.length ? `Open on ${others.map(viewerName).join(' and ')}. Click to move it here.` : 'Open in another tab. Click to move it here.';
 }
 
 /** How long after the pointer comes to rest on a row its preview shows
@@ -136,7 +136,7 @@ function PreviewCard({ info, row }: { info: SessionInfo; row: Element }) {
 
 /** When it started, for the stats' tooltip. */
 const started = (info: SessionInfo) =>
-  `Started ${new Date(info.created * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}, ${dur(Date.now() / 1000 - info.created)} ago. Memory and CPU are its compositor's and its apps' together.`;
+  `Started ${new Date(info.created * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}, ${dur(Date.now() / 1000 - info.created)} ago. Memory and CPU include WebDE’s own part and all apps.${info.wayland_display ? ` Its Wayland display is ${info.wayland_display}.` : ''}`;
 
 /** All sessions, with what can be done with each. */
 export function SessionList({ close, big }: { close?: () => void; big?: boolean }) {
@@ -158,10 +158,10 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
             const name = await ask('Rename session', info.name, 'Rename');
             if (name) manager.rename(info.id, name);
           } },
-          ...(where === 'here' ? [{ label: 'Close in this tab (keeps running)', icon: LogOutIcon, action: () => manager.detach(info.id) }] : []),
+          ...(where === 'here' ? [{ label: 'Close in this tab', icon: LogOutIcon, action: () => manager.detach(info.id) }] : []),
           { separator: true },
           { label: 'End session…', icon: PowerIcon, danger: true, action: async () => {
-            if (await confirmDialog(`End “${info.name}”?`, 'Its apps will be closed, in every tab.', 'End session', true)) manager.end(info.id);
+            if (await confirmDialog(`End “${info.name}”?`, 'All apps in this session close, on every device that shows it.', 'End session', true)) manager.end(info.id);
           } },
         ];
         return (
@@ -183,13 +183,12 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
               <span className="session-text">
                 <b>{info.mobile && <Phone />}{info.name}</b>
                 <small title={where === 'elsewhere' ? (info.viewers || []).map(viewerDetail).join('\n') : undefined}>
-                  {isActive ? 'shown here' : where === 'here' ? 'in this tab' : where === 'elsewhere' ? openElsewhere(info) : 'running in the background'}
-                  {info.wayland_display ? ` · ${info.wayland_display}` : ''}
+                  {isActive ? 'Current session' : where === 'here' ? 'Open in this tab' : where === 'elsewhere' ? openElsewhere(info) : 'Running in the background'}
                 </small>
-                {info.assistant_name && <small>{info.assistant_name}’s own session. Open it to watch.</small>}
+                {info.assistant_name && <small>{info.assistant_name} works in this session. Open it to watch.</small>}
                 {sessionStats(info, usage[info.id]) && <small className="session-stats" title={started(info)}>{sessionStats(info, usage[info.id])}</small>}
-                {info.responding === false && <small className="not-responding" title="Its windows don't update and it doesn't take input. Wait a little, or end it from its menu.">not responding</small>}
-                {manager.outdated(info.id) && <small className="outdated" title={`Runs ${describeBuild(info.build!)}. WebDE is now ${describeBuild(manager.build)}. End it and start a new session to get the update.`}>older WebDE version</small>}
+                {info.responding === false && <small className="not-responding" title="This session doesn’t update its windows or accept input. Wait a moment, or end it from its menu.">Not responding</small>}
+                {manager.outdated(info.id) && <small className="outdated" title={`This session runs ${describeBuild(info.build!)}. WebDE is now ${describeBuild(manager.build)}. To get the update, end this session and start a new one.`}>Runs an older version of WebDE</small>}
               </span>
             </button>
             <IconButton size="sm" icon={MoreHorizontal} label="More" onClick={(e) => openMenu(e, menu)} />
@@ -197,7 +196,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
         );
       })}
       {hovered && hovered.preview_at && <PreviewCard info={hovered} row={hover!.row} />}
-      {!manager.list.length && <EmptyState icon={Layers} title="No sessions are running">Start one below{manager.restorable.length ? ', or restore a stopped one' : ''}.</EmptyState>}
+      {!manager.list.length && <EmptyState icon={Layers} title="No sessions are running">Start a new session{manager.restorable.length ? ', or restore a stopped one' : ''}.</EmptyState>}
       {manager.restorable.map((r) => {
         const menu: MenuItem[] = [
           { label: 'Restore', icon: RotateCcwIcon, action: () => { manager.restore(r.id); close?.(); } },
@@ -207,11 +206,11 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
         const apps = r.apps.length > 3 ? `${r.apps.slice(0, 3).join(', ')} and ${r.apps.length - 3} more` : r.apps.join(', ');
         return (
           <div key={r.id} className="session-row stopped" onContextMenu={(e) => openMenu(e, menu)}>
-            <button className="session-main" data-menu-item title="Start it again, with its apps and windows" onClick={() => { manager.restore(r.id); close?.(); }}>
+            <button className="session-main" data-menu-item title="Start this session again with its apps and windows" onClick={() => { manager.restore(r.id); close?.(); }}>
               <span className="dot stopped" />
               <span className="session-text">
                 <b>{r.mobile && <Phone />}{r.name}</b>
-                <small>stopped {new Date(r.saved * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}. Click to restore.</small>
+                <small>Stopped {new Date(r.saved * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}. Click to restore.</small>
                 {apps && <small>{apps}</small>}
               </span>
             </button>
@@ -221,7 +220,7 @@ export function SessionList({ close, big }: { close?: () => void; big?: boolean 
       })}
       <div className="session-actions">
         {/* On a phone, a mobile session is the better fit. */}
-        <Button size="sm" variant={phone ? 'primary' : undefined} icon={Smartphone} title="A session that works like a phone: apps fill the screen, with Back, Home and app switcher buttons"
+        <Button size="sm" variant={phone ? 'primary' : undefined} icon={Smartphone} title="A session for small touch screens. Apps fill the screen, with Back, Home and app switcher buttons."
           onClick={() => { manager.create(undefined, true); close?.(); }}>Mobile session</Button>
         <Button size="sm" variant={phone ? undefined : 'primary'} icon={Plus} onClick={() => { manager.create(); close?.(); }}>New session</Button>
       </div>

@@ -42,7 +42,7 @@ test('an app sees a laptop’s camera, then this device’s', async ({ desktop, 
 
   await desktop.openQuickSettings();
   await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
-  const offer = desktop.quickSettings.locator('.share-offer'), camera = desktop.quickSettings.getByLabel('Camera used');
+  const offer = desktop.quickSettings.locator('.share-offer'), camera = desktop.quickSettings.getByRole('combobox', { name: 'Camera', exact: true });
   await expect(offer).toContainText('Shares its microphone, speakers and camera');
   await offer.getByRole('button', { name: 'Use' }).click();
   await expect(camera.locator('option:checked')).toHaveText('Laptop');
@@ -60,12 +60,12 @@ test('an app sees a laptop’s camera, then this device’s', async ({ desktop, 
   };
   await desktop.spawn(`timeout 60 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera num-buffers=400 ! videoconvert ! video/x-raw,format=I420 ! filesink buffer-mode=unbuffered location=${seen}`);
   await expect(desktop.bar).toContainText('Camera on', { timeout: 15_000 });
-  await expect(part).toContainText('On: an app sees it');
+  await expect(part).toContainText('On. An app is using it.');
   await expect.poll(green, { message: 'the app gets the laptop’s picture', timeout: 15_000 }).toBe(true);
 
   // Another one, while the app goes on.
   await camera.selectOption({ label: 'This device' });
-  await expect(part).not.toContainText('On: an app sees it');
+  await expect(part).not.toContainText('On. An app is using it.');
   const before = pictures();
   await expect.poll(() => pictures() - before, 'this device’s pictures come').toBeGreaterThan(40);
   expect(green()).toBe(true);
@@ -81,10 +81,10 @@ test('an app that finds no camera chosen says so, and one that asks is answered'
   // Apps find it a moment after the session starts.
   await desktop.openQuickSettings();
   await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
-  await expect(desktop.quickSettings.getByLabel('Camera used')).toBeVisible();
+  await expect(desktop.quickSettings.getByRole('combobox', { name: 'Camera', exact: true })).toBeVisible();
   await desktop.page.keyboard.press('Escape');
   await desktop.spawn('timeout 20 gst-launch-1.0 -q pipewiresrc target-object=$(echo webde_$WAYLAND_DISPLAY | tr - _)_camera ! video/x-raw,format=YUY2 ! fakesink');
-  await expect(toast).toContainText('An app uses the camera, but none is chosen.', { timeout: 15_000 });
+  await expect(toast).toContainText('An app wants to use the camera, but no camera is selected.', { timeout: 15_000 });
   await toast.getByRole('button', { name: 'Use this device’s camera' }).click();
   await expect(desktop.bar).toContainText('Camera on');
 
@@ -92,7 +92,7 @@ test('an app that finds no camera chosen says so, and one that asks is answered'
   const ask = () => desktop.spawn(`python3 ${APPS}/access.py org.test.Meeting > ${answer}`);
   await ask();
   await expect(desktop.dialog).toContainText('Let org.test.Meeting use the camera?', { timeout: 10_000 });
-  await expect(desktop.dialog.getByLabel('Camera used').locator('option:checked')).toHaveText('This device');
+  await expect(desktop.dialog.getByRole('combobox', { name: 'Camera', exact: true }).locator('option:checked')).toHaveText('This device');
   await desktop.dialog.getByRole('button', { name: 'Allow', exact: true }).click();
   await expect.poll(() => existsSync(answer) && readFileSync(answer, 'utf8').trim()).toBe('allowed');
   await ask();
@@ -106,7 +106,7 @@ test.describe('in a session without sound', () => {
   test('the camera can still be chosen', async ({ desktop }) => {
     await desktop.openQuickSettings();
     await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
-    await expect(desktop.quickSettings.getByLabel('Camera used')).toBeVisible();
-    await expect(desktop.quickSettings.getByLabel('Microphone used')).toHaveCount(0);
+    await expect(desktop.quickSettings.getByRole('combobox', { name: 'Camera', exact: true })).toBeVisible();
+    await expect(desktop.quickSettings.getByRole('combobox', { name: 'Microphone', exact: true })).toHaveCount(0);
   });
 });

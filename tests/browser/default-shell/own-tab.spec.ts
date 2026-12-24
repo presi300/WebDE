@@ -54,7 +54,7 @@ test('from its menu and back, as it was', async ({ desktop }) => {
   await tab.mouse.move(640, 0);
   await expect(controls(tab)).toBeVisible();
   const closed = tab.waitForEvent('close');
-  await controls(tab).getByRole('button', { name: 'Bring it back' }).click();
+  await controls(tab).getByRole('button', { name: 'Return to the desktop' }).click();
   await closed;
   await page.bringToFront();
   await window.expect({ inOwnTab: false, x: before.x, y: before.y });
@@ -72,7 +72,7 @@ test('the bar marks it, and goes to its tab', async ({ desktop }) => {
   await expect(mark).toBeVisible();
   await expect(foot).toHaveAccessibleName(/in its own tab/);
   await foot.hover();
-  await expect(page.locator('.task-preview')).toContainText('In its own tab');
+  await expect(page.locator('.task-preview')).toContainText('Open in its own tab');
   await page.mouse.move(640, 300);
 
   // (The tab that's there, as it is: not another, and not loaded again.)
@@ -84,7 +84,7 @@ test('the bar marks it, and goes to its tab', async ({ desktop }) => {
 
   const closed = tab.waitForEvent('close');
   await desktop.openMenu(foot);
-  await desktop.chooseFromMenu('Bring it back');
+  await desktop.chooseFromMenu('Return to the desktop');
   await closed;
   await expect(mark).toHaveCount(0);
   await expect(window.frame).toBeVisible();
@@ -117,7 +117,7 @@ test('a full-screen app is offered a tab, until told not to', async ({ desktop }
   const offer = page.locator('.top-pill.offer');
   const fullscreen = async (window: AppWindow) => {
     await desktop.openMenu(window.titleBar);
-    await desktop.chooseFromMenu('Fullscreen');
+    await desktop.chooseFromMenu('Full screen');
     await window.expect({ fullscreen: true });
   };
   const first = await desktop.openTerminal();
@@ -137,7 +137,7 @@ test('a full-screen app is offered a tab, until told not to', async ({ desktop }
 
   const second = await desktop.openTerminal();
   await fullscreen(second);
-  await offer.getByRole('button', { name: 'Don’t offer again' }).click();
+  await offer.getByRole('button', { name: 'Don’t ask again' }).click();
   await expect(offer).toHaveCount(0);
   expect(await page.evaluate(() => webde.shell.get().theme.offerTab)).toBe(false);
 });
@@ -150,7 +150,7 @@ test('the same window in another tab: the first one can have it back', async ({ 
   await fills(other, window.id);
   const card = tab.getByRole('alertdialog');
   await expect(card).toContainText('open in another tab');
-  await card.getByRole('button', { name: 'Bring it here' }).click();
+  await card.getByRole('button', { name: 'Open here' }).click();
   await expect(card).toBeHidden();
   await fills(tab, window.id);
   await expect(other.getByRole('alertdialog')).toBeVisible();

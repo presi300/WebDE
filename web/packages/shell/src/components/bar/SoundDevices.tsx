@@ -27,7 +27,7 @@ function Offer({ s, d }: { s: Session; d: SharedDevice }) {
       <Icon icon={Laptop} />
       <span className="share-offer-text">
         <b>{d.name}</b>
-        <small>{mine ? `Using its ${named(used)}` : other ? `In use by ${other.name}` : `Shares its ${named(d)}`}</small>
+        <small>{mine ? `This session uses its ${named(used)}` : other ? `In use by ${other.name}` : `Shares its ${named(d)}`}</small>
       </span>
       {mine ? <Button size="sm" onClick={() => use({ microphone: false, speakers: false, camera: false })}>Stop using</Button>
         : !other && <Button size="sm" variant="primary" onClick={() => use({ microphone: d.microphone, speakers: d.speakers, camera: d.camera && s.cameraAvailable })}>Use</Button>}
@@ -62,10 +62,10 @@ export function SoundDevices({ s }: { s: Session }) {
         <div key={part} className="sound-device">
           <Icon icon={icon} size="sm" />
           <span>{label}</span>
-          <DeviceChoice s={s} part={part} label={`${label} used`} />
+          <DeviceChoice s={s} part={part} label={label} />
         </div>
       ))}
-      {!canMic() && <small className="k-weak">This device’s microphone and camera need a secure page (HTTPS).</small>}
+      {!canMic() && <small className="k-weak">This device’s microphone and camera are only available over HTTPS.</small>}
       {s.audioAvailable && speakers !== 'off' && mic !== 'off' && speakers !== mic
         && <Notice title="Others may hear an echo">The speakers and the microphone are on different devices.</Notice>}
     </div>

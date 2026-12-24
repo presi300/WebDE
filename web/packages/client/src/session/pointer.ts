@@ -562,7 +562,7 @@ export abstract class Pointer extends Moving {
       await new Promise((r) => setTimeout(r, DROP_SETTLE));
     } catch (err) {
       reportError('file drop', err);
-      toasts.show(`Dropping the files failed: ${(err as Error)?.message || err}`, 6000, 'critical');
+      toasts.show(`Couldn’t upload the files: ${(err as Error)?.message || err}`, 6000, 'critical');
       this.bdrag.uploading = false;
       this.cancelBrowserDrag();
       return;
@@ -578,6 +578,6 @@ export function filesOf(dt: DataTransfer): File[] {
   const items = [...dt.items].filter((i) => i.kind === 'file');
   const files = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory);
   const folders = items.length - files.length;
-  if (folders) toasts.show(folders === 1 ? 'Folders can’t be sent to the server.' : `${folders} folders were skipped.`);
+  if (folders) toasts.show(folders === 1 ? 'Folders can’t be uploaded. Drop the files inside it instead.' : `${folders} folders were skipped, because only files can be uploaded.`);
   return files.map((i) => i.getAsFile()).filter((f): f is File => !!f);
 }

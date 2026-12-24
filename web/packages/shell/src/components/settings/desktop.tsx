@@ -30,7 +30,7 @@ function BarCard({ bar, index, bars }: { bar: BarConfig; index: number; bars: Ba
         <Slider value={bar.size} min={28} max={72} label={`Bar ${index + 1}: size`} format={(v) => `${v} px`} onChange={(v) => update((b) => { b.size = v; })} />
         <span className="set-grow" />
         <Button size="sm" variant="danger" onClick={async () => {
-          if (await confirmDialog('Remove this bar?', 'Its widgets are removed with it.', 'Remove', true)) setShell((c) => { c.bars = c.bars.filter((b) => b.id !== bar.id); });
+          if (await confirmDialog('Remove this bar?', 'The widgets on this bar are removed too.', 'Remove', true)) setShell((c) => { c.bars = c.bars.filter((b) => b.id !== bar.id); });
         }}>Remove bar</Button>
       </div>
       <ReorderList label={`Widgets of bar ${index + 1}`} group="bar-widgets" name={bar.id}
@@ -79,8 +79,8 @@ function Bars() {
       <div className="set-actions">
         <Button variant="primary" icon={Plus} onClick={addBar}>Add bar</Button>
         <Button icon={RotateCcw} onClick={async () => {
-          if (await confirmDialog('Reset bars?', 'Back to the default bar and widgets.', 'Reset')) setShell((c) => { c.bars = structuredClone(shell.defaults.bars); });
-        }}>Reset to default</Button>
+          if (await confirmDialog('Reset bars?', 'Your bars and their widgets are replaced with the default bar.', 'Reset')) setShell((c) => { c.bars = structuredClone(shell.defaults.bars); });
+        }}>Reset bars…</Button>
       </div>
     </div>
   );
@@ -88,7 +88,7 @@ function Bars() {
 
 function DesktopIcons() {
   const icons = useShell().desktop.icons;
-  if (!icons.length) return <p className="k-weak">No icons yet.</p>;
+  if (!icons.length) return <p className="k-weak">There are no icons on the desktop.</p>;
   return (
     <List label="Desktop icons">
       {icons.map((i) => (
@@ -108,7 +108,7 @@ function Widgets({ place, label }: { place: Place; label: string }) {
         <List label={label}>
           {widgets.map((w) => {
             const def = WIDGETS[w.type], name = def?.name ?? w.type;
-            return <ListItem key={w.id} icon={def?.icon} title={name} subtitle={[def && SIZE_NAMES[sizeOf(w, def)], w.pinned && 'kept on screen'].filter(Boolean).join(', ')}
+            return <ListItem key={w.id} icon={def?.icon} title={name} subtitle={[def && SIZE_NAMES[sizeOf(w, def)], w.pinned && 'stays on screen'].filter(Boolean).join(', ')}
               trailing={<IconButton size="sm" icon={X} label={`Remove ${name}`} onClick={() => removeWidget(place, w.id)} />} />;
           })}
         </List>
@@ -123,7 +123,7 @@ const WIDGET_NAMES = Object.values(WIDGETS).map((w) => w.name);
 export const desktop: SettingDef[] = [
   {
     id: 'bars', section: 'desktop', group: 'Bars', scope: 'shell', label: 'Bars and their widgets', layout: 'stacked',
-    description: 'Bars sit on the screen edges; maximized windows fill the space between them. Right-click a bar for quick changes.',
+    description: 'Bars sit at the edges of the screen, and maximized windows fill the space between them. You can also right-click a bar to change it.',
     words: 'panel taskbar dock widgets tray clock window list edge',
     choices: WIDGET_TYPES.map((k) => MODULES[k].name),
     Control: Bars,
@@ -138,17 +138,17 @@ export const desktop: SettingDef[] = [
   },
   {
     id: 'desktop.icons', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop icons', layout: 'stacked',
-    description: 'Add apps from the app menu (right-click → Add to desktop) or by right-clicking the desktop. Drag icons to arrange them.',
+    description: 'To add an app, right-click it in the app menu and choose Add to the desktop. Drag icons to arrange them.',
     words: 'shortcuts launchers', Control: DesktopIcons,
   },
   {
     id: 'desktop.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop widgets', layout: 'stacked',
-    description: 'Drag them anywhere on the desktop. Pointing at one shows its settings.',
+    description: 'Drag widgets anywhere on the desktop. Point at a widget to see its settings button.',
     words: 'gadgets sticky note clock', choices: WIDGET_NAMES, Control: () => <Widgets place="desktop" label="Desktop widgets" />,
   },
   {
     id: 'overlay.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Widgets over games', layout: 'stacked',
-    description: 'Super+G shows them over a game or another full-screen window. Those kept on screen stay while you play.',
+    description: 'Press Super+G to show these over a game or another full-screen window. Widgets set to stay on screen remain visible while you play.',
     words: 'gadgets overlay full screen fps', choices: WIDGET_NAMES, Control: () => <Widgets place="overlay" label="Widgets over games" />,
   },
 ];

@@ -305,7 +305,7 @@ export interface KioskInfo {
   inputs?: { name: string; type: string }[];
 }
 
-/** A logged-in browser (see Settings → Devices & sign-in). */
+/** A logged-in browser (see Settings → Devices & login). */
 export interface DeviceInfo {
   id: string;
   name: string;
@@ -526,7 +526,7 @@ async function answer<T>(res: Response): Promise<T> {
   // Locked (or no password yet): the page reloads into the unlock screen.
   if (res.status === 401 && (data.error === 'locked' || data.error === 'setup')) throw new LoginNeeded(false);
   if ((res.status === 403 || res.status === 429) && (data.unpaired || data.left !== undefined || data.retry_at !== undefined || /password/i.test(data.error || ''))) {
-    throw new PasswordError(data.error || 'Wrong password.', !!data.unpaired, data.left, data.retry_at);
+    throw new PasswordError(data.error || 'Incorrect password.', !!data.unpaired, data.left, data.retry_at);
   }
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   return data as T;

@@ -189,10 +189,10 @@ pub fn picture(path: &Path, size: u32) -> Result<(&'static str, Vec<u8>), String
     // (Opening a pipe or a device could wait forever.)
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if !path.is_absolute() || !meta.is_file() {
-        return Err("not a file".into());
+        return Err("this isn’t a file".into());
     }
     if meta.len() > MAX_FILE {
-        return Err("too big a file".into());
+        return Err("the file is too large".into());
     }
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
     let kind = Kind::of(&data).ok_or("not a picture")?;

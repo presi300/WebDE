@@ -95,5 +95,5 @@ let warned = false;
 export function padError(error: string) {
   if (warned) return;
   warned = true;
-  toasts.show(`Controllers can't reach apps: ${error}`, 10000);
+  toasts.show(`Controllers don’t work in apps: ${error}`, 10000);
 }

@@ -26,7 +26,7 @@ function AnimateHere() {
  * changed, to see it. */
 function Pace() {
   const t = useShell().theme, label = useLabel();
-  if (!shaderOf(t.wallpaper)) return <span className="k-weak">The wallpaper in use isn’t animated.</span>;
+  if (!shaderOf(t.wallpaper)) return <span className="k-weak">The current wallpaper isn’t animated.</span>;
   return (
     <Slider value={speedOf(t.wallpapers, t.wallpaper)} min={SPEEDS.min} max={SPEEDS.max} step={0.1} label={label} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => {
       setShell(({ theme }) => { theme.wallpapers = theme.wallpapers.map((w) => (w.value === theme.wallpaper ? { ...w, speed: v === 1 ? undefined : v } : w)); });
@@ -40,23 +40,23 @@ function Speed() {
   useEmitter(animationPrefs);
   const t = useShell().theme, id = shaderOf(t.wallpaper);
   const [state, setState] = useState('');
-  if (!id) return <span className="k-weak">The wallpaper in use isn’t animated.</span>;
+  if (!id) return <span className="k-weak">The current wallpaper isn’t animated.</span>;
   const name = t.wallpapers.find((w) => w.value === t.wallpaper)?.name ?? id, took = animationPrefs.speed(id);
   const unsafe = animationPrefs.isUnsafe(id);
   const result = () => {
     if (state === 'testing') return 'Testing…';
-    if (unsafe) return `${name} stopped this browser’s graphics, so a plain picture takes its place here.`;
+    if (unsafe) return `${name} crashed this browser’s graphics, so a still picture is shown instead.`;
     if (state) return state;
-    if (reducedMotion()) return 'Your system asks for less motion, so it stays still.';
-    if (took === undefined) return 'Not tested yet. Automatic tests it the first time it’s to move.';
-    return `${name} is ${heaviness(took)} here: ${frameTime(took)}. ${comesOfIt(took, animationPrefs.animate)}`;
+    if (reducedMotion()) return 'The wallpaper stays still because your system asks for reduced motion.';
+    if (took === undefined) return 'Not tested yet. Automatic runs a test before the wallpaper first moves.';
+    return `${name} is ${heaviness(took)} on this device: ${frameTime(took)}. ${comesOfIt(took, animationPrefs.animate)}`;
   };
   const test = () => {
     setState('testing');
     if (unsafe) animationPrefs.trust(id);
     // (Once that shows: the test keeps the page busy.)
     setTimeout(() => sources.load(id).then(() => animationPrefs.measure(id)).then(() => setState(''), (e) => setState(
-      e instanceof ShaderMistake ? `${name} has a mistake in it, so a plain picture takes its place. Edit it to see where.` : `${name} can’t be drawn here: ${e.message || e}`)), 50);
+      e instanceof ShaderMistake ? `${name} contains an error, so a still picture is shown instead. Edit the shader to see the error.` : `${name} can’t be shown on this device: ${e.message || e}`)), 50);
   };
   return (
     <div className="set-speed">
@@ -97,21 +97,21 @@ function Greeting() {
 export const animation: SettingDef[] = [
   {
     id: 'wallpaper.animate', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Animate the wallpaper',
-    description: 'It moves as the screensaver, on the login screen and while you choose a session, and stands still while you work. Automatic keeps it still on devices too slow for it.',
+    description: 'The wallpaper moves in the screensaver, on the login screen and while you choose a session. It stays still while you work. Automatic turns animation off on devices that are too slow.',
     words: 'motion shader live performance battery gpu', choices: ANIMATE.map(([, l]) => l), Control: AnimateHere,
   },
   {
-    id: 'wallpaper.pace', section: 'appearance', group: 'Animated wallpapers', scope: 'shell', label: 'How fast it moves',
-    description: 'The wallpaper in use, on all your devices; each keeps its own. 1× is as it was made.',
+    id: 'wallpaper.pace', section: 'appearance', group: 'Animated wallpapers', scope: 'shell', label: 'Animation speed',
+    description: 'Applies to the current wallpaper on all your devices. 1× is the original speed.',
     words: 'speed slow down slower faster animation motion', Control: Pace,
   },
   {
-    id: 'wallpaper.speed', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Speed on this device', layout: 'stacked',
+    id: 'wallpaper.speed', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Performance on this device', layout: 'stacked',
     words: 'benchmark test performance slow heavy gpu graphics', Control: Speed,
   },
   {
     id: 'saver.minutes', section: 'appearance', group: 'Screensaver', scope: 'shell', label: 'Start after',
-    description: 'Shows the wallpaper alone. Not during videos and calls, nor over a full-screen app. It doesn’t lock WebDE.',
+    description: 'Hides everything but the wallpaper. Doesn’t start during videos, calls or full-screen apps, and doesn’t lock WebDE.',
     words: 'screensaver screen saver idle away delay timeout', choices: AFTER.map(([, l]) => l), Control: StartAfter,
   },
   {
@@ -120,19 +120,19 @@ export const animation: SettingDef[] = [
   },
   {
     id: 'login.wallpaper', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'Login screen wallpaper',
-    description: 'Shown on your paired devices while they’re locked.', words: 'lock screen background picture unlock', choices: ['Same as the desktop'], Control: LoginWallpaper,
+    description: 'Shown on paired devices while they’re locked.', words: 'lock screen background picture unlock', choices: ['Same as the desktop'], Control: LoginWallpaper,
   },
   {
     id: 'login.clock', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'Show the time', words: 'login lock screen clock date',
     ...shellToggle((c) => c.login.clock, (c, v) => { c.login.clock = v; }),
   },
   {
-    id: 'login.greeting', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'Greeting', description: 'Above the password. Leave it empty for none.',
+    id: 'login.greeting', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'Greeting', description: 'Shown above the password field. Leave empty for no greeting.',
     words: 'login lock screen message text welcome', Control: Greeting,
   },
   {
-    id: 'login.preview', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'See how it looks',
-    description: 'Devices that aren’t paired see only the plain pairing screen.', words: 'login lock screen preview try pairing',
+    id: 'login.preview', section: 'appearance', group: 'Login screen', scope: 'shell', label: 'Preview the login screen',
+    description: 'Devices that aren’t paired only see the plain pairing screen.', words: 'login lock screen preview try pairing',
     Control: () => <Button onClick={() => loginScreen.show(true)}>Preview</Button>,
   },
 ];

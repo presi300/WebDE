@@ -25,7 +25,7 @@ async function sendToApp(app: string | undefined, keys: string | undefined) {
   const apps = await loadApps();
   const w = windowsOf(s, app, apps)[0];
   if (!w) {
-    toasts.show(`${appLabel(app, apps)} isn’t running, so it didn’t get ${keyNames(keys).join('+')}.`, 4000, 'warning');
+    toasts.show(`${appLabel(app, apps)} isn’t running, so it didn’t receive ${keyNames(keys).join('+')}.`, 4000, 'warning');
     return;
   }
   s.sendKeys(w.id, keyCodes(keys));
@@ -76,7 +76,7 @@ async function runSteps(steps: Step[] | undefined) {
 }
 
 const ACTIONS: ShellAction[] = [
-  { id: 'apps', label: 'Open Apps', run: () => toggleLauncher() },
+  { id: 'apps', label: 'Open the app menu', run: () => toggleLauncher() },
   { id: 'switch', label: 'Switch windows', reversible: true, run: switchWindows },
   { id: 'overview', label: 'Show all windows', run: () => overview.toggle() },
   { id: 'screenshot', label: 'Take a screenshot', run: () => screenshot.start() },
@@ -84,14 +84,14 @@ const ACTIONS: ShellAction[] = [
   { id: 'desk-prev', label: 'Go to the desktop on the left', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current - 1); } },
   { id: 'desk-next', label: 'Go to the desktop on the right', run: () => { const s = manager.active; if (s) s.switchDesk(s.desks.current + 1); } },
   { id: 'desk-move-prev', label: 'Move the window to the desktop on the left', run: () => { const f = focused(); if (f && f.s.desks.current > 0) f.s.moveToDesk(f.w, f.s.desks.current - 1, true); } },
-  { id: 'desk-move-next', label: 'Move the window to the desktop on the right (a new one past the last)', run: () => { const f = focused(); if (f) f.s.moveToDesk(f.w, f.s.desks.current + 1, true); } },
+  { id: 'desk-move-next', label: 'Move the window to the desktop on the right', run: () => { const f = focused(); if (f) f.s.moveToDesk(f.w, f.s.desks.current + 1, true); } },
   { id: 'close', label: 'Close the window', run: () => { const f = focused(); if (f) f.s.close(f.w); } },
   { id: 'maximize', label: 'Maximize or restore the window', run: () => { const f = focused(); if (f) f.s.maximize(f.w, !f.w.maximized); } },
   { id: 'tile-left', label: 'Snap the window to the left half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'left' ? null : 'left'); } },
   { id: 'tile-right', label: 'Snap the window to the right half', run: () => { const f = focused(); if (f) f.s.tile(f.w, f.w.tiled === 'right' ? null : 'right'); } },
   { id: 'minimize', label: 'Minimize the window', run: () => { const f = focused(); if (f) f.s.minimize(f.w, true); } },
-  { id: 'fullscreen', label: 'Full screen for the window', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
-  { id: 'games', label: 'Settings and widgets over a game', run: () => gamePanel.toggle() },
+  { id: 'fullscreen', label: 'Make the window full screen', run: () => { const f = focused(); if (f) f.s.setFullscreen(f.w, !f.w.fullscreen); } },
+  { id: 'games', label: 'Open game settings and widgets', run: () => gamePanel.toggle() },
   { id: 'logout', label: 'Log out', run: () => { if (manager.canLogout) logOut(); } },
   { id: 'command', label: 'Run a command', takesCommand: true, run: ({ command }) => { if (command?.trim()) launch(manager.active, command.trim()); } },
   { id: 'send', label: 'Send keys to an app', run: ({ binding }) => sendToApp(binding.app, binding.send) },

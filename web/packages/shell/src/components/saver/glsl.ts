@@ -85,12 +85,12 @@ export function refusal(whole: Whole): Problem | null {
   if (whole.missing) return whole.missing;
   const plain = withoutComments(whole.code), sound = find(whole, /\bmainSound\b/);
   if (MAIN.test(plain)) return null; // (the compiler tells what it needs)
-  if (sound) return { line: sound.line, file: sound.file, text: 'This one makes sound. Only pictures can be wallpapers.' };
+  if (sound) return { line: sound.line, file: sound.file, text: 'This shader produces sound. Only shaders that draw a picture can be used as wallpapers.' };
   for (let n = 0; n < 4; n++) {
     const given: unknown = whole.channels[n], at = given ? null : find(whole, new RegExp(`\\biChannel${n}\\b`));
     if (at) return notGiven(whole, at.name, true);
   }
-  return MAIN_IMAGE.test(plain) ? null : { text: 'There’s no mainImage or main function in it.' };
+  return MAIN_IMAGE.test(plain) ? null : { text: 'The shader has no mainImage or main function.' };
 }
 
 /** It uses something nobody gives it here. */

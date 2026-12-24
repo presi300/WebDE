@@ -92,7 +92,7 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
   if (w.inOwnTab) {
     return [
       { label: 'Go to its tab', icon: OwnTabIcon, action: () => s.focus(w.id) },
-      { label: 'Bring it back', icon: BackIcon, action: () => s.endOwnTab(w) },
+      { label: 'Return to the desktop', icon: BackIcon, action: () => s.endOwnTab(w) },
       { separator: true },
       close,
     ];
@@ -105,10 +105,10 @@ function windowMenu(s: Session, w: Win): MenuItem[] {
     ...(w.kind === 'toplevel' || w.kind === 'web' ? [
       { label: 'Left half', icon: PanelLeftIcon, checked: w.tiled === 'left', action: () => s.tile(w, w.tiled === 'left' ? null : 'left') },
       { label: 'Right half', icon: PanelRightIcon, checked: w.tiled === 'right', action: () => s.tile(w, w.tiled === 'right' ? null : 'right') },
-      ...(w.tiled && w.tiled !== 'left' && w.tiled !== 'right' ? [{ label: 'Own size again', icon: SquareIcon, action: () => s.tile(w, null) }] : []),
+      ...(w.tiled && w.tiled !== 'left' && w.tiled !== 'right' ? [{ label: 'Restore size', icon: SquareIcon, action: () => s.tile(w, null) }] : []),
     ] : []),
     ...(!s.mobile && (w.kind === 'toplevel' || w.kind === 'web') ? [deskMenu(s, w)] : []),
-    { label: w.fullscreen ? 'Leave fullscreen' : 'Fullscreen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
+    { label: w.fullscreen ? 'Leave full screen' : 'Full screen', icon: ExpandIcon, action: () => s.setFullscreen(w, !w.fullscreen) },
     ...(w.fullscreen ? [{ label: 'Game settings…', icon: GamepadIcon, shortcut: 'Super+G', action: () => { s.focus(w.id); gamePanel.set(true); } }] : []),
     ...(offersOwnTab(s, w) ? [{ label: 'Open in its own tab', icon: OwnTabIcon, action: () => s.openOwnTab(w) }] : []),
     ...(!w.minimized && s.onDesk(w) ? [{ label: 'Take a screenshot', icon: CameraIcon, action: () => screenshot.window(s, w) }] : []),

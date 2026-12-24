@@ -27,10 +27,10 @@ function doing(a: AssistantState, now: number): string {
 
 /** What that means for who watches. */
 function meaning(a: AssistantState): string {
-  if (a.go === 'stopped') return 'It can’t do or see anything until you let it go on. Its apps stay open.';
-  if (a.go === 'paused') return 'It’s told so when it tries something. Its apps stay open.';
-  if (!a.wait) return 'You share one pointer and keyboard with it.';
-  return `If you click or type, it waits until you’ve been still for ${a.wait === 1 ? 'a second' : `${a.wait} seconds`}.`;
+  if (a.go === 'stopped') return 'The assistant can’t see or do anything until you resume it. Its apps stay open.';
+  if (a.go === 'paused') return 'The assistant is told to wait whenever it tries to do something. Its apps stay open.';
+  if (!a.wait) return 'You and the assistant share one pointer and keyboard.';
+  return `If you click or type, the assistant waits until you’ve been inactive for ${a.wait === 1 ? 'a second' : `${a.wait} seconds`}.`;
 }
 
 /** The button that says who works here. Only while somebody does. */
@@ -63,14 +63,14 @@ function AssistantPanel({ s, a, title }: { s: Session; a: AssistantState; title:
       </div>
       {!!a.log?.length && (
         // (The list is laid out from its end, so it opens at the newest.)
-        <ul className="assistant-log" aria-label="What it did" tabIndex={0}>
+        <ul className="assistant-log" aria-label="Recent actions" tabIndex={0}>
           {[...a.log].reverse().map((l, i) => <li key={`${l.at}-${i}`}><time>{time(l.at)}</time><span>{l.text}</span></li>)}
         </ul>
       )}
       <div className="assistant-actions">
         {a.go === 'on'
           ? <Button icon={Pause} onClick={() => s.assistantGo('paused')}>Pause</Button>
-          : <Button icon={Play} onClick={() => s.assistantGo('on')}>Let it go on</Button>}
+          : <Button icon={Play} onClick={() => s.assistantGo('on')}>Resume</Button>}
         {a.go !== 'stopped' && <Button variant="danger" icon={Square} onClick={() => s.assistantGo('stopped')}>Stop</Button>}
       </div>
     </>
@@ -98,10 +98,10 @@ export function AssistantQuestion({ s }: { s: Session }) {
   return (
     <Dialog key={q.n} title={`Let ${q.name} use this session?`} onClose={() => answer(false)}
       actions={<>
-        <Button onClick={() => answer(false)}>Not now</Button>
-        <Button variant="primary" onClick={() => answer(true)}>Let it in</Button>
+        <Button onClick={() => answer(false)}>Don’t allow</Button>
+        <Button variant="primary" onClick={() => answer(true)}>Allow</Button>
       </>}>
-      <p>It will see every window in “{s.name}” and can click and type in them, until you stop it or it has done nothing for 15 minutes. You share one pointer and keyboard with it.</p>
+      <p>{q.name} will see every window in “{s.name}” and can click and type in them. Access ends when you stop it, or after 15 minutes without activity. You and the assistant share one pointer and keyboard.</p>
     </Dialog>
   );
 }

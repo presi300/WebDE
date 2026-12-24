@@ -44,7 +44,7 @@ function KeepFigures() {
     else overlay.widgets = overlay.widgets.filter((w) => !(w.type === 'stats' && w.size === 'XS')).map((w) => (w.type === 'stats' ? { ...w, pinned: false } : w));
     return c;
   });
-  return <Toggle value={kept} label="Keep the figures on screen" onChange={set} />;
+  return <Toggle value={kept} label="Keep statistics on screen" onChange={set} />;
 }
 
 export default function GamePanel({ s, phone }: { s: Session; phone?: boolean }) {
@@ -62,14 +62,14 @@ export default function GamePanel({ s, phone }: { s: Session; phone?: boolean })
       {!phone && <WidgetBoard place="overlay" />}
       <section ref={ref} className="game-panel k-panel" role="dialog" aria-label="Game settings" tabIndex={-1}>
         <header className="game-head">
-          <span><h2>Game settings</h2><small className="k-weak">{game ? `${game.title || 'It'} keeps running` : 'Used once something is full screen'}</small></span>
+          <span><h2>Game settings</h2><small className="k-weak">{game ? `${game.title || 'The game'} keeps running` : 'Applies when a window is full screen'}</small></span>
           <IconButton icon={X} label="Close" onClick={close} />
         </header>
         <Figures s={s} />
         <SlowNotice s={s} />
         {!phone && <>
-          <div className="game-row"><span>Keep the figures on screen</span><KeepFigures /></div>
-          <div className="game-row"><span>Widgets<small className="k-weak">Drag them anywhere over the game.</small></span><Button size="sm" icon={Plus} onClick={() => picker.open('overlay')}>Add widgets…</Button></div>
+          <div className="game-row"><span>Keep statistics on screen</span><KeepFigures /></div>
+          <div className="game-row"><span>Widgets<small className="k-weak">Drag widgets anywhere over the game.</small></span><Button size="sm" icon={Plus} onClick={() => picker.open('overlay')}>Add widgets…</Button></div>
         </>}
         <div className="game-rows">
           {GAME_SETTINGS.map((g) => (
@@ -83,7 +83,7 @@ export default function GamePanel({ s, phone }: { s: Session; phone?: boolean })
           <ResetGames />
           {s.ownWindow === null && <Button icon={SlidersHorizontal} onClick={() => { close(); openSettings(undefined, 'stream.own.games_quality'); }}>All settings</Button>}
         </footer>
-        <small className="k-weak">For games, videos and full-screen windows in this browser. Reset uses what everything else does.</small>
+        <small className="k-weak">These settings apply to games, videos and full-screen windows in this browser. Reset uses the same settings as for everything else.</small>
       </section>
     </div>
   );

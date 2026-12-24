@@ -82,7 +82,7 @@ export function WindowCard({ title, icon, still, active, minimized, ownTab, opti
         </span>
         <span className="k-wcard-still">
           {still}
-          {ownTab ? <span className="k-wcard-tag"><Icon icon={SquareArrowOutUpRight} size={12} />In its own tab</span>
+          {ownTab ? <span className="k-wcard-tag"><Icon icon={SquareArrowOutUpRight} size={12} />Open in its own tab</span>
             : minimized && <span className="k-wcard-tag"><Icon icon={Minus} size={12} />Minimized</span>}
         </span>
       </button>

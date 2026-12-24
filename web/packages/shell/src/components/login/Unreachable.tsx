@@ -19,8 +19,8 @@ export function Unreachable() {
   return (
     <MessageCard icon={Unplug} title="Can’t reach WebDE" className="login-card"
       actions={<Button icon={RotateCw} onClick={() => location.reload()}>Try again</Button>}>
-      <p><b>{location.host}</b> doesn’t answer. The server may be off or asleep, or this device may not be on its network or VPN.</p>
-      <p>WebDE opens by itself once it answers. Your sessions keep running as long as the server does.</p>
+      <p><b>{location.host}</b> isn’t responding. The server may be turned off or asleep, or this device may not be connected to its network or VPN.</p>
+      <p>WebDE opens automatically when the server responds. Your sessions keep running as long as the server does.</p>
     </MessageCard>
   );
 }

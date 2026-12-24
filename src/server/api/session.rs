@@ -69,7 +69,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let session = args["session"].as_str().unwrap_or_default();
             if sessions::get(&server.dir, session).is_none() {
-                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+                return json_response(stream, "404 Not Found", &json!({"error": "This session has ended."}));
             }
             match server.sharing.choose(&server.dir, id, session, sharing::Parts::from(&args), &device.name) {
                 Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
@@ -106,7 +106,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             match args["name"].as_str() {
                 Some(name) if sessions::rename(&server.dir, id, name) => json_response(stream, "200 OK", &json!({"ok": true})),
-                Some(_) => json_response(stream, "404 Not Found", &json!({"error": "no such session"})),
+                Some(_) => json_response(stream, "404 Not Found", &json!({"error": "This session has ended."})),
                 None => bad(stream, "expected a name".into()),
             }
         }
@@ -120,7 +120,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("POST", ["sessions", id, "close-apps"]) => {
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             if sessions::get(&server.dir, id).is_none() {
-                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+                return json_response(stream, "404 Not Found", &json!({"error": "This session has ended."}));
             }
             let msg = json!({"t": "close_apps", "names": args["names"], "pids": args["pids"], "mode": args["mode"]}).to_string();
             match control(server, id, &msg) {
@@ -131,7 +131,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // A still of its desktop, from the page showing it.
         ("POST", ["sessions", id, "preview"]) => {
             if sessions::get(&server.dir, id).is_none() {
-                return json_response(stream, "404 Not Found", &json!({"error": "no such session"}));
+                return json_response(stream, "404 Not Found", &json!({"error": "This session has ended."}));
             }
             let Some(ctype) = image_type(body).filter(|_| body.len() <= PREVIEW_MAX) else {
                 return bad(stream, format!("expected a WebP, PNG or JPEG image of at most {} KB", PREVIEW_MAX >> 10));
@@ -179,7 +179,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 server.previews.lock().unwrap().remove(*id);
                 json_response(stream, "200 OK", &json!({"ok": true}))
             } else {
-                json_response(stream, "404 Not Found", &json!({"error": "no such session"}))
+                json_response(stream, "404 Not Found", &json!({"error": "This session has ended."}))
             }
         }
         _ => Err(Box::new(NoRoute)),

@@ -78,7 +78,7 @@ function AddScheme({ onClose }: { onClose: () => void }) {
     </>}>
       <div className="set-column">
         <input ref={file} type="file" accept=".yaml,.yml,.json,.txt" hidden aria-label="Scheme file" onChange={(e) => { e.target.files?.[0]?.text().then(setText); e.target.value = ''; }} />
-        <p className="k-weak">Paste a base16 scheme, or choose its file.</p>
+        <p className="k-weak">Paste a base16 scheme, or choose a scheme file.</p>
         <span className="k-field k-textarea"><textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} data-autofocus aria-label="Scheme" aria-invalid={!!problem} placeholder={'name: "My scheme"\nbase00: "1e1e26"\nbase01: "272732"\n…'} /></span>
         {problem && <p className="k-error" role="alert">{problem}</p>}
         {made && <div className="set-scheme-made"><ThemePreview name={made.name} theme={{ ...t, ...colorsOf(made, t.mode) }} /><b>{made.name}</b></div>}

@@ -25,7 +25,7 @@ export const screenshot = new (class extends Emitter {
     if (s.mobile || manager.info(s.id)?.mobile) {
       const w = s.focusedId === null ? undefined : s.wins.get(s.focusedId);
       if (w) this.window(s, w);
-      else toasts.show('Open an app first: a screenshot here is of the app in front.');
+      else toasts.show('Open an app first. On phones, a screenshot captures the app in front.');
       return;
     }
     this.set(true);
@@ -52,4 +52,4 @@ export const screenshot = new (class extends Emitter {
 })();
 
 /** Say why there's no picture. */
-export const failed = (e: unknown) => toasts.show(`No screenshot: ${e instanceof Error ? e.message : e}`, 6000, 'critical');
+export const failed = (e: unknown) => toasts.show(`Couldn’t take a screenshot: ${e instanceof Error ? e.message : e}`, 6000, 'critical');

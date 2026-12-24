@@ -515,7 +515,7 @@ export class Session extends Keyboard {
     this.mic.stop();
     try { await this.startMic(); } catch (err: any) {
       this.send({ t: 'mic_off' });
-      toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
+      toasts.show(`The microphone isn’t available: ${err?.message || err}`, 5000, 'critical');
     }
     this.changed();
   }
@@ -584,7 +584,7 @@ export class Session extends Keyboard {
     clearTimeout(this.cameraTimer);
     const off = () => this.cameraUsed && this.place('camera') === 'off';
     if (off()) this.cameraTimer = window.setTimeout(() => {
-      if (off()) toasts.show('An app uses the camera, but none is chosen.', 15000, 'warning', canSendCamera() ? { label: 'Use this device’s camera', run: () => { this.setPlace('camera', 'here'); } } : undefined);
+      if (off()) toasts.show('An app wants to use the camera, but no camera is selected.', 15000, 'warning', canSendCamera() ? { label: 'Use this device’s camera', run: () => { this.setPlace('camera', 'here'); } } : undefined);
     }, CAMERA_OFF_AFTER);
     this.changed();
   }
@@ -618,7 +618,7 @@ export class Session extends Keyboard {
     } else if (before?.state === 'on' && !asked) {
       const lost = [...(speakers ? [audioPref.on ? 'Sound plays on this device again.' : 'Sound is off.'] : []), ...(microphone || camera ? [`The ${named({ microphone, camera })} ${microphone && camera ? 'are' : 'is'} off.`] : [])].join(' ');
       const own = microphone && navigator.mediaDevices ? { label: 'Use this device’s microphone', run: () => { this.setPlace('microphone', 'here'); } } : undefined;
-      toasts.show(`${state === 'lost' ? `Lost the connection to ${name}.` : `${name} stopped sharing.`} ${lost}`, 15000, 'warning', own);
+      toasts.show(`${state === 'lost' ? `The connection to ${name} was lost.` : `${name} stopped sharing.`} ${lost}`, 15000, 'warning', own);
     }
     this.changed();
   }
@@ -632,7 +632,7 @@ export class Session extends Keyboard {
       try {
         await this.startMic();
       } catch (err: any) {
-        toasts.show(`The microphone isn't available: ${err?.message || err}`, 5000, 'critical');
+        toasts.show(`The microphone isn’t available: ${err?.message || err}`, 5000, 'critical');
       }
     }
     this.changed();
@@ -757,7 +757,7 @@ export class Session extends Keyboard {
   // ------------------------------------------------------------ apps
 
   spawn(cmd: string) {
-    if (!this.connected) { toasts.show('Not connected.'); return; }
+    if (!this.connected) { toasts.show('WebDE isn’t connected. Try again when the connection is back.'); return; }
     this.send({ t: 'spawn', cmd });
   }
 }

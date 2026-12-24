@@ -12,17 +12,17 @@ const NOW = 8;
 
 /** The cause: in short, in a sentence (now, then), and what helps. */
 const WORDS: Record<SlowCause, { short: string; now: string; then: string; help: string }> = {
-  gpu: { short: 'GPU', now: 'The GPU is full', then: 'the GPU was full', help: 'Lower the game’s graphics settings, or the streaming resolution.' },
-  cpu: { short: 'CPU', now: 'The CPU is full', then: 'the CPU was full', help: 'The system monitor shows what uses it.' },
-  encoder: { short: 'Video encoding', now: 'Video encoding can’t keep up', then: 'video encoding couldn’t keep up', help: 'A lower resolution or frame rate helps.' },
-  network: { short: 'Connection', now: 'The connection is slow', then: 'the connection was slow', help: 'Frames wait on their way here. A lower quality needs less of it.' },
-  browser: { short: 'This browser', now: 'This browser can’t keep up', then: 'this browser couldn’t keep up', help: 'Frames arrive faster than it can show them. A lower resolution or frame rate helps.' },
-  screen: { short: 'This browser', now: 'This browser skips frames', then: 'this browser skipped frames', help: 'They arrive in time, but not each one reaches the screen.' },
-  app: { short: 'The app', now: 'The app is drawing slowly', then: 'the app was drawing slowly', help: 'Nothing holds it up: the GPU and the CPU have room left.' },
-  webde: { short: 'WebDE', now: 'WebDE was held up', then: 'WebDE was held up', help: 'Its log says for how long.' },
+  gpu: { short: 'GPU', now: 'The GPU is at its limit', then: 'the GPU was at its limit', help: 'Lower the graphics settings of the game, or the streaming resolution.' },
+  cpu: { short: 'CPU', now: 'The CPU is at its limit', then: 'the CPU was at its limit', help: 'Open the system monitor to see which apps use it.' },
+  encoder: { short: 'Video encoding', now: 'Video encoding can’t keep up', then: 'video encoding couldn’t keep up', help: 'Lower the resolution or the frame rate under Streaming.' },
+  network: { short: 'Connection', now: 'The connection is slow', then: 'the connection was slow', help: 'Lower the streaming quality to use less bandwidth.' },
+  browser: { short: 'This browser', now: 'This browser can’t keep up', then: 'this browser couldn’t keep up', help: 'Frames arrive faster than this browser can show them. Lower the resolution or the frame rate under Streaming.' },
+  screen: { short: 'This browser', now: 'This browser is skipping frames', then: 'this browser skipped frames', help: 'Frames arrive on time, but some of them don’t reach the screen.' },
+  app: { short: 'The app', now: 'The app is drawing slowly', then: 'the app was drawing slowly', help: 'The GPU and the CPU have capacity left, so the app itself is the limit.' },
+  webde: { short: 'WebDE', now: 'WebDE was delayed', then: 'WebDE was delayed', help: 'For details, see the WebDE log under About.' },
 };
 /** A link that isn't full but answers late by itself, as mobile data does. */
-const LATE = { short: 'Connection', now: 'The connection answers late', then: 'the connection answered late', help: 'It answers unevenly, as mobile data does. Frames wait for it, not for room on it, so a lower quality won’t help much.' };
+const LATE = { short: 'Connection', now: 'The connection is unstable', then: 'the connection was unstable', help: 'Its response time varies a lot, as is common with mobile data. Lowering the quality won’t help much.' };
 
 /** A link answers unevenly if it's usually this much later than its best
  * (ms): Wi-Fi is a few ms, mobile data a hundred or more. */
@@ -36,9 +36,9 @@ function words(s: Session | null, w: Slow) {
 }
 
 /** Not sure: the server can't tell how busy its GPU is. */
-const APP_UNSURE = 'Or the GPU is full: the server can’t tell how busy it is.';
+const APP_UNSURE = 'The GPU could also be at its limit, but the server can’t measure how busy it is.';
 
-const sentence = (w: Slow, text: string) => (w.sure ? text : `${text}, probably`);
+const sentence = (w: Slow, text: string) => (w.sure ? text : `${text} (probably)`);
 
 /** The slowdown going on, if any. */
 export function slowNow(s: Session | null): Slow | null {
@@ -51,7 +51,7 @@ export const slowShort = (w: Slow, s: Session | null = null) => `${words(s, w).s
 
 /** A Tailscale relay as people can read it: a region's code (`fra`), or
  * one of the tailnet's own devices. */
-export const relayName = (relay: string) => (relay === 'peer relay' ? 'another device of the tailnet' : `a Tailscale server (${relay})`);
+export const relayName = (relay: string) => (relay === 'peer relay' ? 'another device in the tailnet' : `a Tailscale server (${relay})`);
 
 /** How often this browser's path over Tailscale is asked again (ms): it
  * can change while connected (a direct path found, or lost). */
@@ -78,7 +78,7 @@ export function SlowNotice({ s }: { s: Session | null }) {
   return (
     <Notice tone="warning" title={slowTitle(w, s)}>
       {w.cause === 'app' && !w.sure ? APP_UNSURE : words(s, w).help}
-      {via && ` This connection goes through ${relayName(via)}: Tailscale found no direct path, and that’s slower.`}
+      {via && ` The connection is relayed through ${relayName(via)}, which is slower, because Tailscale found no direct path.`}
     </Notice>
   );
 }
@@ -88,7 +88,7 @@ export function SlowLine({ s }: { s: Session }) {
   const w = s.net?.slow;
   if (w === undefined || s.status !== 'open') return null;
   if (slowNow(s)) return <SlowNotice s={s} />;
-  if (!w || !WORDS[w.cause]) return <div className="k-weak slow-line">Nothing has slowed it down lately.</div>;
+  if (!w || !WORDS[w.cause]) return <div className="k-weak slow-line">No recent slowdowns.</div>;
   const ago = w.ago < 60 ? `${w.ago} seconds` : w.ago < 120 ? 'a minute' : `${Math.floor(w.ago / 60)} minutes`;
-  return <div className="k-weak slow-line">Last slowdown, {ago} ago: {sentence(w, words(s, w).then)}.</div>;
+  return <div className="k-weak slow-line">Last slowdown {ago} ago: {sentence(w, words(s, w).then)}.</div>;
 }

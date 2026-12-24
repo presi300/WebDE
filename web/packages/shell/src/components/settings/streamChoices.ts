@@ -7,11 +7,11 @@ import type { LucideIcon } from '../../kit';
 
 /** Picture quality, from automatic to the lightest. */
 export const QUALITY: readonly { value: Quality; label: string; description: string; icon: LucideIcon }[] = [
-  { value: 'auto', label: 'Automatic', description: 'The best picture the connection allows.', icon: Gauge },
-  { value: 'best', label: 'Best', description: 'Up to 150 Mbit/s in games. For the kiosk and wired networks.', icon: Gem },
-  { value: 'high', label: 'High', description: 'Up to 100 Mbit/s in games. For fast Wi-Fi.', icon: Sparkles },
-  { value: 'balanced', label: 'Balanced', description: 'Up to 50 Mbit/s in games.', icon: Scale },
-  { value: 'low', label: 'Data saver', description: 'Up to 10 Mbit/s in games. For slow or metered connections.', icon: Wifi },
+  { value: 'auto', label: 'Automatic', description: 'Adjusts to your connection.', icon: Gauge },
+  { value: 'best', label: 'Best', description: 'Up to 150 Mbit/s in games. Suits the kiosk and wired networks.', icon: Gem },
+  { value: 'high', label: 'High', description: 'Up to 100 Mbit/s in games. Suits fast Wi-Fi.', icon: Sparkles },
+  { value: 'balanced', label: 'Balanced', description: 'Up to 50 Mbit/s in games. Suits most networks.', icon: Scale },
+  { value: 'low', label: 'Data saver', description: 'Up to 10 Mbit/s in games. Suits slow or metered connections.', icon: Wifi },
 ];
 
 /** The quality of games, videos and full-screen windows. */

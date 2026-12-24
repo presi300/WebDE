@@ -10,6 +10,7 @@ import {
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
+import { bits } from '../monitor/data';
 import { SlowLine, uneven } from '../Slowdown';
 import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
@@ -18,10 +19,10 @@ import { CODEC, DEFAULT_STREAM, FPS, GAMES_QUALITY, KBPS, kbpsLabel, nearest, QU
 import { GAME_SETTINGS, ResetGames, ResetGameSetting, type GameSetting } from '../games/rows';
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
-  { value: 'high', label: 'High', description: 'Opus at 160 kbit/s. Hard to tell from uncompressed.', icon: Music },
-  { value: 'standard', label: 'Standard', description: 'Opus at 96 kbit/s. Good for music and calls.', icon: Volume1 },
-  { value: 'low', label: 'Low bandwidth', description: 'Opus at 48 kbit/s, for slow connections.', icon: Wifi },
-  { value: 'uncompressed', label: 'Uncompressed', description: 'About 1.5 Mbit/s while something plays.', icon: AudioWaveform },
+  { value: 'high', label: 'High', description: '160 kbit/s. Sounds nearly identical to uncompressed.', icon: Music },
+  { value: 'standard', label: 'Standard', description: '96 kbit/s. Good for music and calls.', icon: Volume1 },
+  { value: 'low', label: 'Low bandwidth', description: '48 kbit/s. Suits slow connections.', icon: Wifi },
+  { value: 'uncompressed', label: 'Uncompressed', description: 'About 1,500 kbit/s while sound is playing.', icon: AudioWaveform },
 ];
 const VIDEO: readonly { value: VideoEncoder; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'vaapi', label: 'Hardware' }, { value: 'x264', label: 'Software' }, { value: 'off', label: 'Off' },
@@ -57,11 +58,11 @@ function Live() {
   // Each tile: label, value, a word beside it, and what that word means in full.
   const tiles: [string, string, string?, string?][] = [
     ['Frame rate', `${s.stats.fps} fps`, s.stats.video ? (s.stats.hevc ? 'HEVC' : 'H.264') : undefined, s.stats.video ? 'Sent as video' : undefined],
-    ['Received', kbps < 1024 ? `${kbps.toFixed(0)} KiB/s` : `${(kbps / 1024).toFixed(1)} MiB/s`],
+    ['Received', bits(kbps * 1024)],
     // What WebDE plans with, not a speed test: it finds out more only when
     // there's more to send.
-    ['Connection', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'full' : 'estimate'],
-    ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…', n && uneven(s) ? 'uneven' : undefined, n ? `At best ${n.min_rtt_ms.toFixed(0)} ms` : undefined],
+    ['Connection (estimated)', n ? (n.bw_kbps >= 1000 ? `${(n.bw_kbps / 1000).toFixed(1)} Mbit/s` : `${n.bw_kbps} kbit/s`) : '…', n?.congested ? 'full' : undefined, 'All of the connection is in use'],
+    ['Latency', n ? `${n.rtt_ms.toFixed(0)} ms` : '…', n && uneven(s) ? 'uneven' : undefined, n ? `Lowest recently: ${n.min_rtt_ms.toFixed(0)} ms` : undefined],
   ];
   return (
     <div className="set-now">
@@ -85,7 +86,7 @@ function SoundCards() {
   return (
     <>
       <OptionCards value={eff.sound} options={SOUND} columns={2} look="compact" label={useLabel()} onChange={(v) => own.update({ sound: v })} />
-      {opus === false && <p className="k-weak set-note">This browser can’t decode Opus, so sound comes uncompressed.</p>}
+      {opus === false && <p className="k-weak set-note">This browser can’t decode Opus, so sound is sent uncompressed.</p>}
     </>
   );
 }
@@ -98,11 +99,11 @@ function CodecTabs() {
   useEmitter(s);
   const [hevc, setHevc] = useState<boolean | null>(null);
   useEffect(() => { canDecodeHevc().then(setHevc); }, []);
-  const why = hevc === false ? 'This browser can’t decode HEVC' : s.hevcFailed ? 'This browser couldn’t decode HEVC after all' : null;
+  const why = hevc === false ? 'This browser can’t decode HEVC' : s.hevcFailed ? 'This browser failed to decode HEVC' : null;
   return (
     <>
       <Tabs value={eff.codec} options={CODEC} label={useLabel()} onChange={(v) => own.update({ codec: v })} />
-      {why && eff.codec !== 'h264' && <p className="k-weak set-note">{why}, so video comes as H.264.</p>}
+      {why && eff.codec !== 'h264' && <p className="k-weak set-note">{why}, so video is sent as H.264.</p>}
     </>
   );
 }
@@ -158,7 +159,7 @@ function Bandwidth() {
 
 function UseDefaults() {
   useEmitter(own);
-  return <Button disabled={!own.prefs && !ownResolution()} onClick={() => own.reset()}>Use the server defaults</Button>;
+  return <Button disabled={!own.prefs && !ownResolution()} onClick={() => own.reset()}>Use server defaults</Button>;
 }
 
 // ------------------------------------------------------------ defaults
@@ -176,13 +177,13 @@ const GAMES = 'Games, videos and full screen';
 const DEFAULTS = 'Defaults for other browsers';
 
 export const STREAMING_GROUPS = {
-  [HERE]: 'How windows and sound are sent to this browser. Changes apply at once to every session in this tab.',
-  [GAMES]: 'Used instead of the settings above for games, videos and full-screen windows in this browser. Super+G opens these over a game.',
-  [DEFAULTS]: 'What each browser starts with, until it chooses for itself.',
+  [HERE]: 'These settings are kept by this browser. Changes apply immediately to every session in this tab.',
+  [GAMES]: 'These replace the settings above for games, videos and full-screen windows. Press Super+G to change them while you play.',
+  [DEFAULTS]: 'New browsers use these settings until you change them there.',
 };
 
-const PREFER_HINT = 'Smoothness switches to video as soon as something scrolls or animates. Balanced uses video while things move and sharpens shortly after. Sharpness uses video only for long motion.';
-const RESIZE_HINT = 'Automatic is live on the server and on fast networks, otherwise when the pointer pauses. Live redraws while you drag, which lags on slow networks.';
+const PREFER_HINT = 'When to switch from sharp pictures to video. Smoothness switches as soon as something moves. Balanced switches while things move and sharpens soon after. Sharpness only switches for long motion.';
+const RESIZE_HINT = 'When an app redraws as you resize its window. Live redraws while you drag, which can lag on slow networks. Automatic uses Live on fast networks, and otherwise waits until the pointer pauses.';
 
 /** One of the games' settings here, with its way back. */
 const gameSetting = (g: GameSetting): SettingDef => ({
@@ -193,21 +194,21 @@ const gameSetting = (g: GameSetting): SettingDef => ({
 
 export const streaming: SettingDef[] = [
   {
-    id: 'stream.live', section: 'streaming', group: HERE, scope: 'none', layout: 'stacked', label: 'Right now',
-    description: 'The session shown in this tab.', words: 'monitor fps latency ping bandwidth statistics slow stutter lag gpu cpu', Control: Live,
+    id: 'stream.live', section: 'streaming', group: HERE, scope: 'none', layout: 'stacked', label: 'Performance',
+    description: 'Live statistics for the session in this tab.', words: 'monitor fps latency ping bandwidth statistics slow stutter lag gpu cpu', Control: Live,
   },
   {
     id: 'stream.own.quality', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Quality',
-    description: 'How much the picture is compressed while it moves. Once it’s still, it’s sharpened until it’s exact. The figures are for 2560 × 1440 at 60 fps.',
+    description: 'How much moving pictures are compressed. Still pictures are always sharpened until they’re exact. Bandwidth figures are for 2560 × 1440 at 60 fps.',
     words: 'image compression lossless lossy sharp blurry bitrate', choices: QUALITY.map((q) => q.label), Control: QualityCards,
   },
   {
     id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
-    description: 'The share of this screen’s pixels windows are sent at. Lower is lighter to send, and softer. To make a game run faster, lower the resolution in the game itself.',
+    description: 'A lower resolution uses less bandwidth but looks softer. To make a game run faster, lower the resolution in the game itself.',
     words: 'hidpi retina scale pixels dpi render resolution performance games', Control: Resolution,
   },
   {
-    id: 'stream.own.max_fps', section: 'streaming', group: HERE, scope: 'browser', label: 'Maximum frame rate', description: 'Per window.',
+    id: 'stream.own.max_fps', section: 'streaming', group: HERE, scope: 'browser', label: 'Maximum frame rate', description: 'The limit for each window.',
     words: 'fps frames per second refresh hz', Control: Fps,
   },
   {
@@ -216,12 +217,12 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.video', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video encoder',
-    description: 'Games and videos are sent as video. Hardware uses the GPU (VAAPI); only it makes HEVC.', words: 'h264 encoder hardware vaapi gpu x264 games',
+    description: 'What compresses games and videos on the server. Hardware uses the GPU (VAAPI) and is required for HEVC.', words: 'h264 encoder hardware vaapi gpu x264 games',
     choices: VIDEO.map((x) => x.label), Control: segmented('video', VIDEO),
   },
   {
     id: 'stream.own.codec', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video codec',
-    description: 'HEVC needs less data than H.264, most of all on slow connections. Automatic uses it for games, videos and full screen, where the server’s GPU and this browser can.',
+    description: 'HEVC uses less bandwidth than H.264. Automatic uses HEVC for games, videos and full-screen windows if the server’s GPU and this browser support it.',
     words: 'hevc h265 h.265 h264 h.264 codec compression games slow', choices: CODEC.map((x) => x.label), Control: CodecTabs,
   },
   {
@@ -234,17 +235,17 @@ export const streaming: SettingDef[] = [
   },
   {
     id: 'stream.own.sound', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Sound quality',
-    description: 'How much the session’s sound and your microphone are compressed (Opus). Lower uses less of the connection.',
+    description: 'How much the session’s sound and your microphone are compressed. Lower quality uses less bandwidth.',
     words: 'audio sound microphone opus compression bitrate music uncompressed pcm', choices: SOUND.map((x) => x.label), Control: SoundCards,
   },
   {
-    id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'This browser’s streaming settings',
-    description: 'Use the server’s defaults again.', words: 'reset defaults', Control: UseDefaults,
+    id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'Reset this browser’s settings',
+    description: 'Replaces the streaming settings of this browser with the server’s defaults.', words: 'reset defaults', Control: UseDefaults,
   },
   ...GAME_SETTINGS.map(gameSetting),
   {
-    id: 'stream.games.reset', section: 'streaming', group: GAMES, scope: 'browser', label: 'Games as everything else',
-    description: 'Undo what’s changed for games above.', words: 'reset defaults games', Control: ResetGames,
+    id: 'stream.games.reset', section: 'streaming', group: GAMES, scope: 'browser', label: 'Reset game settings',
+    description: 'Uses the same settings for games as for everything else.', words: 'reset defaults games', Control: ResetGames,
   },
   {
     id: 'stream.quality', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Quality', words: 'default compression',
@@ -267,7 +268,7 @@ export const streaming: SettingDef[] = [
     ...serverNumber('stream.max_fps', 1, 240, 60),
   },
   {
-    id: 'stream.max_kbps', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Bandwidth limit (kbit/s)', description: '0 for no limit.',
+    id: 'stream.max_kbps', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Bandwidth limit (kbit/s)', description: 'Enter 0 for no limit.',
     words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0),
   },
   {

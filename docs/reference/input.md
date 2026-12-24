@@ -83,7 +83,7 @@ images. Files cross from the browser to apps:
   them. The session writes down what may be downloaded, under a random name that only the page is
   told; it works once, within ten minutes, for a logged-in device.
 - Pastes the browser can't see (an app's "Paste" menu item) use whatever the host clipboard holds.
-  **Paste to apps** in the quick settings (or **Send the clipboard to apps** in the status menu)
+  **Send clipboard to apps** in the quick settings or the status menu
   pulls the browser clipboard in on demand; once clipboard permission is granted it also syncs
   whenever the tab regains focus.
 - Text both sides already agree on isn't sent back, so copy-paste within one app keeps its rich

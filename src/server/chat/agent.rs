@@ -131,14 +131,14 @@ impl Agent {
             Ok(a) if a["protocolVersion"] == VERSION => a,
             Ok(a) => {
                 agent.stop();
-                return Err(format!("It speaks version {} of the Agent Client Protocol; WebDE speaks {VERSION}.", a["protocolVersion"]));
+                return Err(format!("It uses version {} of the Agent Client Protocol, but WebDE supports version {VERSION}.", a["protocolVersion"]));
             }
             Err(e) => {
                 agent.stop();
                 return Err(match e {
                     Failed::Ended => agent.why_ended(),
-                    Failed::TookTooLong => "It started, but doesn't answer over the Agent Client Protocol.".into(),
-                    Failed::NotLoggedIn => "It isn't logged in.".into(),
+                    Failed::TookTooLong => "It started, but doesn’t respond over the Agent Client Protocol.".into(),
+                    Failed::NotLoggedIn => "It isn’t logged in.".into(),
                     Failed::Said(s) => s,
                 });
             }
@@ -161,8 +161,8 @@ impl Agent {
     pub fn why_ended(&self) -> String {
         let words = self.last_words.lock().unwrap();
         match words.iter().rfind(|w| !w.trim().is_empty()) {
-            Some(w) => format!("It ended. The last it said: {w}"),
-            None => "It ended without saying why.".into(),
+            Some(w) => format!("The program stopped. Its last message was: {w}"),
+            None => "The program stopped without giving a reason.".into(),
         }
     }
 
@@ -322,8 +322,8 @@ mod tests {
     #[test]
     fn a_program_that_isnt_one() {
         let start = |cmd: &str| Agent::start(cmd, Path::new("/"), |_, _| {}).err().unwrap();
-        assert_eq!(start("echo no such key >&2; exit 1"), "It ended. The last it said: no such key");
-        assert_eq!(start("true"), "It ended without saying why.");
+        assert_eq!(start("echo no such key >&2; exit 1"), "The program stopped. Its last message was: no such key");
+        assert_eq!(start("true"), "The program stopped without giving a reason.");
         assert!(Agent::start("true", Path::new("/nowhere"), |_, _| {}).is_err());
     }
 }

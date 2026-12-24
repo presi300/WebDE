@@ -219,9 +219,9 @@ def test_the_user_says_no(shown):
     page, asks = shown.page, Asks(shown.session, own=False)
     asks.send("windows")
     allow(page, False)
-    assert "Not now" in asks.answer()["error"]
+    assert "didn’t allow" in asks.answer()["error"]
     since = page.mark()
-    assert "Not now" in asks("windows")["error"], "without asking again at once"
+    assert "didn’t allow" in asks("windows")["error"], "without asking again at once"
     page.expect_none(lambda m: "asks" in m, 0.5, "another question", since)
 
 

@@ -134,7 +134,7 @@ function Panel({ st }: { st: State }) {
   }
   useEffect(() => { if (cur && cur.id !== st.sel && state) set({ ...state, sel: cur.id }); }, [cur, st.sel]);
   const width = useMemo(() => cardWidth(list.length, Math.min(window.innerWidth * 0.9, 1400) - 2 * PAD), [list.length]);
-  const let_go = st.held.length ? `Let go of ${st.held.map((m) => keyNames(m)[0]).join('+')} to switch` : 'Enter to switch';
+  const let_go = st.held.length ? `Release ${st.held.map((m) => keyNames(m)[0]).join('+')} to switch` : 'Press Enter to switch';
   if (!list.length) {
     return (
       <div className="switcher-layer" onPointerDown={() => finish()}>
@@ -157,13 +157,14 @@ function Panel({ st }: { st: State }) {
           <div className="switcher-foot">
             <div className="switcher-sel">
               <span className="switcher-title">{cur.title || 'Window'}</span>
-              <span className="switcher-app">{appName(cur, apps)}{cur.inOwnTab ? ' · in its own tab: switching goes there' : cur.minimized && ' · minimized: switching to it brings it back'}</span>
+              <span className="switcher-app">{appName(cur, apps)}{cur.inOwnTab ? ', open in its own tab' : cur.minimized && ', minimized'}</span>
             </div>
             <div className="switcher-hints">
-              <span><Kbd keys="Tab" />next</span>
-              <span><Kbd keys={['Shift', 'Tab']} />back</span>
-              <span><Kbd keys="Q" />close it</span>
-              <span>{let_go} · Esc to stay</span>
+              <span><Kbd keys="Tab" />Next</span>
+              <span><Kbd keys={['Shift', 'Tab']} />Previous</span>
+              <span><Kbd keys="Q" />Close window</span>
+              <span><Kbd keys="Esc" />Cancel</span>
+              <span>{let_go}</span>
             </div>
           </div>
         )}

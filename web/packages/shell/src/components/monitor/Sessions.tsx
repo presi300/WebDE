@@ -13,7 +13,7 @@ import { viewerDetail, viewerName } from '../bar/Sessions';
 const HEAT_CPU = 25;
 
 async function endSession(x: MonitorSession) {
-  if (await confirmDialog(`End “${x.name}”?`, 'Its apps will be closed, in every tab.', 'End session', true)) manager.end(x.id);
+  if (await confirmDialog(`End “${x.name}”?`, 'All apps in this session close, on every device that shows it.', 'End session', true)) manager.end(x.id);
 }
 
 function openHere(x: MonitorSession) {
@@ -26,11 +26,11 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
   const cur = list.find((x) => x.id === picked) || list[0];
   const used = (x: MonitorSession) => ({ cpu: (x.compositor?.cpu || 0) + x.apps.cpu, mem: (x.compositor?.rss_kb || 0) + x.apps.rss_kb });
   const menu = (x: MonitorSession): MenuItem[] => [
-    { label: manager.activeId === x.id ? 'Shown in this tab' : 'Open in this tab', icon: ExternalLink, disabled: manager.activeId === x.id, action: () => openHere(x) },
+    { label: manager.activeId === x.id ? 'Open in this tab' : 'Open in this tab', icon: ExternalLink, disabled: manager.activeId === x.id, action: () => openHere(x) },
     { separator: true },
     { label: 'End session…', icon: Power, danger: true, action: () => endSession(x) },
   ];
-  if (!list.length) return <div className="mon-page"><EmptyState icon={Power} title="No sessions are running">Start one from the sessions button in the bar.</EmptyState></div>;
+  if (!list.length) return <div className="mon-page"><EmptyState icon={Power} title="No sessions are running">To start a session, use the sessions button in the bar.</EmptyState></div>;
   // Where it's open, by device: this browser's tabs together.
   const where = (x: MonitorSession) => [...new Set(x.viewers.map((v) => (v.this_device && v.kind !== 'kiosk' ? 'in this browser' : `on ${viewerName(v)}`)))].join(' and ');
   const status = (x: MonitorSession) => (x.state !== 'running' ? 'Starting' : x.responding === false ? 'Not responding' : x.viewers.length ? `Open ${where(x)}` : 'Not open');
@@ -57,23 +57,23 @@ export function Sessions({ stats, hist, installed, picked, onPick }: { stats: Mo
             <Button disabled={manager.activeId === cur.id} onClick={() => openHere(cur)}>{manager.activeId === cur.id ? 'In this tab' : 'Open in this tab'}</Button>
             <Button variant="danger" onClick={() => endSession(cur)}>End session…</Button>
           </div>
-          <div className="mon-graph-head k-weak"><span>To and from browsers, peak of the last minute</span><span>sent {bytes(cur.down_total)} in all</span></div>
+          <div className="mon-graph-head k-weak"><span>Data to and from browsers, last minute</span><span>{bytes(cur.down_total)} sent in total</span></div>
           <Graph series={[{ values: hist[`d:${cur.id}`] || [] }, { values: hist[`u:${cur.id}`] || [], tone: 'second' }]} length={HISTORY} height={90} grid label="To and from browsers" />
           <div className="mon-legend"><span className="mon-key" />To browsers <span className="mon-key second" />From browsers</div>
           <Stats look="plain" className="mon-details" items={[
-            { label: 'Compositor', value: `${pct(cur.compositor?.cpu || 0)} · ${kib(cur.compositor?.rss_kb || 0)}` },
-            { label: 'Apps', value: `${pct(cur.apps.cpu)} · ${kib(cur.apps.rss_kb)}` },
+            { label: 'Compositor', value: `${pct(cur.compositor?.cpu || 0)}, ${kib(cur.compositor?.rss_kb || 0)}` },
+            { label: 'Apps', value: `${pct(cur.apps.cpu)}, ${kib(cur.apps.rss_kb)}` },
             { label: 'Processes', value: cur.apps.processes + (cur.compositor ? 1 : 0) },
           ]} />
           <h3>Open on</h3>
-          {cur.viewers.length ? <ul className="mon-viewers">{cur.viewers.map((v, i) => <li key={i}>{viewerDetail(v)}</li>)}</ul> : <p className="k-weak">No browser has it open. Its apps keep running.</p>}
+          {cur.viewers.length ? <ul className="mon-viewers">{cur.viewers.map((v, i) => <li key={i}>{viewerDetail(v)}</li>)}</ul> : <p className="k-weak">This session isn’t open on any device. Its apps keep running.</p>}
           <h3>Apps</h3>
-          {!cur.groups.length && <p className="k-weak">No apps are running.</p>}
+          {!cur.groups.length && <p className="k-weak">No apps are running in this session.</p>}
           <div className="mon-apps">
             {[...cur.groups].sort((a, b) => b.cpu - a.cpu || b.rss_kb - a.rss_kb).map((g) => {
               const look = appLook(g, installed);
               const end = async (kill: boolean) => {
-                if (kill && !(await confirmDialog(`Force quit ${look.name}?`, 'It stops at once: unsaved work in it is lost.', 'Force quit', true))) return;
+                if (kill && !(await confirmDialog(`Force quit ${look.name}?`, 'The app closes immediately and unsaved work is lost.', 'Force quit', true))) return;
                 try { await api.closeApps(cur.id, { pids: [g.pid], mode: kill ? 'kill' : 'close' }); } catch (e: any) { toasts.show(`Couldn’t end ${look.name}: ${e.message || e}`, 5000, 'critical'); }
               };
               return (

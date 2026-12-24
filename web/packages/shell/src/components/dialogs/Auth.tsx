@@ -58,7 +58,7 @@ export const auth = new (class extends Emitter {
   async answer(id: number, body: { response?: string; user?: string; cancel?: boolean }) {
     await fetch(`/api/auth/${id}`, { method: 'POST', headers: { 'X-WebDE': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); })
-      .catch((e) => toasts.show(`Couldn't send the answer: ${e.message || e}`, 6000, 'critical'));
+      .catch((e) => toasts.show(`Couldn’t send the password: ${e.message || e}`, 6000, 'critical'));
   }
 })();
 
@@ -103,19 +103,19 @@ function AuthDialog({ r }: { r: AuthRequest }) {
           <MessageIcon icon={ShieldCheck} tone="accent" />
           <p className="auth-message">{r.message}</p>
         </div>
-        {session && <p className="k-weak">Asked by an app in “{session}”.</p>}
+        {session && <p className="k-weak">Requested by an app in “{session}”.</p>}
         {r.command && <code className="auth-command">{r.command}</code>}
         {r.users.length > 1 ? (
-          <div className="auth-row"><span className="k-weak">As</span>
+          <div className="auth-row"><span className="k-weak">User</span>
             <Select label="User" value={r.user} options={r.users.map((u) => [u, u] as const)} onChange={(u) => auth.answer(r.id, { user: u })} />
           </div>
-        ) : <div className="auth-row k-weak">As <b>{r.user}</b></div>}
+        ) : <div className="auth-row k-weak">User <b>{r.user}</b></div>}
         <TextField ref={input} type={r.echo ? 'text' : 'password'} autoFocus data-autofocus value={text} disabled={!r.prompt || sent}
           aria-label={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Password'} invalid={!!r.error}
           placeholder={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Waiting…'} autoComplete="current-password" onChange={setText} />
         {r.error && <p className="k-error">{r.error}</p>}
         {r.info && <p className="k-weak">{r.info}</p>}
-        {insecure && <p className="k-error">This page isn’t encrypted (HTTP), so the password can be read on the network. Use HTTPS.</p>}
+        {insecure && <p className="k-error">This page isn’t encrypted, so others on the network could read the password. Open WebDE over HTTPS instead.</p>}
         <small className="k-weak auth-action">{r.action}</small>
       </form>
     </Dialog>

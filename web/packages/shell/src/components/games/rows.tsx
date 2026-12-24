@@ -82,11 +82,11 @@ export const GAME_SETTINGS: readonly GameSetting[] = [
   { key: 'quality', label: 'Quality', words: 'gaming video movie bitrate compression', choices: GAMES_QUALITY.map((q) => q.label), Control: Quality },
   { key: 'max_fps', label: 'Frame rate', words: 'fps frames per second refresh hz', Control: FrameRate },
   {
-    key: 'resolution', label: 'Resolution', description: 'Only what’s sent to this browser. The game keeps the resolution it draws at.',
+    key: 'resolution', label: 'Resolution', description: 'The resolution that’s sent to this browser. The game’s own resolution doesn’t change.',
     words: 'pixels scale blurry performance', wide: true, Control: Resolution,
   },
   {
-    key: 'sharp_upscaling', label: 'Sharp upscaling', description: 'Crisper edges when a game has fewer pixels than this screen (AMD FSR 1, on this device’s GPU).',
+    key: 'sharp_upscaling', label: 'Sharp upscaling', description: 'Sharpens games that run below the resolution of this screen. Uses AMD FSR 1 on this device’s GPU.',
     words: 'fsr fidelityfx upscale enlarge sharpen resolution blurry', Control: SharpUpscaling,
   },
   { key: 'codec', label: 'Video codec', words: 'hevc h265 h264 codec', choices: CODEC.map((c) => c.label), wide: true, Control: Codec },
@@ -106,7 +106,7 @@ export function ResetGameSetting({ of: { key, label } }: { of: GameSetting }) {
   useEmitter(streamPrefs);
   if (!changed(key)) return null;
   return (
-    <Button size="sm" variant="plain" title="Same as everything else" aria-label={`Reset ${label}`}
+    <Button size="sm" variant="plain" title="Use the same setting as everything else" aria-label={`Reset ${label}`}
       onClick={() => (key === 'quality' ? streamPrefs.update({ games_quality: 'same' }) : set({ [key]: undefined }))}>Reset</Button>
   );
 }

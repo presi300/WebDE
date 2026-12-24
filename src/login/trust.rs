@@ -116,10 +116,10 @@ impl Trust {
         let t = now();
         let msg = webde_ticket::verify(token, &keys, &instance, t).map_err(|e| e.to_string())?;
         if msg.typ == webde_ticket::Kind::Ticket && msg.iat <= self.started {
-            return Err("this ticket is from before WebDE started".into());
+            return Err("the ticket was issued before WebDE started".into());
         }
         if !self.replay.lock().unwrap().first_use(&msg, t) {
-            return Err("this ticket was used already".into());
+            return Err("the ticket has already been used".into());
         }
         let service = services.into_iter().find(|x| x.id == msg.iss).ok_or("unknown login service")?;
         Ok((msg, service))
@@ -131,7 +131,7 @@ impl Trust {
         let url = req.url.trim_end_matches('/');
         let web = (url.starts_with("https://") || url.starts_with("http://")) && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '<' || c == '>');
         if !web {
-            return Err("the login service's address isn't an http(s) address");
+            return Err("the address of the login service must begin with http:// or https://");
         }
         let mut failures = self.failures.lock().unwrap();
         let mut matched = None;
@@ -156,7 +156,7 @@ impl Trust {
                 let _ = std::fs::remove_dir_all(&self.codes);
                 *failures = 0;
             }
-            return Err("wrong or expired pairing code");
+            return Err("the pairing code is wrong or has expired");
         };
         *failures = 0;
         let public = webde_ticket::b64_decode(&req.key).ok_or("bad key")?;

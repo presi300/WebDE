@@ -37,7 +37,7 @@ test('the video codec is kept and told to the session; a browser that can’t de
 test('what slows the session down shows where it’s looked for', async ({ desktop }) => {
   const { page, settings } = desktop;
   const line = settings.window.locator('.set-now');
-  await expect(line).toContainText('Nothing has slowed it down lately');
+  await expect(line).toContainText('No recent slowdowns');
   // As the session would say it, with every `net` message.
   const say = (slow: object) => page.evaluate((slow) => {
     const session = webde.manager.active as any;
@@ -45,10 +45,10 @@ test('what slows the session down shows where it’s looked for', async ({ deskt
     session.onMessage = (m: any) => session.said(m.t === 'net' ? { ...m, slow } : m);
   }, slow);
   await say({ cause: 'gpu', sure: true, window: null, ago: 0 });
-  await expect(line.locator('.k-notice')).toContainText('The GPU is full');
-  await expect(desktop.bar.locator('.quick-btn')).toHaveAttribute('title', /The GPU is full/);
+  await expect(line.locator('.k-notice')).toContainText('The GPU is at its limit');
+  await expect(desktop.bar.locator('.quick-btn')).toHaveAttribute('title', /The GPU is at its limit/);
   await desktop.openQuickSettings();
-  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The GPU is full');
+  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The GPU is at its limit');
 
   // The status widget, on the bar, and the desktop's.
   await page.evaluate(() => webde.shell.update((config) => {
@@ -58,15 +58,15 @@ test('what slows the session down shows where it’s looked for', async ({ deskt
   }));
   await expect(page.locator('[data-widget=stats]')).toContainText('GPU');
   await desktop.bar.locator('.status-btn').click();
-  await expect(page.locator('.status-menu .k-notice')).toContainText('The GPU is full');
+  await expect(page.locator('.status-menu .k-notice')).toContainText('The GPU is at its limit');
   await desktop.openQuickSettings();
 
   await say({ cause: 'app', sure: false, window: null, ago: 1 });
-  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The app is drawing slowly, probably');
+  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The app is drawing slowly (probably)');
 
   await say({ cause: 'network', sure: true, window: null, ago: 150 });
   await expect(desktop.quickSettings.locator('.k-notice')).toBeHidden();
-  await expect(line).toContainText('Last slowdown, 2 minutes ago: the connection was slow.');
+  await expect(line).toContainText('Last slowdown 2 minutes ago: the connection was slow.');
 });
 
 test('the resolution makes apps send fewer pixels, at the same size', async ({ desktop }) => {

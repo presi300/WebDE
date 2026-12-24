@@ -300,7 +300,7 @@ export function Gallery() {
 
         <Panel>
           <Section title="Data" description="Facts (Stats), a state among them (Notice), how far something is, or only that it goes on (Progress), a graph over time (one series, or a pair), resources (Meter, as a list's options and wider), a sortable table with groups that fold and shaded cells (DataTable), a month (Calendar).">
-            <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms · congested' }]} />
+            <Stats items={[{ label: 'Frames', value: '60 fps' }, { label: 'Received', value: '1.2 MiB/s' }, { label: 'Latency', value: '14 ms, congested' }]} />
             <Notice title="The GPU is full">Lower the game’s graphics settings, or the streaming resolution.</Notice>
             <Notice tone="critical" title="The disk is full" />
             <Progress label="Downloading Goose" value={0.42} detail="24 of 57 MB"><Button size="sm">Cancel</Button></Progress>

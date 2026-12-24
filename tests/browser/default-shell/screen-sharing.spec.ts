@@ -61,7 +61,7 @@ test('an app gets what the user chose, until they stop it', async ({ desktop, we
   await desktop.dialog.getByRole('button', { name: 'Choose what to share' }).click();
   const stop = desktop.bar.getByRole('button', { name: 'Stop sharing your screen' });
   await expect(stop).toBeVisible();
-  await expect(stop).toHaveText('Sharing your screen: stop');
+  await expect(stop).toHaveText('Stop sharing');
   await expect.poll(() => near(app.colour(), [200, 60, 30]), { message: 'the app gets the tab’s picture', timeout: 15_000 }).toBe(true);
   expect(app.said()[0]).toMatch(/^shared \d+ \d+ \d+ 2$/);
   await shared.evaluate(() => { document.body.style.background = 'rgb(20, 90, 220)'; });

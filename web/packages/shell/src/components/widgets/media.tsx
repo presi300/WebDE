@@ -13,7 +13,7 @@ export function NowPlaying({ s }: WidgetProps) {
   return (
     <div className="media-card">
       <div className="media-art"><Icon icon={Music} size="lg" className="k-weak" /></div>
-      <div className="w-col"><b>Nothing playing</b><small className="k-weak">Music and videos from apps and browser tabs show here.</small></div>
+      <div className="w-col"><b>Nothing playing</b><small className="k-weak">Music and videos from apps and browser tabs appear here.</small></div>
     </div>
   );
 }

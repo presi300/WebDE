@@ -121,7 +121,7 @@ describe('channels', () => {
   test('a missing picture, one from elsewhere, and none chosen', () => {
     const problem = (code: string) => refused(plan('F.glsl', code).passes[0].whole);
     expect(problem(image.replace(/^.*\n/, ''))).toMatchObject({ line: 1, places: ['noise.png'] });
-    expect(problem('#iChannel0 "https://example.com/a.png"')?.text).toContain('other sites');
+    expect(problem('#iChannel0 "https://example.com/a.png"')?.text).toContain('other websites');
     expect(problem('\nvoid mainImage() { texture(iChannel2, p); }')).toMatchObject({ line: 2, text: expect.stringContaining('iChannel2') });
   });
   test('changing them in the code', () => {

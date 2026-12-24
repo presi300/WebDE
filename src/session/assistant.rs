@@ -48,7 +48,7 @@ const USER_BUSY: Duration = Duration::from_secs(40);
 /// How long the user has to answer whether it may use their session. (The
 /// same minute.)
 const TO_ANSWER: Duration = Duration::from_secs(50);
-/// After "Not now" it isn't asked again for this long.
+/// After "Don't allow" it isn't asked again for this long.
 const NOT_NOW: Duration = Duration::from_secs(300);
 /// It may use the user's session until it has done nothing for this long.
 const MAY_FOR: Duration = Duration::from_secs(15 * 60);
@@ -271,7 +271,7 @@ pub struct Assistant {
     jobs: VecDeque<Job>,
     question: Option<Question>,
     asked: u32,
-    /// Who was told "Not now", and when.
+    /// Who was told "Don't allow", and when.
     not_now: Option<(String, Instant)>,
     /// When the user last did something in a window.
     user: Option<Instant>,
@@ -318,7 +318,7 @@ pub fn ask(state: &mut State, text: &str, reply: Sender<Answer>) {
         return error(&reply, text);
     }
     if a.not_now.as_ref().is_some_and(|(id, at)| *id == ask.by.id && at.elapsed() < NOT_NOW) {
-        return error(&reply, "The user said “Not now” to you using this session. Use a session of your own, or ask them in the conversation.");
+        return error(&reply, "The user didn’t allow you to use this session. Use a session of your own, or ask them in the conversation.");
     }
     if let Some(q) = &mut a.question {
         if q.by.id == ask.by.id {
@@ -350,7 +350,7 @@ pub fn answered(state: &mut State, n: u32, allow: bool) {
     tracing::info!("assistant {:?} may {}use this session", q.by.name, if allow { "" } else { "not " });
     if !allow {
         state.assistant.not_now = Some((q.by.id, Instant::now()));
-        q.then.iter().for_each(|(_, reply)| error(reply, "The user said “Not now” to you using this session."));
+        q.then.iter().for_each(|(_, reply)| error(reply, "The user didn’t allow you to use this session."));
         return tell_page(state);
     }
     works_here(state, q.by, false);

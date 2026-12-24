@@ -77,11 +77,11 @@ export function NotificationList({ s, close }: { s: Session | null; close?: () =
         {s && list.length
           ? list.map((n) => <Notice key={n.id} s={s} n={n} time={noticeTime(n.time, now)} onOpened={close} />)
           : <EmptyState icon={quiet.on ? BellOff : BellRing} title="No notifications">
-              {quiet.on ? 'Do not disturb is on: notifications come here without popping up.' : 'Apps’ notifications stay here until you dismiss them.'}
+              {quiet.on ? 'Do not disturb is on. New notifications appear here without popping up.' : 'Notifications from apps stay here until you dismiss them.'}
             </EmptyState>}
       </div>
       <label className="notice-list-quiet">
-        <span><span>Do not disturb</span><small className="k-weak">Only urgent notifications pop up</small></span>
+        <span><span>Do not disturb</span><small className="k-weak">Only urgent notifications pop up.</small></span>
         <Toggle value={quiet.on} onChange={(v) => quiet.set(v)} label="Do not disturb" />
       </label>
     </section>

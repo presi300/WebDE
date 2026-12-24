@@ -16,12 +16,14 @@ import { ConnDot, connection } from './Status';
 import type { ModuleProps } from './modules';
 import { SlowNotice, slowNow, slowTitle } from '../Slowdown';
 import { NotificationList, quiet } from '../Notifications';
+import { bits } from '../monitor/data';
 import { live, Live, Mixer, ScreenShared, SpeakerIcon } from './Sound';
 import { QUALITY } from '../settings/streamChoices';
 import { screenshot } from '../screenshot/state';
 import { openMonitor, openSettings } from '../WebApps';
 
-const kib = (k: number) => (k < 1024 ? `${k.toFixed(0)} KiB/s` : `${(k / 1024).toFixed(1)} MiB/s`);
+/** The bar button's tooltip: a line for each thing it says. */
+const tooltip = (...lines: (string | false | null | undefined)[]) => lines.filter(Boolean).join('\n');
 
 type Part = 'sound' | 'apps' | 'sessions' | 'notices';
 
@@ -42,8 +44,8 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
   );
   /** Actions: tiles on a phone, buttons in the head on a desktop. */
   const actions: { icon: LucideIcon; label: string; act: () => void }[] = [
-    { icon: ClipboardPaste, label: 'Paste to apps', act: () => { s.syncClipboardFromBrowser(true); close(); } },
-    { icon: Activity, label: 'Monitor', act: () => { openMonitor(); close(); } },
+    { icon: ClipboardPaste, label: 'Send clipboard to apps', act: () => { s.syncClipboardFromBrowser(true); close(); } },
+    { icon: Activity, label: 'System monitor', act: () => { openMonitor(); close(); } },
     ...(phone ? [{ icon: Camera, label: 'Screenshot', act: () => { close(); screenshot.start(); } }] : []),
     { icon: SettingsIcon, label: 'Settings', act: () => { openSettings(); close(); } },
     ...(manager.canLogout ? [{ icon: Power, label: 'Log out', act: () => { close(); logOut(); } }] : []),
@@ -57,7 +59,7 @@ export function QuickPanel({ s, close, phone }: { s: Session; close: () => void;
         <ConnDot s={s} />
         <span className="quick-head-text">
           <b>{text}</b>
-          <small className="k-weak">{s.name}{conn === 'up' ? ` · ${s.stats.fps} fps · ${kib(s.stats.kbps)}` : ''}</small>
+          <small className="k-weak">{s.name}{conn === 'up' ? `, ${s.stats.fps} fps, ${bits(s.stats.kbps * 1024)}` : ''}</small>
         </span>
         {!phone && (
           <span className="quick-head-actions">
@@ -115,12 +117,12 @@ export function QuickModule({ s, vertical }: ModuleProps) {
   const out = s?.audioAvailable ? s.mixer?.output : undefined;
   const silent = s?.place('speakers') === 'off';
   const muted = silent || !!out?.mute;
-  const sound = !s?.audioAvailable ? '' : silent ? 'not playing here' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
+  const sound = !s?.audioAvailable ? '' : silent ? 'not playing on this device' : out ? (out.mute ? 'muted' : `${Math.round(out.volume)}%`) : '';
   return (
     <>
       {s && <ScreenShared s={s} vertical={vertical} />}
       <button className={cls('bar-btn', 'quick-btn', anchor && 'open')} onClick={toggle} disabled={!s}
-        title={`Quick settings\n${text}${slow ? `. ${slowTitle(slow, s)}` : ''}${sound ? ` · Sound ${sound}` : ''}${s ? live(s).map((m) => ` · ${m.label}`).join('') : ''}${quiet.on ? ' · Do not disturb' : ''}`}
+        title={tooltip('Quick settings', text, slow && slowTitle(slow, s), sound && `Sound: ${sound}`, ...(s ? live(s).map((m) => m.label) : []), quiet.on && 'Do not disturb is on')}
         onWheel={(e) => {
           if (!s || !out) return;
           const v = Math.max(0, Math.min(100, Math.round((out.volume + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));

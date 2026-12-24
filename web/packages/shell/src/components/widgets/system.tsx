@@ -60,17 +60,17 @@ const MOST_ROWS = { M: 4, L: 6, withTop: 4 };
 export function System({ s, size, props, over }: WidgetProps) {
   useEmitter(s);
   const { stats, hist, error } = useMonitor(every(s, props.every, !!over));
-  if (!stats) return <p className="k-weak">{error ? 'Couldn’t read the system’s numbers.' : 'Measuring…'}</p>;
+  if (!stats) return <p className="k-weak">{error ? 'Couldn’t load the system statistics.' : 'Measuring…'}</p>;
   const list = resources(stats, hist, props.show);
   const top = size === 'L' && props.show.includes('top');
   if (size === 'S') {
     const [r, next] = list;
-    if (!r) return <p className="k-weak">Nothing chosen to show.</p>;
+    if (!r) return <p className="k-weak">Choose what to show in the widget’s settings.</p>;
     return (
       <button type="button" className="w-one" title="Open the system monitor" onClick={() => openMonitor(r.opens)}>
         <span className="w-row k-weak"><Icon icon={r.icon} size="sm" />{r.name}</span>
         <span className="w-big">{r.value}</span>
-        <span className="w-spark" style={tone(r.key)}><Graph series={[{ values: r.values }]} length={HISTORY} max={r.max} height={24} label={`${r.name}, lately`} /></span>
+        <span className="w-spark" style={tone(r.key)}><Graph series={[{ values: r.values }]} length={HISTORY} max={r.max} height={24} label={`${r.name}, last minute`} /></span>
         {next && <span className="w-row"><small className="k-weak">{next.name}</small><small className="w-end">{next.value}</small></span>}
       </button>
     );
@@ -81,7 +81,7 @@ export function System({ s, size, props, over }: WidgetProps) {
         <button key={r.key} type="button" className="w-resource" title="Open the system monitor" style={tone(r.key)} onClick={() => openMonitor(r.opens)}>
           <Icon icon={r.icon} size="sm" className="k-weak" />
           <span className="w-name">{r.name}{size === 'L' && <small className="k-weak w-cut">{r.detail}</small>}</span>
-          <Graph series={[{ values: r.values }]} length={HISTORY} max={r.max} height={22} label={`${r.name}, lately`} />
+          <Graph series={[{ values: r.values }]} length={HISTORY} max={r.max} height={22} label={`${r.name}, last minute`} />
           <span className="w-value">{r.value}</span>
         </button>
       ))}
@@ -100,9 +100,9 @@ export function SystemSettings({ props, set }: WidgetProps) {
     <>
       <div className="w-col"><span>Show</span>
         <span className="w-chips">{SHOW.map(([k, label]) => <Chip key={k} on={show.includes(k)} onChange={(on) => set({ show: on ? [...show, k] : show.filter((x) => x !== k) })}>{label}</Chip>)}</span>
-        <small className="k-weak">“Using the most” is in the large size.</small>
+        <small className="k-weak">“Using the most” is only shown in the large size.</small>
       </div>
-      <Row label="Update every" hint="Less often uses less CPU.">
+      <Row label="Update every" hint="Updating less often uses less CPU.">
         <Tabs size="sm" value={String(props.every)} label="Update every" options={EVERY.map((n) => ({ value: String(n), label: `${n} s` }))} onChange={(v) => set({ every: Number(v) })} />
       </Row>
     </>
@@ -135,7 +135,7 @@ function drives(disks: MonitorDisk[]): Drive[] {
 export function Storage({ s, size, over }: WidgetProps) {
   useEmitter(s);
   const { stats, error } = useMonitor(every(s, DRIVES_EVERY_S, !!over));
-  if (!stats) return <p className="k-weak">{error ? 'Couldn’t read the system’s numbers.' : 'Looking…'}</p>;
+  if (!stats) return <p className="k-weak">{error ? 'Couldn’t load the system statistics.' : 'Loading…'}</p>;
   const list = drives(stats.system.disks).slice(0, size === 'L' ? 7 : 3);
   const full = list.find((d) => d.used / d.total >= NEARLY_FULL);
   return (

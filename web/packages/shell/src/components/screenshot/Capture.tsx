@@ -124,10 +124,10 @@ export default function Capture({ s }: { s: Session }) {
     );
   }
 
-  const hint = mode === 'area' ? `Drag to choose an area. Enter captures it, Escape cancels.${real ? '' : ' Bars and menus aren’t included.'}`
-    : mode === 'window' ? (win ? 'Click a window to capture it. The arrow keys reach those behind it too.' : 'No windows on this desktop.')
-    : real ? 'Everything on this screen, with the bars and menus.'
-    : canShareTab() ? 'Everything in this tab, with the bars and menus. The browser asks to share the tab first.'
+  const hint = mode === 'area' ? `Drag to select an area. Press Enter to capture it, or Esc to cancel.${real ? '' : ' Bars and menus aren’t included.'}`
+    : mode === 'window' ? (win ? 'Click a window to capture it. Use the arrow keys to reach windows behind it.' : 'There are no windows on this desktop.')
+    : real ? 'Captures everything on this screen, including bars and menus.'
+    : canShareTab() ? 'Captures everything in this tab, including bars and menus. Your browser asks for permission to share the tab first.'
     : 'This browser can’t share its tab. Capture an area or a window instead.';
   return (
     <div ref={ref} className="shot" role="dialog" aria-modal aria-label="Take a screenshot" data-overlay tabIndex={-1} onKeyDown={key}>

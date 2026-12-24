@@ -31,14 +31,14 @@ test('it’s there once a program is chosen', async ({ desktop, webde: server })
 
   await desktop.openSettings('devices', 'assistants.chat');
   await settings.window.getByRole('switch', { name: 'Let assistants use WebDE' }).click();
-  await settings.window.getByLabel('Chat with').selectOption('Another command…');
-  await settings.window.getByLabel('Command that starts it').fill(agent(server.folder));
+  await settings.window.getByLabel('Chat program').selectOption('Another command…');
+  await settings.window.getByLabel('Command that starts the program').fill(agent(server.folder));
   await page.keyboard.press('Enter');
   await settings.window.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => page.evaluate(() => webde.manager.active && fetch('/api/sessions').then((r) => r.json()).then((r) => r.chat))).toBe(true);
   await settings.close();
   const chat = await openChat(desktop);
-  await expect(chat).toContainText('What should it do?');
+  await expect(chat).toContainText('How can the assistant help?');
 });
 
 test('a conversation, with a question', async ({ desktop, webde: server }) => {
@@ -56,12 +56,12 @@ test('a conversation, with a question', async ({ desktop, webde: server }) => {
 
   await field.fill('run');
   await chat.getByRole('button', { name: 'Send' }).click();
-  const question = log.getByRole('group', { name: 'Let the assistant run this?' });
+  const question = log.getByRole('group', { name: 'Let the assistant run this command?' });
   await expect(question.locator('pre')).toHaveText('rm -r old');
   await expect(chat.locator('.chat-foot').getByRole('status')).toHaveText('Waiting for your answer');
   await question.getByRole('button', { name: 'Don’t allow' }).click();
   await expect(log).toContainText('Not allowed: rm -r old');
-  await expect(log).toContainText('Tidy up (didn’t work)');
+  await expect(log).toContainText('Tidy up (failed)');
 
   await field.fill('run');
   await chat.getByRole('button', { name: 'Send' }).click();
@@ -83,7 +83,7 @@ test('a conversation, with a question', async ({ desktop, webde: server }) => {
 
   await chat.getByRole('button', { name: 'Delete conversation' }).click();
   await desktop.dialog.getByRole('button', { name: 'Delete' }).click();
-  await expect(chat).toContainText('What should it do?');
+  await expect(chat).toContainText('How can the assistant help?');
   await expect(chat.locator('.k-nav-item')).toHaveCount(0);
 });
 

@@ -56,13 +56,13 @@ export const fonts: SettingDef[] = [
     ...shellSlider((c) => c.theme.fontSize, (c, v) => { c.theme.fontSize = v; }, 11, 18, 1, (v) => `${v} px`),
   },
   {
-    id: 'theme.fontFamily', section: 'fonts', group: 'Text', scope: 'shell', label: 'Font', description: 'For the shell. Apps use their own.',
+    id: 'theme.fontFamily', section: 'fonts', group: 'Text', scope: 'shell', label: 'Font', description: 'Used by WebDE itself. Apps use their own fonts.',
     words: 'typeface',
     ...shellSelect((c) => c.theme.fontFamily || '', (c, v) => { c.theme.fontFamily = v; }, FONTS),
   },
   {
     id: 'theme.cursorTheme', section: 'fonts', group: 'Pointer', scope: 'shell', label: 'Cursor theme',
-    description: 'For the shell and apps. Apps that draw their own cursor use it after they restart.', words: 'mouse pointer xcursor',
+    description: 'Used by WebDE and by apps. Apps that draw their own cursor change after they restart.', words: 'mouse pointer xcursor',
     Control: CursorTheme,
   },
   {

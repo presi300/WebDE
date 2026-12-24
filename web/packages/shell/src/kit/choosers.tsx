@@ -6,6 +6,9 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { Check, Pencil, X } from 'lucide-react';
 import { cls, Icon, IconButton, type LucideIcon } from './Button';
 
+/** The default text size (px, tokens.css): cards are as wide as asked at it. */
+const BASE_FONT = 13;
+
 export interface CardOption<T extends string> {
   value: T;
   label: string;
@@ -34,7 +37,8 @@ export function OptionCards<T extends string>({ value, options, onChange, onRemo
   /** For the options that are `editable`: a pencil, and F2. */
   onEdit?: (v: T) => void;
   label: string;
-  /** Cards side by side (otherwise as many as fit, `minWidth` wide or more). */
+  /** Cards side by side (otherwise as many as fit, `minWidth` wide or more: px at the default
+   * text size, and wider with larger text). */
   columns?: number;
   minWidth?: number;
   look?: 'card' | 'compact';
@@ -58,7 +62,7 @@ export function OptionCards<T extends string>({ value, options, onChange, onRemo
     onRemove?.(v);
   };
   const chosen = open.some((o) => o.value === value);
-  const grid = columns ? `repeat(${columns}, minmax(0, 1fr))` : minWidth ? `repeat(auto-fill, minmax(${minWidth}px, 1fr))` : undefined;
+  const grid = columns ? `repeat(${columns}, minmax(0, 1fr))` : minWidth ? `repeat(auto-fill, minmax(min(100%, calc(var(--font-size) * ${minWidth / BASE_FONT})), 1fr))` : undefined;
   return (
     <div ref={group} className={cls('k-cards', look === 'compact' && 'k-compact')} role="radiogroup" aria-label={label} style={grid ? { gridTemplateColumns: grid } : undefined}>
       {options.map((o) => {

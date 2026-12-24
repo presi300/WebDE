@@ -98,7 +98,7 @@ export interface AppGroup {
 
 const SHELL_APPS: Record<string, [string, string]> = {
   'web:settings': ['Settings', 'preferences-system'],
-  'web:monitor': ['System Monitor', 'utilities-system-monitor'],
+  'web:monitor': ['System monitor', 'utilities-system-monitor'],
   'web:screenshot': ['Screenshot', 'applets-screenshooter'],
   'web:shader': ['Shader editor', 'applications-graphics'],
   'web:chat': ['Assistant', 'internet-chat'],

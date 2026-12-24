@@ -36,7 +36,7 @@ export function Wallpaper() {
   const close = () => setAdding(null);
   return (
     <div className="set-stack">
-      <OptionCards value={t.wallpaper} minWidth={112} label={useLabel()}
+      <OptionCards value={t.wallpaper} minWidth={132} label={useLabel()}
         options={t.wallpapers.map((w) => ({ value: w.value, label: w.name, description: description(w.value), preview: picture(w.value, speedOf(t.wallpapers, w.value)), editable: isOwn(w.value) }))}
         onEdit={(v) => openShader(t.wallpapers.find((w) => w.value === v))}
         onChange={(v) => setShell((c) => { c.theme.wallpaper = v; })}
@@ -87,10 +87,10 @@ function FromServer({ saved, onClose, onBrowse }: { saved: SavedWallpaper[]; onC
       <Button onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={!chosen} onClick={done}>Add</Button>
     </>}>
-      {!all ? <p className="k-weak">Looking for wallpapers…</p>
-        : error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t list the wallpapers">{error}</EmptyState>
+      {!all ? <p className="k-weak">Loading wallpapers…</p>
+        : error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t load the wallpapers">{error}</EmptyState>
           : options.length ? <OptionCards label="Wallpapers on the server" value={chosen} options={options} minWidth={150} onChange={setChosen} />
-            : <EmptyState icon={ImageIcon} title={installed?.length ? 'You’ve added them all' : 'No wallpapers are installed'}>Browse files to use any picture on the server, or one from this device.</EmptyState>}
+            : <EmptyState icon={ImageIcon} title={installed?.length ? 'All installed wallpapers are already added' : 'No wallpapers are installed'}>Browse files to choose another picture on the server, or to upload one from this device.</EmptyState>}
     </Dialog>
   );
 }
@@ -146,9 +146,9 @@ function FromLink({ onClose }: { onClose: () => void }) {
       setChecking(true);
       const ok = await loads(value);
       setChecking(false);
-      if (!ok) { setProblem('No picture loads from this link. It has to lead to the picture itself, not to a page with it.'); return; }
+      if (!ok) { setProblem('No picture was found at this link. Use a direct link to the picture, not to a page that shows it.'); return; }
     } else if (!CSS.supports('background', value)) {
-      setProblem('That’s neither a link nor a colour. Links start with https://, colours look like #2c4a52 or teal.');
+      setProblem('Enter a link that starts with https://, or a colour such as #2c4a52 or teal.');
       return;
     }
     add({ name: wallpaperName(value), value });
@@ -161,7 +161,7 @@ function FromLink({ onClose }: { onClose: () => void }) {
     </>}>
       <form className="set-column" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <TextField value={text} onChange={(v) => { setText(v); setProblem(''); }} invalid={!!problem} aria-label="Link or colour" data-autofocus placeholder="https://… or #2c4a52" />
-        {problem ? <p className="k-error" role="alert">{problem}</p> : <p className="k-weak">A picture’s link, a colour, or any CSS background. Each browser loads a link’s picture itself.</p>}
+        {problem ? <p className="k-error" role="alert">{problem}</p> : <p className="k-weak">Enter a link to a picture, a colour, or any CSS background. Each browser loads linked pictures directly from their website.</p>}
       </form>
     </Dialog>
   );

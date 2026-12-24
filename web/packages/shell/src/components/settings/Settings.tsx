@@ -33,19 +33,19 @@ export const SECTIONS: SectionDef[] = [
     id: 'input', label: 'Displays & input', icon: MonitorCog, words: 'screen keyboard mouse',
     groups: {
       'Keyboard': undefined,
-      'Tests': 'When keys or the mouse don’t reach apps as they should',
-      'Defaults for other browsers': 'What each browser starts with, until it chooses for itself',
+      'Tests': 'Use these if keys or the mouse don’t work in apps as expected.',
+      'Defaults for other browsers': 'New browsers use these settings until you change them there.',
     },
   },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard, words: 'keybindings hotkeys keys' },
   { id: 'streaming', label: 'Streaming', icon: MonitorPlay, words: 'stream quality video network bandwidth fps frame rate resolution latency', groups: STREAMING_GROUPS },
   { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
   { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
-  { id: 'devices', label: 'Devices & sign-in', icon: KeyRound, words: 'login security account',
-    groups: { Assistants: 'An AI assistant you add, like Claude Code, can open apps, see their windows, click and type. It connects over MCP.' } },
+  { id: 'devices', label: 'Devices & login', icon: KeyRound, words: 'sign-in security account',
+    groups: { Assistants: 'Let AI assistants, such as Claude Code, open apps, see their windows, click and type. Assistants connect using MCP.' } },
   {
     id: 'remote', label: 'Remote access', icon: Globe, words: 'vpn tailscale wireguard network away internet',
-    groups: { Tailscale: 'A private network between your devices: reach WebDE from anywhere, with a real certificate.' },
+    groups: { Tailscale: 'Tailscale is a private network between your devices. With it, you can reach WebDE from anywhere with a trusted certificate.' },
   },
   { id: 'system', label: 'System', icon: ServerIcon, words: 'server' },
   { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
@@ -54,18 +54,18 @@ export const SECTIONS: SectionDef[] = [
 export const SETTINGS: SettingDef[] = [...appearance, ...fonts, ...desktop, ...sound, ...input, ...shortcutSettings, ...streaming, ...apps, ...system, ...assistants, ...remote];
 
 const SCOPE_BADGE: Partial<Record<Scope, [string, string]>> = {
-  browser: ['this browser', 'Kept by this browser only'],
-  server: ['system', 'A system setting (config.toml): saved with Save'],
-  kiosk: ['kiosk', 'Kept for the kiosk (WebDE on the server’s own screen)'],
-  session: ['this session', 'The session in front'],
+  browser: ['This browser', 'This setting is kept by this browser only'],
+  server: ['Server', 'This setting is kept on the server and applies after you save it'],
+  kiosk: ['Kiosk', 'This setting is for the kiosk, WebDE on the server’s own screen'],
+  session: ['This session', 'This setting is for the current session'],
 };
 
 /** Where a system setting's value comes from, when that's not your own
  * choice or the built-in default. */
 const SOURCE_BADGE: Record<string, [string, string]> = {
-  defaults: ['system default', 'Set in the system defaults file: Reset goes back to it'],
-  env: ['system default', 'Set by an environment variable when WebDE was started: Reset goes back to it'],
-  flag: ['set on the command line', 'A launch option sets this for as long as WebDE runs, whatever is saved here'],
+  defaults: ['System default', 'This value comes from the system defaults file'],
+  env: ['System default', 'This value comes from an environment variable'],
+  flag: ['Set at launch', 'Set by a launch option, so it can’t be changed here while WebDE is running.'],
 };
 
 export default function Settings({ s, w }: { s: Session; w: Win }) {
@@ -151,7 +151,7 @@ function SaveBar({ server }: { server: Server }) {
   const n = Object.keys(flatten(server.changes)).length;
   return (
     <ActionBar className="settings-save" label="Unsaved changes"
-      message={<><b>{n === 1 ? '1 system setting changed' : `${n} system settings changed`}</b> <span className="k-weak">They apply to new sessions once saved.</span></>}
+      message={<><b>{n === 1 ? '1 setting changed' : `${n} settings changed`}</b> <span className="k-weak">Save to apply the changes to new sessions.</span></>}
       actions={<>
         <Button onClick={server.discard}>Discard</Button>
         <Button variant="primary" disabled={server.saving} onClick={server.save}>{server.saving ? 'Saving…' : 'Save'}</Button>
@@ -171,7 +171,7 @@ function Results({ query, results, show }: { query: string; results: ReturnType<
       <div className="settings-empty">
         <Icon icon={SearchX} size={40} />
         <p><b>No settings match “{query.trim()}”</b></p>
-        <p className="k-weak">Try other words, such as “wallpaper”, “microphone” or “keyboard”.</p>
+        <p className="k-weak">Try another word, such as “wallpaper”, “microphone” or “keyboard”.</p>
       </div>
     );
   }
@@ -261,23 +261,23 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
       const changed = keys.some((k) => !equal(getPath(draft, k), getPath(info.defaults, k)));
       // A system default is marked while the value still is one.
       const source = keys.map((k) => info.sources[k]).find((s) => s === 'flag' || ((s === 'defaults' || s === 'env') && !changed));
-      const [text, title] = locked ? ['set by the system', 'The system sets this when WebDE is started: change it there'] : (source && SOURCE_BADGE[source]) || [];
+      const [text, title] = locked ? ['Managed', 'Managed by the system configuration, so it can’t be changed here.'] : (source && SOURCE_BADGE[source]) || [];
       if (text) badges.push(<Badge key="source" title={title}>{text}</Badge>);
       if (fixed) { control = <fieldset disabled className="set-fixed">{control}</fieldset>; reason = title; }
-      else if (changed) control = <>{control}<Button size="sm" variant="plain" title="Back to the system’s default" onClick={() => server.reset(keys)}>Reset</Button></>;
+      else if (changed) control = <>{control}<Button size="sm" variant="plain" title="Reset to the default" onClick={() => server.reset(keys)}>Reset</Button></>;
     }
   }
   if (inResults) {
     const scope = SCOPE_BADGE[def.scope];
     if (scope && !badges.length) badges.push(<Badge key="scope" title={scope[1]}>{scope[0]}</Badge>);
-    if (def.advanced) badges.push(<Badge key="adv" title="Under Advanced in its section">advanced</Badge>);
+    if (def.advanced) badges.push(<Badge key="adv" title="This setting is under Advanced">Advanced</Badge>);
   }
 
   if (def.layout === 'bare' && !inResults) {
     return <div className={cls('settings-bare', target && 'k-target')} data-setting={def.id}>{control}</div>;
   }
   // In results, its group says which of the same names this is.
-  const description = [inResults && def.group, def.description, choices.length ? `Options: ${choices.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined;
+  const description = [inResults && def.group && `Under ${def.group}.`, def.description, choices.length ? `Options: ${choices.join(', ')}.` : ''].filter(Boolean).join(' ') || undefined;
   return (
     <SettingRow id={def.id} label={def.label} description={description} highlight={highlight} target={target}
       stacked={!inResults ? def.layout === 'stacked' : def.layout === 'stacked' && !asLink}

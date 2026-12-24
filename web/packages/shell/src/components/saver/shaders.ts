@@ -144,7 +144,7 @@ export class Painter {
     // (The user's own shaders need WebGL 2; the built-in ones don't.)
     const gl2 = canvas.getContext('webgl2', options) as WebGL2RenderingContext | null;
     const gl = gl2 ?? canvas.getContext('webgl', options) as WebGL2RenderingContext | null;
-    if (!gl) throw new Error('This browser can’t draw animations (it has no WebGL).');
+    if (!gl) throw new Error('This browser can’t show animations, because it doesn’t support WebGL.');
     this.gl = gl;
     this.newer = !!gl2;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -199,7 +199,7 @@ export class Painter {
       const uniforms = this.uniforms(program, OWN_INPUTS, [], (name) => ({ text: name }));
       made = { passes: [{ program, uniforms, channels: [], from: [], read: false, before: false }], pictures: new Map(), grows: false, aside: false };
     } else {
-      if (!this.newer) throw new Error('This browser can’t draw shaders of your own (it has no WebGL 2).');
+      if (!this.newer) throw new Error('This browser can’t show custom shaders, because it doesn’t support WebGL 2.');
       if (!plan) throw new Error(`no shader ${id}`);
       made = this.makeOwn(id, plan);
     }
@@ -255,7 +255,7 @@ export class Painter {
     const key = sources.key(id), { gl } = this, old = this.asides.get(key);
     if (old && old.w === w && old.h === h) return old;
     // Numbers as exact as simulations want them, where the browser has them.
-    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This browser can’t draw shaders with several passes.');
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('This browser can’t show shaders with several passes.');
     const exact = !!gl.getExtension('EXT_color_buffer_float') && !!gl.getExtension('OES_texture_float_linear');
     const picture = () => {
       const texture = gl.createTexture()!, into = gl.createFramebuffer()!;

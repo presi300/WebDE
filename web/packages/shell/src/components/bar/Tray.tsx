@@ -7,6 +7,7 @@ import { type RunningApp, type Session, type TrayItem, type TrayMenuItem } from 
 import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, IconButton, Popover, usePopover } from '../../kit';
 import { AppIcon, confirmDialog, openMenu, type MenuItem } from '../ui';
+import { kib } from '../monitor/data';
 import type { ModuleProps } from './modules';
 
 export function TrayModule({ s, vertical }: ModuleProps) {
@@ -78,16 +79,12 @@ function RunningAppsButton({ s }: { s: Session }) {
   );
 }
 
-function mem(kb: number) {
-  return kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)} GiB` : `${Math.round(kb / 1024)} MiB`;
-}
-
 /** The session's apps, including those without windows. */
 export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
   useEmitter(s);
   useEffect(() => s.watchApps(), [s]);
   const apps = s.apps;
-  if (!apps) return <div className="k-weak pad">Looking…</div>;
+  if (!apps) return <div className="k-weak pad">Loading…</div>;
   const background = apps.filter((a) => !a.windows.length);
   const windowed = apps.filter((a) => a.windows.length);
   const row = (a: RunningApp) => {
@@ -99,7 +96,7 @@ export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
       ] : []),
       { label: 'End', icon: CircleStopIcon, action: () => s.endApp(a.pid) },
       { label: 'Force quit…', icon: TriangleAlertIcon, danger: true, action: async () => {
-        if (await confirmDialog(`Force quit ${a.name}?`, 'Unsaved work in it will be lost.', 'Force quit', true)) s.endApp(a.pid, true);
+        if (await confirmDialog(`Force quit ${a.name}?`, 'The app closes immediately and unsaved work is lost.', 'Force quit', true)) s.endApp(a.pid, true);
       } },
     ];
     return (
@@ -108,8 +105,8 @@ export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
         <span className="app-text">
           <b>{a.name}</b>
           <small>
-            {a.windows.length ? `${a.windows.length} window${a.windows.length > 1 ? 's' : ''} · ` : ''}
-            {a.processes} process{a.processes > 1 ? 'es' : ''} · {mem(a.memory_kb)}
+            {a.windows.length ? `${a.windows.length} window${a.windows.length > 1 ? 's' : ''}, ` : ''}
+            {a.processes} process{a.processes > 1 ? 'es' : ''}, {kib(a.memory_kb)}
           </small>
         </span>
         <Button size="sm" title={`End ${a.name}`} onClick={() => s.endApp(a.pid)}>End</Button>
@@ -120,10 +117,10 @@ export function RunningApps({ s, close }: { s: Session; close?: () => void }) {
   return (
     <div className="running-apps">
       <h4>Running in the background</h4>
-      {background.length ? background.map(row) : <div className="k-weak pad">Nothing</div>}
-      <h4>With windows</h4>
-      {windowed.length ? windowed.map(row) : <div className="k-weak pad">No windows open</div>}
-      {!s.trayAvailable && <div className="k-weak pad small">Tray icons show on the server’s desktop instead: Session D-Bus is off (Settings → Apps).</div>}
+      {background.length ? background.map(row) : <div className="k-weak pad">No apps are running in the background</div>}
+      <h4>With open windows</h4>
+      {windowed.length ? windowed.map(row) : <div className="k-weak pad">No apps have open windows</div>}
+      {!s.trayAvailable && <div className="k-weak pad small">Tray icons appear on the server’s desktop, because Session D-Bus is off. You can turn it on under Apps in Settings.</div>}
     </div>
   );
 }

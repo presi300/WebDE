@@ -1,4 +1,4 @@
-// Logged-in browsers: Settings → Devices & sign-in, and the screens for
+// Logged-in browsers: Settings → Devices & login, and the screens for
 // choosing the first password and for a browser that isn't paired. (One that
 // is, but locked: Login.tsx.)
 
@@ -11,10 +11,10 @@ import { Badge, Button, MessageCard, Panel, Select, TextField } from '../../kit'
 import { ask, confirmDialog } from '../ui';
 
 const KIND: Record<DeviceInfo['kind'], string> = {
-  local: 'on the server',
-  kiosk: 'the kiosk',
-  device: 'another device',
-  ticket: 'through a login service',
+  local: 'On the server',
+  kiosk: 'The kiosk',
+  device: 'Paired device',
+  ticket: 'Logged in through a login service',
 };
 
 /** Lock times to choose from (seconds). */
@@ -76,7 +76,21 @@ const store = new (class extends Emitter {
   }
 })();
 
-/** Settings → Devices & sign-in: the logged-in browsers. */
+/** What's known about a device, a line for each: how it logged in, when it
+ * was used, and its place on Tailscale. */
+function about(d: DeviceInfo, service: string): string[] {
+  const how = d.kind === 'ticket' ? `Logged in as ${d.user || 'an unknown user'} through ${service}${d.method ? ` (${d.method})` : ''}` : KIND[d.kind];
+  const use = [`Last used ${ago(d.last_seen)}`];
+  if (d.open > 0) use.push(d.open > 1 ? `${d.open} sessions open` : '1 session open');
+  if (d.expires > 0) use.push(`logged out ${until(d.expires)}`);
+  return [
+    d.browser && d.browser !== d.name ? `${how}, ${d.browser}` : how,
+    use.join(', '),
+    ...(d.tailnet ? [`On Tailscale as ${d.tailnet.device} (${d.tailnet.user})${d.tailnet.relay ? `, relayed through ${relayName(d.tailnet.relay)}` : ''}`] : []),
+  ];
+}
+
+/** Settings → Devices & login: the logged-in browsers. */
 export function DeviceList() {
   const { list, services, error, load } = store.use();
   const [lockFor, setLockFor] = useState<{ id: string; secs: number } | null>(null);
@@ -85,19 +99,19 @@ export function DeviceList() {
   const rename = async (d: DeviceInfo) => {
     const name = await ask('Rename device', d.name, 'Rename');
     if (!name?.trim()) return;
-    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn't rename it: ${e.message || e}`, 5000, 'critical'));
+    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn’t rename the device: ${e.message || e}`, 5000, 'critical'));
     load();
   };
   const remove = async (d: DeviceInfo) => {
-    const again = d.kind === 'ticket' ? 'It has to log in again to use WebDE.' : 'It needs a new login link to use WebDE again.';
+    const again = d.kind === 'ticket' ? 'You need to log in there again to use WebDE.' : 'The device needs a new link or code to use WebDE again.';
     const ok = d.current
       ? await confirmDialog('Log out this browser?', again, 'Log out', true)
-      : await confirmDialog(`Log out “${d.name}”?`, `${again}${d.open ? ' Its open sessions are closed there (they keep running).' : ''}`, 'Log out', true);
+      : await confirmDialog(`Log out “${d.name}”?`, `${again}${d.open ? ' Its sessions close there but keep running on the server.' : ''}`, 'Log out', true);
     if (!ok) return;
     try {
       await api.removeDevice(d.id);
     } catch (e: any) {
-      toasts.show(`Couldn't log it out: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t log out the device: ${e.message || e}`, 5000, 'critical');
       return;
     }
     if (d.current) location.reload();
@@ -111,27 +125,21 @@ export function DeviceList() {
       {list.map((d) => (
         <Panel key={d.id} className="set-device">
           <div className="set-device-main">
-            <div className="set-device-name"><b>{d.name}</b>{d.current && <Badge tone="accent">this browser</Badge>}{d.state === 'locked' && <Badge tone="warning">locked</Badge>}</div>
-            <div className="k-weak">
-              {d.kind === 'ticket' ? `as ${d.user || '?'} through ${serviceName(d.service)}${d.method ? ` (${d.method})` : ''}` : KIND[d.kind]}
-              {d.browser && d.browser !== d.name ? ` · ${d.browser}` : ''} · last used {ago(d.last_seen)}
-              {d.tailnet && ` · on Tailscale as ${d.tailnet.device} (${d.tailnet.user})${d.tailnet.relay ? `, relayed through ${relayName(d.tailnet.relay)}` : ''}`}
-              {d.expires > 0 && ` · logged out ${until(d.expires)}`}
-              {d.open > 0 && ` · ${d.open} session${d.open > 1 ? 's' : ''} open`}
-            </div>
+            <div className="set-device-name"><b>{d.name}</b>{d.current && <Badge tone="accent">This browser</Badge>}{d.state === 'locked' && <Badge tone="warning">Locked</Badge>}</div>
+            {about(d, serviceName(d.service)).map((line) => <div key={line} className="k-weak">{line}</div>)}
             {d.lock_after > 0 && (
               <div className="set-device-lock k-weak">
-                <span>{d.kind === 'kiosk' ? 'Locks after idle for' : 'Locks when unused for'}</span>
+                <span>Lock when unused for</span>
                 <Select size="sm" label="Lock after" value={String(lockFor?.id === d.id ? lockFor.secs : d.lock_after)}
                   options={[...(!LOCK_TIMES.some(([s]) => s === d.lock_after) ? [[String(d.lock_after), duration(d.lock_after)] as const] : []),
                     ...LOCK_TIMES.map(([s, label]) => [String(s), label] as const)]}
                   onChange={(v) => setLockFor({ id: d.id, secs: Number(v) })} />
-                {d.kind === 'kiosk' && <span>(and at each start)</span>}
+                {d.kind === 'kiosk' && <span>and each time it starts</span>}
               </div>
             )}
             {lockFor?.id === d.id && lockFor.secs !== d.lock_after && (
               <PasswordConfirm
-                label={`Enter the WebDE password to lock “${d.name}” after ${duration(lockFor.secs)}.`}
+                label={`Enter the WebDE password to lock “${d.name}” when it hasn’t been used for ${duration(lockFor.secs)}.`}
                 onCancel={() => setLockFor(null)}
                 onConfirm={async (pw) => {
                   await api.setLockAfter(d.id, lockFor.secs, pw);
@@ -151,21 +159,21 @@ export function DeviceList() {
   );
 }
 
-/** Settings → Devices & sign-in: making a link for another device. */
+/** Settings → Devices & login: making a link for another device. */
 export function AddDevicePanel() {
   const { links, password, load } = store.use();
-  if (!links) return <p className="k-weak">Login links for other devices are off (<code>device_links</code> in config.toml). Devices log in through a login service.</p>;
-  if (password === 'none') return <p className="k-weak">Set a WebDE password first. Other devices can only be paired once there is one.</p>;
+  if (!links) return <p className="k-weak">Login links for other devices are turned off (<code>device_links</code> in config.toml). Other devices can log in through a login service.</p>;
+  if (password === 'none') return <p className="k-weak">To add other devices, first set a WebDE password under Login.</p>;
   return <AddDevice onAdded={load} />;
 }
 
-/** Settings → Devices & sign-in: the password. */
+/** Settings → Devices & login: the password. */
 export function PasswordPanel() {
   const { password, load } = store.use();
   return <PasswordSection source={password} onChange={load} />;
 }
 
-/** Settings → Devices & sign-in: login services. */
+/** Settings → Devices & login: login services. */
 export function LoginServicesPanel() {
   const { services, load } = store.use();
   return <LoginServices services={services} onChange={load} />;
@@ -193,7 +201,7 @@ export function PasswordConfirm({ label, onConfirm, onCancel }: { label: string;
       <div className="password-row">
         <TextField type="password" className="set-grow" value={pw} autoFocus autoComplete="current-password" aria-label="Password" invalid={!!error} onChange={setPw} />
         <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={busy || !pw}>OK</Button>
+        <Button type="submit" variant="primary" disabled={busy || !pw}>Confirm</Button>
       </div>
       {error && <p className="k-error">{error}</p>}
     </form>
@@ -206,7 +214,7 @@ function NewPassword({ min, onSubmit, button }: { min: number; onSubmit: (pw: st
   const [b, setB] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const problem = a.length > 0 && [...a].length < min ? `At least ${min} characters.` : b.length > 0 && a !== b ? "The passwords don't match." : '';
+  const problem = a.length > 0 && [...a].length < min ? `Use at least ${min} characters.` : b.length > 0 && a !== b ? 'The passwords don’t match.' : '';
   const go = async () => {
     if (problem || !a || a !== b) return;
     setBusy(true);
@@ -236,9 +244,9 @@ function PasswordSection({ source, onChange }: { source: PasswordSource; onChang
   return (
     <>
       {source === 'config' ? (
-        <p className="k-weak">It's set in the config (<code>password_file</code>, <code>password_hash</code> or <code>WEBDE_PASSWORD</code>). Change it there.</p>
+        <p className="k-weak">The password is set in the configuration (<code>password_file</code>, <code>password_hash</code> or <code>WEBDE_PASSWORD</code>). Change it there.</p>
       ) : !open ? (
-        <div className="set-actions"><Button onClick={() => setOpen(true)}>{source === 'none' ? 'Set a password' : 'Change the password'}</Button></div>
+        <div className="set-actions"><Button onClick={() => setOpen(true)}>{source === 'none' ? 'Set password…' : 'Change password…'}</Button></div>
       ) : (
         <Panel className="password-card">
           {source === 'stored' && (
@@ -251,11 +259,11 @@ function PasswordSection({ source, onChange }: { source: PasswordSource; onChang
               await api.setPassword(pw, source === 'stored' ? current : undefined);
               setOpen(false);
               setCurrent('');
-              toasts.show(source === 'none' ? 'Password set.' : 'Password changed. Every other device has to unlock with it.', 5000);
+              toasts.show(source === 'none' ? 'Password set.' : 'Password changed. Other devices need the new password to unlock.', 5000);
               onChange();
             }}
           />
-          <p className="k-weak">Changing it locks every other device, the kiosk included. They stay paired.</p>
+          <p className="k-weak">Changing the password locks all other devices, including the kiosk. They stay paired.</p>
           <div className="set-actions"><Button onClick={() => setOpen(false)}>Cancel</Button></div>
         </Panel>
       )}
@@ -268,8 +276,8 @@ export function SetupScreen({ me }: { me: Me }) {
   return (
     <MessageCard icon={KeyRound} tone="accent" title="Set a password for WebDE" className="login-card">
       <p>
-        It unlocks this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and the other paired devices when they lock
-        (after going unused, or the kiosk left idle). New devices still need a one-time link.
+        You use this password to unlock this {me.device.kind === 'kiosk' ? 'screen' : 'device'} and your other paired devices.
+        Devices lock when they haven’t been used for a while. New devices still need a one-time link.
       </p>
       <NewPassword
         min={me.min_password}
@@ -303,16 +311,16 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
       setCode(r);
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`Couldn't make a code: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t create a code: ${e.message || e}`, 5000, 'critical');
     }
   };
   const unpair = async (s: LoginService) => {
-    const ok = await confirmDialog(`Unpair “${s.name}”?`, 'It can no longer log anyone in here, and the browsers it logged in are logged out.', 'Unpair', true);
+    const ok = await confirmDialog(`Unpair “${s.name}”?`, 'People can no longer log in through this service, and browsers that logged in through it are logged out.', 'Unpair', true);
     if (!ok) return;
     try {
       await api.unpair(s.id);
     } catch (e: any) {
-      toasts.show(`Couldn't unpair it: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t unpair the login service: ${e.message || e}`, 5000, 'critical');
       return;
     }
     // This browser may have been one of them.
@@ -325,7 +333,7 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
         <Panel key={s.id} className="set-device">
           <div className="set-device-main">
             <b>{s.name || 'Login service'}</b>
-            <div className="k-weak">{s.url} · paired {ago(s.paired)}</div>
+            <div className="k-weak">{s.url}, paired {ago(s.paired)}</div>
           </div>
           <div className="set-device-actions"><Button size="sm" variant="danger" onClick={() => unpair(s)}>Unpair</Button></div>
         </Panel>
@@ -339,9 +347,9 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
             <div className="grow">
               <p>Enter this code in the login service:</p>
               <code className="pair-code">{code.code}</code>
-              <p className="k-weak">Works once. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. Or, on the server: <code>webde --pair</code>.</p>
+              <p className="k-weak">This code works once and expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. You can also run <code>webde --pair</code> on the server.</p>
             </div>
-          ) : <p className="k-weak">The code expired. Make a new one.</p>}
+          ) : <p className="k-weak">The code has expired. Create a new one.</p>}
         </Panel>
       )}
     </>
@@ -364,7 +372,7 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
       setLink(await api.addDevice(name.trim() || 'Device'));
       setNow(Date.now() / 1000);
     } catch (e: any) {
-      toasts.show(`Couldn't make a link: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t create a link: ${e.message || e}`, 5000, 'critical');
     }
   };
   const left = link ? Math.max(0, Math.round(link.expires - now)) : 0;
@@ -372,30 +380,30 @@ function AddDevice({ onAdded }: { onAdded: () => void }) {
     <>
       <div className="set-add">
         <TextField className="set-grow" value={name} placeholder="Name, e.g. “Laptop”" aria-label="Device name" onChange={setName} onKeyDown={(e) => { if (e.key === 'Enter') make(); }} />
-        <Button variant="primary" icon={Link} onClick={make}>Make a link</Button>
+        <Button variant="primary" icon={Link} onClick={make}>Create link</Button>
       </div>
       {link && (
         <Panel className="device-link">
           {!link.reachable && (
-            <p className="k-error">WebDE only listens on the server itself, so other devices can't reach it. Choose networks to serve it on in Remote access.</p>
+            <p className="k-error">WebDE is only available on the server itself, so other devices can’t open this link. Choose a network under Remote access first.</p>
           )}
           {left > 0 ? (
             <>
               {link.qr && <img className="qr" alt="QR code of the link" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(link.qr)}`} />}
               <div className="grow">
-                <p>Open this on the device, or scan the QR code{link.urls.length > 1 ? ' (if it doesn’t load, try the other addresses)' : ''}:</p>
+                <p>Open this link on the other device, or scan the QR code.{link.urls.length > 1 ? ' If one address doesn’t load, try the next.' : ''}</p>
                 {link.urls.map((u) => (
                   <div key={u} className="link-row">
                     <code className="grow link-url">{u}</code>
-                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Copied.'), () => toasts.show("Couldn't copy it.", 5000, 'critical'))}>Copy</Button>
+                    <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(u).then(() => toasts.show('Link copied.'), () => toasts.show('Couldn’t copy the link.', 5000, 'critical'))}>Copy</Button>
                   </div>
                 ))}
-                <p>Or type this code on the device’s login page:</p>
+                <p>Or enter this code on the other device’s login page:</p>
                 <code className="pair-code">{link.code}</code>
-                <p className="k-weak">Works once, as a link or a code. Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
+                <p className="k-weak">The link and the code log in one device and expire in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.</p>
               </div>
             </>
-          ) : <p className="k-weak">The link expired. Make a new one.</p>}
+          ) : <p className="k-weak">The link has expired. Create a new one.</p>}
         </Panel>
       )}
     </>
@@ -442,24 +450,24 @@ export function PairingScreen({ local, services = [], origins = [] }: { local: b
       )}
       {local ? (
         <>
-          <p>This browser isn't logged in. In a terminal on the server, run</p>
+          <p>This browser isn’t logged in. Run this command in a terminal on the server:</p>
           <pre className="login-command">webde --login-link</pre>
-          <p>and open the link it prints here. The link works once.</p>
+          <p>Then open the link it prints in this browser. The link works once.</p>
         </>
       ) : (
         <>
-          <p>This device isn't logged in. On a device that is, open <b>Settings → Devices &amp; sign-in</b> and make a link, then open it here, scan its QR code or type its code below.</p>
-          <p>Or, in a terminal on the machine WebDE runs on: <code>webde --login-link --device "Name"</code></p>
+          <p>This device isn’t logged in. On a device that is, open <b>Devices &amp; login</b> in Settings and create a link. Then open the link here, scan its QR code, or enter its code below.</p>
+          <p>You can also create a link in a terminal on the server: <code>webde --login-link --device "Name"</code></p>
         </>
       )}
       {/* The login services' buttons are the filled ones when there are any. */}
       <CodeLogin primary={services.length === 0} />
       {origins.length > 0 && (
         <>
-          <p>Logged in at another address of the server? Log in here from there:</p>
+          <p>If you’re already logged in at another address of this server, you can log in from there:</p>
           <div className="login-services">
             {origins.map((o) => (
-              <a key={o} className="k-btn k-btn-secondary" href={`${o}/handoff?to=${encodeURIComponent(location.origin)}`}><span className="k-btn-label">From {o.replace(/^https?:\/\//, '')}</span></a>
+              <a key={o} className="k-btn k-btn-secondary" href={`${o}/handoff?to=${encodeURIComponent(location.origin)}`}><span className="k-btn-label">Log in from {o.replace(/^https?:\/\//, '')}</span></a>
             ))}
           </div>
         </>

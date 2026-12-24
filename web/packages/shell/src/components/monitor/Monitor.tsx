@@ -37,7 +37,7 @@ export default function Monitor({ resource: asked, at }: { resource?: string; at
     <SidebarLayout className="sysmon" bodyClassName="mon-main"
       sidebar={<NavList className="mon-nav" label="System monitor" items={PAGES} value={page} onChange={(id) => setPage(id as Page)}
         footer={stats && <span title={`Up for ${dur(stats.system.uptime)}`}>{stats.system.hostname}</span>} />}>
-        {!stats ? (error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t read the system’s numbers">{error}</EmptyState> : <p className="k-weak mon-empty">Measuring…</p>)
+        {!stats ? (error ? <EmptyState icon={TriangleAlert} tone="critical" title="Couldn’t load the system statistics">{error}</EmptyState> : <p className="k-weak mon-empty">Measuring…</p>)
           : page === 'processes' ? <Processes stats={stats} installed={installed} onSession={(id) => { setSession(id); setPage('sessions'); }} />
           : page === 'performance' ? <Performance stats={stats} hist={hist} picked={resource} onPick={setResource} />
           : <Sessions stats={stats} hist={hist} installed={installed} picked={session} onPick={setSession} />}

@@ -30,7 +30,7 @@ export function ClockModule({ s, vertical, size, props }: ModuleProps) {
   return (
     <>
       <button className={cls('bar-btn', 'clock', vertical && 'vertical', anchor && 'open')} onClick={toggle}
-        title={now.toLocaleDateString([], { dateStyle: 'full' }) + (waiting ? ` · ${waiting} notification${waiting > 1 ? 's' : ''}` : '')}>
+        title={now.toLocaleDateString([], { dateStyle: 'full' }) + (waiting ? `\n${waiting} notification${waiting > 1 ? 's' : ''}` : '')}>
         {waiting > 0 && <span className="clock-dot" aria-label={`${waiting} notification${waiting > 1 ? 's' : ''}`} />}
         <span className="time">{time}</span>
         {date && (vertical || size >= 40 ? <small>{day}</small> : <span className="date">{day}</span>)}

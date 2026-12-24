@@ -110,20 +110,20 @@ pub fn picture(file: &str) -> Option<PathBuf> {
 pub fn save_picture(file: &str, data: &[u8]) -> Result<(), String> {
     let path = picture(file).ok_or("not a name for a picture")?;
     if !path.parent().is_some_and(Path::is_dir) {
-        return Err("there's no shader there".into());
+        return Err("this shader no longer exists".into());
     }
     std::fs::write(path, data).map_err(|e| e.to_string())
 }
 
 fn read_in(dir: &Path, file: &str) -> Result<String, String> {
     if !valid(file) {
-        return Err("not a shader's file".into());
+        return Err("this file isn’t part of a shader".into());
     }
     let path = dir.join(file);
     // (Opening a pipe could wait forever.)
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > MAX_CODE {
-        return Err("not a shader's file".into());
+        return Err("this file isn’t part of a shader".into());
     }
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
 }
@@ -205,7 +205,7 @@ fn add_in(dir: &Path, name: &str, code: &str, parts: &Parts, pictures: bool) -> 
             std::fs::File::create_new(dir.join(&file)).and_then(|mut f| f.write_all(code.as_bytes())).map(|()| file)
         } else {
             let main = [name.as_str(), "main", "shader main"].map(|n| format!("{n}.glsl")).into_iter().find(|f| !parts.contains_key(f));
-            let main = main.ok_or("two files of the same name")?;
+            let main = main.ok_or("two files have the same name")?;
             let own = dir.join(&name);
             std::fs::create_dir(&own).and_then(|()| write_parts(&own, parts)).and_then(|()| std::fs::write(own.join(&main), code)).map(|()| format!("{name}/{main}"))
         };
@@ -215,7 +215,7 @@ fn add_in(dir: &Path, name: &str, code: &str, parts: &Parts, pictures: bool) -> 
             Err(e) => return Err(e.to_string()),
         }
     }
-    Err("too many shaders of that name".into())
+    Err("too many shaders have this name".into())
 }
 
 /// Change one that's there, and the `parts` given.
@@ -224,7 +224,7 @@ pub fn save(file: &str, code: &str, parts: &Parts) -> Result<(), String> {
     read_in(&dir, file)?;
     check(code, parts)?;
     if parts.contains_key(file) {
-        return Err("two files of the same name".into());
+        return Err("two files have the same name".into());
     }
     write_parts(&dir, parts).and_then(|()| std::fs::write(dir.join(file), code)).map_err(|e| e.to_string())
 }
@@ -243,13 +243,13 @@ fn write_parts(dir: &Path, parts: &Parts) -> std::io::Result<()> {
 /// Before anything is written: the files' names and sizes.
 fn check(code: &str, parts: &Parts) -> Result<(), String> {
     if parts.len() > MAX_PARTS {
-        return Err(format!("a shader can have {MAX_PARTS} files at most"));
+        return Err(format!("a shader can have at most {MAX_PARTS} files"));
     }
     if let Some(file) = parts.keys().find(|f| !valid(f)) {
-        return Err(format!("{file}: not a name for a shader's file"));
+        return Err(format!("“{file}” isn’t a valid name for a shader file"));
     }
     if parts.values().map(String::as_str).chain([code]).any(|c| c.len() as u64 > MAX_CODE) {
-        return Err(format!("a shader's file can have {} KB at most", MAX_CODE >> 10));
+        return Err(format!("a shader file can be at most {} KB", MAX_CODE >> 10));
     }
     Ok(())
 }

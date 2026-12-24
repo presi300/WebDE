@@ -234,7 +234,7 @@ export default function Editor({ s, w }: { s: Session; w: Win }) {
       </div>
       {tool === 'crop' ? (
         <div className="shot-style">
-          <span className="k-weak">Drag over the part to keep.</span>
+          <span className="k-weak">Drag to select the area to keep.</span>
           <Button variant="primary" size="sm" disabled={!keep} onClick={crop}>Crop</Button>
         </div>
       ) : (
@@ -267,7 +267,7 @@ export default function Editor({ s, w }: { s: Session; w: Win }) {
   );
 }
 
-const report = (e: unknown) => toasts.show(`The screenshot wasn’t kept: ${e instanceof Error ? e.message : e}`, 6000, 'critical');
+const report = (e: unknown) => toasts.show(`Couldn’t save the screenshot: ${e instanceof Error ? e.message : e}`, 6000, 'critical');
 
 /** Where a text is typed: on the picture, looking as it will. Enter or a
  * press elsewhere keeps it, Escape doesn't. */

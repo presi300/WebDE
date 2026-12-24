@@ -77,7 +77,7 @@ export function NavBar({ s }: { s: Session }) {
         onClick={() => { sheet.set(false); s.setOverlay(s.overlay === 'home' && s.appWindows.length ? null : 'home'); }}>
         <Icon icon={Circle} size={20} />
       </button>
-      <button className={`m-nav-btn${s.overlay === 'switcher' ? ' on' : ''}`} title="Open apps"
+      <button className={`m-nav-btn${s.overlay === 'switcher' ? ' on' : ''}`} title="Open apps" aria-label="Open apps"
         onClick={() => { sheet.set(false); s.setOverlay(s.overlay === 'switcher' ? null : 'switcher'); }}>
         <Icon icon={Square} size={18} />
         {s.appWindows.length > 0 && <span className="m-count">{s.appWindows.length}</span>}

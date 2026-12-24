@@ -31,7 +31,7 @@ async function add(desktop: Desktop, page: Page, text = CODE) {
 
 async function added(desktop: Desktop, page: Page) {
   await add(desktop, page);
-  await expect(says(page)).toHaveText('It works.');
+  await expect(says(page)).toHaveText('The shader works.');
   await button(page, 'Add').click();
   await expect(dialog(page)).toBeHidden();
   await expect(desktop.settings.card('theme.wallpaper', VALUE)).toBeChecked();
@@ -45,8 +45,8 @@ test('one is pasted, tested and used, and there after a reload', async ({ deskto
   await expect(dialog(page).locator('.k-code-type').first()).toHaveText('void');
   await expect(dialog(page).locator('.k-code-comment')).toHaveText('// Getting red.');
   await expect(dialog(page).locator('.k-code-name').first()).toHaveText('iResolution');
-  await expect(says(page)).toHaveText('It works.');
-  await expect(dialog(page)).toContainText(/(Light|Fine|Heavy|Too slow): .* ms a frame/);
+  await expect(says(page)).toHaveText('The shader works.');
+  await expect(dialog(page)).toContainText(/(Light|Fine|Heavy|Too slow): .* ms per frame/);
   await button(page, 'Add').click();
 
   const card = desktop.settings.card('theme.wallpaper', VALUE);
@@ -73,7 +73,7 @@ test('what’s wrong with one is said, and on which line', async ({ desktop, pag
   await expect(says(page)).toContainText('iChannel0');
   await expect(button(page, 'Add')).toBeDisabled();
   await code(page).fill(CODE);
-  await expect(says(page)).toHaveText('It works.');
+  await expect(says(page)).toHaveText('The shader works.');
   await expect(button(page, 'Add')).toBeEnabled();
 });
 
@@ -81,10 +81,10 @@ test('one is changed, and stands still at the moment chosen', async ({ desktop, 
   await added(desktop, page);
   await desktop.settings.card('theme.wallpaper', VALUE).press('F2');
   await expect(code(page)).toHaveValue(CODE);
-  await expect(says(page)).toHaveText('It works.');
+  await expect(says(page)).toHaveText('The shader works.');
   await dialog(page).getByRole('textbox', { name: 'Name' }).fill('Red');
-  await dialog(page).getByRole('combobox', { name: 'Stands still' }).selectOption('at');
-  await dialog(page).getByRole('slider', { name: /stands still/ }).fill('8');
+  await dialog(page).getByRole('combobox', { name: 'Still picture' }).selectOption('at');
+  await dialog(page).getByRole('slider', { name: /still picture/ }).fill('8');
   await button(page, 'Save').click();
   await expect(dialog(page)).toBeHidden();
   await expect(desktop.settings.card('theme.wallpaper', VALUE)).toContainText('Red');
@@ -125,10 +125,10 @@ test('one that stopped the browser’s graphics isn’t drawn again, unless aske
   await desktop.reload();
   await desktop.openSettings('appearance');
   const speed = desktop.settings.setting('wallpaper.speed');
-  await expect(speed.getByRole('status')).toContainText('stopped this browser’s graphics');
+  await expect(speed.getByRole('status')).toContainText('crashed this browser’s graphics');
   await expect(desktop.wallpaper, 'a plain picture instead').not.toHaveCSS('background-image', 'none');
   await speed.getByRole('button', { name: 'Test again' }).click();
-  await expect(speed.getByRole('status')).toContainText('ms a frame', { timeout: 20_000 });
+  await expect(speed.getByRole('status')).toContainText('ms per frame', { timeout: 20_000 });
   await expect(desktop.wallpaper).toHaveCSS('background-image', 'none');
 });
 
@@ -149,7 +149,7 @@ async function openFiles(page: Page, click: () => Promise<void>, files: Record<s
 
 /** Add what's in the dialog, and use it. */
 async function use(desktop: Desktop, page: Page) {
-  await expect(says(page)).toHaveText('It works.', { timeout: 20_000 });
+  await expect(says(page)).toHaveText('The shader works.', { timeout: 20_000 });
   await button(page, 'Add').click();
   await expect(dialog(page)).toBeHidden();
   await expect(desktop.wallpaper).toHaveCSS('background-image', 'none', { timeout: 20_000 });
@@ -176,7 +176,7 @@ void main() {
 
   test('as on GLSL Sandbox, with fwidth; and in the newer language', async ({ desktop, page }) => {
     await add(desktop, page, '#extension GL_OES_standard_derivatives : enable\nuniform float time;\nuniform vec2 resolution;\nuniform sampler2D backbuffer;\nvoid main(void) {\n  gl_FragColor = vec4(fwidth(gl_FragCoord.x), step(1.0, time), 0.0, 1.0);\n}');
-    await expect(says(page)).toHaveText('It works.');
+    await expect(says(page)).toHaveText('The shader works.');
     await code(page).fill('#version 330 core\nout vec4 color;\nuniform float u_time;\nvoid main() { color = vec4(0.2, 0.4, min(u_time, 0.6), 1.0); }');
     await use(desktop, page);
     await about(page, [51, 102, 153]);
@@ -217,7 +217,7 @@ test.describe('in several files', () => {
     await button(page, 'lib/colours.glsl, line 3').click();
     expect(await code(page).evaluate((e: HTMLTextAreaElement) => e.value.slice(e.selectionStart, e.selectionEnd))).toContain('vec3 warm');
     await code(page).fill(COLOURS.replace('0.0', '1.0'));
-    await expect(says(page)).toHaveText('It works.');
+    await expect(says(page)).toHaveText('The shader works.');
     await button(page, 'Save').click();
     await about(page, [255, 128, 255]);
     await expect.poll(() => server.read('config/shell.json')).toContain('warm/warm.glsl');
@@ -229,7 +229,7 @@ test.describe('in several files', () => {
   test('a file that isn’t there is written here, or found in the folder', async ({ desktop, page, webde: server }) => {
     await add(desktop, page, MAIN);
     await expect(says(page)).toContainText('There’s no file “lib/colours.glsl”.');
-    await button(page, 'write it here').click();
+    await button(page, 'create it here').click();
     await code(page).fill('#include "shared/half.glsl"\nvec3 warm() { return vec3(HALF); }');
     await expect(says(page)).toContainText('There’s no file “shared/half.glsl”.');
     await button(page, 'Cancel').click();
@@ -283,9 +283,9 @@ test.describe('with inputs', () => {
   test('one that grows comes back to the moment chosen', async ({ desktop, page }) => {
     // Its own last frame and a little more, for ten seconds and on.
     await add(desktop, page, '#iChannel0 "self"\nvoid mainImage(out vec4 c, in vec2 p) {\n  c = vec4(texture(iChannel0, p / iResolution.xy).r + 1.0 / 300.0, 0.0, 0.0, 1.0);\n}');
-    await expect(says(page)).toHaveText('It works.', { timeout: 20_000 });
-    await dialog(page).getByRole('combobox', { name: 'Stands still' }).selectOption('at');
-    await dialog(page).getByRole('slider', { name: /stands still/ }).fill('5');
+    await expect(says(page)).toHaveText('The shader works.', { timeout: 20_000 });
+    await dialog(page).getByRole('combobox', { name: 'Still picture' }).selectOption('at');
+    await dialog(page).getByRole('slider', { name: /still picture/ }).fill('5');
     await use(desktop, page);
     await about(page, [128, 0, 0]);
     await desktop.settings.setting('wallpaper.animate').getByText('On', { exact: true }).click();

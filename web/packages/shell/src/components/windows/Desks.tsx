@@ -30,7 +30,7 @@ export function deskActions(s: Session, i: number): MenuItem[] {
     { label: `Show ${deskName(i)}`, icon: MonitorIcon, disabled: i === s.desks.current, action: () => s.switchDesk(i) },
     { label: 'Add a desktop', icon: Plus, action: () => s.addDesk() },
     { separator: true },
-    { label: `Remove ${deskName(i)}`, icon: Trash2, danger: true, disabled: s.desks.count <= 1, description: 'Its windows go to the desktop before it', action: () => s.removeDesk(i) },
+    { label: `Remove ${deskName(i)}`, icon: Trash2, danger: true, disabled: s.desks.count <= 1, description: 'Its windows move to the previous desktop', action: () => s.removeDesk(i) },
   ];
 }
 
@@ -47,7 +47,7 @@ export function DesksModule({ s, vertical }: ModuleProps) {
         const n = s.appWindows.filter((w) => w.desk === i).length;
         return (
           <button key={i} type="button" className={cls('bar-btn', 'desk-btn', i === current && 'active')} aria-pressed={i === current}
-            title={`${deskName(i)}${n ? ` · ${n} window${n > 1 ? 's' : ''}` : ''}`}
+            title={`${deskName(i)}${n ? `, ${n} window${n > 1 ? 's' : ''}` : ''}`}
             onClick={() => (i === current ? overview.toggle() : s.switchDesk(i))}
             onContextMenu={(e) => openMenu(e, deskActions(s, i))}>
             {i + 1}

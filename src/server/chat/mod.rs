@@ -409,17 +409,17 @@ impl Chat {
     fn ask(self: &Arc<Chat>, settings: Settings, id: Option<&str>, text: &str, works_in: Option<String>, session_name: Option<String>) -> Result<String, String> {
         let text = text.trim();
         if text.is_empty() || text.len() > MOST_TEXT {
-            return Err("That message is empty, or too long.".into());
+            return Err("The message is empty or too long.".into());
         }
         let mut st = self.state.lock().unwrap();
         let id = match id {
             Some(id) => {
                 let c = st.conversations.get(id).ok_or("That conversation was deleted.")?;
                 if c.now.busy {
-                    return Err("It’s still answering. Stop it first, or wait.".into());
+                    return Err("The previous message is still being answered. Wait until it’s done, or stop it.".into());
                 }
                 if c.over || c.command != settings.command {
-                    return Err("This conversation can only be read. Start a new one.".into());
+                    return Err("This conversation is read-only. Start a new one.".into());
                 }
                 id.to_string()
             }
@@ -499,9 +499,9 @@ impl Chat {
         }
         let failed = |e: Failed| match e {
             Failed::Ended => format!("{name} can’t be used. {}", agent.why_ended()),
-            Failed::TookTooLong => format!("{name} takes too long to begin."),
-            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in to it (Settings → Devices & sign-in → Chat with, or in a terminal on the server), then ask again."),
-            Failed::Said(s) => format!("{name} can’t begin: {s}"),
+            Failed::TookTooLong => format!("{name} took too long to start."),
+            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in under Devices & login in Settings, or in a terminal on the server, then try again."),
+            Failed::Said(s) => format!("{name} couldn’t start: {s}"),
         };
         let known = |chat: &Chat, session: &str| {
             let mut st = chat.state.lock().unwrap();
@@ -601,10 +601,10 @@ impl Chat {
         match end {
             Ok(end) => Ok(end["stopReason"].as_str().map(String::from)),
             Err(_) if self.stopped(id).is_some() => Ok(Some("cancelled".into())),
-            Err(Failed::Ended) => Err(format!("{name} ended in the middle of it. {}", agent.why_ended())),
-            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in to it (Settings → Devices & sign-in → Chat with, or in a terminal on the server), then ask again.")),
-            Err(Failed::TookTooLong) => Err(format!("{name} didn’t answer.")),
-            Err(Failed::Said(s)) => Err(format!("{name} couldn’t answer: {s}")),
+            Err(Failed::Ended) => Err(format!("{name} stopped before it finished. {}", agent.why_ended())),
+            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in under Devices & login in Settings, or in a terminal on the server, then try again.")),
+            Err(Failed::TookTooLong) => Err(format!("{name} didn’t respond.")),
+            Err(Failed::Said(s)) => Err(format!("{name} couldn’t reply: {s}")),
         }
     }
 

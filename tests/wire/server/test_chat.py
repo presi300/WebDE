@@ -169,7 +169,7 @@ def test_it_asks_before_it_runs_something(chat):
     _, question = chat.question(id)
     assert (question["what"], question["about"]) == ("execute", ["rm -r old"])
     assert chat.list[id]["busy"]
-    with pytest.raises(Failed, match="still answering"):
+    with pytest.raises(Failed, match="still being answered"):
         chat.ask("say hello", id)
     chat.answer(id, "reject_once")
     items = chat.done(id)
@@ -236,7 +236,7 @@ def test_the_users_session(chat, own_webde):
     # It's still the session that asks.
     asks = page.expect(lambda m: m["t"] == "assistant" and m.get("asks"), 20, "the question in the session")["asks"]
     page.send({"t": "assistant_may", "n": asks["n"], "allow": False})
-    assert "Not now" in texts(chat.done(id))[-1]
+    assert "didn’t allow" in texts(chat.done(id))[-1]
     # Not chosen: it doesn't know of it.
     chat.ask("tool list_windows " + json.dumps({"session": session.id}), id)
     chat.answer(id, "allow_once")
@@ -256,7 +256,7 @@ def test_what_goes_wrong_is_said(own_webde):
     assert "can’t use apps" in texts(items, "note")[0] and texts(items) == ["x"]
     # Another program's conversations can only be read.
     assert chat.list[id]["over"]
-    with pytest.raises(Failed, match="only be read"):
+    with pytest.raises(Failed, match="read-only"):
         chat.ask("say x", id)
     turn_on(own_webde, folder="/nowhere/at/all")
     assert "/nowhere/at/all" in texts(chat.turn("say x")[1], "note")[0]

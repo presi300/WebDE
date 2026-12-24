@@ -356,7 +356,7 @@ export abstract class Keyboard extends Pointer {
     if (picture && (!text || text === files[0].name)) {
       clearTimeout(this.pendingPaste.timer); // the key waits for the picture
       try {
-        if (!await this.sendImage(files[0])) toasts.show('The image is too big to paste. Copy it as a file instead.', 5000, 'warning');
+        if (!await this.sendImage(files[0])) toasts.show('This image is too large to paste. Copy it as a file instead.', 5000, 'warning');
         this.lastClip = null;
       } finally {
         this.flushPaste();
@@ -377,7 +377,7 @@ export abstract class Keyboard extends Pointer {
     this.pendingPaste = null;
     this.pressedKeys.delete(code);
     for (const c of queue) this.send({ t: 'key', code: c, pressed: false });
-    if (this.pasting) { toasts.show('The files pasted before are still being sent.'); return; }
+    if (this.pasting) { toasts.show('The previous files are still being sent. Try again in a moment.'); return; }
     this.pasting = true;
     const target = this.keyTarget;
     this.lastClip = null;
@@ -386,10 +386,10 @@ export abstract class Keyboard extends Pointer {
       await this.upload(PASTED_FILE, files);
       this.send({ t: 'paste_end' });
       if (this.keyTarget === target) again();
-      else toasts.show('The files are on the server. Paste them where you want them.', 5000);
+      else toasts.show('The files were uploaded. You can now paste them.', 5000);
     } catch (err) {
       reportError('file paste', err);
-      toasts.show(`Pasting the files failed: ${(err as Error)?.message || err}`, 6000, 'critical');
+      toasts.show(`Couldn’t paste the files: ${(err as Error)?.message || err}`, 6000, 'critical');
     } finally {
       this.pasting = false;
     }
@@ -437,10 +437,10 @@ export abstract class Keyboard extends Pointer {
     const browser = !!navigator.clipboard?.write;
     if (browser) writeClipboard(() => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), 'Image copied.');
     if (!await this.sendImage(await png)) {
-      if (!browser) toasts.show('The image is too big to copy. Save or download it instead.', 5000, 'warning');
+      if (!browser) toasts.show('This image is too large to copy. Save or download it instead.', 5000, 'warning');
       return;
     }
-    if (!browser) toasts.show('Image copied for apps here. This browser allows its own clipboard only over HTTPS.', 5000);
+    if (!browser) toasts.show('The image was copied for apps in this session only. This browser only allows clipboard access over HTTPS.', 5000);
   }
 
   /** Pull the browser clipboard into the host (for pastes the browser
@@ -458,14 +458,14 @@ export abstract class Keyboard extends Pointer {
       const { text, html, png } = await readClipboard();
       if (text && text !== this.lastClip) {
         this.sendText(text, html);
-        toasts.show('Clipboard synced.');
+        toasts.show('Clipboard sent to apps.');
       } else if (!text && png && ask) {
         // (Only when asked: there's no telling whether it was sent before.)
         this.lastClip = null;
-        toasts.show(await this.sendImage(png) ? 'Clipboard synced.' : 'The image is too big to send to apps.');
-      } else if (ask) toasts.show('The clipboard is already in sync.');
+        toasts.show(await this.sendImage(png) ? 'Clipboard sent to apps.' : 'This image is too large to send to apps.');
+      } else if (ask) toasts.show('Apps already have the current clipboard.');
     } catch {
-      if (ask) toasts.show('The browser didn\'t allow clipboard access.');
+      if (ask) toasts.show('The browser didn’t allow access to the clipboard.');
     }
   }
 

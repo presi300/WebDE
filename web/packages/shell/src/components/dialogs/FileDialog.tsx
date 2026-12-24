@@ -221,7 +221,7 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
       const folder = one?.dir ? full(one) : dir;
       if (d.mode === 'save_files') {
         const clash = (d.files || []).filter((f) => entries?.some((e) => e.name === f));
-        if (clash.length && folder === dir && !(await confirmDialog('Replace files?', `${clash.join(', ')} already exist${clash.length === 1 ? 's' : ''} in this folder.`, 'Replace', true))) return;
+        if (clash.length && folder === dir && !(await confirmDialog('Replace files?', `${clash.join(', ')} already exist${clash.length === 1 ? 's' : ''} in this folder. Replacing overwrites the contents.`, 'Replace', true))) return;
         finish((d.files || []).map((f) => join(folder, f)));
       } else finish([folder]);
       return;
@@ -232,7 +232,7 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
       if (n.includes('/')) { toasts.show('A name can’t contain “/”.'); return; }
       const existing = entries?.find((e) => e.name === n);
       if (existing?.dir) { go(join(dir, n)); return; }
-      if (existing && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name is already in this folder.', 'Replace', true))) return;
+      if (existing && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name already exists in this folder. Replacing it overwrites its contents.', 'Replace', true))) return;
       finish([join(dir, n)]);
       return;
     }
@@ -310,7 +310,7 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
       }
       finish(paths);
     } catch (e: any) {
-      toasts.show(`The upload failed: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t upload the files: ${e.message || e}`, 5000, 'critical');
       load(dir);
     } finally {
       setBusy(false);
@@ -322,8 +322,8 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
   const acceptLabel = (d.accept || (pickDir ? 'Select' : save ? 'Save' : 'Open')).replace(/_/g, '');
   const canAccept = pickDir || (save ? !!name.trim() : sel.length > 0);
   const empty = searching
-    ? (found ? `Nothing called “${query.trim()}” in ${here} or below` : null)
-    : (pickDir ? 'No folders here' : 'Nothing here');
+    ? (found ? `No results for “${query.trim()}” in ${here} or below` : null)
+    : (pickDir ? 'This folder contains no other folders' : 'This folder is empty');
 
   return (
     <div className="k-dialog file-dialog" data-overlay role="dialog" aria-modal={!onDrag || undefined} aria-label={title} tabIndex={-1} onKeyDown={(e) => {
@@ -379,10 +379,10 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
               </button>
             );
           })}
-          {searching && found && !found.complete && <div className="fd-more k-weak">Showing the nearest matches. Type more to narrow it down.</div>}
+          {searching && found && !found.complete && <div className="fd-more k-weak">Only the closest matches are shown. Type more to narrow the results.</div>}
         </div>
       </SidebarLayout>
-      {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">Saves {d.files.join(', ')} in the folder chosen.</p>}
+      {d.mode === 'save_files' && d.files && <p className="k-weak fd-note">{d.files.join(', ')} will be saved in the folder you choose.</p>}
       {save && !pickDir && (
         <label className="fd-row fd-name-row"><span>Name</span>
           <TextField ref={nameRef} data-autofocus value={name} onChange={setName} aria-label="File name" />
@@ -407,7 +407,7 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
       <footer className="k-dialog-actions fd-actions">
         {!save && !pickDir && <>
           <input ref={upload} type="file" hidden multiple={d.multiple} onChange={(e) => { if (e.target.files?.length) uploadFiles(e.target.files); }} />
-          <Button variant="plain" icon={Upload} disabled={busy} title={`Copies files from this device into ${dir} and opens them`} onClick={() => upload.current?.click()}>
+          <Button variant="plain" icon={Upload} disabled={busy} title={`Uploads files from this device to ${dir} and opens them`} onClick={() => upload.current?.click()}>
             {busy ? 'Uploading…' : 'From this device…'}
           </Button>
         </>}

@@ -61,7 +61,7 @@ test('Settings lists them under the app, and changes them', async ({ desktop }) 
   await expect(foot.locator('.k-group-title')).toHaveText('Foot');
   await expect(foot.locator('.sc-title'), 'with the keys sent to it').toHaveText(['Keys to Foot', 'Push to talk', 'Mute the microphone']);
   await expect(shortcuts.row('Push to talk')).toContainText('Foot asked for this');
-  await shortcuts.root.locator('.sc-filters').getByRole('button', { name: 'Apps’ own' }).click();
+  await shortcuts.root.locator('.sc-filters').getByRole('button', { name: 'From apps' }).click();
   expect((await shortcuts.list()).map(({ keys, title }) => [keys, title])).toEqual([['Ctrl Alt T', 'Push to talk'], ['None', 'Mute the microphone']]);
 
   await shortcuts.edit('Push to talk');

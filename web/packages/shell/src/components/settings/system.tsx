@@ -1,4 +1,4 @@
-// Settings → Sessions, Devices & sign-in, System and About.
+// Settings → Sessions, Devices & login, System and About.
 
 import { useEffect, useState } from 'react';
 import { MonitorDown, RotateCcw } from 'lucide-react';
@@ -26,8 +26,8 @@ function AuthStatus() {
   useEffect(() => auth.start(), []);
   return (
     <Panel className={`auth-status${auth.registered ? '' : ' warn'}`}>
-      <b>{auth.registered ? 'Apps ask for passwords here' : 'Apps’ password prompts don’t come here'}</b>
-      <p className="k-weak">{auth.status || 'checking…'}</p>
+      <b>{auth.registered ? 'Password prompts appear in WebDE' : 'Password prompts don’t appear in WebDE'}</b>
+      <p className="k-weak">{auth.status || 'Checking…'}</p>
     </Panel>
   );
 }
@@ -35,7 +35,7 @@ function AuthStatus() {
 function Restart() {
   const [busy, setBusy] = useState(false);
   const restart = async () => {
-    if (!(await confirmDialog('Restart WebDE?', 'The server restarts (with the build on disk, if WebDE was updated) and this page reloads. Sessions and their apps keep running.', 'Restart'))) return;
+    if (!(await confirmDialog('Restart WebDE?', 'The WebDE server restarts and this page reloads. If WebDE was updated, the new version starts. Sessions and their apps keep running.', 'Restart'))) return;
     setBusy(true);
     try { await fetch('/api/restart', { method: 'POST', headers: { 'X-WebDE': '1' } }); } catch { /* it's going down */ }
     // Back when it answers again.
@@ -46,7 +46,7 @@ function Restart() {
         await api.sessions();
         break;
       } catch {
-        if (Date.now() - t0 > 30000) { setBusy(false); toasts.show('WebDE didn’t come back; check the server', 8000, 'critical'); return; }
+        if (Date.now() - t0 > 30000) { setBusy(false); toasts.show('WebDE didn’t restart in time. Check the server.', 8000, 'critical'); return; }
         await new Promise((r) => setTimeout(r, 700));
       }
     }
@@ -78,7 +78,7 @@ function ConfigFiles() {
     <p className="k-weak">
       Your changes are saved to <code>{s.info.path}</code>
       {s.info.defaults_file && <>, on top of the system defaults in <code>{s.info.defaults_file}</code></>}.
-      Settings the system or a launch option sets are marked, and can’t be changed here.
+      Settings that come from the system configuration or a launch option are marked and can’t be changed here.
     </p>
   );
 }
@@ -92,12 +92,12 @@ function LogLinks() {
   const when = (t: number) => new Date(t * 1000).toLocaleString();
   return (
     <div className="set-prose">
-      <p className="k-weak">Each opens as text in a new tab. {logs && <>They’re kept in <code>{logs.dir}</code>.</>}</p>
+      <p className="k-weak">Logs open as text in a new tab. {logs && <>They’re stored in <code>{logs.dir}</code>.</>}</p>
       <ul>
-        <li>{link('logs/server.log', 'WebDE’s log')}</li>
-        {s && has(`session-${s.id}.log`) && <li>{link(`logs/session-${s.id}.log`, `“${s.name}” session log`)}</li>}
+        <li>{link('logs/server.log', 'WebDE log')}</li>
+        {s && has(`session-${s.id}.log`) && <li>{link(`logs/session-${s.id}.log`, `Log of “${s.name}”`)}</li>}
         {s && has(`session-${s.id}.apps.log`) && <li>{link(`logs/session-${s.id}.apps.log`, `Output of apps in “${s.name}”`)}</li>}
-        <li>{link('report', 'Bug report')}: system details, settings, sessions, recent logs and crash reports in one text, to attach to an issue (check it before sharing)</li>
+        <li>{link('report', 'Bug report')}. Combines system details, settings, sessions, recent logs and crash reports so you can attach them to an issue. Check the contents before you share it.</li>
       </ul>
       {!!logs?.crashes.length && (
         <>
@@ -123,11 +123,11 @@ function AboutWebDE() {
   return (
     <div className="set-about">
       <h2>WebDE {info?.version}</h2>
-      <p>A Wayland desktop whose window manager runs in the browser.</p>
+      <p>A Wayland desktop that runs in your browser.</p>
       <dl>
         {info?.build && <><dt>Build</dt><dd>{describeBuild(info.build)}</dd></>}
         <dt>Licence</dt><dd>GNU AGPL, version 3 or later</dd>
-        <dt>Libraries</dt><dd><a href="/api/licences" target="_blank" rel="noreferrer">Those built in, and their licences</a></dd>
+        <dt>Libraries</dt><dd><a href="/api/licences" target="_blank" rel="noreferrer">Included libraries and their licences</a></dd>
         <dt>Source code</dt><dd><a href={SOURCE} target="_blank" rel="noreferrer">{SOURCE.replace('https://', '')}</a></dd>
         {s && <><dt>Session</dt><dd>{s.name}: <code>WAYLAND_DISPLAY={s.socketName}</code></dd></>}
         {info && <><dt>Config file</dt><dd><code>{info.path}</code></dd></>}
@@ -144,14 +144,14 @@ const isSafari = /^((?!chrom|android|crios|fxios|edg).)*safari/i.test(navigator.
  * else how it's done in this browser. */
 function InstallApp() {
   useEmitter(installed);
-  if (installed.here) return <span className="k-weak">Open as an app now</span>;
+  if (installed.here) return <span className="k-weak">WebDE is running as an app</span>;
   if (installed.canInstall) return <Button icon={MonitorDown} onClick={() => void installed.install()}>Install…</Button>;
   return (
     <span className="k-weak set-hint">
-      {isIos ? 'Tap Share, then Add to Home Screen. It asks you to log in once more.'
-        : isSafari ? 'In Safari’s File menu, choose Add to Dock.'
-          : !window.isSecureContext ? 'Browsers only install pages opened over HTTPS.'
-            : 'Use Install in the browser’s menu. Chrome and Edge have it once the certificate is trusted (Remote access sets that up); Firefox doesn’t.'}
+      {isIos ? 'Tap Share, and then Add to Home Screen. You need to log in once more in the app.'
+        : isSafari ? 'In Safari, choose File, and then Add to Dock.'
+          : !window.isSecureContext ? 'This requires a page that’s opened over HTTPS.'
+            : 'Choose Install in the browser’s menu. Chrome and Edge offer this if WebDE has a trusted certificate, which you can set up under Remote access. Firefox doesn’t support it.'}
     </span>
   );
 }
@@ -159,136 +159,136 @@ function InstallApp() {
 function Tips() {
   return (
     <ul className="set-prose">
-      <li><Kbd keys={['Alt']} /> + drag moves any window.</li>
-      <li>Paste with <Kbd keys={['Ctrl', 'V']} /> sends the browser clipboard to the app.</li>
-      <li>Drop files from your computer onto an app window to upload them.</li>
-      <li>Right-click bars, the desktop, icons and window title bars for more options.</li>
-      <li>Browsers keep some shortcuts (Ctrl+W, Ctrl+T); in full screen (F11) Chromium hands more of them to apps.</li>
+      <li>Hold <Kbd keys={['Alt']} /> and drag anywhere in a window to move it.</li>
+      <li>Press <Kbd keys={['Ctrl', 'V']} /> to paste from this device’s clipboard into an app.</li>
+      <li>Drop files from this device onto a window to upload them.</li>
+      <li>Right-click bars, icons, title bars or the desktop for more options.</li>
+      <li>Browsers reserve some shortcuts, such as Ctrl+W and Ctrl+T. In full screen (F11), Chromium-based browsers pass more of them to apps.</li>
     </ul>
   );
 }
 
 function ResetShell() {
   return <Button variant="danger" icon={RotateCcw} onClick={async () => {
-    if (await confirmDialog('Reset the shell?', 'Bars, widgets, desktop icons, pinned apps and appearance go back to the defaults.', 'Reset', true)) shell.reset();
+    if (await confirmDialog('Reset the desktop?', 'Bars, widgets, desktop icons, pinned apps and appearance return to the defaults.', 'Reset', true)) shell.reset();
   }}>Reset</Button>;
 }
 
-const ACCOUNT = 'Logging in';
+const ACCOUNT = 'Login';
 
 export const system: SettingDef[] = [
   // ---------------------------------------------------------- sessions
   {
     id: 'sessions', section: 'sessions', group: 'Sessions', scope: 'none', layout: 'stacked', label: 'Your sessions',
-    description: 'Each session is a desktop with its own apps, running on the server. A tab can show several. Opening one that another tab shows moves it here; closing a tab leaves its sessions running.',
+    description: 'A session is a desktop with its own apps that runs on the server. Sessions keep running when you close the tab. If you open a session that’s shown in another tab, it moves to this one.',
     words: 'desktops workspaces switch new end close reconnect', Control: Sessions,
   },
   {
     id: 'session.restore', section: 'sessions', group: 'Sessions', label: 'Restore sessions',
-    description: 'Start a session that crashed or was shut down again, with its apps and windows.',
+    description: 'Whether to reopen the apps and windows of a session that crashed or was shut down.',
     words: 'crash recover recovery reopen resume reboot shutdown',
     ...serverSelect('session.restore', [['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']], 'ask'),
   },
   // ---------------------------------------------------------- devices & sign-in
   {
-    id: 'devices', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Logged-in browsers',
-    description: 'Logging one out closes its sessions there. They keep running.',
+    id: 'devices', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Logged-in devices',
+    description: 'When you log out a device, its sessions close there but keep running on the server.',
     words: 'devices log out logout rename lock sign out phones laptops', Control: DeviceList,
   },
   {
     id: 'devices.add', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Add a device',
-    description: 'Makes a link, its QR code and a code to type, which log one device in. It works once, within 10 minutes.',
+    description: 'Creates a link, a QR code and a pairing code. Use one of them to log in one device within 10 minutes.',
     words: 'pair login link qr code pairing code type phone new', Control: AddDevicePanel,
   },
   {
-    id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'On the server',
-    description: 'In a terminal, “webde --login-link” prints a link for a browser on the server. It doesn’t work from other devices or through a proxy.',
+    id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'Log in on the server',
+    description: 'To log in a browser on the server itself, run “webde --login-link” in a terminal and open the link it prints. The link doesn’t work on other devices or through a proxy.',
     words: 'terminal command login link', Control: () => null,
   },
   {
     id: 'password', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'WebDE password',
-    description: 'Unlocks paired devices that locked: after going unused, the kiosk at start or when idle, or after a password change. New devices still need a link.',
+    description: 'Unlocks paired devices that are locked. Devices lock when they haven’t been used for a while and when the password changes. The kiosk also locks when it starts. New devices still need a link.',
     words: 'change set unlock lock screen', Control: PasswordPanel,
   },
   {
     id: 'login-services', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'Login services',
-    description: 'A login service (WebDE-auth) signs people in with passkeys or passwords, then sends them here.',
+    description: 'Lets people log in with passkeys or passwords through a login service (WebDE-auth).',
     words: 'webde-auth passkeys pair unpair sso', Control: LoginServicesPanel,
   },
   {
-    id: 'auth.prompts', section: 'devices', group: ACCOUNT, scope: 'none', layout: 'stacked', label: 'App password prompts',
-    description: 'When an app needs an administrator’s password, WebDE asks for it here.', words: 'polkit sudo admin authentication agent root',
+    id: 'auth.prompts', section: 'devices', group: ACCOUNT, scope: 'none', layout: 'stacked', label: 'Administrator password prompts',
+    description: 'When an app needs an administrator’s password, WebDE can ask for it in this session.', words: 'polkit sudo admin authentication agent root',
     Control: AuthStatus,
   },
   {
-    id: 'lock_after_days', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock unused devices after (days)',
-    description: 'For devices paired from now on. Each device can be changed above.', words: 'lock timeout',
+    id: 'lock_after_days', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock new devices after (days unused)',
+    description: 'Applies to devices that you add from now on. You can change each device under Logged-in devices.', words: 'lock timeout',
     ...serverNumber('lock_after_days', 1, 3650, 14),
   },
   {
-    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock the kiosk after (minutes idle)',
+    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock the kiosk after (minutes unused)',
     words: 'kiosk lock timeout idle', when: (e) => e.kiosk, ...serverNumber('kiosk_lock_minutes', 1, 1440, 10),
   },
   {
     id: 'device_links', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login links for other devices',
-    description: 'When off, other devices log in only through a login service. Links made on the server still work.', words: 'pair qr',
+    description: 'Lets you add devices with a link or a code. When this is off, other devices can only log in through a login service. Links created on the server still work.', words: 'pair qr',
     ...serverToggle('device_links'),
   },
   {
-    id: 'ticket_hours', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login service sign-ins last (hours)',
+    id: 'ticket_hours', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login service session length (hours)',
     words: 'webde-auth session expiry', ...serverNumber('ticket_hours', 1, 24 * 365, 12),
   },
   // ---------------------------------------------------------- system
   {
     id: 'app.install', section: 'system', group: 'This device', scope: 'none', label: 'Install WebDE as an app',
-    description: 'Its own window, without the address bar and tabs, and an icon next to your other apps.',
+    description: 'Opens WebDE in its own window, without the address bar and tabs, and adds an icon next to your other apps.',
     words: 'pwa standalone window home screen dock desktop shortcut', when: () => !kiosk, Control: InstallApp,
   },
   {
     id: 'restart', section: 'system', group: 'Server', scope: 'none', label: 'Restart WebDE',
-    description: 'Runs the version on disk, if WebDE was updated. Sessions and their apps keep running.', words: 'reload update server', Control: Restart,
+    description: 'Also starts the new version if WebDE was updated. Sessions and their apps keep running.', words: 'reload update server', Control: Restart,
   },
   {
-    id: 'listen', section: 'system', group: 'Server', label: 'Listen address', description: 'Takes effect after restarting WebDE.',
+    id: 'listen', section: 'system', group: 'Server', label: 'Listen address', description: 'The address and port that WebDE uses. Takes effect after you restart WebDE.',
     words: 'port address network bind ip host lan', ...serverText('listen'),
   },
   {
     id: 'tls', section: 'system', group: 'Server', label: 'HTTPS',
-    description: 'Other devices need it for video, sound, the microphone and the clipboard. Without your own certificate a self-signed one is used, and the browser warns once. Takes effect after restarting WebDE.',
+    description: 'Encrypts connections. Other devices require HTTPS for video, sound, the microphone and the clipboard. Takes effect after you restart WebDE.',
     words: 'tls ssl secure encryption', ...serverToggle('tls'),
   },
   {
     id: 'tls_cert', section: 'system', group: 'Server', scope: 'server', keys: ['tls_cert', 'tls_key'], label: 'Certificate',
-    description: 'PEM files. Leave empty for a self-signed one.', words: 'tls ssl https pem key', Control: Certificate,
+    description: 'The certificate and key as PEM files. If empty, WebDE uses a self-signed certificate and browsers show a warning the first time.', words: 'tls ssl https pem key', Control: Certificate,
   },
   {
-    id: 'log_level', section: 'system', group: 'Problems', label: 'Log level',
-    description: 'How much WebDE writes to its logs (About → Logs). Use Debug when tracking down a problem. New sessions use it at once, WebDE after a restart.',
+    id: 'log_level', section: 'system', group: 'Troubleshooting', label: 'Log level',
+    description: 'How much detail WebDE writes to its logs. Choose Debug to investigate a problem. Applies to new sessions immediately, and to the server after you restart WebDE.',
     words: 'logging debug verbose trace',
     ...serverSelect('log_level', [['error', 'Errors only'], ['warn', 'Warnings'], ['info', 'Normal'], ['debug', 'Debug'], ['trace', 'Everything (very large)']], 'info'),
   },
   {
-    id: 'session.check_damage', section: 'system', group: 'Problems', advanced: true, label: 'Verify window updates',
-    description: 'Compares each partial update of a window with a full copy and logs differences. Slow; for finding drawing bugs.',
+    id: 'session.check_damage', section: 'system', group: 'Troubleshooting', advanced: true, label: 'Verify window updates',
+    description: 'Compares each window update with a full copy and logs any differences. Helps to find drawing problems, but is slow.',
     words: 'damage debug drawing glitches', ...serverToggle('session.check_damage'),
   },
   {
-    id: 'config.files', section: 'system', group: 'Saved settings', scope: 'none', layout: 'stacked', label: 'Where settings are saved',
+    id: 'config.files', section: 'system', group: 'Saved settings', scope: 'none', layout: 'stacked', label: 'Settings files',
     words: 'config.toml file path', Control: ConfigFiles,
   },
   {
     id: 'config.reset', section: 'system', group: 'Saved settings', scope: 'none', label: 'Reset system settings',
-    description: 'Sets everything in config.toml back to the default. Save to keep it.', words: 'defaults factory', Control: ResetAll,
+    description: 'Resets every setting that’s saved on the server to its default. Choose Save afterwards to apply the change.', words: 'defaults factory', Control: ResetAll,
   },
   // ---------------------------------------------------------- about
   { id: 'about', section: 'about', scope: 'none', layout: 'bare', label: 'About WebDE', words: 'version info', Control: AboutWebDE },
   {
-    id: 'logs', section: 'about', group: 'Problems', scope: 'none', layout: 'stacked', label: 'Logs and bug reports',
+    id: 'logs', section: 'about', group: 'Troubleshooting', scope: 'none', layout: 'stacked', label: 'Logs and bug reports',
     words: 'bug report crash reports debug issue', Control: LogLinks,
   },
   { id: 'tips', section: 'about', group: 'Tips', scope: 'none', layout: 'bare', label: 'Tips', words: 'help shortcuts alt drag paste', Control: Tips },
   {
-    id: 'shell.reset', section: 'about', group: 'Reset', scope: 'shell', label: 'Reset the shell',
-    description: 'Bars, widgets, desktop icons, pinned apps and appearance go back to the defaults.', words: 'factory defaults layout', Control: ResetShell,
+    id: 'shell.reset', section: 'about', group: 'Reset', scope: 'shell', label: 'Reset the desktop',
+    description: 'Returns bars, widgets, desktop icons, pinned apps and appearance to the defaults.', words: 'factory defaults layout', Control: ResetShell,
   },
 ];

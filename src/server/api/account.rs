@@ -53,7 +53,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let new = args["new"].as_str().unwrap_or("");
             match ctx.status.source {
                 Source::Config => {
-                    return json_response(stream, "409 Conflict", &json!({"error": "The password is set in the config (password_file, password_hash or WEBDE_PASSWORD): change it there."}));
+                    return json_response(stream, "409 Conflict", &json!({"error": "The password is set by the system (password_file, password_hash or WEBDE_PASSWORD) and can only be changed there."}));
                 }
                 Source::Stored => {
                     if ctx.state != State::Ok {
@@ -94,10 +94,10 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // A one-time link for another device.
         ("POST", ["devices"]) => {
             if !ctx.config.device_links {
-                return json_response(stream, "403 Forbidden", &json!({"error": "login links for other devices are turned off (device_links)"}));
+                return json_response(stream, "403 Forbidden", &json!({"error": "Login links for other devices are turned off."}));
             }
             if ctx.status.source == Source::None {
-                return json_response(stream, "403 Forbidden", &json!({"error": "Set a WebDE password first (Settings → Devices & sign-in → WebDE password)."}));
+                return json_response(stream, "403 Forbidden", &json!({"error": "Set a WebDE password first, under Devices & login in Settings."}));
             }
             let args: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let name = args["name"].as_str().unwrap_or("");
@@ -123,19 +123,19 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 return if server.access.set_lock_after(id, secs) {
                     json_response(stream, "200 OK", &json!({"ok": true}))
                 } else {
-                    json_response(stream, "404 Not Found", &json!({"error": "no such device"}))
+                    json_response(stream, "404 Not Found", &json!({"error": "This device is no longer logged in."}))
                 };
             }
             match args["name"].as_str() {
                 Some(name) if server.access.rename(id, name) => json_response(stream, "200 OK", &json!({"ok": true})),
-                Some(_) => json_response(stream, "404 Not Found", &json!({"error": "no such device"})),
+                Some(_) => json_response(stream, "404 Not Found", &json!({"error": "This device is no longer logged in."})),
                 None => bad(stream, "expected a name".into()),
             }
         }
         // Log a device out (this one too), closing what it has open.
         ("DELETE", ["devices", id]) => {
             if !server.access.remove(id) {
-                return json_response(stream, "404 Not Found", &json!({"error": "no such device"}));
+                return json_response(stream, "404 Not Found", &json!({"error": "This device is no longer logged in."}));
             }
             drop_device(server, id);
             if *id == device.id {
@@ -153,7 +153,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // logged in are logged out.
         ("DELETE", ["login-services", id]) => {
             if !server.trust.unpair(id) {
-                return json_response(stream, "404 Not Found", &json!({"error": "no such login service"}));
+                return json_response(stream, "404 Not Found", &json!({"error": "This login service is no longer paired."}));
             }
             let gone = server.access.remove_from_service(id, None);
             for d in &gone {

@@ -61,7 +61,7 @@ code shows a better one, but keep each component's job and its rules.
 | List, ListItem | menus, launcher, devices, running apps |
 | ListGroup | shortcuts; launcher, processes, running apps |
 | SliderRow | sound menu, sound settings, quick settings |
-| Stats | status menu, streaming "Right now", performance |
+| Stats | status menu, streaming "Performance", performance |
 | Notice | what slows the session down: status menu, quick settings, streaming |
 | Progress | installing the chat's programs |
 | EmptyState | lists with nothing in them |
@@ -477,7 +477,7 @@ button shows on hover or focus (always on touch screens).
 In `kit/shell.tsx`. A bar along the bottom of a view while
 something is pending: `{ message: ReactNode; actions: ReactNode; tone?: 'accent' |
 'warning'; label?: string }`, with a line of its tone along its top. It's the Save bar
-for system settings ("1 system setting changed. It applies after Save." with Undo and
+for system settings ("1 setting changed. Save to apply the changes to new sessions." with Discard and
 Save), and actions on a selection. It's a `status` region, and it never covers the last row
 (the view adds room under its content).
 

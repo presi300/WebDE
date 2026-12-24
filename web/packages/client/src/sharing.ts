@@ -187,7 +187,7 @@ class Sharing extends Emitter {
     }
     if (!parts.microphone) return true;
     try {
-      if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('it needs a secure page (HTTPS)');
+      if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('it’s only available over HTTPS');
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       s.getTracks().forEach((t) => t.stop());
       return true;
@@ -224,7 +224,7 @@ class Sharing extends Emitter {
       else if (m.t === 'unused') { this.unused(); this.changed(); }
       else if (m.t === 'replaced') {
         // Not `bye`: the other tab goes on with the same session.
-        toasts.show('Another tab of this browser shares the device now.', 8000);
+        toasts.show('This device is now shared from another tab of this browser.', 8000);
         this.server = null;
         this.drop(ws);
         this.stop();

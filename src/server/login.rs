@@ -17,10 +17,10 @@ pub(super) fn try_password(server: &Server, device: &crate::login::access::Devic
     // at the same moment would otherwise all get a try.
     let _one = server.trying_password.lock().unwrap();
     let Some(d) = server.access.get(&device.id) else {
-        return Err(("403 Forbidden", json!({"error": "This device was logged out. It needs a new login link.", "unpaired": true}), true));
+        return Err(("403 Forbidden", json!({"error": "This device was logged out. Log in again with a new login link.", "unpaired": true}), true));
     };
     if kiosk && t < d.retry_at() {
-        return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords. Wait a moment.", "retry_at": d.retry_at()}), false));
+        return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords. Wait a moment before you try again.", "retry_at": d.retry_at()}), false));
     }
     if !kiosk {
         let mut recent = server.unlock_failures.lock().unwrap();
@@ -28,7 +28,7 @@ pub(super) fn try_password(server: &Server, device: &crate::login::access::Devic
             recent.pop_front();
         }
         if recent.len() >= 20 {
-            return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords on this WebDE. Try again in a few minutes."}), false));
+            return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords were entered. Try again in a few minutes."}), false));
         }
     }
     if server.password.verify(config, password) {
@@ -130,10 +130,10 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
     let post = req.method == "POST";
     let query: String = if post {
         if !req.header("origin").is_some_and(|o| web::origin_ok(Some(o), req.header("host"))) {
-            return page(stream, "403 Forbidden", "<h2>Can't do that</h2><p>The request didn't come from this page.</p>");
+            return page(stream, "403 Forbidden", "<h2>Couldn’t log in</h2><p>The request didn’t come from this page.</p>");
         }
         let Some(body) = read_open_body(stream, req) else {
-            return page(stream, "413 Payload Too Large", "<h2>Can't do that</h2><p>The request was too large or too slow.</p>");
+            return page(stream, "413 Payload Too Large", "<h2>Couldn’t log in</h2><p>The request was too large or took too long.</p>");
         };
         String::from_utf8_lossy(&body).into_owned()
     } else {
@@ -142,7 +142,7 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
     let param = |name: &str| param(&query, name);
     let to = param("to").unwrap_or_default().trim_end_matches('/').to_string();
     if !handoff_allowed(server, &to) {
-        return page(stream, "400 Bad Request", "<h2>Can't log in there</h2><p>That isn't an address of this WebDE.</p>");
+        return page(stream, "400 Bad Request", "<h2>Couldn’t log in there</h2><p>The address doesn’t belong to this server.</p>");
     }
     let (config, _, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);
@@ -152,19 +152,19 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
         if !post && param("r").is_none() {
             return page(stream, "200 OK", "<p>One moment…</p><script>location.replace(location.href + '&r=1')</script>");
         }
-        return page(stream, "403 Forbidden", "<h2>Not logged in here either</h2><p>This browser isn't logged in at this address. Log in with a link from a device that is (Settings → Devices & sign-in → Add a device).</p>");
+        return page(stream, "403 Forbidden", "<h2>Not logged in</h2><p>This browser isn’t logged in at this address either. On a device that is logged in, open Settings, go to Devices &amp; login and select Add a device. Then open the link in this browser.</p>");
     };
     if state != State::Ok {
-        return page(stream, "403 Forbidden", "<h2>Unlock first</h2><p>This browser is locked here. <a href=\"/\">Open WebDE</a>, unlock it, then try again.</p>");
+        return page(stream, "403 Forbidden", "<h2>This browser is locked</h2><p><a href=\"/\">Open WebDE</a> and enter the password, then try again.</p>");
     }
     if device.kind == Kind::Ticket {
-        return page(stream, "403 Forbidden", "<h2>Use the login service</h2><p>This browser logged in through a login service: log in there at the other address too.</p>");
+        return page(stream, "403 Forbidden", "<h2>Use the login service</h2><p>This browser is logged in through a login service. Use the same service to log in at the other address.</p>");
     }
     let host = origin_host(&to).unwrap_or("");
     if !post {
         let body = format!(
-            "<h2>Log in at {h}?</h2><p>This browser is logged in here as <b>{n}</b>. Log it in at <b>{t}</b> too?</p>\
-             <form method=post action=/handoff><input type=hidden name=to value=\"{t}\"><button style=\"font:inherit;padding:6px 14px\">Log in there</button></form>",
+            "<h2>Log in at {h}?</h2><p>This browser is logged in here as <b>{n}</b>. Do you want to log it in at <b>{t}</b> too?</p>\
+             <form method=post action=/handoff><input type=hidden name=to value=\"{t}\"><button style=\"font:inherit;padding:6px 14px\">Log in</button></form>",
             h = esc(host),
             n = esc(&device.name),
             t = esc(&to)
@@ -173,7 +173,7 @@ pub(super) fn handoff(server: &Server, stream: &mut Conn, req: &Req, local: bool
     }
     let kind = if matches!(device.kind, Kind::Local | Kind::Kiosk) && is_loopback_host(Some(host)) { Kind::Local } else { Kind::Device };
     if kind == Kind::Device && !config.device_links && !is_loopback_host(Some(host)) {
-        return page(stream, "403 Forbidden", "<h2>Turned off</h2><p>Login links for other devices are turned off here (device_links).</p>");
+        return page(stream, "403 Forbidden", "<h2>Login links are turned off</h2><p>Login links for other devices are turned off on this server.</p>");
     }
     let token = crate::login::access::new_link_with(&server.dir, &device.name, kind, device.lock_after)?;
     tracing::info!("{} handed off to {to}", device.name);
@@ -244,7 +244,7 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
             }
             Err(e) => {
                 tracing::warn!("a login ticket was refused: {e}");
-                login_failed(stream, &format!("The login service's ticket was refused: {e}. Try logging in again."))
+                login_failed(stream, &format!("WebDE didn’t accept the login service’s ticket: {e}. Try to log in again."))
             }
         };
     }
@@ -271,9 +271,9 @@ pub(super) fn login_failed(stream: &mut Conn, msg: &str) -> Result<(), Box<dyn s
     let msg = msg.replace('&', "&amp;").replace('<', "&lt;");
     let page = format!(
         "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
-         <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Can't log in</h2><p>{msg}</p>\
-         <p>On a device that's logged in, use Settings → Devices & sign-in → Add a device, then open its link \
-         or type its code here. Or, on the machine WebDE runs on, run <code>webde --login-link</code>.</p>\
+         <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Couldn’t log in</h2><p>{msg}</p>\
+         <p>On a device that is logged in, open Settings, go to Devices &amp; login and select Add a device. Then open the link \
+         in this browser, or enter the code on the login page. You can also run <code>webde --login-link</code> on the server.</p>\
          <p><a href=\"/\">Back to the login page</a></p>"
     );
     respond(stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[])

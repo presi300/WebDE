@@ -17,7 +17,7 @@ Polkit sends prompts to the agent of the asking app's **login session**, one age
 Started from a terminal on your desktop, or as a systemd user service, WebDE and its apps are in no
 login session of their own, so polkit counts them as part of your graphical session, whose desktop
 (GNOME, KDE, a niri/Hyprland shell…) usually has an agent already: the prompts then appear on that
-desktop, not in WebDE (Settings → Devices & sign-in says so). To get them in WebDE, run it in a
+desktop, not in WebDE (Settings → Devices & login says so). To get them in WebDE, run it in a
 login session of its own: [`contrib/webde@.service`](../../contrib/webde@.service) is a system
 service that does that (`PAMName=login`):
 

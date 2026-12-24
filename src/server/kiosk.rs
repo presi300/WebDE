@@ -155,7 +155,7 @@ pub fn write(k: &Kiosk) {
 /// Write the snippet and have the kiosk's sway reload its config.
 pub fn apply(k: &Kiosk) -> Result<(), String> {
     if !managed() {
-        return Err("this WebDE wasn't started by the login session: it doesn't manage the kiosk".into());
+        return Err("WebDE wasn’t started from a login session, so it doesn’t manage the kiosk".into());
     }
     write(k);
     if !socket().exists() {
@@ -196,7 +196,7 @@ fn shot_command(output: &str, dir: &str) -> Option<String> {
 /// display, which WebDE (started before sway) doesn't.
 pub fn screenshot() -> Result<Vec<u8>, String> {
     if !managed() {
-        return Err("this WebDE wasn't started by the login session: it has no kiosk".into());
+        return Err("WebDE wasn’t started from a login session, so it has no kiosk".into());
     }
     let outputs = ipc(GET_OUTPUTS, "").map_err(|e| format!("kiosk: {e}"))?;
     let outputs = outputs.as_array().cloned().unwrap_or_default();
@@ -220,11 +220,11 @@ fn take_shot(output: &str, dir: &Path) -> Result<Vec<u8>, String> {
         }
         if dir.join("failed").exists() {
             let why = std::fs::read_to_string(dir.join("error")).unwrap_or_default();
-            return Err(format!("grim, which takes the kiosk's screenshots, failed: {}", why.trim()));
+            return Err(format!("grim, the program that takes the kiosk’s screenshots, failed: {}", why.trim()));
         }
         std::thread::sleep(SHOT_POLL);
     }
-    Err("the kiosk took too long to take the screenshot".into())
+    Err("the kiosk didn’t respond in time".into())
 }
 
 /// The kiosk's screens and input devices, for the settings.

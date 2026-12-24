@@ -30,7 +30,7 @@ export async function enterFullscreen(): Promise<boolean> {
 export async function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else if (sharesThisTab()) hintBrowserFullscreen();
-  else if (!await enterFullscreen()) toasts.show('Full screen isn’t available here.', 5000, 'critical');
+  else if (!await enterFullscreen()) toasts.show('This browser doesn’t allow full screen here.', 5000, 'critical');
 }
 
 let stopWaiting = () => {};
@@ -40,7 +40,7 @@ let stopWaiting = () => {};
 export function hintBrowserFullscreen() {
   if (kiosk) return; // always full screen
   const key = isMac ? 'Control+Command+F' : 'F11';
-  toasts.show(`While this tab is shared, only the browser’s own full screen works: press ${key} to ${browserFull() ? 'leave' : 'enter'} it.`, HINT);
+  toasts.show(`While you share this tab, use the browser’s own full screen. Press ${key} to ${browserFull() ? 'leave' : 'enter'} it.`, HINT);
   stopWaiting();
   const pressed = (e: KeyboardEvent) => {
     // (What the key means, not where it is: the browser goes by that too.)

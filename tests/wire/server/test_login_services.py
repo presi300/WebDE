@@ -68,20 +68,20 @@ def refused(reply, why):
 def test_a_ticket_logs_in_once(service):
     ticket = service.ticket()
     assert service.webde.login_state(service.cookie(ticket), headers=REMOTE) == "ok"
-    refused(service.log_in(ticket), "used already")
+    refused(service.log_in(ticket), "already been used")
 
 
 def test_tickets_that_are_refused(service):
     webde = service.webde
-    refused(service.log_in(service.ticket(instance="another")), "refused")
-    refused(service.log_in("x.y"), "refused")
+    refused(service.log_in(service.ticket(instance="another")), "didn’t accept")
+    refused(service.log_in("x.y"), "didn’t accept")
     # Signed by someone else, or changed on the way.
     stranger = Service(webde, "stranger")
-    refused(service.log_in(stranger.ticket(instance=service.instance)), "refused")
+    refused(service.log_in(stranger.ticket(instance=service.instance)), "didn’t accept")
     ticket = service.ticket()
     middle = len(ticket) // 3
     changed = ticket[:middle] + ("A" if ticket[middle] != "A" else "B") + ticket[middle + 1:]
-    refused(service.log_in(changed), "refused")
+    refused(service.log_in(changed), "didn’t accept")
     # A message to log out is no ticket.
     refused(service.log_in(json.loads(service.run("drop", service.instance, "d1"))["token"]), "not a login ticket")
 
@@ -112,7 +112,7 @@ def test_unpairing_logs_its_devices_out(service):
     services = webde.get("/api/devices", cookie=webde.owner).body["services"]
     assert webde.request("DELETE", f"/api/login-services/{services[0]['id']}", cookie=webde.owner).status == 200
     assert webde.login_state(cookie, headers=REMOTE) == "login"
-    refused(service.log_in(late), "refused")
+    refused(service.log_in(late), "didn’t accept")
     page.close()
 
 

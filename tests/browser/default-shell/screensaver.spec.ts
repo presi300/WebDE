@@ -124,7 +124,7 @@ test.describe('animated wallpapers', () => {
   test('its speed is tested, and said', async ({ desktop }) => {
     const speed = desktop.settings.setting('wallpaper.speed');
     await speed.getByRole('button', { name: 'Test' }).click();
-    await expect(speed.getByRole('status')).toContainText(/Tides is (light|fine|heavy) here: .* ms a frame/, { timeout: 20_000 });
+    await expect(speed.getByRole('status')).toContainText(/Tides is (light|fine|heavy) on this device: .* ms per frame/, { timeout: 20_000 });
     await desktop.settings.card('theme.wallpaper', 'dusk').click();
     await expect(speed).toContainText('isn’t animated');
   });

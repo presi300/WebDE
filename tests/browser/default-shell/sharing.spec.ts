@@ -50,7 +50,7 @@ test('a laptop’s microphone and speakers, used on the desktop', async ({ deskt
   const offer = desktop.quickSettings.locator('.share-offer');
   await expect(offer).toContainText('Shares its microphone, speakers and camera');
   await offer.getByRole('button', { name: 'Use' }).click();
-  const speakers = desktop.quickSettings.getByLabel('Speakers used'), mic = desktop.quickSettings.getByLabel('Microphone used');
+  const speakers = desktop.quickSettings.getByRole('combobox', { name: 'Speakers', exact: true }), mic = desktop.quickSettings.getByRole('combobox', { name: 'Microphone', exact: true });
   await expect(speakers.locator('option:checked')).toHaveText('Laptop');
   await expect(mic.locator('option:checked')).toHaveText('Laptop');
   await expect(desktop.bar).toContainText('Microphone on');
@@ -65,7 +65,7 @@ test('a laptop’s microphone and speakers, used on the desktop', async ({ deskt
 
   // Each on its own.
   await speakers.selectOption({ label: 'This device' });
-  await expect(offer).toContainText('Using its microphone');
+  await expect(offer).toContainText('This session uses its microphone');
   await expect(desktop.quickSettings.getByText('Others may hear an echo')).toBeVisible();
   await expect(laptop.locator('.share-part', { hasText: 'Speakers' })).toContainText('Ready');
 
@@ -74,7 +74,7 @@ test('a laptop’s microphone and speakers, used on the desktop', async ({ deskt
   await laptop.evaluate(() => (window as any).webde.sharing.lost());
   await laptop.evaluate(() => (window as any).webde.sharing.session.close());
   const toast = desktop.page.locator('.toasts');
-  await expect(toast).toContainText('Lost the connection to Laptop. The microphone is off.');
+  await expect(toast).toContainText('The connection to Laptop was lost. The microphone is off.');
   await expect(toast.getByRole('button', { name: 'Use this device’s microphone' })).toBeVisible();
   await laptop.context().setOffline(false);
   await expect(toast).toContainText('Laptop is connected again.', { timeout: 15_000 });
@@ -92,7 +92,7 @@ test('a device can be stopped from the desktop, and its own microphone used', as
   await laptop.getByRole('button', { name: 'Start sharing' }).click();
   await desktop.openQuickSettings();
   await desktop.quickSettings.getByRole('button', { name: 'Sound', exact: true, expanded: false }).click();
-  const offer = desktop.quickSettings.locator('.share-offer'), mic = desktop.quickSettings.getByLabel('Microphone used');
+  const offer = desktop.quickSettings.locator('.share-offer'), mic = desktop.quickSettings.getByRole('combobox', { name: 'Microphone', exact: true });
   await offer.getByRole('button', { name: 'Use' }).click();
   await expect(laptop.getByRole('heading')).toHaveText(/^In use by /);
   await offer.getByRole('button', { name: 'Stop using' }).click();

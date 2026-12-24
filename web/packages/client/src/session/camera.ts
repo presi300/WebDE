@@ -17,7 +17,7 @@ export const canSendCamera = canSendVideo;
 
 /** Ask the browser for the camera. */
 export async function openCamera(): Promise<MediaStream> {
-  if (!canSendCamera()) throw new Error(window.isSecureContext ? 'this browser can’t compress video' : 'the camera needs a secure page (HTTPS)');
+  if (!canSendCamera()) throw new Error(window.isSecureContext ? 'this browser can’t compress video' : 'it’s only available over HTTPS');
   const id = devicePrefs().camera;
   const wanted = { width: { ideal: WIDTH }, height: { ideal: HEIGHT }, frameRate: { ideal: FPS, max: FPS } };
   return navigator.mediaDevices.getUserMedia({ video: { ...wanted, ...(id ? { deviceId: { exact: id } } : {}) } }).catch((e) => {

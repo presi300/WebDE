@@ -47,7 +47,7 @@ export function MediaCard({ s, p }: { s: Session; p: MediaPlayer }) {
       <div className="media-art">{p.art ? <img src={p.art} alt="" draggable={false} /> : <AppIcon name={p.desktop || p.app.toLowerCase()} label={p.app} size={36} />}</div>
       <div className="media-info">
         <div className="media-title" title={p.title}>{p.title || p.app}</div>
-        <div className="media-artist muted">{[p.artist, p.app].filter(Boolean).join(' · ')}</div>
+        <div className="media-artist muted">{[p.artist, p.app].filter(Boolean).join(', ')}</div>
         {p.length && pos !== null ? (
           <div className="media-progress">
             <span>{time(pos)}</span>

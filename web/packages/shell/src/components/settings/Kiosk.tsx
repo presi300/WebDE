@@ -77,7 +77,7 @@ function pointerDefs(dev: Pointer): SettingDef[] {
   const base = { section: 'input' as const, group, scope: 'kiosk' as const, when };
   const defs: SettingDef[] = [
     {
-      ...base, id: `kiosk.${dev}.accel_profile`, label: 'Acceleration', description: 'Off: the pointer moves exactly as far as the device (games, drawing)',
+      ...base, id: `kiosk.${dev}.accel_profile`, label: 'Acceleration', description: 'The pointer moves further when you move the device faster. Turn this off for games and drawing.',
       words: `${dev} pointer`, choices: ['On (adaptive)', 'Off (flat)'],
       Control: pointer(dev, 'accel_profile', (v, set, label) => <Select value={v} label={label} options={[['adaptive', 'On (adaptive)'], ['flat', 'Off (flat)']]} onChange={set} />),
     },
@@ -90,11 +90,11 @@ function pointerDefs(dev: Pointer): SettingDef[] {
       Control: pointer(dev, 'scroll_factor', (v, set, label) => <Slider value={v} min={0.25} max={3} step={0.25} label={label} format={(x) => `${x.toFixed(2)}×`} onChange={set} />),
     },
     {
-      ...base, id: `kiosk.${dev}.natural_scroll`, label: 'Natural scrolling', description: 'Content follows your fingers', words: `${dev} reverse invert`,
+      ...base, id: `kiosk.${dev}.natural_scroll`, label: 'Natural scrolling', description: 'Content moves in the same direction as your fingers.', words: `${dev} reverse invert`,
       Control: pointer(dev, 'natural_scroll', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
     },
     {
-      ...base, id: `kiosk.${dev}.left_handed`, label: 'Left-handed', description: 'Swaps the buttons', words: `${dev} buttons`,
+      ...base, id: `kiosk.${dev}.left_handed`, label: 'Left-handed', description: 'Swaps the left and right buttons.', words: `${dev} buttons`,
       Control: pointer(dev, 'left_handed', (v, set, label) => <Toggle value={v} label={label} onChange={set} />),
     },
   ];
@@ -133,9 +133,9 @@ function Status() {
   const k = useKiosk();
   return (
     <div className="set-prose">
-      {!k.info.available && <p><b>Not running.</b> Changes apply when it next starts.</p>}
+      {!k.info.available && <p><b>The kiosk isn’t running.</b> Changes apply the next time it starts.</p>}
       {k.error && <p className="k-error">{k.error}</p>}
-      {k.info.available && !k.error && <p className="k-weak">Running. Changes apply at once.</p>}
+      {k.info.available && !k.error && <p className="k-weak">The kiosk is running. Changes apply immediately.</p>}
     </div>
   );
 }
@@ -143,7 +143,7 @@ function Status() {
 function Screens() {
   const k = useKiosk();
   const outputs = k.info.outputs || [];
-  if (!outputs.length) return <p className="k-weak">{k.info.available ? 'No screens found.' : 'Shown while the kiosk is in use.'}</p>;
+  if (!outputs.length) return <p className="k-weak">{k.info.available ? 'No screens found.' : 'Displays are listed here while the kiosk is running.'}</p>;
   const outCfg = (name: string) => k.settings.outputs.find((o) => o.name === name);
   const setOutput = (name: string, c: Partial<KioskSettings['outputs'][number]>) => k.update((n) => {
     let o = n.outputs.find((x) => x.name === name);
@@ -159,7 +159,7 @@ function Screens() {
         const name = o.description.replace(/\bUnknown\b/g, '').trim() || o.name;
         return (
           <Panel key={o.name} className="set-output">
-            <div className="set-output-head"><b>{name}</b> <span className="k-weak">{o.name}{o.current ? ` · ${modeLabel(o.current)}` : ''}</span></div>
+            <div className="set-output-head"><b>{name}</b> <span className="k-weak">{o.name}{o.current ? `, ${modeLabel(o.current)}` : ''}</span></div>
             <div className="set-output-row"><span>On</span>
               <Toggle value={enabled} label={`${name}: on`} disabled={enabled && enabledCount <= 1} onChange={(v) => setOutput(o.name, { enabled: v })} /></div>
             <div className="set-output-row"><span>Resolution and refresh rate</span>
@@ -183,7 +183,7 @@ function Shortcuts() {
       {k.settings.shortcuts.map((sc, i) => (
         <div key={i} className="kiosk-shortcut">
           <KeyCapture value={sc.keys} onChange={(v) => k.update((n) => { n.shortcuts[i].keys = v; })} />
-          <Select value={sc.action} label="Action" options={[['logout', 'Log out'], ['screen_off', 'Screen off / on'], ['command', 'Run a command']]}
+          <Select value={sc.action} label="Action" options={[['logout', 'Log out'], ['screen_off', 'Turn the screen off or on'], ['command', 'Run a command']]}
             onChange={(v) => k.update((n) => { n.shortcuts[i].action = v; })} />
           {sc.action === 'command' && <TextField value={sc.command} placeholder="Command" aria-label="Command" onCommit={(v) => k.update((n) => { n.shortcuts[i].command = v; })} />}
           <IconButton icon={X} size="sm" label="Remove" onClick={() => k.update((n) => { n.shortcuts.splice(i, 1); })} />
@@ -192,7 +192,7 @@ function Shortcuts() {
       <div className="set-actions">
         <Button size="sm" icon={Plus} onClick={() => k.update((n) => { n.shortcuts.push({ keys: '', action: 'screen_off', command: '' }); })}>Add a shortcut</Button>
       </div>
-      <p className="k-weak">Ctrl+Alt+F1…F12 still switch to the machine’s text consoles.</p>
+      <p className="k-weak">Ctrl+Alt+F1 to F12 always switch to the server’s text consoles.</p>
     </div>
   );
 }
@@ -204,24 +204,24 @@ const KEYBOARD = 'Kiosk: keyboard';
 export const kiosk: SettingDef[] = [
   {
     id: 'kiosk.status', section: 'input', group: 'Kiosk', scope: 'kiosk', when: onKiosk, layout: 'stacked',
-    label: 'The kiosk', description: 'WebDE on the server’s own screen (the login screen’s session), and the mouse and keyboard plugged into it',
+    label: 'The kiosk', description: 'The kiosk shows WebDE on the server’s own screen. These settings are for that screen and for the mouse and keyboard connected to the server.',
     words: 'kiosk local monitor sway', Control: Status,
   },
   ...pointerDefs('mouse'),
   ...pointerDefs('touchpad'),
   {
     id: 'kiosk.keyboard.layout', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Layout',
-    description: 'For typing into WebDE itself; apps use the keyboard layout for apps. Several: us,de', words: 'xkb keymap language',
+    description: 'Used when you type in WebDE itself. Apps use the layout set under Keyboard layout for apps. Separate several layouts with commas, such as us,de.', words: 'xkb keymap language',
     Control: keyboardText('layout', 'system default'),
   },
   { id: 'kiosk.keyboard.variant', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Variant', words: 'xkb dvorak', Control: keyboardText('variant', 'none') },
   {
     id: 'kiosk.keyboard.options', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Options',
-    description: 'e.g. grp:alt_shift_toggle, caps:escape', words: 'xkb caps lock', Control: keyboardText('options', 'none'),
+    description: 'XKB options, such as grp:alt_shift_toggle or caps:escape.', words: 'xkb caps lock', Control: keyboardText('options', 'none'),
   },
   {
     id: 'kiosk.keyboard.repeat_delay', section: 'input', group: KEYBOARD, scope: 'kiosk', when: onKiosk, label: 'Repeat delay',
-    description: 'Before a held key repeats', words: 'key repeat hold',
+    description: 'How long a key is held before it repeats.', words: 'key repeat hold',
     Control: keyboardSlider('repeat_delay', 150, 1000, 25, (v) => `${v} ms`),
   },
   {
@@ -239,7 +239,7 @@ export const kiosk: SettingDef[] = [
 export const kioskShortcuts: SettingDef[] = [
   {
     id: 'kiosk.shortcuts', section: 'shortcuts', group: 'Kiosk', scope: 'kiosk', when: onKiosk, layout: 'stacked', label: 'Kiosk shortcuts',
-    description: 'Keys the kiosk’s keyboard handles itself, before WebDE and its apps see them (even in full screen). Separate from the list above.',
+    description: 'These work on the kiosk’s own keyboard, even in full screen. The kiosk handles them before WebDE and apps do, so they’re separate from the list above.',
     words: 'keybindings hotkeys log out screen off command', Control: Shortcuts,
   },
 ];

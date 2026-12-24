@@ -18,7 +18,7 @@ function useMyLocation(set: WidgetProps['set']) {
   if (!navigator.geolocation || !isSecureContext) return null;
   return () => navigator.geolocation.getCurrentPosition(
     ({ coords }) => set({ place: { name: 'My location', lat: Number(coords.latitude.toFixed(2)), lon: Number(coords.longitude.toFixed(2)) } }),
-    () => toasts.show('The browser didn’t say where you are. You can type a place instead.', 5000, 'warning'),
+    () => toasts.show('The browser didn’t share your location. Enter a place instead.', 5000, 'warning'),
   );
 }
 
@@ -32,19 +32,19 @@ export function Weather({ size, props, set, sample, openSettings }: WidgetProps)
     return (
       <div className="w-col w-middle w-ask">
         {size !== 'S' && <Icon icon={MapPin} size="lg" className="k-weak" />}
-        <b>Where’s the weather for?</b>
-        {size !== 'S' && <small className="k-weak">Pick a place{here ? ', or let the browser say where you are' : ''}.</small>}
+        <b>Choose a location</b>
+        {size !== 'S' && <small className="k-weak">Search for a place{here ? ', or use your current location' : ''}.</small>}
         <span className="w-row"><Button size="sm" variant="primary" onClick={openSettings}>Choose a place</Button>{size !== 'S' && here && <Button size="sm" variant="plain" onClick={here}>Use my location</Button>}</span>
       </div>
     );
   }
-  if (!f && !failed) return <div className="w-loading" role="status" aria-label="Getting the forecast"><i /><i /><i /><i /></div>;
+  if (!f && !failed) return <div className="w-loading" role="status" aria-label="Loading the forecast"><i /><i /><i /><i /></div>;
   const time = (at: number, o: Intl.DateTimeFormatOptions = {}) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: f?.zone, ...timeFormat(shell.get().theme), ...o });
   const trouble = failed && (
     <div className="w-col w-trouble">
       <span className="w-row"><Icon icon={WifiOff} size="sm" className="w-warning" />Can’t reach the weather service</span>
-      {size !== 'S' && <small className="k-weak">{f ? `Showing the forecast from ${time(f.got, { timeZone: undefined })}. ` : ''}Trying again every {RETRY_MIN} minutes.</small>}
-      <Button size="sm" icon={RefreshCw} onClick={again}>Try now</Button>
+      {size !== 'S' && <small className="k-weak">{f ? `Showing the forecast from ${time(f.got, { timeZone: undefined })}. ` : ''}Retrying every {RETRY_MIN} minutes.</small>}
+      <Button size="sm" icon={RefreshCw} onClick={again}>Try again</Button>
     </div>
   );
   if (!f) return trouble;
@@ -122,7 +122,7 @@ export function WeatherSettings({ props, set }: WidgetProps) {
     let current = true;
     const t = setTimeout(() => {
       setFound(null);
-      findPlaces(q.trim()).then((x) => { if (current) setFound(x); }, () => { if (current) { setFound([]); toasts.show('Couldn’t look up places: the weather service doesn’t answer.', 5000, 'warning'); } });
+      findPlaces(q.trim()).then((x) => { if (current) setFound(x); }, () => { if (current) { setFound([]); toasts.show('Couldn’t search for places, because the weather service isn’t responding.', 5000, 'warning'); } });
     }, TYPED_MS);
     return () => { current = false; clearTimeout(t); };
   }, [q, place?.name]);
@@ -140,7 +140,7 @@ export function WeatherSettings({ props, set }: WidgetProps) {
       <div className="w-col"><span>Show</span>
         <span className="w-chips">{SHOW.map(([k, label]) => <Chip key={k} on={show.includes(k)} onChange={(on) => set({ show: on ? [...show, k] : show.filter((x) => x !== k) })}>{label}</Chip>)}</span>
       </div>
-      <small className="k-weak">Forecasts are by Open-Meteo.com. This browser asks it, so it sees what you type here, the place, and this browser’s address.</small>
+      <small className="k-weak">Forecasts come from Open-Meteo.com. This browser contacts it directly, so it receives what you type here, your chosen place and your IP address.</small>
     </>
   );
 }

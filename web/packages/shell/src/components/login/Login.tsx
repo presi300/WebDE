@@ -95,7 +95,7 @@ function Password({ me, onUnlocked }: { me?: Me; onUnlocked?: () => Promise<void
           value={pw} invalid={!!error} onChange={setPw} />
         <Button type="submit" variant="primary" disabled={!loginScreen.preview && (busy || !pw || wait > 0)}>Unlock</Button>
       </div>
-      <div role="status">{wait > 0 ? <p className="k-error">Too many wrong passwords. Try again in {wait} s.</p> : error && <p className="k-error">{error}</p>}</div>
+      <div role="status">{wait > 0 ? <p className="k-error">Too many incorrect passwords. Try again in {wait} s.</p> : error && <p className="k-error">{error}</p>}</div>
     </form>
   );
 }

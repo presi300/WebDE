@@ -122,16 +122,16 @@ fn offer(k: &'static Known, a: &Value, machine: &str, npm: bool) -> Option<Offer
         let bin = words(&archive["cmd"]);
         let bin = Path::new(bin.trim_start_matches("./"));
         if !url.starts_with("https://") || sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
-            Err("The list gives no checksum for it, so WebDE can’t tell whether a download is the right one.".into())
+            Err("The list doesn’t include a checksum for it, so WebDE can’t verify the download.".into())
         } else if bin.file_name().is_none_or(|n| n != k.program) || !bin.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
-            Err("It’s packed in a way this version of WebDE doesn’t know.".into())
+            Err("Its package format isn’t supported by this version of WebDE.".into())
         } else {
             Ok(Made::Archive { url: url.into(), sha256, bin: bin.parent().unwrap_or(Path::new("")).into() })
         }
     } else if let Some(package) = package.filter(|p| plain(p, "@/.+-_")) {
         if npm { Ok(Made::Npm { package: package.into() }) } else { Err("It needs Node.js with npm on the server.".into()) }
     } else {
-        Err("There’s none for this kind of machine.".into())
+        Err("It isn’t available for this type of computer.".into())
     };
     let by: Vec<&str> = a["authors"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let license_url = a["license_url"].as_str().filter(|u| u.starts_with("https://")).map(String::from);
@@ -182,7 +182,7 @@ fn sha256_of(file: &Path) -> std::io::Result<String> {
 /// Remove a folder of ours, if it's there.
 fn clear(folder: &Path) -> Result<(), String> {
     match std::fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{} can’t be removed: {e}.", folder.display())),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{} couldn’t be removed: {e}.", folder.display())),
         _ => Ok(()),
     }
 }
@@ -276,7 +276,7 @@ impl Installs {
                 // SAFETY: a signal to the group just made for it.
                 unsafe { libc::kill(-group, libc::SIGKILL) };
                 let _ = child.wait();
-                break Err(if late { "It takes too long.".into() } else { "It was cancelled.".into() });
+                break Err(if late { "It took too long.".into() } else { "It was cancelled.".into() });
             }
             each();
             thread::sleep(LOOK);
@@ -307,7 +307,7 @@ impl Installs {
                 self.run(get, cancel, None, so_far).map_err(|e| format!("The download failed: {e}"))?;
                 self.at(|j| j.step = "unpack");
                 if sha256_of(&archive).map_err(io)? != *sha256 {
-                    return Err("The download isn’t what the list says it should be (its checksum differs), so it was thrown away.".into());
+                    return Err("The download was discarded, because its checksum doesn’t match the one in the list.".into());
                 }
                 let mut tar = Command::new("tar");
                 tar.arg("--extract").arg("--no-same-owner").arg("--file").arg(&archive).arg("--directory").arg(&files);
@@ -315,7 +315,7 @@ impl Installs {
                 std::fs::remove_file(&archive).map_err(io)?;
                 let program = files.join(bin).join(k.program);
                 if !known::runs(&program) {
-                    return Err("It’s packed in a way this version of WebDE doesn’t know.".into());
+                    return Err("Its package format isn’t supported by this version of WebDE.".into());
                 }
                 let mut version = Command::new(&program);
                 version.arg("--version").current_dir(&files);
@@ -331,7 +331,7 @@ impl Installs {
                 self.run(npm, cancel, None, || {}).map_err(|e| format!("npm couldn’t install it: {e}"))?;
                 clear(&cache)?;
                 let bin = PathBuf::from("node_modules/.bin");
-                if known::runs(&files.join(&bin).join(k.program)) { Ok(bin) } else { Err("It’s packed in a way this version of WebDE doesn’t know.".into()) }
+                if known::runs(&files.join(&bin).join(k.program)) { Ok(bin) } else { Err("Its package format isn’t supported by this version of WebDE.".into()) }
             }
         }
     }
@@ -345,14 +345,14 @@ impl Chat {
         let offer = offers.into_iter().find(|o| o.known.id == id).ok_or("There’s no such program.")?;
         let made = offer.made?;
         if offer.version != version {
-            return Err("There’s another version of it now. Look at the list again.".into());
+            return Err("A different version is available now. Reload the list and try again.".into());
         }
         let k = offer.known;
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut job = self.installs.job.lock().unwrap();
             if job.as_ref().is_some_and(|j| j.end.is_none()) {
-                return Err("Another one is being installed.".into());
+                return Err("Another program is being installed. Wait until it has finished.".into());
             }
             let step = if matches!(made, Made::Npm { .. }) { "npm" } else { "download" };
             *job = Some(Job { known: k, step, done: 0, size: offer.size, end: None, cancel: cancel.clone() });

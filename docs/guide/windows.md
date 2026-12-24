@@ -26,7 +26,7 @@ settings…** in the window's menu does too, and so do **Game settings** in the 
 [own tab](#a-window-in-its-own-browser-tab) and the controller button on a phone. Super+G again, Escape
 or a click on the game closes it.
 
-- **The figures:** frame rate, latency, what's received, and how it's sent. *Keep the figures on screen*
+- **Statistics:** frame rate, latency, what's received, and how it's sent. *Keep statistics on screen*
   leaves them in a corner while you play.
 - **Widgets:** the [desktop's](desktop.md#desktop-icons-and-widgets), anywhere over the game. They
   show with the panel; *Keep on screen while playing*, in a widget's settings, leaves it there, with
@@ -76,10 +76,10 @@ off.
 - Apps see the tab as a second monitor. One that asked to be full screen is told it is; others are
   told they're maximized.
 - A small bar shows at first, and when the pointer reaches the middle of the top edge: **Full
-  screen** (browsers need a click for it) and **Bring it back**.
+  screen** (browsers need a click for it) and **Return to the desktop**.
 - Shell shortcuts don't work there: every key is the app's.
 
-**Going back:** **Bring it back**, or closing the tab, returns the window to its place. A reload
+**Going back:** **Return to the desktop**, or closing the tab, returns the window to its place. A reload
 keeps it in its tab.
 
 **On the desktop,** the app's icon in the bar has a mark, its preview says **In its own tab**, and

@@ -13,7 +13,7 @@ import { kindOf, KEPT_BY_BROWSER, MAX_WAIT_MS, STEP_ACTIONS, type Kind } from '.
 
 /** What each kind is called, in the editor's title and the add menu. */
 export const KIND_NAMES: Record<Kind, string> = {
-  shell: 'Shell action', send: 'Send keys to an app', command: 'Command', sequence: 'Sequence', multi: 'Multibind',
+  shell: 'WebDE action', send: 'Send keys to an app', command: 'Command', sequence: 'Sequence', multi: 'Multibind',
 };
 
 /** An app's own shortcut, as the list and the editors see it. */
@@ -55,14 +55,14 @@ export function blank(kind: Kind): Binding {
 /** What's wrong with a shortcut's keys among the shell's, if anything.
  * `index`: its place in the list (null for a new one, which goes last). */
 export function bindingNote(keys: string, index: number | null, list: Binding[], action: string): { tone: 'error' | 'weak'; text: string } | null {
-  if (!keys) return { tone: 'weak', text: 'No keys yet: it does nothing until it has some.' };
+  if (!keys) return { tone: 'weak', text: 'This shortcut has no keys, so it can’t be used yet.' };
   const multi = multiOn(keys, list);
   if (multi && action !== 'multi') {
-    return { tone: 'weak', text: `Runs with the multibind “${titleOf(multi, [])}”, along with everything else on these keys.` };
+    return { tone: 'weak', text: `Runs with the multibind “${titleOf(multi, [])}”, together with everything else that uses these keys.` };
   }
   const before = action === 'multi' ? -1 : list.findIndex((b, i) => b.keys === keys && i !== index && (index === null || i < index));
-  if (before >= 0) return { tone: 'error', text: `${titleOf(list[before], [])} uses these keys too: only the first one in this list works.` };
-  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or in the kiosk.' };
+  if (before >= 0) return { tone: 'error', text: `${titleOf(list[before], [])} also uses these keys. Only the first one in this list works.` };
+  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and operating systems usually reserve these keys. They only reach WebDE in full screen in Chromium-based browsers, or in the kiosk.' };
   return null;
 }
 
@@ -96,17 +96,17 @@ export function detailOf(b: Binding, apps: App[], own: Own[] = [], index: number
   const k = kindOf(b.action);
   if (k === 'multi') {
     const m = membersOf(b.keys, index, shortcuts.bindings, own, apps);
-    return m.length ? `Runs ${m.join(', ')}` : 'Nothing else uses these keys yet';
+    return m.length ? `Runs ${m.join(', ')}` : 'No other shortcut uses these keys';
   }
-  if (k === 'send') return `Presses ${keysText(b.send)} in ${b.app ? appLabel(b.app, apps) : 'an app'}, wherever you are`;
-  if (k === 'command') return b.name?.trim() ? `Runs ${b.command?.trim() || 'nothing yet'}` : 'Runs a command in the session in front';
+  if (k === 'send') return `Presses ${keysText(b.send)} in ${b.app ? appLabel(b.app, apps) : 'an app'}, even when it isn’t in front`;
+  if (k === 'command') return b.name?.trim() ? `Runs ${b.command?.trim() || 'nothing yet'}` : 'Runs a command in the current session';
   if (k === 'sequence') {
     const steps = (b.steps ?? []).map((s) => stepText(s, apps));
     if (!steps.length) return 'No steps yet';
     const line = steps.join(', then ');
     return line.charAt(0).toUpperCase() + line.slice(1);
   }
-  if (b.action === 'switch') return 'Again for the next window; with Shift, backwards';
+  if (b.action === 'switch') return 'Press again for the next window. Add Shift to go backwards.';
   return b.name?.trim() ? shortcuts.actions.get(b.action)?.label ?? '' : '';
 }
 
@@ -147,14 +147,14 @@ function Note({ note }: { note: { tone: 'error' | 'weak'; text: string } | null 
 
 /** What still has to be filled in, if anything. */
 function missing(b: Binding): string | null {
-  if (!b.keys) return 'Set the keys that run it.';
-  if (b.action === 'send' && (!b.app || !b.send)) return 'Choose the keys to press and an app.';
-  if (b.action === 'command' && !b.command?.trim()) return 'Write the command to run.';
+  if (!b.keys) return 'Set the keys for this shortcut.';
+  if (b.action === 'send' && (!b.app || !b.send)) return 'Choose the keys to send and an app.';
+  if (b.action === 'command' && !b.command?.trim()) return 'Enter the command to run.';
   if (b.action === 'sequence') {
-    if (!b.steps?.length) return 'Add a step.';
-    if (b.steps.some((s) => s.action === 'send' && (!s.app || !s.send))) return 'Each “send keys” step needs keys and an app.';
-    if (b.steps.some((s) => s.action === 'command' && !s.command?.trim())) return 'Each “run” step needs a command.';
-    if (b.steps.some((s) => s.action === 'multi' && !shortcuts.bindings.some((m) => m.action === 'multi' && m.id === s.ref))) return 'Choose the multibind for each multibind step.';
+    if (!b.steps?.length) return 'Add at least one step.';
+    if (b.steps.some((s) => s.action === 'send' && (!s.app || !s.send))) return 'Choose keys and an app for each step that sends keys.';
+    if (b.steps.some((s) => s.action === 'command' && !s.command?.trim())) return 'Enter a command for each step that runs one.';
+    if (b.steps.some((s) => s.action === 'multi' && !shortcuts.bindings.some((m) => m.action === 'multi' && m.id === s.ref))) return 'Choose a multibind for each multibind step.';
   }
   return null;
 }
@@ -175,7 +175,7 @@ export function ShortcutEditor({ initial, index, s, apps, onClose }: {
   };
   const remove = () => { if (index !== null) shortcuts.set(list.filter((_, i) => i !== index)); onClose(); };
   const notify = (
-    <Field label="Notification" optional hint={kind === 'multi' ? 'Shown each time these keys are pressed.' : 'Shown each time it runs.'}>
+    <Field label="Notification" optional hint={kind === 'multi' ? 'Shown each time you press these keys.' : 'Shown each time the sequence runs.'}>
       <TextField value={b.notify ?? ''} onChange={(notify) => set({ notify })} aria-label="Notification" placeholder="Meeting mode on" />
     </Field>
   );
@@ -189,48 +189,48 @@ export function ShortcutEditor({ initial, index, s, apps, onClose }: {
         <Button variant="primary" disabled={!!todo} onClick={save}>{index === null ? 'Add' : 'Save'}</Button>
       </>}>
       <div className={kind === 'sequence' ? 'sc-pair' : undefined}>
-        <Field label="When I press">
-          <KeyField value={b.keys} label="When I press" onChange={(keys) => set({ keys })} />
+        <Field label="Keys">
+          <KeyField value={b.keys} label="Keys" onChange={(keys) => set({ keys })} />
           <Note note={b.keys ? bindingNote(b.keys, index, list, b.action) : null} />
         </Field>
         {kind === 'sequence' && name}
       </div>
       {kind === 'shell' && (
-        <Field label="Do">
-          <Select value={b.action} label="Do" options={shellActions()} onChange={(action) => set({ action })} />
+        <Field label="Action">
+          <Select value={b.action} label="Action" options={shellActions()} onChange={(action) => set({ action })} />
         </Field>
       )}
       {kind === 'send' && <>
-        <Field label="Press these keys">
-          <KeyField value={b.send ?? ''} label="Press these keys" onChange={(send) => set({ send })} />
+        <Field label="Keys to send">
+          <KeyField value={b.send ?? ''} label="Keys to send" onChange={(send) => set({ send })} />
         </Field>
-        <Field label="In" hint="Apps running in this session, then the installed ones. When it isn’t running, nothing happens.">
-          <Select value={b.app ?? ''} label="In" options={appChoices(s, apps, b.app)} onChange={(app) => set({ app: app || undefined })} />
+        <Field label="App" hint="Running apps are listed first. If the app isn’t running, nothing happens.">
+          <Select value={b.app ?? ''} label="App" options={appChoices(s, apps, b.app)} onChange={(app) => set({ app: app || undefined })} />
         </Field>
         {name}
         <p className="sc-explain">
-          {b.app ? appLabel(b.app, apps) : 'The app'} gets the keyboard for a moment, then it comes straight back. Nothing moves on screen.
-          The keys are pressed and let go at once, so holding them down doesn’t work. Some games pause for a moment when they lose the keyboard.
+          {b.app ? appLabel(b.app, apps) : 'The app'} receives the keys without coming to the front.
+          The keys are pressed and released immediately, so holding them down has no effect. The app in front briefly loses the keyboard, which makes some games pause.
         </p>
       </>}
       {kind === 'command' && <>
-        <Field label="Run" hint="In the session in front, as a launcher entry would.">
-          <TextField className="sc-mono" value={b.command ?? ''} onChange={(command) => set({ command })} aria-label="Run" placeholder="flameshot gui" spellCheck={false} />
+        <Field label="Command" hint="Runs in the current session, as if you opened it from the app menu.">
+          <TextField className="sc-mono" value={b.command ?? ''} onChange={(command) => set({ command })} aria-label="Command" placeholder="flameshot gui" spellCheck={false} />
         </Field>
         {name}
       </>}
       {kind === 'multi' && <>
         {name}
         {notify}
-        <Field label="When pressed, these run">
+        <Field label="Shortcuts that run">
           {members.length ? (
             <ul className="sc-members">{members.map((m, i) => <li key={i}>{m}</li>)}</ul>
           ) : (
-            <p className="sc-hint">{b.keys ? 'Nothing else uses these keys yet: give other shortcuts, or apps’ own, the same keys.' : 'Set the keys first, then give other shortcuts, or apps’ own, the same keys.'}</p>
+            <p className="sc-hint">{b.keys ? 'No other shortcut uses these keys. Give other shortcuts the same keys to run them together.' : 'First set the keys, and then give other shortcuts the same keys.'}</p>
           )}
         </Field>
         <p className="sc-explain">
-          Every shortcut on these keys runs, not only the first: WebDE’s, and apps’ own (held down, they stay held). A sequence can run it too.
+          Runs every shortcut that uses these keys, including those of apps. Shortcuts of apps stay pressed while you hold the keys. You can also run a multibind from a sequence.
         </p>
       </>}
       {kind === 'sequence' && <Steps steps={b.steps ?? []} s={s} apps={apps} onChange={(steps) => set({ steps })} />}
@@ -251,7 +251,7 @@ function Steps({ steps, s, apps, onChange }: { steps: Step[]; s: Session | null;
   const actions = shellActions().filter(([id]) => STEP_ACTIONS(id));
   const multis = shortcuts.bindings.filter((b) => b.action === 'multi' && b.id).map((b) => [b.id!, titleOf(b, apps) + (b.keys ? ` (${keysText(b.keys)})` : '')] as [string, string]);
   const add: [string, Step][] = [
-    ['Shell action', { action: actions[0]?.[0] ?? 'apps' }],
+    ['WebDE action', { action: actions[0]?.[0] ?? 'apps' }],
     ['Send keys to an app', { action: 'send' }],
     ['Command', { action: 'command' }],
     ...(multis.length ? [['Multibind', { action: 'multi', ref: multis[0][0] }] as [string, Step]] : []),
@@ -320,7 +320,7 @@ export function AppShortcutEditor({ s, app, id, apps, onClose }: { s: Session; a
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={() => { s.setAppShortcut(app, id, keys, keysLabel(keys)); onClose(); }}>Save</Button>
       </>}>
-      <p className="k-weak">{name} asked for this shortcut. It reaches {name} wherever you are, and held down, it stays held. Forgetting {name}’s shortcuts has it ask again.</p>
+      <p className="k-weak">{name} asked for this shortcut. It works even when {name} isn’t in front, and stays pressed while you hold the keys. If you forget {name}’s shortcuts, it asks for them again.</p>
       <Field label="Keys">
         <KeyField value={keys} label="Keys" placeholder="None" onChange={setKeys} />
         <Note note={keysNote(keys, others, apps)} />

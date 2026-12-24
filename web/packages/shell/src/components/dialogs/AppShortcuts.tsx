@@ -26,15 +26,15 @@ export const keysLabel = (keys: string) => (keys ? keyNames(keys).join('+') : ''
  * keys (app, id, keys). */
 export function keysNote(keys: string, others: { app: string; id: string; keys: string }[], apps: App[]): { tone: 'error' | 'weak'; text: string } | null {
   if (!keys) return null;
-  if (!canBeAppShortcut(keys)) return { tone: 'error', text: 'A modifier on its own can’t start an app’s shortcut: add a key.' };
+  if (!canBeAppShortcut(keys)) return { tone: 'error', text: 'Add another key. A shortcut can’t consist of Ctrl, Alt, Shift or Super alone.' };
   const multi = shortcuts.bindings.find((b) => b.keys === keys && shortcuts.actions.get(b.action)?.sharesKeys);
-  if (multi) return { tone: 'weak', text: `Runs with the multibind “${multi.name?.trim() || 'Multibind'}”, along with everything else on these keys.` };
+  if (multi) return { tone: 'weak', text: `Runs with the multibind “${multi.name?.trim() || 'Multibind'}”, together with everything else that uses these keys.` };
   if (shortcuts.bindings.some((b) => b.keys === keys && shortcuts.actions.has(b.action))) {
-    return { tone: 'error', text: 'The shell uses these keys (Settings → Keyboard shortcuts), so this one won’t work.' };
+    return { tone: 'error', text: 'WebDE already uses these keys, so this shortcut won’t work. You can change them under Keyboard shortcuts in Settings.' };
   }
   const other = others.find((o) => o.keys === keys);
-  if (other) return { tone: 'error', text: `${appLabel(other.app, apps)} uses these keys too: only one of them works.` };
-  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and systems usually keep these keys: they reach WebDE in full screen in Chromium, or in the kiosk.' };
+  if (other) return { tone: 'error', text: `${appLabel(other.app, apps)} also uses these keys. Only one of the two works.` };
+  if (KEPT_BY_BROWSER.has(keys)) return { tone: 'weak', text: 'Browsers and operating systems usually reserve these keys. They only reach WebDE in full screen in Chromium-based browsers, or in the kiosk.' };
   return null;
 }
 
@@ -66,12 +66,12 @@ function RequestDialog({ s, r }: { s: Session; r: AppShortcutsRequest }) {
     return { id: x.id, keys: k, label: keysLabel(k) };
   }));
   return (
-    <Dialog title={`${name} wants keyboard shortcuts`} className="app-shortcuts-dialog" onClose={() => s.appShortcutsDone(r.id, null)}
+    <Dialog title={`${name} wants to use keyboard shortcuts`} className="app-shortcuts-dialog" onClose={() => s.appShortcutsDone(r.id, null)}
       actions={<>
         <Button onClick={() => answer(false)}>Don’t allow</Button>
         <Button variant="primary" onClick={() => answer(true)}>Allow</Button>
       </>}>
-      <p className="k-weak">These keys reach {name} wherever you are, even while another app is in front. Click one to change it, or clear it with Backspace. Settings → Keyboard shortcuts changes them later.</p>
+      <p className="k-weak">{name} receives these keys even when another app is in front. Click a shortcut to change it, or press Backspace to clear it. You can change these later under Keyboard shortcuts in Settings.</p>
       <div className="app-shortcut-list">
         {r.shortcuts.map((x, i) => (
           <div key={x.id} className="app-shortcut">

@@ -34,14 +34,14 @@ reaches WebDE (`networks` has `tailscale0`, or `listen` is on every address), lo
 ### Who each browser is
 
 For browsers on the tailnet, `tailscale whois` says whose device each one is; Settings → Devices &
-sign-in shows it, and whether Tailscale connects it directly or through one of its relay servers
+login shows it, and whether Tailscale connects it directly or through one of its relay servers
 (DERP, a region like `fra`, from `tailscale status`; or a peer relay). A relayed path is slower:
 when the connection is what slows a session down, the slowdown notice says so.
 
 ### Letting in only some tailnet users
 
 `tailnet_users` (Settings → Remote access): browsers coming over Tailscale get in only when
-`tailscale whois` names one of these users (case doesn't matter); others get a "Not allowed here"
+`tailscale whois` names one of these users (case doesn't matter); others get an "Access denied"
 page, the login page included. It's checked on top of logging in, never instead of it: a device
 isn't its person. It fails closed: an address Tailscale doesn't know, or `tailscale` off, is
 refused. A change that would shut out the browser making it (over the tailnet) is refused. Browsers

@@ -42,13 +42,13 @@ export function MenuModule({ s, vertical, props }: ModuleProps) {
 /** WebDE's own windows, found by the search too. */
 interface ShellEntry { name: string; about: string; words: string; icon: LucideIcon; open: () => void; when?: () => boolean }
 const SHELL_ENTRIES: ShellEntry[] = [
-  { name: 'Settings', about: 'WebDE: appearance, bars, sound, sessions, devices…', words: 'preferences options configure control panel webde',
+  { name: 'Settings', about: 'Change how WebDE looks and works', words: 'preferences options configure control panel webde',
     icon: SettingsIcon, open: () => openSettings() },
-  { name: 'System monitor', about: 'WebDE: load, memory, sessions and their apps', words: 'task manager processes cpu memory usage webde',
+  { name: 'System monitor', about: 'See what uses the CPU, memory, disks and network', words: 'task manager processes cpu memory usage webde',
     icon: Activity, open: () => openMonitor() },
-  { name: 'Assistant', about: 'WebDE: ask an AI assistant to do something', words: 'chat ai talk bot webde',
+  { name: 'Assistant', about: 'Ask an AI assistant to do something for you', words: 'chat ai talk bot webde',
     icon: Bot, open: () => openChat(), when: () => chat.on },
-  { name: 'Screenshot', about: 'WebDE: capture an area, a window or the whole screen', words: 'screen capture picture image print grab snip',
+  { name: 'Screenshot', about: 'Capture an area, a window or the whole screen', words: 'screen capture picture image print grab snip',
     icon: Camera, open: () => screenshot.start() },
 ];
 const shellMatches = (q: string) => {

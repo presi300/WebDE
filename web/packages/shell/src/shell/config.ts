@@ -316,7 +316,7 @@ class ShellStore {
         // Saved with the left, the style is saved too, even the default:
         // keepCircles would read the left alone as circles.
         if (changes.theme?.buttons === 'left') changes.theme.buttonStyle = this.config.theme.buttonStyle;
-        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Saving the shell's settings failed: ${e.message || e}`, 6000, 'critical'); });
+        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Couldn’t save the settings: ${e.message || e}`, 6000, 'critical'); });
       }, 400);
     }
   }

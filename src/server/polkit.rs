@@ -185,7 +185,7 @@ impl Auth {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!("authentication prompts unavailable (no system bus): {e}");
-                self.set_status(false, format!("no system bus: {e}"));
+                self.set_status(false, format!("The system’s message bus (D-Bus) isn’t available: {e}"));
                 return;
             }
         };
@@ -446,9 +446,9 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
         match login_session(conn) {
             Some((id, own)) => (
                 ("unix-session", HashMap::from([("session-id", Value::from(id.clone()))])),
-                if own { format!("login session {id}") } else { format!("login session {id} (the graphical session: WebDE isn't in one of its own)") },
+                if own { format!("login session {id}") } else { format!("login session {id} (the server’s graphical session)") },
             ),
-            None => return (false, "WebDE isn't in a login session and there's no graphical session: polkit has nowhere to send prompts. Start WebDE in a login session (see docs/reference/polkit.md).".into()),
+            None => return (false, "WebDE isn’t running in a login session, so it can’t receive password prompts. Start it in a login session (see docs/reference/polkit.md).".into()),
         }
     };
     let r = conn.call_method(
@@ -459,12 +459,12 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
         &(subject, locale, AGENT_PATH),
     );
     match r {
-        Ok(_) => (true, format!("prompts for {what} come to WebDE")),
+        Ok(_) => (true, format!("Password prompts for {what} appear in WebDE.")),
         Err(e) if e.to_string().contains("already exists") => (
             false,
-            format!("another authentication agent (the host desktop's) has {what}: its prompts appear there, not in WebDE. Start WebDE in a login session of its own to get them here (see docs/reference/polkit.md)."),
+            format!("Password prompts for {what} appear in the desktop that’s running on the server, not in WebDE. To get them here, start WebDE in a login session of its own (see docs/reference/polkit.md)."),
         ),
-        Err(e) => (false, format!("polkit refused: {e}")),
+        Err(e) => (false, format!("The system’s authorization service (polkit) refused: {e}")),
     }
 }
 

@@ -2,14 +2,16 @@
  * are the kit's; this is the window's layout and a few settings' own
  * pieces. */
 
-.settings { --k-nav-width: 224px; }
+.settings { --k-nav-width: calc(var(--font-size) * 17.25); }
 
 .settings-body { padding: var(--space-4) var(--space-6) var(--space-6); }
 .settings-title { margin: var(--space-2) 0 var(--space-5); font-size: var(--text-xxl); font-weight: var(--weight-strong); }
+/* Panels here sit in the window rather than float over it: no shadow. */
+.settings-body .k-panel { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .settings-body code { font-family: var(--font-mono); font-size: 0.92em; word-break: break-all; }
 
 .settings-advanced { margin-top: var(--space-6); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.settings-advanced > .k-btn { margin: 0 0 var(--space-3) calc(-1 * var(--space-3)); color: var(--text-weak); }
+.settings-advanced > .k-btn { margin: 0 0 var(--space-3); color: var(--text-weak); }
 
 .settings .k-setting.k-stacked .k-setting-control { display: block; }
 .settings .k-setting-control > p { margin: 0; }

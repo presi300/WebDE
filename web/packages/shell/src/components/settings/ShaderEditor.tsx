@@ -31,7 +31,7 @@ const FRAME = 31;
 /** The slider goes this far, in seconds. */
 const LAST_MOMENT = 60;
 const WIDTH = 640, HEIGHT = 360;
-const NO_CODE = 'Paste a shader with a mainImage function, as on shadertoy.com, or a main function. Other people’s code keeps its author’s licence.';
+const NO_CODE = 'Paste a shader that has a main function, or a mainImage function as used on shadertoy.com. If someone else wrote it, their licence still applies.';
 /** The server takes this much at once, in bytes; bigger pictures are made
  * smaller, with this as their longest side. */
 const MAX_UPLOAD = 4_000_000, SMALLER = 2048;
@@ -115,7 +115,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       setFiles(saved.current = { code: s.code, parts: of(s.parts), pictures: of(s.pictures) });
       setRest(savedRest.current = s.rest);
       if (s.rest !== undefined) { clock.current = s.rest; setPlaying(false); }
-    }, (e) => setProblem({ text: `Couldn’t read it: ${e.message || e}` }));
+    }, (e) => setProblem({ text: `Couldn’t read the shader: ${e.message || e}` }));
   }, [id]);
 
   /** Look for something it needs on the server (once). Whether it's there. */
@@ -177,7 +177,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       } catch (e: any) {
         painter.current?.free(); // (its graphics may be gone)
         painter.current = null;
-        fail({ text: `It can’t be used here: ${e.message || e}` });
+        fail({ text: `This shader can’t be used here: ${e.message || e}` });
       } finally {
         if (here) setTesting(false);
       }
@@ -262,7 +262,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       const picture = await readPicture(await smaller(f)), name = cleanName(f.name), file = await freeName(folder + (isPicture(name) ? name : `${name}.png`), taken);
       setFiles((all) => ({ ...all, pictures: { ...all.pictures, [file]: picture } }));
       connect(n, file);
-    } catch { setProblem({ text: `${f.name} isn’t a picture this browser can show.` }); }
+    } catch { setProblem({ text: `${f.name} isn’t a picture that this browser can show.` }); }
   };
 
   /** Files chosen: a shader with those it's made of, or more for this one. */
@@ -281,7 +281,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       let mains = whole.filter((t) => !names.has(t.name));
       if (mains.length > 1) mains = mains.filter((t) => /image|main/i.test(t.name));
       if (whole.length > 1 && mains.length !== 1) {
-        setProblem({ text: `Which one is the shader itself? Several of these are whole ones (${whole.map((t) => t.name).join(', ')}). Call it “image”, or open them one at a time.` });
+        setProblem({ text: `Several of these files are complete shaders (${whole.map((t) => t.name).join(', ')}). Rename the main one to “image”, or open the files one at a time.` });
         return;
       }
       const first = mains[0] ?? (!files.code.trim() ? texts[0] : undefined), next: Files = first ? { code: first.text, parts: {}, pictures: {} } : { ...files, parts: { ...files.parts }, pictures: { ...files.pictures } };
@@ -297,7 +297,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       setFiles(next);
       setShown('');
       if (!name && first) setName(first.name.replace(/\.\w+$/, '').replace(/[-_]+/g, ' '));
-    } catch (e: any) { setProblem({ text: `Couldn’t open them: ${e.message || e}` }); }
+    } catch (e: any) { setProblem({ text: `Couldn’t open the files: ${e.message || e}` }); }
   };
 
   const save = async () => {
@@ -318,7 +318,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
       keep({ name: called, value }, !id);
       close();
     } catch (e: any) {
-      setProblem({ text: `Couldn’t save it: ${e.message || e}` });
+      setProblem({ text: `Couldn’t save the shader: ${e.message || e}` });
       setSaving(false);
     }
   };
@@ -329,8 +329,8 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
     const now = reads(n), known = [
       ...others.filter((f) => f !== shown && hasMain(files.parts[f])), ...Object.keys(files.pictures).sort(),
     ].map((f): [string, string] => [f, short(f)]);
-    return [['', 'Nothing'], ...known, ...(now && now !== 'self' && !known.some(([f]) => f === now) ? [[now, short(now)] as [string, string]] : []),
-      ['self', 'Its own last frame'], ['+picture', 'A picture…'], ['+pass', 'A new pass…']];
+    return [['', 'None'], ...known, ...(now && now !== 'self' && !known.some(([f]) => f === now) ? [[now, short(now)] as [string, string]] : []),
+      ['self', 'The previous frame'], ['+picture', 'A picture…'], ['+pass', 'A new pass…']];
   };
   // A missing file that could be one of its own.
   const missing = problem && 'places' in problem ? (problem.places as string[]).find((p) => isOwn(p) && /\.(?:glsl|frag|fs|h)$/i.test(p)) : undefined;
@@ -342,7 +342,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
           <label className="shader-label">Name<TextField value={name} maxLength={40} onChange={setName} /></label>
           <div className="shader-label shader-code">
             <span aria-hidden>Code</span>
-            {others.length > 0 && <Select value={shown} label="File" options={[['', 'The shader itself'], ...others.map((f): [string, string] => [f, short(f)])]} onChange={setShown} />}
+            {others.length > 0 && <Select value={shown} label="File" options={[['', 'Main shader'], ...others.map((f): [string, string] => [f, short(f)])]} onChange={setShown} />}
             <CodeField key={shown} ref={field} autoFocus label="Code" describedBy="shader-says" value={text} colours={colours}
               errorLine={(problem?.file ?? '') === shown ? problem?.line : undefined} invalid={!!problem} onChange={(code) => setText(shown, code)} />
           </div>
@@ -352,13 +352,13 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
                 ? <button type="button" className="shader-line" onClick={() => showLine(problem.file ?? '', problem.line!)}>{problem.file && `${short(problem.file)}, line`}{!problem.file && 'Line'} {problem.line}</button>
                 : `${problem.file}, line ${problem.line}`}: </>}
               {problem.text}
-              {missing && <> Open it too, or <button type="button" className="shader-line" onClick={() => { setText(missing, ''); setShown(missing); }}>write it here</button>.</>}
-            </> : !files.code.trim() ? (id ? '' : NO_CODE) : testing ? 'Testing it…' : ok ? 'It works.' : ''}
+              {missing && <> Open that file too, or <button type="button" className="shader-line" onClick={() => { setText(missing, ''); setShown(missing); }}>create it here</button>.</>}
+            </> : !files.code.trim() ? (id ? '' : NO_CODE) : testing ? 'Testing…' : ok ? 'The shader works.' : ''}
           </p>
         </div>
         <div className="shader-column">
           <div className={cls('shader-view', !ok && 'old')}>
-            <canvas ref={canvas} width={WIDTH} height={HEIGHT} role="img" aria-label="How it looks" />
+            <canvas ref={canvas} width={WIDTH} height={HEIGHT} role="img" aria-label="Preview" />
             {ok && moves && <button type="button" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>}
           </div>
           {channels.length > 0 && (
@@ -376,18 +376,18 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
             </div>
           )}
           <div className="shader-label">
-            Speed on this device
+            Performance on this device
             <span role="status" className={cls('shader-speed', 'k-weak')}>
-              {ms === undefined ? (testing ? 'Testing…' : 'Tested once it works.') : `${sentence(heaviness(ms))}: ${frameTime(ms)}.${weight(ms) === 'heavy' || animationPrefs.animate === 'off' ? ` ${comesOfIt(ms, animationPrefs.animate)}` : ''}`}
+              {ms === undefined ? (testing ? 'Testing…' : 'Shown when the shader works.') : `${sentence(heaviness(ms))}: ${frameTime(ms)}.${weight(ms) === 'heavy' || animationPrefs.animate === 'off' ? ` ${comesOfIt(ms, animationPrefs.animate)}` : ''}`}
             </span>
           </div>
           <div className="shader-label">
-            <span aria-hidden>Stands still</span>
-            <Select value={rest === undefined ? 'stop' : 'at'} label="Stands still" options={[['stop', 'Wherever it stops'], ['at', 'At a moment you choose']]}
+            <span aria-hidden>Still picture</span>
+            <Select value={rest === undefined ? 'stop' : 'at'} label="Still picture" options={[['stop', 'Wherever the animation stops'], ['at', 'A moment you choose']]}
               onChange={(v) => { if (v === 'at') moment(Math.min(LAST_MOMENT, Math.round(clock.current * 10) / 10)); else { setRest(undefined); setPlaying(!reducedMotion()); } }} />
             {rest !== undefined && <>
-              <Slider value={rest} min={0} max={LAST_MOMENT} step={0.1} label="The moment it stands still at" format={(v) => `${v.toFixed(1)} s`} onChange={moment} />
-              <span className="shader-speed k-weak">After moving, it slows down and fades to this picture.</span>
+              <Slider value={rest} min={0} max={LAST_MOMENT} step={0.1} label="Moment shown as the still picture" format={(v) => `${v.toFixed(1)} s`} onChange={moment} />
+              <span className="shader-speed k-weak">The animation slows down and fades to this picture when it stops.</span>
             </>}
           </div>
         </div>
@@ -403,7 +403,7 @@ export default function ShaderEditor({ s, w }: { s: Session; w: Win }) {
           <Button onClick={() => setAsking(false)}>Keep editing</Button>
           <Button variant="danger" onClick={close}>Discard</Button>
         </>}>
-          <p className="k-weak">{edit ? 'They haven’t been saved.' : 'It hasn’t been added yet.'}</p>
+          <p className="k-weak">{edit ? 'Your changes haven’t been saved.' : 'The shader hasn’t been added yet.'}</p>
         </Dialog>
       )}
     </div>

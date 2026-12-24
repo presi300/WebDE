@@ -212,12 +212,12 @@ impl Tailscale {
             return Ok(());
         }
         let r = if self.status.lock().unwrap().state == "off" {
-            Err("WebDE doesn't use Tailscale (the tailscale setting), so it can't tell who this is".to_string())
+            Err("WebDE’s use of Tailscale is turned off, so WebDE can’t identify this device".to_string())
         } else {
             match self.whois_now(peer) {
                 Some(o) if users.iter().any(|u| u.trim().eq_ignore_ascii_case(&o.user)) => Ok(()),
-                Some(o) => Err(format!("{} isn't one of the tailnet users allowed here", o.user)),
-                None => Err("Tailscale doesn't say whose device this is".to_string()),
+                Some(o) => Err(format!("{} isn’t one of the tailnet users allowed here", o.user)),
+                None => Err("Tailscale couldn’t identify the owner of this device".to_string()),
             }
         };
         if let Err(e) = &r {
@@ -288,7 +288,7 @@ impl Tailscale {
                 return Ok(String::new());
             }
         }
-        Err("Tailscale didn't give a login page. Try again, or run “tailscale login” on the server.".into())
+        Err("Tailscale didn’t provide a login page. Try again, or run “tailscale login” on the server.".into())
     }
 
     /// Read the state again, and get or renew the certificate when due.
@@ -505,7 +505,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
 fn run_program(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
     let mut child = match Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(if program == COMMAND { "not installed".into() } else { format!("{program} isn't installed") }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(if program == COMMAND { "not installed".into() } else { format!("{program} isn’t installed on the server") }),
         Err(e) => return Err(e.to_string()),
     };
     // Read while it runs: a full pipe would stop it.
@@ -525,7 +525,7 @@ fn run_program(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8
             Ok(None) if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{program} {} took over {}s", args[0], timeout.as_secs()));
+                return Err(format!("“{program} {}” took longer than {} seconds", args[0], timeout.as_secs()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(e.to_string()),

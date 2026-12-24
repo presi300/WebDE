@@ -12,20 +12,20 @@ import type { SettingDef } from './model';
 
 function CommandKey() {
   useEmitter(keyPrefs);
-  return <Select<CmdKey> value={keyPrefs.value.cmd} label={useLabel()} options={[['ctrl', 'Ctrl, Mac-style'], ['super', 'Super']]} onChange={(v) => keyPrefs.set({ cmd: v })} />;
+  return <Select<CmdKey> value={keyPrefs.value.cmd} label={useLabel()} options={[['ctrl', 'Ctrl (as on a Mac)'], ['super', 'Super']]} onChange={(v) => keyPrefs.set({ cmd: v })} />;
 }
 
 function MacKeys() {
   return (
     <Panel className="set-prose">
-      <p>Apps get macOS shortcuts in Linux terms:</p>
+      <p>macOS shortcuts are translated into their Linux equivalents:</p>
       <ul className="keys-list">
-        <li><Kbd mac keys={['⌘']} /> + key → <Kbd mac keys={['Ctrl']} /> + key (copy, paste, save…); in terminals <Kbd mac keys={['Ctrl', 'Shift']} /> + key</li>
-        <li><Kbd mac keys={['⌘', '←']} /> / <Kbd mac keys={['⌘', '→']} /> → <Kbd mac keys={['Home']} /> / <Kbd mac keys={['End']} />; <Kbd mac keys={['⌘', '↑']} /> / <Kbd mac keys={['⌘', '↓']} /> → start / end of the document</li>
-        <li><Kbd mac keys={['⌥', '←']} /> / <Kbd mac keys={['⌥', '→']} /> → by word; <Kbd mac keys={['⌥', '⌫']} /> deletes a word, <Kbd mac keys={['⌘', '⌫']} /> to the start of the line</li>
-        <li><Kbd mac keys={['⌃']} /> Control stays Ctrl (<Kbd mac keys={['⌃', 'C']} /> interrupts in a terminal); <Kbd mac keys={['⌥']} /> Option is Alt</li>
+        <li><Kbd mac keys={['⌘']} /> + key → <Kbd mac keys={['Ctrl']} /> + key (copy, paste, save…), or in terminals <Kbd mac keys={['Ctrl', 'Shift']} /> + key</li>
+        <li><Kbd mac keys={['⌘', '←']} /> / <Kbd mac keys={['⌘', '→']} /> → <Kbd mac keys={['Home']} /> / <Kbd mac keys={['End']} />; <Kbd mac keys={['⌘', '↑']} /> / <Kbd mac keys={['⌘', '↓']} /> → start or end of the document</li>
+        <li><Kbd mac keys={['⌥', '←']} /> / <Kbd mac keys={['⌥', '→']} /> → move by word; <Kbd mac keys={['⌥', '⌫']} /> deletes a word, <Kbd mac keys={['⌘', '⌫']} /> deletes to the start of the line</li>
+        <li><Kbd mac keys={['⌃']} /> Control remains Ctrl (<Kbd mac keys={['⌃', 'C']} /> interrupts a program in a terminal); <Kbd mac keys={['⌥']} /> Option becomes Alt</li>
       </ul>
-      <p className="k-weak">macOS keeps <Kbd mac keys={['⌘', 'Q']} />, <Kbd mac keys={['⌘', 'Tab']} />, <Kbd mac keys={['⌘', 'Space']} />, and the browser <Kbd mac keys={['⌘', 'W']} />/<Kbd mac keys={['T']} />/<Kbd mac keys={['N']} />; in full screen Chromium browsers hand over more of them.</p>
+      <p className="k-weak">macOS reserves <Kbd mac keys={['⌘', 'Q']} />, <Kbd mac keys={['⌘', 'Tab']} />, <Kbd mac keys={['⌘', 'Space']} />, and the browser reserves <Kbd mac keys={['⌘', 'W']} />/<Kbd mac keys={['T']} />/<Kbd mac keys={['N']} />. In full screen, Chromium-based browsers pass more of these to apps.</p>
     </Panel>
   );
 }
@@ -102,10 +102,10 @@ function CaptureTest() {
   return (
     <Panel className="set-test">
       <div ref={ref} className="capture-box" onClick={capture}>
-        {moved.n ? `moved ${moved.x}, ${moved.y} in ${moved.n} events (largest step ${moved.max})` : 'Click to capture the mouse'}
+        {moved.n ? `Moved ${moved.x}, ${moved.y} in ${moved.n} events (largest step ${moved.max})` : 'Click to capture the mouse'}
       </div>
       <pre>{log.join('\n') || ' '}</pre>
-      {last && <p className="k-weak">Last refusal for an app: {last}</p>}
+      {last && <p className="k-weak">The browser last refused an app’s request because: {last}</p>}
     </Panel>
   );
 }
@@ -114,8 +114,8 @@ const DEFAULTS = 'Defaults for other browsers';
 
 export const input: SettingDef[] = [
   {
-    id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'On Mac keyboards.',
-    words: 'mac macos apple meta super shortcuts', choices: ['Ctrl, Mac-style', 'Super'], Control: CommandKey,
+    id: 'keys.cmd', section: 'input', group: 'Keyboard', scope: 'browser', label: 'Command (⌘) key', description: 'What the Command key on a Mac keyboard does.',
+    words: 'mac macos apple meta super shortcuts', choices: ['Ctrl (as on a Mac)', 'Super'], Control: CommandKey,
   },
   {
     id: 'keys.mac', section: 'input', group: 'Keyboard', scope: 'none', layout: 'bare', label: 'macOS shortcuts in apps',
@@ -123,7 +123,7 @@ export const input: SettingDef[] = [
   },
   {
     id: 'keyboard.layout', section: 'input', group: 'Keyboard', label: 'Keyboard layout for apps',
-    description: 'Match the keyboard you type on. For several, separate them with commas (us,de). New sessions use it.', words: 'xkb language keymap qwerty azerty qwertz',
+    description: 'Choose the layout of your physical keyboard. Separate several layouts with commas, such as us,de. Applies to new sessions.', words: 'xkb language keymap qwerty azerty qwertz',
     ...serverText('keyboard.layout', 'us'),
   },
   {
@@ -136,16 +136,16 @@ export const input: SettingDef[] = [
   },
   {
     id: 'keys.test', section: 'input', group: 'Tests', scope: 'none', advanced: true, layout: 'stacked', label: 'Key test',
-    description: 'If keys don’t reach apps, type here to see what the browser reports.', words: 'keyboard debug keycode', Control: KeyTest,
+    description: 'Shows what the browser reports for each key you press. Use this if keys don’t reach apps.', words: 'keyboard debug keycode', Control: KeyTest,
   },
   {
     id: 'mouse.capture', section: 'input', group: 'Tests', scope: 'none', advanced: true, layout: 'stacked', label: 'Mouse capture test',
-    description: 'Games capture the mouse. Click the box to check that this browser allows it and to see the movement it reports. Esc releases it.',
+    description: 'Games capture the mouse. Click the box to check that this browser allows it and to see the movement it reports. Press Esc to release the mouse.',
     words: 'pointer lock games debug raw input', Control: CaptureTest,
   },
   {
     id: 'browser.command_key', section: 'input', group: DEFAULTS, advanced: true, label: 'Command (⌘) key', words: 'default mac',
-    ...serverSelect('browser.command_key', [['auto', 'Ctrl on Macs'], ['ctrl', 'Ctrl, Mac-style'], ['super', 'Super']], 'auto'),
+    ...serverSelect('browser.command_key', [['auto', 'Ctrl on Macs'], ['ctrl', 'Ctrl (as on a Mac)'], ['super', 'Super']], 'auto'),
   },
   ...kiosk,
 ];

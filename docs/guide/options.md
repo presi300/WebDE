@@ -12,7 +12,7 @@ Settings come in layers; each one wins over those before it:
 2. **System defaults**: a defaults file (`--defaults FILE` or `WEBDE_DEFAULTS`; on NixOS,
    `services.webde.settings`), then environment variables.
 3. **Your choices**: `$XDG_CONFIG_HOME/webde/config.toml` (`--config FILE`), which holds only what
-   you changed. Settings writes it: the settings marked *system* there, saved together with the Save
+   you changed. Settings writes it: the settings kept on the server, saved together with the Save
    bar (Reset takes a setting out of it). It can also be edited by hand.
 4. **The command line**, for that run only.
 

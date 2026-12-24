@@ -577,10 +577,10 @@ pub fn sample(dir: &Path, counters: &Counters, started: Instant) -> Json {
 pub fn end(pid: i32, start: u64, kill: bool, protected: &[i32]) -> Result<(), &'static str> {
     use std::os::unix::fs::MetadataExt;
     if pid <= 1 {
-        return Err("There is no such process.");
+        return Err("This process has already ended.");
     }
     if protected.contains(&pid) {
-        return Err("That is part of WebDE: end its session instead.");
+        return Err("This process is part of WebDE. End its session instead.");
     }
     let gone = "That process has already ended.";
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).map_err(|_| gone)?;
@@ -590,12 +590,12 @@ pub fn end(pid: i32, start: u64, kill: bool, protected: &[i32]) -> Result<(), &'
     }
     // SAFETY: getuid has no preconditions.
     if std::fs::metadata(format!("/proc/{pid}")).map_err(|_| gone)?.uid() != unsafe { libc::getuid() } {
-        return Err("That process belongs to another user.");
+        return Err("This process belongs to another user.");
     }
     tracing::info!("{} {name} ({pid}) from the system monitor", if kill { "killing" } else { "ending" });
     // SAFETY: plain kill(2) on a pid just checked to be ours.
     if unsafe { libc::kill(pid, if kill { libc::SIGKILL } else { libc::SIGTERM }) } != 0 {
-        return Err("The process couldn't be ended.");
+        return Err("The system didn’t allow it.");
     }
     Ok(())
 }

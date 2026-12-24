@@ -65,9 +65,9 @@ function SessionNotice({ s }: { s: Session }) {
         <MessageCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open in another tab`}
           actions={<>
             <Button onClick={() => manager.detach(s.id)}>Close in this tab</Button>
-            <Button variant="primary" onClick={() => manager.attach(s.id)}>Bring it here</Button>
+            <Button variant="primary" onClick={() => manager.attach(s.id)}>Open here</Button>
           </>}>
-          <p>It keeps running there. Bring it here to use it in this tab instead.</p>
+          <p>A session can only be open in one tab at a time. Choose Open here to move it to this tab.</p>
         </MessageCard>
       );
     case 'ended': {
@@ -85,7 +85,7 @@ function SessionNotice({ s }: { s: Session }) {
             {back && <Button variant="primary" icon={RotateCcw} onClick={() => manager.restore(s.id)}>{running ? 'Reconnect' : 'Restore'}</Button>}
           </>}>
           {s.crash?.reason && <p className="k-message-reason">{s.crash.reason}</p>}
-          {s.crash && <p>{running ? 'It has been started again.' : back ? 'Its apps were closed. Restore starts it again, with the apps and windows it had.' : 'Its apps were closed.'}</p>}
+          {s.crash && <p>{running ? 'The session has been restarted.' : back ? 'Its apps were closed. Choose Restore to start the session again with the same apps and windows.' : 'Its apps were closed.'}</p>}
         </MessageCard>
       );
     }

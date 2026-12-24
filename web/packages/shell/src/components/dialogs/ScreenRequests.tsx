@@ -24,8 +24,8 @@ function ScreenDialog({ s, r }: { s: Session; r: ScreenRequest }) {
         {can && <Button variant="primary" onClick={() => s.shareScreen(r.id)}>Choose what to share</Button>}
       </>}>
       <p className="k-weak">{can
-        ? 'Next, your browser asks which screen, window or tab of this device to share. To share the whole session, pick this WebDE tab.'
-        : window.isSecureContext ? 'This browser can’t share a screen. Open the session in a browser on a computer.' : 'Sharing needs a secure page (HTTPS).'}</p>
+        ? 'Your browser will ask which screen, window or tab to share. To share the whole session, choose this WebDE tab.'
+        : window.isSecureContext ? 'This browser can’t share a screen. Open the session in a browser on a computer.' : 'Screen sharing is only available over HTTPS.'}</p>
     </Dialog>
   );
 }

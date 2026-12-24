@@ -153,7 +153,7 @@ test.describe('the weather', () => {
       });
     });
     const weather = await add(desktop, 'Weather', 'Large');
-    await expect(weather).toContainText('Where’s the weather for?');
+    await expect(weather).toContainText('Choose a location');
     expect(asked).toEqual([]);
 
     await weather.getByRole('button', { name: 'Choose a place' }).click();
@@ -174,7 +174,7 @@ test.describe('the weather', () => {
     await expect(weather).toContainText('Can’t reach the weather service');
     await expect(weather).toContainText('65°');
     reachable = true;
-    await weather.getByRole('button', { name: 'Try now' }).click();
+    await weather.getByRole('button', { name: 'Try again' }).click();
     await expect(weather).not.toContainText('Can’t reach');
   });
 });

@@ -68,7 +68,7 @@ function CameraApps() {
   useEmitter(s);
   const apps = useApps();
   useEffect(() => { s.askCameraApps(); }, [s]);
-  if (!s.cameraApps?.length) return <p className="k-weak">No app has asked yet.</p>;
+  if (!s.cameraApps?.length) return <p className="k-weak">No app has asked for the camera yet.</p>;
   return (
     <div className="camera-apps">
       {s.cameraApps.map((a) => (
@@ -98,7 +98,7 @@ function SessionMixer() {
 export const sound: SettingDef[] = [
   {
     id: 'sound.mixer', section: 'sound', group: 'Volume', scope: 'session', layout: 'bare', label: 'Volume mixer',
-    description: 'Every device connected to the session hears the same mix.',
+    description: 'The volumes are the same on every device that shows the session.',
     words: 'mixer mute speakers loud quiet microphone mic share live recording apps playing', Control: SessionMixer,
   },
   {
@@ -107,46 +107,46 @@ export const sound: SettingDef[] = [
   },
   {
     id: 'sound.input', section: 'sound', group: 'This device', scope: 'browser', label: 'Microphone',
-    description: 'Device names appear once you allow microphone access.', words: 'mic input audio device', Control: Microphone,
+    description: 'Device names appear after you allow microphone access.', words: 'mic input audio device', Control: Microphone,
   },
   {
     id: 'sound.camera', section: 'sound', group: 'This device', scope: 'browser', label: 'Camera',
-    description: 'Device names appear once you allow camera access.', words: 'webcam video meeting', when: () => canSendCamera(), Control: CameraChoice,
+    description: 'Device names appear after you allow camera access.', words: 'webcam video meeting', when: () => canSendCamera(), Control: CameraChoice,
   },
   {
     id: 'sound.echoCancellation', section: 'sound', group: 'This device', scope: 'browser', label: 'Echo cancellation',
-    description: 'Stops the speakers from echoing into the microphone. Not needed with headphones.', words: 'mic microphone', Control: processing('echoCancellation'),
+    description: 'Keeps the sound of your speakers out of the microphone. Not needed with headphones.', words: 'mic microphone', Control: processing('echoCancellation'),
   },
   {
     id: 'sound.noiseSuppression', section: 'sound', group: 'This device', scope: 'browser', label: 'Noise suppression',
-    description: 'Filters out background noise.', words: 'mic microphone', Control: processing('noiseSuppression'),
+    description: 'Removes background noise from the microphone.', words: 'mic microphone', Control: processing('noiseSuppression'),
   },
   {
     id: 'sound.autoGain', section: 'sound', group: 'This device', scope: 'browser', label: 'Automatic gain',
-    description: 'Keeps your voice at an even volume. Turn it off for music.', words: 'mic microphone gain agc', Control: processing('autoGainControl'),
+    description: 'Keeps your voice at an even volume. Turn this off to record music.', words: 'mic microphone gain agc', Control: processing('autoGainControl'),
   },
   {
     id: 'sound.share', section: 'sound', group: 'This device', scope: 'browser', label: 'Share with another device',
-    description: 'Use this device’s microphone, speakers and camera in a session that’s open on another device.', words: 'meeting call remote laptop headset earbuds bluetooth',
+    description: 'Use the microphone, speakers and camera of this device in a session that’s open on another device.', words: 'meeting call remote laptop headset earbuds bluetooth',
     when: () => !kiosk, Control: ShareDevice,
   },
   {
     id: 'session.audio', section: 'sound', group: 'Sessions', label: 'Sound in sessions',
-    description: 'A virtual speaker and microphone in each new session.', words: 'audio pulseaudio pipewire',
+    description: 'Gives each new session its own virtual speakers and microphone.', words: 'audio pulseaudio pipewire',
     ...serverToggle('session.audio'),
   },
   {
     id: 'session.camera', section: 'sound', group: 'Sessions', label: 'Camera in sessions',
-    description: 'Apps in each new session see a camera: yours, or another device’s. Needs PipeWire.', words: 'webcam video pipewire meeting',
+    description: 'Lets apps in new sessions use the camera of this device or of another one. Requires PipeWire.', words: 'webcam video pipewire meeting',
     ...serverToggle('session.camera'),
   },
   {
-    id: 'sound.cameraApps', section: 'sound', group: 'Sessions', scope: 'session', layout: 'stacked', label: 'Apps that asked for the camera',
-    description: '“Ask again” forgets the answer.', words: 'webcam permission allow privacy portal', Control: CameraApps,
+    id: 'sound.cameraApps', section: 'sound', group: 'Sessions', scope: 'session', layout: 'stacked', label: 'Camera permissions',
+    description: 'Apps that have asked to use the camera. Choose Ask again to be asked the next time.', words: 'webcam permission allow privacy portal', Control: CameraApps,
   },
   {
     id: 'browser.sound', section: 'sound', group: 'Defaults for other browsers', advanced: true, label: 'Play sound',
-    description: 'Whether a browser plays the session’s sound until it’s changed there.', words: 'audio default',
+    description: 'Whether a new browser plays the session’s sound.', words: 'audio default',
     ...serverToggle('browser.sound'),
   },
   {

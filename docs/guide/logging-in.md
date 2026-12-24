@@ -11,7 +11,7 @@ the API) needs one.
 
 - **On the server:** `webde --login-link` prints a link; open it in a browser here. When WebDE is
   started from a terminal, it prints one too.
-- **Other devices:** on a device that's logged in, Settings → Devices & sign-in → Add a device gives
+- **Other devices:** on a device that's logged in, Settings → Devices & login → Add a device gives
   a link, its QR code, and a **pairing code** (`K7QM-4XPA-9TZC`); open the link on the new device,
   or type the code on its login page ("Have a pairing code?"). Or on the server:
   `webde --login-link --device "Phone"` prints both. The link lists the server's addresses:
@@ -31,7 +31,7 @@ the API) needs one.
   itself: from loopback, to a loopback name, with no proxy headers (`Forwarded`, `X-Forwarded-*`,
   `X-Real-IP`, `CF-Connecting-IP`…). Anything arriving through a proxy or tunnel counts as another
   device.
-- Settings → Devices & sign-in lists the logged-in browsers. Logging one out closes the sessions it
+- Settings → Devices & login lists the logged-in browsers. Logging one out closes the sessions it
   has open at once (they keep running) and it needs a new link to come back.
 - **The cookie is renewed** about once a day while the browser is in use, so that a stolen copy of it
   goes stale: the one before works for another hour, and used after that it logs the device out
@@ -51,7 +51,7 @@ browser in**: pairing always takes a link or QR code. It **unlocks** a paired de
   keep running underneath;
 - after the password changed.
 
-Each device's lock time can be changed in Settings → Devices & sign-in (5 minutes to 90 days); that
+Each device's lock time can be changed in Settings → Devices & login (5 minutes to 90 days); that
 needs the password, so a stolen, unlocked device can't keep itself unlocked. A locked device's
 connections close; it stays paired. After 5 wrong passwords a device is logged out (it needs a new
 link); the kiosk is never logged out, it waits longer after each wrong one. Wrong passwords on all
@@ -67,7 +67,7 @@ Setting it, first match wins:
    Settings can't change these; changing one locks every device.
 2. set in WebDE: on the kiosk's first start (it asks before showing the desktop), on any paired
    device the first time (it asks too), with `webde --set-password`, or in Settings → Devices &
-   sign-in → WebDE password (needs the current one). Kept as an Argon2id hash in `password.json`
+   login → WebDE password (needs the current one). Kept as an Argon2id hash in `password.json`
    next to `config.toml` (mode 0600). Changing it locks every other device, the kiosk included; they
    stay paired.
 
@@ -79,7 +79,7 @@ can read WebDE's files.
 A **login service** (WebDE-auth, not made yet) logs people in with passkeys, or a password and a
 one-time code, and sends them to WebDE logged in. WebDE and the service are **paired** once:
 
-1. Get a code: Settings → Devices & sign-in → Pair a login service, or `webde --pair` on the server.
+1. Get a code: Settings → Devices & login → Pair a login service, or `webde --pair` on the server.
    It works once, for 10 minutes (case, dashes and spaces don't matter; I and L read as 1, O as 0).
 2. Enter it in the login service. The service sends WebDE its public key, signed with the code;
    WebDE answers with its id, also signed with the code, so each side knows the other had it. After
@@ -89,9 +89,9 @@ From then on, a browser that isn't logged in shows "Log in with …" for each pa
 service logs the person in and sends the browser back with a **ticket**: signed by the service, for
 this WebDE only, valid for a few minutes, usable once (and not after WebDE restarts: which were used
 isn't kept). The browser gets a login cookie for
-`ticket_hours` (12 by default), then logs in again. Settings → Devices & sign-in shows who each such
+`ticket_hours` (12 by default), then logs in again. Settings → Devices & login shows who each such
 browser logged in as, and how. The service can also log a device out at once. **Unpair** a service
-in Settings → Devices & sign-in: it can't log anyone in any more, and the browsers it logged in are
+in Settings → Devices & login: it can't log anyone in any more, and the browsers it logged in are
 logged out.
 
 The services are kept in `auth.json` next to `config.toml` (mode 0600; only their public keys). With

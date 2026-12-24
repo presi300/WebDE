@@ -84,7 +84,7 @@ pub fn remove(uuid: &str) -> Result<(), String> {
 pub fn import(dir: &Path, name: &str, conf: &str) -> Result<String, String> {
     let name = interface_name(name)?;
     if conf.len() > MAX_CONF || !conf.contains("[Interface]") {
-        return Err("That isn't a WireGuard file: it has no [Interface] section.".into());
+        return Err("This isn’t a WireGuard file: it has no [Interface] section.".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let _ = std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
@@ -107,13 +107,13 @@ pub fn import(dir: &Path, name: &str, conf: &str) -> Result<String, String> {
 fn interface_name(name: &str) -> Result<String, String> {
     let name = name.trim().trim_end_matches(".conf");
     let ok = !name.is_empty() && name.len() <= MAX_IFNAME && !name.starts_with('-') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    if ok { Ok(name.to_string()) } else { Err(format!("The name becomes the network's interface name: up to {MAX_IFNAME} letters, digits, - and _, like “wg-home”.")) }
+    if ok { Ok(name.to_string()) } else { Err(format!("The name can have up to {MAX_IFNAME} letters, digits, hyphens and underscores, for example “wg-home”.")) }
 }
 
 /// A UUID as NetworkManager gives them (never an option to nmcli).
 fn checked(uuid: &str) -> Result<&str, String> {
     let ok = uuid.len() == 36 && uuid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
-    if ok { Ok(uuid) } else { Err("no such connection".into()) }
+    if ok { Ok(uuid) } else { Err("This connection no longer exists.".into()) }
 }
 
 /// `nmcli -t`'s fields: `:` separates them, `\` escapes `:` and `\`.
@@ -134,7 +134,7 @@ fn fields(line: &str) -> Vec<String> {
 fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
     let mut child = match Command::new(COMMAND).args(args).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("NetworkManager isn't installed".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("NetworkManager isn’t installed on the server".into()),
         Err(e) => return Err(e.to_string()),
     };
     let started = Instant::now();
@@ -144,7 +144,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
             Ok(None) if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("NetworkManager didn't answer within {}s", timeout.as_secs()));
+                return Err(format!("NetworkManager didn’t respond within {} seconds", timeout.as_secs()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(e.to_string()),
@@ -156,7 +156,7 @@ fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
         Ok(out.stdout)
     } else {
         let said = String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("Error: ").to_string();
-        Err(if said.is_empty() { format!("nmcli failed ({})", out.status) } else { said })
+        Err(if said.is_empty() { format!("NetworkManager reported an error ({})", out.status) } else { said })
     }
 }
 

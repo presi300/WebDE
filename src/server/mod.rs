@@ -407,8 +407,8 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
             let msg = e.replace('&', "&amp;").replace('<', "&lt;");
             let page = format!(
                 "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
-                 <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Not allowed here</h2><p>{msg}.</p>\
-                 <p>Only some of the tailnet's users may use this WebDE (Settings → Remote access on the server).</p>"
+                 <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Access denied</h2><p>{msg}.</p>\
+                 <p>Only certain users of the tailnet can use WebDE on this server. They’re listed under Remote access in Settings.</p>"
             );
             return respond(&mut stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[]);
         }

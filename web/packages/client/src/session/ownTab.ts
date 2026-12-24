@@ -22,7 +22,7 @@ export function goToOwnTab(session: string, window: number) {
   // (Without an address, a tab that's there stays as it is.)
   const tab = globalThis.open('', nameOf(session, window));
   if (!tab) {
-    toasts.show('The browser blocked the new tab. Allow pop-ups for WebDE in its address bar, then try again.', 8000, 'warning');
+    toasts.show('The browser blocked the new tab. Allow pop-ups for WebDE in the browser’s settings and try again.', 8000, 'warning');
     return;
   }
   if (tab.location.href === 'about:blank') tab.location.replace(address(session, window));

@@ -97,7 +97,7 @@ export function search(query: string, defs: readonly SettingDef[], sections: rea
     const fields: [string, number][] = [
       [def.label, 8],
       [def.words || '', 5],
-      [(def.choices || []).join(' · '), 3],
+      [(def.choices || []).join(', '), 3],
       [def.group || '', 2],
       [`${section?.label || ''} ${section?.words || ''}`, 1],
       [def.description || '', 2],

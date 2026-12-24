@@ -171,13 +171,37 @@ CONVENTIONS.md has the rule (plain, short, what happens and not how it's built).
 practice:
 
 - Name things the way people see them: a **session** is a desktop that keeps running; a
-  **window**, an **app**, a **device** (a browser that's been signed in).
-- **Log out** signs a browser out. **End session** closes its apps. They aren't the same,
-  so never mix them.
-- Buttons are verbs that say what happens: "Start session", "Save", "End process". The
-  toast or status afterwards uses the same verb ("Session started").
-- Numbers carry units and are rounded to what matters ("3 h 12 min", "1.9 GB", "14 ms").
-- No middle-dot-joined meta strings when a short sentence or two lines would read better.
+  **window**, an **app**, a **device** (a browser that's logged in).
+- People know **WebDE** and **the desktop**. "The shell" is our word, not theirs. The computer
+  WebDE runs on is **the server**, never "the host".
+- **Log in** and **log out**, never "sign in". **Log out** closes a browser's access.
+  **End session** closes its apps. They aren't the same, so never mix them.
+- **Full screen**, or **full-screen** before a noun, never "fullscreen". **Statistics**, not
+  "figures" or "numbers". British spelling: colour, centre, licence.
+
+**Labels** name the thing ("Frame rate limit") or say what turning it on does ("Dim the screen
+when idle"). Sentence case, no full stop, badges too. No questions, no "I" or "my".
+
+**Descriptions** are whole sentences with a full stop: one, or two short ones. Say what the setting
+does, then what's worth knowing before changing it. No notes to oneself ("Off: never", "0: no
+limit"): write "Set to 0 for no limit." No "it" or "they" without the thing it stands for. Leave a
+description out if it only repeats the label.
+
+**Buttons** are verbs that say what happens: "Start session", "Save", "End process". The toast or
+status afterwards uses the same verb ("Session started").
+
+**Errors** are "Couldn't", what was being done, a colon and the reason: "Couldn't rename the
+device: this device is no longer logged in." Then what to do, if there's something. A program or a
+device that's silent "isn't responding".
+
+**Places** are named in words: "under Sound in Settings", no arrows. (The docs do use
+"Settings → Sound".)
+
+**Marks:** curly quotes and apostrophes. No middle dots between facts: use a sentence, a comma or
+two lines. "Loading…" while waiting.
+
+**Units:** numbers carry them and are rounded to what matters ("3 h 12 min", "1.9 GB", "14 ms").
+What goes over the network is in bits a second (kbit/s, Mbit/s), what's stored in bytes.
 
 ## Things that make a screen look generic
 

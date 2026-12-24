@@ -47,7 +47,7 @@ function resources(s: MonitorStats, hist: History): Resource[] {
     },
     {
       id: 'mem', name: 'Memory', summary: `${kib(memUsed)} of ${kib(sys.mem_total_kb)} (${pct((memUsed / Math.max(1, sys.mem_total_kb)) * 100)})`,
-      series: [{ values: h(hist, 'mem') }], max: sys.mem_total_kb, title: 'Memory', subtitle: `${kib(sys.mem_total_kb)} in all`, scale: kib(sys.mem_total_kb),
+      series: [{ values: h(hist, 'mem') }], max: sys.mem_total_kb, title: 'Memory', subtitle: `${kib(sys.mem_total_kb)} in total`, scale: kib(sys.mem_total_kb),
       details: [
         ['In use', kib(memUsed)], ['Available', kib(sys.mem_available_kb)], ['Cached', kib(sys.mem_cached_kb)],
         ...(sys.swap_total_kb ? [['Swap', `${kib(swapUsed)} of ${kib(sys.swap_total_kb)}`] as [string, ReactNode]] : []),
@@ -64,9 +64,9 @@ function resources(s: MonitorStats, hist: History): Resource[] {
   for (const d of sys.disks) {
     const label = d.mounts.map((m) => m.mount).join(', ');
     out.push({
-      id: `disk:${d.name}`, name: `Disk ${d.name}`, summary: [label || 'Not mounted', d.busy === null ? '' : pct(d.busy)].filter(Boolean).join(' · '),
+      id: `disk:${d.name}`, name: `Disk ${d.name}`, summary: [label || 'Not mounted', d.busy === null ? '' : pct(d.busy)].filter(Boolean).join(', '),
       series: [{ values: h(hist, `disk:${d.name}`) }], max: 100,
-      title: `Disk ${d.name}`, subtitle: [d.model, d.size ? bytes(d.size) : '', d.ssd ? 'SSD' : '', d.removable ? 'removable' : ''].filter(Boolean).join(' · '), scale: '% active',
+      title: `Disk ${d.name}`, subtitle: [d.model, d.size ? bytes(d.size) : '', d.ssd ? 'SSD' : '', d.removable ? 'removable' : ''].filter(Boolean).join(', '), scale: '% active',
       details: [['Active time', d.busy === null ? '—' : pct(d.busy)], ['Read', rate(d.read_bps)], ['Write', rate(d.write_bps)]],
       extra: (
         <>

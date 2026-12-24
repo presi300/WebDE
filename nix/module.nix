@@ -219,7 +219,7 @@ in
         would be copied into the world-readable store). The password
         unlocks paired devices that locked; it never pairs a new one.
         Null: set it on the kiosk's first start, with
-        `webde --set-password`, or in Settings → Devices & sign-in.
+        `webde --set-password`, or in Settings → Devices & login.
       '';
     };
 

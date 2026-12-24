@@ -76,22 +76,22 @@ function OwnTabNotice({ s }: { s: Session }) {
   const toDesktop = <Button variant="primary" onClick={() => location.assign('/')}>Open the desktop here</Button>;
   if (s.tabOver) {
     return (
-      <MessageCard icon={AppWindow} title="The window isn’t in this tab any more" soft actions={toDesktop}>
-        <p>It’s back on the desktop, or closed. You can close this tab.</p>
+      <MessageCard icon={AppWindow} title="This window is no longer in this tab" soft actions={toDesktop}>
+        <p>The window was closed or moved back to the desktop. You can close this tab.</p>
       </MessageCard>
     );
   }
   if (s.status === 'ended') {
     return (
       <MessageCard icon={CircleStop} tone={s.crash ? 'critical' : 'neutral'} title={s.crash ? `“${s.name}” stopped unexpectedly` : `“${s.name}” has ended`} actions={toDesktop}>
-        <p>The window closed with it.</p>
+        <p>The window closed when the session ended.</p>
       </MessageCard>
     );
   }
   return (
     <MessageCard icon={SquareArrowOutUpRight} title="This window is open in another tab"
-      actions={<Button variant="primary" onClick={() => manager.attach(s.id)}>Bring it here</Button>}>
-      <p>Bring it here to use it in this tab instead.</p>
+      actions={<Button variant="primary" onClick={() => manager.attach(s.id)}>Open here</Button>}>
+      <p>Choose Open here to move it to this tab.</p>
     </MessageCard>
   );
 }
@@ -132,8 +132,8 @@ function Controls({ s, w }: { s: Session; w: Win }) {
     // (Pressing it leaves the keyboard with the app.)
     <div ref={bar} className={cls('k-panel', 'top-pill', !shown && 'away')} role="toolbar" aria-label="This tab" onMouseDown={(e) => e.preventDefault()}>
       <Button variant="plain" size="sm" icon={full ? Minimize : Expand} onClick={() => toggleFullscreen()}>{full ? 'Leave full screen' : 'Full screen'}</Button>
-      <Button variant="plain" size="sm" icon={Gamepad2} title="Settings and widgets over a game" onClick={() => gamePanel.set(true)}>Game settings</Button>
-      <Button variant="plain" size="sm" icon={Undo2} onClick={() => s.endOwnTab(w)}>Bring it back</Button>
+      <Button variant="plain" size="sm" icon={Gamepad2} title="Change streaming settings and widgets while you play" onClick={() => gamePanel.set(true)}>Game settings</Button>
+      <Button variant="plain" size="sm" icon={Undo2} onClick={() => s.endOwnTab(w)}>Return to the desktop</Button>
     </div>
   );
 }
@@ -166,14 +166,14 @@ export function OwnTabOffer({ s }: { s: Session }) {
   if (!w || !offer || offer !== key) return null;
   const never = () => {
     shell.update((c) => { c.theme.offerTab = false; return c; });
-    toasts.show('It won’t be offered again. The window’s menu still has it, and Settings → Appearance turns the offer back on.', 6000);
+    toasts.show('You won’t be asked again. You can still open a window in its own tab from its menu, and turn this back on under Appearance in Settings.', 6000);
   };
   return (
     <div className="k-panel top-pill offer" role="status" onMouseDown={(e) => e.preventDefault()}>
       <Icon icon={SquareArrowOutUpRight} />
       <span className="top-pill-text">“{w.title || 'This app'}” is full screen</span>
       <Button variant="primary" size="sm" onClick={() => { setOffer(null); s.openOwnTab(w); }}>Open in its own tab</Button>
-      <Button variant="plain" size="sm" onClick={never}>Don’t offer again</Button>
+      <Button variant="plain" size="sm" onClick={never}>Don’t ask again</Button>
       <IconButton icon={X} size="sm" label="Not now" onClick={() => setOffer(null)} />
     </div>
   );

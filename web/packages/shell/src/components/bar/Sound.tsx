@@ -59,8 +59,8 @@ export function Live({ s, vertical }: { s: Session; vertical: boolean }) {
 export function ScreenShared({ s, vertical }: { s: Session; vertical: boolean }) {
   if (!s.sharesScreen) return null;
   return (
-    <button className="live-mark live-stop" onClick={() => s.stopScreens()} aria-label="Stop sharing your screen" title="An app shares your screen. Click to stop.">
-      <Icon icon={ScreenShare} size="sm" />{!vertical && 'Sharing your screen: stop'}
+    <button className="live-mark live-stop" onClick={() => s.stopScreens()} aria-label="Stop sharing your screen" title="An app is sharing your screen. Click to stop.">
+      <Icon icon={ScreenShare} size="sm" />{!vertical && 'Stop sharing'}
     </button>
   );
 }
@@ -69,7 +69,7 @@ export function ScreenShared({ s, vertical }: { s: Session; vertical: boolean })
 export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClose?: () => void }) {
   useEmitter(s);
   const m = s.mixer;
-  if (!s.audioAvailable) return <>{s.cameraAvailable && <SoundDevices s={s} />}<p className="k-weak">This session has no sound: WebDE found no PulseAudio or PipeWire server.</p></>;
+  if (!s.audioAvailable) return <>{s.cameraAvailable && <SoundDevices s={s} />}<p className="k-weak">This session has no sound, because WebDE didn’t find a PulseAudio or PipeWire server.</p></>;
   return (
     <div className={`mixer${full ? ' full' : ''}`}>
       <SoundDevices s={s} />
@@ -77,14 +77,14 @@ export function Mixer({ s, full, onClose }: { s: Session; full?: boolean; onClos
       {m?.output && <Level level={m.output} label="All apps" onChange={(c) => s.setVolume('sink', c)} />}
       <div className="mix-list">
         {m?.apps.length ? m.apps.map((x) => <Stream key={x.id} s={s} x={x} target="sink_input" />)
-          : <div className="mix-empty k-weak">No app is playing sound.</div>}
+          : <div className="mix-empty k-weak">No apps are playing sound.</div>}
       </div>
 
       <div className="mix-head"><span className="mix-title">Microphone</span></div>
       {m?.input && <Level level={m.input} label="All apps" mic onChange={(c) => s.setVolume('source', c)} />}
       <div className="mix-list">
         {m?.recording.length ? m.recording.map((x) => <Stream key={x.id} s={s} x={x} target="source_output" />)
-          : <div className="mix-empty k-weak">No app is listening.</div>}
+          : <div className="mix-empty k-weak">No apps are using the microphone.</div>}
       </div>
       {!full && <button className="mix-more" onClick={() => { onClose?.(); openSettings('sound'); }}>Sound settings…</button>}
     </div>
@@ -107,7 +107,7 @@ export function SoundWidget({ s, vertical }: { s: Session | null; vertical: bool
     <>
       <ScreenShared s={s} vertical={vertical} />
       <button className={`bar-btn${marks.length && !vertical ? '' : ' icon'} sound-btn${muted ? ' off' : ''}${anchor ? ' open' : ''}`}
-        title={`${title}${marks.map((m) => ` · ${m.label}`).join('')}${out ? '\nScroll to change the volume, middle-click to mute' : ''}`}
+        title={`${[title, ...marks.map((m) => m.label)].join('\n')}${out ? '\nScroll to change the volume, middle-click to mute' : ''}`}
         onClick={toggle}
         onAuxClick={(e) => { if (e.button === 1 && out) { e.preventDefault(); s.setVolume('sink', { mute: !out.mute }); } }}
         onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}

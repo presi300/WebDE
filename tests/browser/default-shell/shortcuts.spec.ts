@@ -10,22 +10,22 @@ test('lists the default ones', async ({ desktop }) => {
   await shortcuts.open();
   const list = await shortcuts.list();
   expect(list.map(({ keys, title }) => `${keys}: ${title}`)).toEqual([
-    'Super: Open Apps',
-    'Alt F1: Open Apps',
+    'Super: Open the app menu',
+    'Alt F1: Open the app menu',
     'Alt `: Switch windows',
     'Alt Tab: Switch windows',
     'Super ←: Snap the window to the left half',
     'Super →: Snap the window to the right half',
     'Super ↑: Maximize or restore the window',
     'Super W: Show all windows',
-    'Super G: Settings and widgets over a game',
+    'Super G: Open game settings and widgets',
     'Print Screen: Take a screenshot',
     'Alt Print Screen: Take a screenshot of the window',
     'Ctrl Super ←: Go to the desktop on the left',
     'Ctrl Super →: Go to the desktop on the right',
   ]);
-  expect(new Set(list.map((row) => row.kind))).toEqual(new Set(['Shell']));
-  expect(list[3].note, 'browsers keep Alt+Tab').toContain('usually keep');
+  expect(new Set(list.map((row) => row.kind))).toEqual(new Set(['WebDE']));
+  expect(list[3].note, 'browsers keep Alt+Tab').toContain('usually reserve');
 });
 
 test('warns when apps can’t ask for shortcuts, and says why', async ({ desktop }) => {
@@ -45,7 +45,7 @@ test('the menu of kinds explains each', async ({ desktop }) => {
   await shortcuts.open();
   await shortcuts.root.getByRole('button', { name: 'Add a shortcut' }).click();
   const items = desktop.page.locator('.sc-add .k-menu-item');
-  await expect(items.filter({ hasText: 'App’s own' }), 'apps add those themselves').toBeDisabled();
+  await expect(items.filter({ hasText: 'From an app' }), 'apps add those themselves').toBeDisabled();
   const fits = await items.evaluateAll((all) => all.every((item, i) => item.scrollHeight <= item.clientHeight + 1
     && (i === 0 || item.getBoundingClientRect().top >= all[i - 1].getBoundingClientRect().bottom - 0.5)));
   expect(fits, 'their texts fit').toBe(true);
@@ -55,7 +55,7 @@ test('one is recorded by pressing it, works, and the defaults come back', async 
   const shortcuts = new ShortcutsPage(desktop);
   const window = await desktop.openTerminal();
   await shortcuts.open();
-  await shortcuts.add('Shell action');
+  await shortcuts.add('WebDE action');
   const add = shortcuts.editor.getByRole('button', { name: 'Add', exact: true });
   await expect(add, 'nothing to add without keys').toBeDisabled();
   await shortcuts.record('Control+Shift+Meta+r');
@@ -65,13 +65,13 @@ test('one is recorded by pressing it, works, and the defaults come back', async 
   await shortcuts.editor.getByRole('combobox').selectOption('minimize');
   await shortcuts.finish(/^Add$/);
   expect((await shortcuts.kept())!.at(-1)).toEqual({ keys: 'Alt+KeyM', action: 'minimize' });
-  expect((await shortcuts.list()).at(-1)).toMatchObject({ keys: 'Alt M', title: 'Minimize the window', kind: 'Shell' });
+  expect((await shortcuts.list()).at(-1)).toMatchObject({ keys: 'Alt M', title: 'Minimize the window', kind: 'WebDE' });
 
   await window.focus();
   await desktop.page.keyboard.press('Alt+m');
   await window.expect({ minimized: true });
 
-  await shortcuts.root.getByRole('button', { name: 'Back to the default shortcuts' }).click();
+  await shortcuts.root.getByRole('button', { name: 'Reset to the default shortcuts' }).click();
   await expect.poll(() => shortcuts.kept()).toBeNull();
   await window.minimize(false);
   await window.focus();
@@ -96,7 +96,7 @@ test('a sequence runs its steps in turn', async ({ desktop }) => {
   await shortcuts.record('Alt+n');
   await editor.getByLabel('Name').fill('Wait, then minimize');
   const addStep = (name: string) => editor.locator('.sc-add-step').getByRole('button', { name }).click();
-  await addStep('Shell action');
+  await addStep('WebDE action');
   await editor.getByRole('combobox').selectOption('minimize');
   await addStep('Wait');
   await editor.locator('.sc-seconds input').fill('1');
@@ -119,7 +119,7 @@ test('a multibind runs every shortcut on its keys, and notifies', async ({ deskt
   const made = `${desktop.webde.folder}/made`, toast = (text: string) => page.locator('.k-toast', { hasText: text });
   await shortcuts.keep({ keys: 'Alt+KeyJ', action: 'minimize' }, { keys: 'Alt+KeyJ', action: 'command', command: `touch ${made}` });
   await shortcuts.open();
-  expect((await shortcuts.list())[1].note, 'without one').toContain('only the first');
+  expect((await shortcuts.list())[1].note, 'without one').toContain('Only the first');
   await shortcuts.add('Multibind');
   await shortcuts.record('Alt+j');
   await expect(shortcuts.editor.locator('.sc-members li'), 'what it runs').toHaveText(['Minimize the window', `Run touch ${made}`]);
@@ -204,7 +204,7 @@ test('they’re exported to a file, and imported: in place of this browser’s o
     await expect(question).toBeHidden();
   };
   const toast = (text: string) => page.locator('.k-toast', { hasText: text });
-  await shortcuts.root.getByRole('button', { name: 'Back to the default shortcuts' }).click();
+  await shortcuts.root.getByRole('button', { name: 'Reset to the default shortcuts' }).click();
   await choose('Cancel');
   expect(await shortcuts.kept()).toBeNull();
   await choose('Replace');
@@ -214,7 +214,7 @@ test('they’re exported to a file, and imported: in place of this browser’s o
   await page.evaluate((list) => localStorage.setItem('webde.shortcuts', JSON.stringify(list)), [other]);
   await choose('Add');
   await expect.poll(() => shortcuts.kept(), 'Alt+J keeps what it does here').toEqual([other, mine]);
-  await expect(toast('Added 1 shortcut. 1 left out')).toBeVisible();
+  await expect(toast('Added 1 shortcut. Skipped 1')).toBeVisible();
 
   await page.getByLabel('Shortcuts file').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
   await expect(toast('Couldn’t import other.json')).toBeVisible();

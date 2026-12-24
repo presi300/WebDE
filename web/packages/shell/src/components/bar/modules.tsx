@@ -50,46 +50,46 @@ export interface BarModule {
 }
 
 export const MODULES: Record<BarWidgetType, BarModule> = {
-  menu: { name: 'App menu', description: 'Installed apps, search, run commands', icon: LayoutGrid,
+  menu: { name: 'App menu', description: 'Opens and finds apps, and runs commands.', icon: LayoutGrid,
     options: { label: { label: 'Show label', default: false } }, View: MenuModule },
-  tasks: { name: 'Task manager', description: 'An icon per app, pinned and running; hover over one to see its windows', icon: AppWindow,
-    options: { windows: { label: 'A button per window', default: false }, labels: { label: 'Window titles', default: true } }, View: TasksModule },
-  pinned: { name: 'Pinned apps', description: 'Your pinned apps, one click away (the task manager shows them too)', icon: Pin, View: PinnedModule },
-  run: { name: 'Run box', description: 'Type a command to start it', icon: SquareTerminal, View: RunModule },
-  spacer: { name: 'Spacer', description: 'Pushes the following widgets to the end', icon: MoveHorizontal, View: () => <div className="spacer" /> },
-  separator: { name: 'Separator', description: 'A thin divider', icon: Minus, View: () => <div className="separator" /> },
-  media: { name: 'Now playing', description: 'What an app is playing, with play/pause and skip buttons (hidden when nothing plays)', icon: Music,
+  tasks: { name: 'Taskbar', description: 'Shows pinned and running apps. Point at an app to see its windows.', icon: AppWindow,
+    options: { windows: { label: 'Separate windows', default: false }, labels: { label: 'Show window titles', default: true } }, View: TasksModule },
+  pinned: { name: 'Pinned apps', description: 'Shows only your pinned apps. The taskbar includes them too.', icon: Pin, View: PinnedModule },
+  run: { name: 'Run box', description: 'A field for running commands.', icon: SquareTerminal, View: RunModule },
+  spacer: { name: 'Spacer', description: 'Moves the widgets after it to the end of the bar.', icon: MoveHorizontal, View: () => <div className="spacer" /> },
+  separator: { name: 'Separator', description: 'A thin line between widgets.', icon: Minus, View: () => <div className="separator" /> },
+  media: { name: 'Now playing', description: 'Shows and controls the music or video that’s playing. Hidden when nothing plays.', icon: Music,
     View: ({ s, vertical }) => <MediaWidget s={s} vertical={vertical} /> },
-  tray: { name: 'Tray', description: 'Status icons of apps, and the running apps (including background ones)', icon: AppWindow, View: TrayModule },
-  keyboard: { name: 'On-screen keyboard', description: 'Shows the phone or tablet keyboard, for typing into apps (only on touch screens)', icon: Keyboard,
+  tray: { name: 'Tray', description: 'Shows status icons, and all running apps, including those in the background.', icon: AppWindow, View: TrayModule },
+  keyboard: { name: 'On-screen keyboard', description: 'Shows or hides the keyboard on touch screens.', icon: Keyboard,
     View: ({ s }) => (s && hasTouch() ? <KeyboardButton s={s} /> : null) },
-  desks: { name: 'Desktops', description: 'A button per virtual desktop, to switch (shown once there are two; scroll to move along)', icon: Columns3,
+  desks: { name: 'Desktops', description: 'Switches between virtual desktops. Appears when you have more than one.', icon: Columns3,
     View: DesksModule },
-  overview: { name: 'All windows', description: 'Shows every window side by side, to pick one (also Super+W)', icon: LayoutPanelTop,
+  overview: { name: 'All windows', description: 'Shows all windows side by side, like Super+W.', icon: LayoutPanelTop,
     View: ({ vertical }) => (
       <button className="bar-btn icon overview-btn" title="Show all windows" aria-label="Show all windows" data-vertical={vertical || undefined}
         onClick={() => overview.toggle()}><Icon icon={LayoutPanelTop} /></button>
     ) },
-  screenshot: { name: 'Screenshot', description: 'Captures an area, a window or the whole screen (also Print Screen)', icon: Camera,
+  screenshot: { name: 'Screenshot', description: 'Captures an area, a window or the whole screen.', icon: Camera,
     View: ({ vertical }) => (
       <button className="bar-btn icon" title="Take a screenshot (Print Screen)" aria-label="Take a screenshot" data-vertical={vertical || undefined}
         onClick={() => screenshot.start()}><Icon icon={Camera} /></button>
     ) },
-  quick: { name: 'Quick settings', description: 'Sound, microphone, Do not disturb, streaming quality, sessions and log out in one panel (scroll to change the volume)',
+  quick: { name: 'Quick settings', description: 'Common settings, sessions and logging out in one panel. Scroll to change the volume.',
     icon: SlidersHorizontal, View: QuickModule },
-  sound: { name: 'Sound', description: 'Volume of the session and of each app, and the microphone (scroll to change the volume)', icon: Volume2,
+  sound: { name: 'Sound', description: 'Volume of the session, each app and the microphone. Scroll to change the volume.', icon: Volume2,
     View: ({ s, vertical }) => <SoundWidget s={s} vertical={vertical} /> },
-  status: { name: 'Status', description: 'The connection, with stream statistics, clipboard sync and links to settings', icon: Gauge,
-    options: { stats: { label: 'Statistics in the bar', default: false } }, View: StatusModule },
-  sessions: { name: 'Sessions', description: 'Switch, create and move sessions', icon: Layers, View: SessionsModule },
-  clock: { name: 'Clock', description: 'Time and date, with a calendar', icon: Clock,
-    options: { seconds: { label: 'Seconds', default: false }, date: { label: 'Date', default: false } }, View: ClockModule },
-  clipboard: { name: 'Clipboard sync', description: 'Send the browser clipboard to apps now (the status menu does this too)', icon: ClipboardPaste,
+  status: { name: 'Status', description: 'Shows the connection, live statistics and shortcuts to settings.', icon: Gauge,
+    options: { stats: { label: 'Show statistics', default: false } }, View: StatusModule },
+  sessions: { name: 'Sessions', description: 'Switches between sessions and starts new ones.', icon: Layers, View: SessionsModule },
+  clock: { name: 'Clock', description: 'Shows the time and date, notifications and a calendar.', icon: Clock,
+    options: { seconds: { label: 'Show seconds', default: false }, date: { label: 'Show date', default: false } }, View: ClockModule },
+  clipboard: { name: 'Clipboard', description: 'Sends the browser’s clipboard to apps.', icon: ClipboardPaste,
     View: ({ s }) => (
-      <button className="bar-btn icon" disabled={!s} title="Send this browser’s clipboard to apps. It’s also sent whenever this tab comes back to the front."
+      <button className="bar-btn icon" disabled={!s} title="Send clipboard to apps"
         onClick={() => s?.syncClipboardFromBrowser(true)}><Icon icon={ClipboardPaste} /></button>
     ) },
-  settings: { name: 'Settings', description: 'Opens the settings', icon: SettingsIcon,
+  settings: { name: 'Settings', description: 'Opens Settings.', icon: SettingsIcon,
     View: () => <button className="bar-btn icon" title="Settings" onClick={() => openSettings()}><Icon icon={SettingsIcon} /></button> },
 };
 

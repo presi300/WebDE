@@ -84,7 +84,7 @@ fn shuts_out(server: &Server, ctx: &Ctx, patch: &Value) -> Option<String> {
         Some(Value::Null) => true,
         _ => ctx.config.tailscale,
     };
-    let why = if !on { Err("WebDE wouldn't use Tailscale, so it couldn't tell who this browser is".to_string()) } else { server.tailscale.admits(peer, &users) };
+    let why = if !on { Err("WebDE’s use of Tailscale would be turned off, so WebDE couldn’t identify this browser".to_string()) } else { server.tailscale.admits(peer, &users) };
     why.err().map(|e| format!("That would shut out this browser: {e}."))
 }
 
@@ -193,7 +193,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["cursor", theme, size, name]) => {
             let v = crate::server::cursors::cursor(&percent_decode(theme), size.parse().unwrap_or(24), name);
             if v.is_null() {
-                json_response(stream, "404 Not Found", &json!({"error": "no such cursor"}))
+                json_response(stream, "404 Not Found", &json!({"error": "This cursor theme no longer exists."}))
             } else {
                 json_response(stream, "200 OK", &v)
             }
@@ -267,7 +267,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 });
                 r
             }
-            None => json_response(stream, "400 Bad Request", &json!({"error": "not started from a login screen"})),
+            None => json_response(stream, "400 Bad Request", &json!({"error": "WebDE wasn’t started from a login screen."})),
         },
         // Restart the server (sessions keep running): after an update, or
         // a change only a restart applies.
@@ -380,7 +380,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // be able to photograph this machine's screen.
         ("POST", ["kiosk", "screenshot"]) => {
             if device.kind != Kind::Kiosk {
-                return json_response(stream, "403 Forbidden", &json!({"error": "only the kiosk can take a picture of its screen"}));
+                return json_response(stream, "403 Forbidden", &json!({"error": "Only the kiosk can take a screenshot of its own screen."}));
             }
             match kiosk::screenshot() {
                 Ok(png) => respond(stream, "200 OK", "image/png", &png, &[]),

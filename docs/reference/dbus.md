@@ -79,7 +79,7 @@ Version 1 of the portal. Keys an app asks for (push to talk, a screenshot tool's
 wherever you are. The first time an app asks, the page shows its shortcuts with the keys it
 suggests; change them, clear them, then **Allow** or **Don't allow** (Escape: not now, it asks again
 next time). The answer is kept per app id in `app-shortcuts.json` next to `config.toml`, so the app
-isn't asked again; in **Settings → Keyboard shortcuts** (marked "App's own"), clicking one changes
+isn't asked again; in **Settings → Keyboard shortcuts** (marked "From an app"), clicking one changes
 its keys (the app hears at once) or forgets the app.
 
 The page catches the keys in the session in front, after the shell's own (a clash with the shell's
@@ -96,7 +96,7 @@ Keyboard shortcuts says why apps can't ask.
 [camera](camera.md) with the choice of camera. The portal itself keeps the answer, in its permission
 store (table `devices`, entry `camera`): per app id, with one entry, "", for all the apps it can't name.
 Closing the question answers with an error, which isn't kept, so it's asked again next time.
-**Settings → Sound → Apps that asked for the camera** lists the answers and forgets them
+**Settings → Sound → Camera permissions** lists the answers and forgets them
 (`DeletePermission`). With the host's permission store passed through (above), they hold for the
 host's desktop as well.
 

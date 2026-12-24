@@ -140,7 +140,7 @@ impl Sharing {
         let mut st = self.state.lock().unwrap();
         st.expire();
         if let Some(u) = st.uses.get(id).filter(|u| u.session != session) {
-            return Err(format!("It’s in use by {}.", session_name(dir, &u.session)));
+            return Err(format!("It’s being used by {}.", session_name(dir, &u.session)));
         }
         let offered = match st.offers.get(id) {
             Some(o) => o.parts,
@@ -148,7 +148,7 @@ impl Sharing {
             None => match st.uses.get(id) {
                 Some(u) => u.parts,
                 None if !parts.any() => return Ok(()),
-                None => return Err("That device isn’t shared any more.".into()),
+                None => return Err("This device is no longer shared.".into()),
             },
         };
         let parts = parts.and(offered);

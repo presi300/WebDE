@@ -55,15 +55,15 @@ test('one is added in Settings, and removed', async ({ desktop }) => {
   const { page, settings } = desktop;
   await desktop.openSettings('devices', 'assistants');
   const row = settings.window.locator('[data-setting="assistants"]');
-  await expect(row).toContainText('An assistant can do what you can');
-  await expect(row).toContainText('Switch it on above to add one.');
+  await expect(row).toContainText('Assistants have the same access as you');
+  await expect(row).toContainText('To add an assistant, turn on Let assistants use WebDE.');
   await settings.window.getByRole('switch', { name: 'Let assistants use WebDE' }).click();
-  await expect(row).toContainText('Save the change above to add one.');
+  await expect(row).toContainText('Save your changes to add an assistant.');
   await settings.window.getByRole('button', { name: 'Save', exact: true }).click();
 
   await row.getByLabel('Assistant’s name').fill('Codex');
   await row.getByRole('button', { name: 'Add an assistant' }).click();
-  await expect(row).toContainText('until it goes unused for 90 days');
+  await expect(row).toContainText('until it hasn’t been used for 90 days');
   await row.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
   const command = row.locator('pre');
@@ -77,8 +77,8 @@ test('one is added in Settings, and removed', async ({ desktop }) => {
   const codex = row.locator('.set-assistant');
   await expect(codex).toContainText('Never used');
   expect((await call(at, 'list_sessions')).failed).toBe(false);
-  await expect(codex).toContainText('working now', { timeout: 10_000 });
-  await codex.getByLabel('What Codex may use').selectOption('mine');
+  await expect(codex).toContainText('Working', { timeout: 10_000 });
+  await codex.getByLabel('Sessions Codex can use').selectOption('mine');
   await expect.poll(async () => (await call(at, 'list_sessions')).text).not.toContain('None');
 
   await codex.getByRole('button', { name: 'Remove' }).click();
@@ -95,7 +95,7 @@ test('its own session shows what it does, and it can be held up there', async ({
 
   // Its session is among the others, to be opened and watched.
   await desktop.bar.locator('.sessions-btn').click();
-  const row = page.locator('.session-row', { hasText: 'Helper’s own session' });
+  const row = page.locator('.session-row', { hasText: 'Helper works in this session' });
   await row.locator('.session-main').click();
   const button = desktop.bar.getByRole('button', { name: 'Helper is working' });
   await expect(button).toBeVisible();
@@ -113,12 +113,12 @@ test('its own session shows what it does, and it can be held up there', async ({
 
   await button.click();
   const panel = page.locator('.assistant-menu');
-  await expect(panel).toContainText('You share one pointer and keyboard with it.');
+  await expect(panel).toContainText('You and the assistant share one pointer and keyboard.');
   await expect(panel.locator('.assistant-log')).toContainText('Clicked');
   await panel.getByRole('button', { name: 'Pause' }).click();
   await expect(panel).toContainText('Helper is paused');
   expect((await call(at, 'click', { window: id, x: 100, y: 80 })).failed).toBe(true);
-  await panel.getByRole('button', { name: 'Let it go on' }).click();
+  await panel.getByRole('button', { name: 'Resume' }).click();
   await expect(panel).toContainText('Helper is working');
   expect((await call(at, 'click', { window: id, x: 100, y: 80 })).failed).toBe(false);
   await panel.getByRole('button', { name: 'Stop' }).click();
@@ -134,7 +134,7 @@ test('it asks before it uses the user’s session', async ({ desktop }) => {
 
   const first = call(at, 'list_windows', { session });
   await expect(desktop.dialog).toContainText('Let Helper use this session?');
-  await desktop.dialog.getByRole('button', { name: 'Not now' }).click();
+  await desktop.dialog.getByRole('button', { name: 'Don’t allow' }).click();
   expect((await first).failed).toBe(true);
   await expect(desktop.dialog).toHaveCount(0);
   await expect(desktop.bar.locator('.assistant-btn')).toHaveCount(0);
@@ -142,7 +142,7 @@ test('it asks before it uses the user’s session', async ({ desktop }) => {
   // (It isn't asked again at once: another assistant is.)
   const other = await add(page, true);
   const second = call(other, 'list_windows', { session });
-  await desktop.dialog.getByRole('button', { name: 'Let it in' }).click();
+  await desktop.dialog.getByRole('button', { name: 'Allow', exact: true }).click();
   expect((await second).failed).toBe(false);
   await expect(desktop.bar.getByRole('button', { name: 'Helper is working' })).toBeVisible();
 });

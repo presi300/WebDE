@@ -114,7 +114,7 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     }
     let (config, ..) = lock_now(server);
     if !config.assistants.enabled {
-        return refuse(stream, "404 Not Found", "Assistants are turned off in WebDE (Settings → Devices & sign-in → Assistants).");
+        return refuse(stream, "404 Not Found", "Assistants are turned off in WebDE (in Settings, under Devices & login).");
     }
     let key = req.header("authorization").and_then(|a| a.split_once(' ')).filter(|(kind, _)| kind.eq_ignore_ascii_case("bearer")).map(|(_, key)| key.trim());
     // (The chat's program has a key of its conversation's.)
@@ -123,7 +123,7 @@ pub(super) fn serve(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
         None => server.assistants.check(k, config.assistants.expire_days).map(|a| (a, None)),
     });
     let Some((assistant, conversation)) = found else {
-        let body = json!({"error": "This needs the key WebDE gave when the assistant was added (Settings → Devices & sign-in → Assistants), as \"Authorization: Bearer …\". Keys end when they go unused for long."});
+        let body = json!({"error": "This needs the key WebDE gave when the assistant was added (in Settings, under Devices & login), as \"Authorization: Bearer …\". Keys end when they go unused for long."});
         return respond(stream, "401 Unauthorized", "application/json", body.to_string().as_bytes(), &[("WWW-Authenticate", "Bearer")]);
     };
     let body = match read_body(stream, req) {

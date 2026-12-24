@@ -51,7 +51,7 @@ test('figures and widgets stay on screen while playing, out of the way', async (
   await play(desktop);
   await page.keyboard.press('Meta+KeyG');
   const panel = page.getByRole('dialog', { name: 'Game settings' });
-  await panel.getByRole('switch', { name: 'Keep the figures on screen' }).click();
+  await panel.getByRole('switch', { name: 'Keep statistics on screen' }).click();
   // Any widget can go there, and stay.
   await panel.getByRole('button', { name: 'Add widgets…' }).click();
   const picker = page.getByRole('dialog', { name: 'Add widgets' });

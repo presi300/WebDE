@@ -118,10 +118,10 @@ export async function launch(s: Session | null | undefined, cmd: string, name?: 
   const one = single(names);
   const choice = await choose(`${what} is open in “${other.name}”`,
     one
-      ? `Only one copy of ${what} can run, so its window would open in “${other.name}”. Moving it closes it there (it may ask to save first) and starts it here.`
-      : 'An app can’t move between sessions while it runs: moving it closes it there (it may ask to save first) and starts it here.',
+      ? `${what} can only run once. If you move it, it closes in “${other.name}” and starts in this session. It may ask you to save your work first.`
+      : `You can open another copy here. If you move the app instead, it closes in “${other.name}” and starts in this session. It may ask you to save your work first.`,
     [
-      ...(one ? [] : [{ value: 'new', label: 'Open another here' }]),
+      ...(one ? [] : [{ value: 'new', label: 'Open another copy' }]),
       { value: 'move', label: 'Move it here' },
       { value: 'switch', label: `Go to “${other.name}”`, primary: true },
     ]);
@@ -152,12 +152,12 @@ async function onHost(s: Session, cmd: string, names: string[], what: string): P
   // there closes the page too.
   const ua = navigator.userAgent;
   const sameBrowser = names.some((n) => (FIREFOX.has(n) ? /Firefox\//.test(ua) : isSingle(n) && /Chrome\//.test(ua) && !NO_PROFILE.has(n)));
-  const choice = await choose(`${what} is open on the host’s desktop`,
-    `Only one copy of ${what} can run${profile ? ' per profile' : ''}, so its window would open there. `
-      + `Close it there to open it here${profile ? ', or open it here with a separate WebDE profile (its own sign-ins, bookmarks and settings)' : ''}.`
-      + (sameBrowser ? ` If you're viewing WebDE in ${what} on that computer, closing it closes this page too.` : ''),
+  const choice = await choose(`${what} is open on the server’s desktop`,
+    `${what} can only run once${profile ? ' per profile' : ''}. `
+      + `To open it here, close it there first${profile ? ', or use a separate profile with its own logins, bookmarks and settings' : ''}.`
+      + (sameBrowser ? ` If you’re using ${what} on the server to view WebDE, this page closes too.` : ''),
     [
-      { value: 'close', label: 'Close it there and open here', danger: sameBrowser },
+      { value: 'close', label: 'Close there and open here', danger: sameBrowser },
       ...(profile ? [{ value: 'profile', label: 'Use a separate profile', primary: true }] : []),
     ]);
   if (choice === 'profile' && profile) { s.spawn(profile); return true; }
@@ -165,10 +165,10 @@ async function onHost(s: Session, cmd: string, names: string[], what: string): P
   try {
     await api.closeHostApps(names);
   } catch (e: any) {
-    toasts.show(`Couldn't close ${what}: ${e.message || e}`, 5000, 'critical');
+    toasts.show(`Couldn’t close ${what}: ${e.message || e}`, 5000, 'critical');
     return false;
   }
-  toasts.show(`Closing ${what} on the host…`, 3000);
+  toasts.show(`Closing ${what} on the server’s desktop…`, 3000);
   for (let i = 0; i < HOST_CLOSE_SECS; i++) {
     await new Promise((r) => setTimeout(r, 1000));
     await manager.refresh();
@@ -180,7 +180,7 @@ async function onHost(s: Session, cmd: string, names: string[], what: string): P
       return true;
     }
   }
-  toasts.show(`${what} is still open on the host. It may be asking something there.`, 7000);
+  toasts.show(`${what} is still open on the server’s desktop. It may be waiting for an answer there.`, 7000);
   return false;
 }
 
@@ -203,7 +203,7 @@ window.addEventListener('webde-spawn-exit', async (e) => {
   await manager.refresh();
   const other = sessionsRunning(l.names, l.s.id)[0];
   if (other) {
-    const c = await choose(`${l.what} opened in “${other.name}”`, `It was already running there, and only one copy can run, so its window opened there. Move it here (it closes there and starts here), or go there.`, [
+    const c = await choose(`${l.what} opened in “${other.name}”`, `${l.what} can only run once and was already running there. If you move it, it closes there and starts in this session.`, [
       { value: 'move', label: 'Move it here' },
       { value: 'switch', label: `Go to “${other.name}”`, primary: true },
     ]);
@@ -220,7 +220,7 @@ window.addEventListener('webde-spawn-exit', async (e) => {
  * otherwise just not appear). */
 function quitAtOnce(what: string, code: number) {
   const why = code === 127 ? 'command not found' : `exit code ${code}`;
-  toasts.show(`${what} closed right after starting (${why}). Its output is in the session's apps log: Settings → About → Logs.`, 8000);
+  toasts.show(`${what} closed right after starting (${why}). For details, see the log of app output under About in Settings.`, 8000);
 }
 
 /** Close an app in another session and start it here: following its
@@ -241,7 +241,7 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
     try {
       await ask('close');
     } catch (e: any) {
-      toasts.show(`Couldn't close ${what} in “${other.name}”: ${e.message || e}`, 5000, 'critical');
+      toasts.show(`Couldn’t close ${what} in “${other.name}”: ${e.message || e}`, 5000, 'critical');
       return;
     }
     toasts.show(`Closing ${what} in “${other.name}”…`, 3000);
@@ -264,7 +264,7 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
       }
     }
     if (!gone) {
-      const force = await choose(`${what} is still running in “${other.name}”`, 'It may be asking something there, or not responding.', [
+      const force = await choose(`${what} is still running in “${other.name}”`, 'The app may be waiting for an answer, or it may not be responding.', [
         { value: 'go', label: `Go to “${other.name}”` },
         { value: 'kill', label: 'Force quit and open here', danger: true },
       ]);
@@ -272,7 +272,7 @@ async function move(s: Session, other: SessionInfo, names: string[], cmd: string
       if (force !== 'kill') return;
       await ask('kill');
       gone = await waitGone(END_WAIT.kill);
-      if (!gone) { toasts.show(`Couldn't close ${what} in “${other.name}”.`, 6000, 'critical'); return; }
+      if (!gone) { toasts.show(`Couldn’t close ${what} in “${other.name}”.`, 6000, 'critical'); return; }
     }
     // Single-instance apps' locks go a moment after the process.
     await new Promise((r) => setTimeout(r, LOCK_RELEASE));

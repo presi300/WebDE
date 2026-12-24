@@ -69,9 +69,9 @@ export function parseScheme(text: string): Scheme {
   const colors: string[] = [];
   for (const [, at, color] of text.matchAll(/\bbase0([0-9a-f])\b["']?\s*[:=]\s*["']?#?([0-9a-f]{6})\b/gi)) colors[parseInt(at, 16)] ??= `#${color.toLowerCase()}`;
   const missing = Array.from({ length: COUNT }, (_, i) => i).filter((i) => !colors[i]).map((i) => `base0${i.toString(16).toUpperCase()}`);
-  if (missing.length === COUNT) throw new Error('No colours found. A base16 scheme has lines like base00: "1e1e26".');
+  if (missing.length === COUNT) throw new Error('No colours were found. A base16 scheme contains lines such as base00: "1e1e26".');
   if (missing.length) throw new Error(`Some colours are missing: ${missing.join(', ')}.`);
-  if (contrast(parseHex(colors[BASE.window])!, parseHex(colors[BASE.text])!) < LEAST_CONTRAST) throw new Error('Its text (base05) can’t be read on its background (base00).');
+  if (contrast(parseHex(colors[BASE.window])!, parseHex(colors[BASE.text])!) < LEAST_CONTRAST) throw new Error('The text colour (base05) isn’t readable on the background colour (base00).');
   // (Older files call the name `scheme`; in newer ones `system` says base16.)
   const name = /^[\s{,"']*(?:name|scheme)["']?\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^#,\n]*))/im.exec(text);
   return { name: (name?.[1] ?? name?.[2] ?? name?.[3] ?? '').trim() || 'My scheme', colors };

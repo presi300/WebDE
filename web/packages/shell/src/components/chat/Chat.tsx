@@ -27,7 +27,7 @@ export default function Chat({ s, w }: { s: Session; w: Win }) {
   if (!chat.on) {
     return (
       <EmptyState icon={Bot} title="The chat is off" action={<Button variant="primary" onClick={() => openSettings(undefined, 'assistants.chat')}>Open Settings</Button>}>
-        Switch assistants on in Settings, and choose which program to chat with.
+        To use the chat, turn on assistants and choose a chat program in Settings.
       </EmptyState>
     );
   }
@@ -37,7 +37,7 @@ export default function Chat({ s, w }: { s: Session; w: Win }) {
   }));
   const fresh = <Button icon={Plus} onClick={() => setOpen(null)}>New conversation</Button>;
   const remove = async () => {
-    if (c && await confirmDialog(`Delete “${c.title}”?`, 'It goes from every browser. What the assistant did stays as it is.', 'Delete', true)) {
+    if (c && await confirmDialog(`Delete “${c.title}”?`, 'The conversation is deleted from all browsers. Changes the assistant made aren’t undone.', 'Delete', true)) {
       chat.remove(c.id);
       setOpen(null);
     }
@@ -69,21 +69,21 @@ function Talk({ s, id, onOpen }: { s: Session; id: string | null; onOpen: (id: s
   useEffect(() => field.current?.focus(), []);
   // One it was allowed before, perhaps not this one.
   const other = mine && mine !== s.id ? manager.info(mine)?.name : undefined;
-  const where: [string, string][] = [['', 'Its own session'], [s.id, 'This session, once I say yes'], ...(other ? [[mine!, `“${other}”, once I say yes`] as [string, string]] : [])];
+  const where: [string, string][] = [['', 'Its own session'], [s.id, 'This session, after asking'], ...(other ? [[mine!, `“${other}”, after asking`] as [string, string]] : [])];
   const at = c?.at && c.at !== s.id ? manager.info(c.at) : undefined;
   return (
     <>
       <Log items={items} id={id} loading={!!id && !items} />
       {c?.over ? (
         <div className="chat-over">
-          <span className="k-weak">This conversation can only be read: {chat.name || 'the program'} can’t go on with it.</span>
+          <span className="k-weak">{chat.name || 'The program'} can’t continue this conversation, but you can still read it.</span>
           <Button variant="primary" icon={Plus} onClick={() => onOpen(null)}>New conversation</Button>
         </div>
       ) : (
         <div className="chat-foot">
           <div className="chat-state">
             <span role="status">{doing(c)}</span>
-            {at && <Button size="sm" variant="plain" icon={Eye} title={`Open “${at.name}”, where it works`} onClick={() => manager.attach(at.id)}>Watch it</Button>}
+            {at && <Button size="sm" variant="plain" icon={Eye} title={`Open “${at.name}”, the session the assistant is using`} onClick={() => manager.attach(at.id)}>Watch</Button>}
           </div>
           <Compose ref={field} conversation={c} worksIn={mine} onAsked={onOpen} rows={2} label="Message" placeholder="Ask for something">
             <span className="chat-where"><span className="k-weak">Works in</span>
@@ -124,8 +124,8 @@ function Log({ items, id, loading }: { items: ChatItem[] | undefined; id: string
       {rows}
       {loading && <p className="k-weak">Loading…</p>}
       {!id && (
-        <EmptyState icon={Bot} title="What should it do?">
-          {chat.name || 'The assistant'} answers here. It can open and use apps, read your files and run commands on the server.
+        <EmptyState icon={Bot} title="How can the assistant help?">
+          {chat.name || 'The assistant'} can open and use apps, read your files and run commands on the server.
         </EmptyState>
       )}
     </div>

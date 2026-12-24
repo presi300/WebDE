@@ -21,23 +21,23 @@ type RowKind = Kind | 'app';
 
 const ICONS: Record<RowKind, LucideIcon> = { shell: LayoutGrid, app: AppWindow, send: ArrowRightToLine, command: SquareTerminal, sequence: ListOrdered, multi: Combine };
 /** On each row's chip. */
-const ROW_NAMES: Record<RowKind, string> = { shell: 'Shell', app: 'App’s own', send: 'Send to app', command: 'Command', sequence: 'Sequence', multi: 'Multibind' };
-const FILTERS: [RowKind | 'all', string][] = [['all', 'All'], ['shell', 'Shell'], ['app', 'Apps’ own'], ['send', 'Send to app'], ['command', 'Commands'], ['sequence', 'Sequences'], ['multi', 'Multibinds']];
+const ROW_NAMES: Record<RowKind, string> = { shell: 'WebDE', app: 'From an app', send: 'Sent to an app', command: 'Command', sequence: 'Sequence', multi: 'Multibind' };
+const FILTERS: [RowKind | 'all', string][] = [['all', 'All'], ['shell', 'WebDE'], ['app', 'From apps'], ['send', 'Sent to apps'], ['command', 'Commands'], ['sequence', 'Sequences'], ['multi', 'Multibinds']];
 const ADD_WHAT: Record<RowKind, string> = {
-  shell: 'Something WebDE does: open Apps, switch windows, close, maximize or minimize the window in front, log out.',
-  send: 'Presses keys in a running app, wherever you are, for apps that can’t ask for shortcuts. Press and let go only.',
-  command: 'Runs a command in this session, like a launcher entry.',
-  sequence: 'Several of these, one after another, from one shortcut. It can show a notification.',
-  multi: 'Runs every shortcut on its keys at once, WebDE’s and apps’ own, not only the first. It can show a notification.',
-  app: 'Apps that support it ask for their shortcuts themselves (push to talk…), and you choose the keys then.',
+  shell: 'Controls WebDE, such as opening the app menu, switching windows or logging out.',
+  send: 'Sends keys to a running app, even when it isn’t in front. For apps that can’t ask for shortcuts themselves.',
+  command: 'Runs a command in the current session.',
+  sequence: 'Runs several actions one after another. Can also show a notification.',
+  multi: 'Runs every shortcut that uses the same keys, instead of only the first. Can also show a notification.',
+  app: 'Apps ask for these themselves, for example for push to talk. You choose the keys when they ask.',
 };
 
 /** Why apps can't ask for their own shortcuts in this session. */
 const PROBLEMS: Record<string, string> = {
-  dbus_off: 'Apps can’t ask for their own shortcuts in this session: Session D-Bus is off (Settings → Apps).',
-  no_bus: 'Apps can’t ask for their own shortcuts in this session: its D-Bus didn’t start. Is dbus-daemon installed on the server? The session’s log has more (Settings → About → Logs).',
-  no_backend: 'Apps can’t ask for their own shortcuts in this session: WebDE’s portal didn’t start. The session’s log has more (Settings → About → Logs).',
-  no_portal: 'Apps can’t ask for their own shortcuts: xdg-desktop-portal isn’t installed on the server.',
+  dbus_off: 'Apps can’t ask for shortcuts in this session, because Session D-Bus is off. You can turn it on under Apps.',
+  no_bus: 'Apps can’t ask for shortcuts in this session, because its D-Bus didn’t start. Check that dbus-daemon is installed on the server. For details, see the session’s log under About.',
+  no_backend: 'Apps can’t ask for shortcuts in this session, because WebDE’s portal didn’t start. For details, see the session’s log under About.',
+  no_portal: 'Apps can’t ask for shortcuts, because xdg-desktop-portal isn’t installed on the server.',
 };
 
 interface Row {
@@ -97,7 +97,7 @@ function AllShortcuts() {
       open: () => setEditing({ binding: b, index: i }),
     })),
     ...own.map((x, i): Row => ({
-      id: `a${x.app}/${x.id}`, kind: 'app', keys: x.keys, title: x.what, detail: `${appLabel(x.app, apps)} asked for this. Held down, it stays held.`,
+      id: `a${x.app}/${x.id}`, kind: 'app', keys: x.keys, title: x.what, detail: `${appLabel(x.app, apps)} asked for this shortcut. It stays pressed while you hold the keys.`,
       note: x.keys ? keysNote(x.keys, own.slice(0, i), apps) : null,
       app: x.app,
       open: () => setEditing({ app: x.app, id: x.id }),
@@ -112,15 +112,15 @@ function AllShortcuts() {
   return (
     <div className="sc-page">
       <p className="sc-intro k-weak">
-        Keys WebDE catches before the app in front gets them. This browser keeps them, except apps’ own, which the server keeps for every browser.
-        Any key that isn’t here goes to the app.
+        WebDE handles these keys before the app in front does. All other keys go to the app.
+        This browser keeps its own list, except for shortcuts from apps, which are the same in every browser.
       </p>
       <Toolbar start={<SearchField className="sc-search" value={query} onChange={setQuery} placeholder="Find a shortcut" aria-label="Find a shortcut" />}
         end={<Button variant="primary" icon={Plus} aria-expanded={!!addAt} onClick={toggleAdd}>Add a shortcut</Button>} />
       {addAt && (
           <Popover anchor={addAt} onClose={closeAdd} label="Add a shortcut" className="sc-add">
             <Menu label="Add a shortcut" onDone={closeAdd} items={addKinds.map((k) => ({
-              label: k === 'app' ? 'App’s own' : KIND_NAMES[k], icon: ICONS[k], description: ADD_WHAT[k], disabled: k === 'app',
+              label: k === 'app' ? 'From an app' : KIND_NAMES[k], icon: ICONS[k], description: ADD_WHAT[k], disabled: k === 'app',
               action: k === 'app' ? undefined : () => setEditing({ binding: blank(k), index: null }),
             }))} />
           </Popover>
@@ -156,9 +156,9 @@ function AllShortcuts() {
         ) : list;
       }) : (
         <p className="sc-empty k-weak">
-          {q ? 'No shortcut matches.' : show === 'app'
-            ? (s ? 'No app has asked for shortcuts yet. Apps that use them (voice chat’s push to talk, screenshot tools) ask the first time.' : 'Open a session to see apps’ own shortcuts.')
-            : 'None yet: add one with “Add a shortcut”.'}
+          {q ? 'No shortcuts match.' : show === 'app'
+            ? (s ? 'No app has asked for shortcuts yet. Apps that use them, such as voice chats and screenshot tools, ask the first time you open them.' : 'Open a session to see the shortcuts from apps.')
+            : 'There are no shortcuts of this kind.'}
         </p>
       )}
       <FileActions />
@@ -193,29 +193,29 @@ function exportShortcuts() {
 async function importShortcuts(f: File) {
   const read = f.size <= MAX_FILE_BYTES ? parseShortcuts(await f.text().catch(() => '')) : null;
   if (!read) {
-    toasts.show(`Couldn’t import ${f.name}: it isn’t a shortcuts file this WebDE can read. Export one from this page in another browser.`, IMPORT_TOAST_MS, 'critical');
+    toasts.show(`Couldn’t import ${f.name}. Choose a shortcuts file that was exported from WebDE.`, IMPORT_TOAST_MS, 'critical');
     return;
   }
   const { list, offered, unknown } = read;
-  const left = unknown ? ` ${some(unknown)} in the file ${unknown === 1 ? 'does' : 'do'} something this WebDE can’t, and ${unknown === 1 ? 'is' : 'are'} left out.` : '';
+  const left = unknown ? ` ${some(unknown)} in the file ${unknown === 1 ? 'isn’t' : 'aren’t'} supported by this version of WebDE and will be skipped.` : '';
   if (!list.length) {
-    toasts.show(`There’s nothing to import in ${f.name}.${left}`, IMPORT_TOAST_MS);
+    toasts.show(`${f.name} contains no shortcuts to import.${left}`, IMPORT_TOAST_MS);
     return;
   }
   const commands = list.filter(runsCommands).length;
   const choice = await choose(`Import ${some(list.length)}?`,
-    'Adding them keeps yours wherever the same keys are in both. Replacing deletes yours.'
-    + (commands ? ` ${commands} of them ${commands === 1 ? 'runs' : 'run'} commands on the server: only import a file you trust.` : '') + left, [
+    'Add keeps your shortcuts and skips imported ones that use the same keys. Replace deletes your shortcuts first.'
+    + (commands ? ` ${commands} of them ${commands === 1 ? 'runs' : 'run'} commands on the server, so only import files that you trust.` : '') + left, [
       { value: 'replace', label: 'Replace', danger: true },
       { value: 'add', label: 'Add', primary: true },
     ]);
   if (choice === 'replace') {
     shortcuts.set(list, offered);
-    toasts.show(`Replaced this browser’s shortcuts with ${list.length} from the file.`, IMPORT_TOAST_MS);
+    toasts.show(`Replaced this browser’s shortcuts with ${some(list.length)} from the file.`, IMPORT_TOAST_MS);
   } else if (choice === 'add') {
     const { added, taken } = addShortcuts(list);
     toasts.show((added ? `Added ${some(added)}.` : 'No shortcuts added.')
-      + (taken ? ` ${taken} left out: ${taken === 1 ? 'its keys are' : 'their keys are'} already in use here.` : added ? '' : ' This browser has them all.'), IMPORT_TOAST_MS);
+      + (taken ? ` Skipped ${taken}, because ${taken === 1 ? 'its keys are' : 'their keys are'} already in use.` : added ? '' : ' This browser already has all of them.'), IMPORT_TOAST_MS);
   }
 }
 
@@ -228,8 +228,8 @@ function FileActions() {
       <Button size="sm" icon={FileUp} title="Use shortcuts exported from another browser" onClick={() => file.current?.click()}>Import…</Button>
       <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Shortcuts file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importShortcuts(f); }} />
-      <Button size="sm" icon={FileDown} title="Save this browser’s shortcuts as a file. Apps’ own aren’t in it." onClick={exportShortcuts}>Export</Button>
-      {shortcuts.changedHere && <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Back to the default shortcuts</Button>}
+      <Button size="sm" icon={FileDown} title="Save this browser’s shortcuts to a file. Shortcuts from apps aren’t included." onClick={exportShortcuts}>Export</Button>
+      {shortcuts.changedHere && <Button size="sm" variant="plain" onClick={() => shortcuts.reset()}>Reset to the default shortcuts</Button>}
     </div>
   );
 }
@@ -237,7 +237,7 @@ function FileActions() {
 export const shortcutSettings: SettingDef[] = [
   {
     id: 'keys.shortcuts', section: 'shortcuts', scope: 'browser', layout: 'bare', label: 'Keyboard shortcuts',
-    description: 'Every shortcut: the shell’s actions, keys sent to an app, commands, sequences, and apps’ own.',
+    description: 'Shortcuts for WebDE, commands, sequences and keys sent to apps, and the shortcuts that apps asked for.',
     words: 'keybindings hotkeys keys super launcher apps alt tab switch windows close maximize minimize fullscreen command script send keys app sequence macro global shortcuts portal push to talk import export file backup',
     Control: AllShortcuts,
   },

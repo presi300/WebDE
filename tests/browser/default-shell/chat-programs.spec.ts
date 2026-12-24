@@ -63,7 +63,7 @@ test.describe('with a wrong password first', () => {
     await desktop.openSettings('devices', 'assistants.programs');
     const row = settings.window.locator('[data-setting="assistants.programs"]');
     const goose = row.locator('.set-program', { hasText: 'Goose' });
-    await row.getByRole('button', { name: 'Look for programs' }).click();
+    await row.getByRole('button', { name: 'Show available programs' }).click();
     await expect(goose).toContainText('Version 1.0, by Somebody. Licence: MIT');
 
     await goose.getByRole('button', { name: 'Install Goose' }).click();
@@ -72,11 +72,11 @@ test.describe('with a wrong password first', () => {
     await expect(goose.locator('.k-error')).toBeVisible();
     await goose.getByLabel('Password').fill(PASSWORD);
     await page.keyboard.press('Enter');
-    await expect(goose).toContainText('installed');
+    await expect(goose).toContainText('Installed');
     await expect(goose.getByRole('button', { name: 'Remove Goose' })).toBeVisible();
 
     // It's chosen, and only needs saving.
-    const chat = settings.window.getByLabel('Chat with');
+    const chat = settings.window.getByLabel('Chat program');
     await expect(chat.locator('option:checked')).toHaveText('Goose');
     await settings.window.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => page.evaluate(() => fetch('/api/config').then((r) => r.json()).then((r) => r.effective.assistants.chat))).toBe('goose acp');
@@ -95,7 +95,7 @@ test.describe('with a wrong password first', () => {
     await desktop.waitConnected();
     await desktop.openSettings('devices', 'assistants.programs');
     await expect(goose).toContainText('Version 1.0');
-    await row.getByRole('button', { name: 'Look for more, and for updates' }).click();
+    await row.getByRole('button', { name: 'Check for more programs and updates' }).click();
     await goose.getByRole('button', { name: 'Update Goose' }).click();
     await goose.getByLabel('Password').fill(PASSWORD);
     await page.keyboard.press('Enter');
@@ -105,7 +105,7 @@ test.describe('with a wrong password first', () => {
     await goose.getByRole('button', { name: 'Remove Goose' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(goose.getByRole('button', { name: 'Install Goose' })).toBeVisible();
-    await expect(chat.locator('option:checked')).toHaveText('Nothing (no chat)');
+    await expect(chat.locator('option:checked')).toHaveText('None');
   });
 });
 
@@ -114,7 +114,7 @@ test('how far it is, and it can be cancelled', async ({ desktop }) => {
   await desktop.openSettings('devices', 'assistants.programs');
   const row = settings.window.locator('[data-setting="assistants.programs"]');
   const opencode = row.locator('.set-program', { hasText: 'OpenCode' });
-  await row.getByRole('button', { name: 'Look for programs' }).click();
+  await row.getByRole('button', { name: 'Show available programs' }).click();
   await opencode.getByRole('button', { name: 'Install OpenCode' }).click();
   await opencode.getByLabel('Password').fill(PASSWORD);
   await page.keyboard.press('Enter');
@@ -133,8 +133,8 @@ test.describe('without the list', () => {
     const { settings } = desktop;
     await desktop.openSettings('devices', 'assistants.programs');
     const row = settings.window.locator('[data-setting="assistants.programs"]');
-    await row.getByRole('button', { name: 'Look for programs' }).click();
+    await row.getByRole('button', { name: 'Show available programs' }).click();
     await expect(row.getByRole('alert')).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Look for programs' })).toBeEnabled();
+    await expect(row.getByRole('button', { name: 'Show available programs' })).toBeEnabled();
   });
 });

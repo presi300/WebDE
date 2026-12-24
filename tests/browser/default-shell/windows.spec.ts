@@ -86,7 +86,7 @@ test.describe('snapping', () => {
     await drag(desktop, width - 1, 1);
     await window.expect({ tiled: 'top-right' });
     await desktop.openMenu(window.titleBar);
-    await desktop.chooseFromMenu('Own size again');
+    await desktop.chooseFromMenu('Restore size');
     await expect.poll(size).toMatchObject(own);
 
     await window.focus();

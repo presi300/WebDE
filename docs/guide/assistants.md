@@ -6,7 +6,7 @@ try out a program it's writing, for example, or to do something in an app for yo
 
 ## Before you add one
 
-**An assistant can do what you can.** The apps it opens run as you, with all your files. It works in
+**Assistants have the same access as you.** The apps it opens run as you, with all your files. It works in
 a session of its own, which keeps it out of your windows, but that isn't a sandbox. A web page or a
 document it reads can also try to talk it into something. Add only assistants you trust.
 
@@ -15,7 +15,7 @@ reads it) goes to whoever runs it.
 
 ## Add an assistant
 
-1. In Settings → Devices & sign-in, under **Assistants**, switch on **Let assistants use WebDE** and
+1. In Settings → Devices & login, under **Assistants**, switch on **Let assistants use WebDE** and
    save.
 2. Give the assistant a name, click **Add an assistant** and enter the WebDE password.
 3. Copy what WebDE shows, now or never: the key in it isn't shown again. For Claude Code it's a
@@ -34,13 +34,13 @@ ahead of the first message if it can't take one. The others get them with WebDE'
 they connect; how closely an assistant follows them is up to it. A conversation that has begun keeps to
 what it was told.
 
-Under **Apps they should use** you can choose the browser, music player and so on that assistants open.
+Under **Preferred apps** you can choose the browser, music player and so on that assistants open.
 Every assistant is told, the chat too, and "open the browser" then means that one. You can still ask for
 another by name. Nothing else in WebDE goes by these choices, nor do links opened in apps. A
 conversation or assistant that's already running may only notice a change when it next looks for an app.
 
-**Remove** ends an assistant's key at once. A key also ends when it goes unused for 90 days (**Forget
-unused assistants after**).
+**Remove** ends an assistant's key at once. A key also ends when it goes unused for 90 days (**Remove unused
+assistants after**).
 
 ## Watch it, and hold it up
 
@@ -50,17 +50,17 @@ yours: open it to watch. It works on while nobody does. An assistant can have fo
 While an assistant is in the session you're looking at, the bar says so. Click there for the last
 things it did, and:
 
-- **Pause**: it's told that it has to wait. **Let it go on** ends that.
-- **Stop**: it can't do or see anything there until you let it go on. Its apps stay open.
+- **Pause**: it's told that it has to wait. **Resume** ends that.
+- **Stop**: it can't do or see anything there until you choose **Resume**. Its apps stay open.
 
 A mark with its name shows where it last pointed. You share one pointer and one keyboard with it, so
-when you click or type, it waits until you've been still for 5 seconds (**Wait for you**).
+when you click or type, it waits until you've been still for 5 seconds (**Pause while you work**).
 
 ## In your own session
 
-An assistant only gets into your own sessions if you choose **Mine too, if I say yes** next to its
+An assistant only gets into your own sessions if you choose **My sessions too, after asking** next to its
 name. When it wants to use one, WebDE asks you there first. If you let it in, it sees every window of
-that session, until you stop it or it has done nothing for 15 minutes. After **Not now** it can't ask
+that session, until you stop it or it has done nothing for 15 minutes. After **Don’t allow** it can't ask
 again for 5 minutes.
 
 ## Chat with one in WebDE
@@ -69,11 +69,11 @@ An agent program on the server can answer in a chat of WebDE's own: a window (**
 menu) and a [widget](desktop.md#desktop-icons-and-widgets). It uses apps like any other assistant, and
 can also read your files and run commands on the server.
 
-1. In Settings → Devices & sign-in, under **Assistants**, switch on **Let assistants use WebDE**.
-2. Under **Programs for the chat**, choose **Look for programs**, then **Install** next to one of them:
+1. In Settings → Devices & login, under **Assistants**, switch on **Let assistants use WebDE**.
+2. Under **Install chat programs**, choose **Show available programs**, then **Install** next to one of them:
    Claude Code, Codex, Copilot CLI, Gemini CLI, Goose or OpenCode. It asks for the WebDE password,
-   because the program will run as you. When it's installed, it's chosen under **Chat with**; save.
-3. **Log in to…**, under **Chat with**, opens the program's own login in a terminal (the one chosen for
+   because the program will run as you. When it's installed, it's chosen under **Chat program**; save.
+3. **Log in to…**, under **Chat program**, opens the program's own login in a terminal (the one chosen for
    assistants, else any that's installed). If you're logged in
    to it on the server already, skip this.
 
@@ -106,9 +106,9 @@ can allow that once or for the whole conversation. Starting a command through We
 time. Everything else, such as reading files, changing them and running commands, follows the program's
 own rules: if you've told Claude Code not to ask, it doesn't ask here either.
 
-**Where it works.** In a session of its own, called Assistant; **Watch it** opens that. Under **Works
+**Where it works.** In a session of its own, called Assistant; **Watch** opens that. Under **Works
 in** you can choose the session you're in, which it asks for there first. Files it looks for from
-**Folder the chat starts in**, your Documents folder unless you change it.
+**Chat folder**, your Documents folder unless you change it.
 
 **Conversations** are the same in every browser, and go on without one. Each is a file in
 `~/.local/share/webde/conversations/` (`$XDG_DATA_HOME`) that only you can read. **Delete conversation**

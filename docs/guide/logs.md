@@ -66,7 +66,7 @@ Each build of WebDE knows the commit it was built from and when it was built: `w
 prints `webde 0.1.0 (e5afe79, built 2026-12-17 13:05 UTC)`, with `+changes` after the commit if
 files git tracks had uncommitted changes. So do the first line of each log, the terminal WebDE was
 started from, crash and bug reports, and Settings → About (in local time). A session started by
-another build is marked "older WebDE version" in the sessions list; its tooltip says which build
+another build is marked "Runs an older version of WebDE" in the sessions list; its tooltip says which build
 each runs. The commit comes from git, or for a Nix build from the flake (`unknown` without either).
 
 In the API it's the build ID, `VERSION-COMMIT-TIME` (the time in hex seconds since 1970): `build` in

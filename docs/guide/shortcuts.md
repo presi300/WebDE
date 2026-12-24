@@ -33,12 +33,12 @@ are kept per browser, except apps' own and the
 
 A key is recorded by pressing it (a modifier on its own counts once it's let go; Escape cancels,
 Backspace clears). Keys are the physical keys, so they stay put on any layout. Any key not listed
-goes to the app, so removing a shortcut gives its keys back to apps. **Back to the default
-shortcuts** undoes this browser's changes.
+goes to the app, so removing a shortcut gives its keys back to apps. **Reset to
+the default shortcuts** undoes this browser's changes.
 
 ## Kinds of shortcut
 
-- **Shell**: something the shell does: switch windows, open Apps, close, maximize or restore,
+- **WebDE action**: something WebDE does: switch windows, open Apps, close, maximize or restore,
   minimize the window in front or make it full screen, log out.
 - **Send keys to an app**: presses keys (Ctrl+Shift+M) in a running app, wherever you are, for apps
   that can't ask for shortcuts. The app's front window gets the keyboard for a moment and gives it
@@ -46,14 +46,14 @@ shortcuts** undoes this browser's changes.
   down doesn't work (push to talk needs the app's own), and some games pause for a moment when they
   lose the keyboard. When the app isn't running, a message says so.
 - **Command**: runs a command in the session in front, as a launcher entry does.
-- **Sequence**: several steps in turn from one shortcut: shell actions (not the switcher), keys sent
+- **Sequence**: several steps in turn from one shortcut: WebDE actions (not the switcher), keys sent
   to an app, commands, multibinds, and waits (up to 10 s each). It can show a notification when it
   runs.
 - **Multibind**: its keys run every shortcut on them at once, not only the first: WebDE's own and
   apps' own (across apps; held down, they stay held). Without one, only the first shortcut on some
   keys works. It can show a notification each time; a sequence's step runs it (apps' own get a press
   and an immediate release), and a sequence it runs again doesn't loop.
-- **App's own**: see [Global shortcuts](../reference/dbus.md#global-shortcuts); apps ask for these
+- **From an app**: see [Global shortcuts](../reference/dbus.md#global-shortcuts); apps ask for these
   themselves.
 
 ## New defaults, export and import

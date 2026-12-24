@@ -18,11 +18,11 @@ const Assistant = lazy(() => import('../chat/Widget'));
 
 export const WIDGETS: Record<string, WidgetDef> = {
   clock: {
-    name: 'Clock', description: 'Digital, analog, or other places too.', words: 'time date world zone', icon: ClockIcon, category: 'time', sizes: ['M', 'S'],
+    name: 'Clock', description: 'Digital, analog or world clock.', words: 'time date world zone', icon: ClockIcon, category: 'time', sizes: ['M', 'S'],
     props: { face: 'digital', seconds: false, date: true, places: [] }, sampleProps: { face: 'analog' }, View: Clock, Settings: ClockSettings,
   },
   weather: {
-    name: 'Weather', description: 'Now, the next hours and days.', words: 'forecast temperature rain wind', icon: CloudSun, category: 'weather', sizes: ['M', 'S', 'L'],
+    name: 'Weather', description: 'Current weather and forecast.', words: 'forecast temperature rain wind', icon: CloudSun, category: 'weather', sizes: ['M', 'S', 'L'],
     props: { place: null, units: 'c', show: ['hours', 'days', 'wind', 'feels'] }, View: Weather, Settings: WeatherSettings,
   },
   system: {
@@ -30,24 +30,24 @@ export const WIDGETS: Record<string, WidgetDef> = {
     props: { show: ['cpu', 'mem', 'disk', 'net', 'top'], every: 2 }, View: System, Settings: SystemSettings,
   },
   calendar: {
-    name: 'Calendar', description: 'The month, or today’s date.', words: 'date day week', icon: CalendarDays, category: 'time', sizes: ['L', 'S'], View: CalendarWidget,
+    name: 'Calendar', description: 'This month or today’s date.', words: 'date day week', icon: CalendarDays, category: 'time', sizes: ['L', 'S'], View: CalendarWidget,
   },
   media: {
-    name: 'Now playing', description: 'What’s playing, with controls.', words: 'music video player song', icon: Music, category: 'media', sizes: ['M'], View: NowPlaying,
+    name: 'Now playing', description: 'Shows and controls what’s playing.', words: 'music video player song', icon: Music, category: 'media', sizes: ['M'], View: NowPlaying,
   },
   timer: {
-    name: 'Timer', description: 'Counts down, then tells you.', words: 'countdown pomodoro focus alarm', icon: TimerIcon, category: 'time', sizes: ['M', 'S'],
+    name: 'Timer', description: 'Counts down and notifies you.', words: 'countdown pomodoro focus alarm', icon: TimerIcon, category: 'time', sizes: ['M', 'S'],
     props: TIMER, sampleProps: { left: 1_122_000 }, View: Timer, Settings: TimerSettings,
   },
   storage: {
-    name: 'Storage', description: 'How full each drive is.', words: 'disk drive space full free', icon: HardDrive, category: 'system', sizes: ['M', 'L'], View: Storage,
+    name: 'Storage', description: 'Used and free space on each drive.', words: 'disk drive space full free', icon: HardDrive, category: 'system', sizes: ['M', 'L'], View: Storage,
   },
   note: {
     name: 'Note', description: 'Text or a checklist, in four colours.', words: 'sticky todo list write', icon: StickyNote, category: 'notes', sizes: ['M', 'S', 'L'],
     props: { text: '', list: false, color: '#f2c94c' }, sampleProps: { list: true, text: '[x] Wrap presents\n[x] Pick up the cake\nCharge the camera\nWrite cards' }, View: Note, Settings: NoteSettings,
   },
   assistant: {
-    name: 'Assistant', description: 'Ask for something, and see the answer.', words: 'chat ai talk bot', icon: Bot, category: 'system', sizes: ['M', 'L'],
+    name: 'Assistant', description: 'Ask questions and see the answers.', words: 'chat ai talk bot', icon: Bot, category: 'system', sizes: ['M', 'L'],
     when: () => chat.on, View: Assistant,
   },
   stats: {

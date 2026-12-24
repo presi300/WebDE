@@ -52,7 +52,7 @@ pub struct Config {
     /// How much WebDE logs: error, warn, info, debug or trace (see
     /// logging.rs; `RUST_LOG` overrides it).
     pub log_level: String,
-    /// Other devices may log in with one-time links (Settings → Devices & sign-in →
+    /// Other devices may log in with one-time links (Settings → Devices & login →
     /// Add a device). Off: only through a paired login service (WebDE-auth);
     /// this machine's own links still work.
     pub device_links: bool,
@@ -68,11 +68,11 @@ pub struct Config {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub password_hash: String,
     /// A paired device unused this long asks for the password again (days;
-    /// each device can have its own, in Settings → Devices & sign-in).
+    /// each device can have its own, in Settings → Devices & login).
     pub lock_after_days: u32,
     /// The kiosk locks after this long without input (minutes).
     pub kiosk_lock_minutes: u32,
-    /// AI assistants that use WebDE over MCP (Settings → Devices & sign-in).
+    /// AI assistants that use WebDE over MCP (Settings → Devices & login).
     pub assistants: Assistants,
     /// Serve the shell (the web page) from this folder instead of the
     /// built-in one: a shell's build output, with its index.html (see

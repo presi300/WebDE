@@ -425,7 +425,7 @@ export class Mic {
   /** `send` gets the messages for the session; `takesOpus`: whether that
    * decodes Opus (one from before an update doesn't). */
   async start(send: (msg: Uint8Array) => void, takesOpus: () => boolean) {
-    if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('the microphone needs a secure page (HTTPS)');
+    if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('it’s only available over HTTPS');
     const c = await audioContext();
     await c.resume();
     const p = devicePrefs();

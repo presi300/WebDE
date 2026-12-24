@@ -41,7 +41,7 @@ def test_a_device_logs_in_with_the_code_typed(webde):
     cookie = webde.log_in(f"/login?t={typed}", headers=REMOTE)
     assert webde.login_state(cookie, headers=REMOTE) == "ok"
     again = webde.get(f"/login?t={typed}", headers=REMOTE)
-    assert again.status == 403 and "used already" in again.body, "once"
+    assert again.status == 403 and "already been used" in again.body, "once"
 
 
 def test_first_start(fresh_webde):

@@ -181,7 +181,7 @@ pub fn spawn_app(state: &State, cmd: &str, token: Option<String>) {
         }
         Err(e) => {
             tracing::warn!("can't start {cmd:?}: {e}");
-            state.error_to_page(format!("Couldn't start {cmd}: {e}"));
+            state.error_to_page(format!("Couldn’t start “{cmd}”: {e}"));
         }
     }
 }

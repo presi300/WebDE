@@ -40,7 +40,7 @@ test('turning off the network this browser came by asks first', async ({ desktop
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await toggle.click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('This browser reaches WebDE through it');
+  await expect(dialog).toContainText('This browser is connected to WebDE through this');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
@@ -49,21 +49,21 @@ test('says when the browser can’t tell that it’s the server', async ({ deskt
   const { page } = desktop;
   const row = page.locator('[data-setting="remote.connection"]');
   await desktop.openSettings('remote', 'remote.connection');
-  await expect(row).toContainText('This browser is on the server itself');
+  await expect(row).toContainText('This browser is running on the server itself');
   let certificate: Certificate = 'self-signed';
   let kind: NetworkInfo['kind'] = 'network';
   await page.route('**/api/networks', (route) => route.fulfill({
     json: { networks: [{ name: 'net0', addrs: ['192.0.2.5'], kind }] satisfies NetworkInfo[], here: 'net0', listen: false, certificate },
   }));
-  await expect(row.getByRole('status')).toContainText('can’t check that this is your server');
+  await expect(row.getByRole('status')).toContainText('can’t verify that this is your server');
   certificate = 'none';
   await expect(row.getByRole('status')).toContainText('Not encrypted');
   // A VPN does the checking and encrypting itself.
   kind = 'wireguard';
-  await expect(row).toContainText('Private: it goes through WireGuard');
+  await expect(row).toContainText('The connection goes through WireGuard');
   await expect(row.getByRole('status')).toHaveCount(0);
   certificate = 'tailscale';
-  await expect(row).toContainText('a certificate browsers trust');
+  await expect(row).toContainText('a certificate that browsers trust');
 });
 
 test.describe('VPNs', () => {
@@ -96,7 +96,7 @@ test.describe('VPNs', () => {
     await expect(page.locator('.rs-vpn', { hasText: 'Work' }).getByRole('button', { name: 'Connect' })).toBeVisible();
     await home.getByRole('button', { name: 'Disconnect' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('This browser reaches WebDE through it');
+    await expect(dialog).toContainText('This browser is connected to WebDE through this');
     await dialog.getByRole('button', { name: 'Disconnect' }).click();
     await expect.poll(() => asked).toContain(`${VPNS[0].uuid}/down`);
   });
@@ -109,7 +109,7 @@ test.describe('VPNs', () => {
     const conf = '[Interface]\nPrivateKey = a\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0\n';
     await page.getByLabel('WireGuard file').setInputFiles({ name: 'my home.conf', mimeType: 'text/plain', buffer: Buffer.from(conf) });
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('sends all of the server’s traffic');
+    await expect(dialog).toContainText('carries all of the server’s traffic');
     await dialog.getByRole('button', { name: 'Import' }).click();
     await expect.poll(() => sent.name).toBe('my-home');
     expect(sent.conf).toBe(conf);
@@ -131,5 +131,5 @@ test('a slow connection relayed by Tailscale says so', async ({ desktop }) => {
     session.onMessage = (m: any) => session.said(m.t === 'net' ? { ...m, slow: { cause: 'network', sure: true, window: null, ago: 0 } } : m);
   });
   await desktop.openQuickSettings();
-  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('This connection goes through a Tailscale server (fra): Tailscale found no direct path');
+  await expect(desktop.quickSettings.locator('.k-notice')).toContainText('The connection is relayed through a Tailscale server (fra), which is slower, because Tailscale found no direct path');
 });

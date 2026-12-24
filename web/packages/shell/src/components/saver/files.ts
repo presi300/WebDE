@@ -139,7 +139,7 @@ export function assemble(main: string, file: string, code: string, parts: Parts,
       const picture = l.channel !== undefined && isPicture(l.value), all = places(main, from, l.value);
       const found = /^\w+:/.test(l.value) ? undefined : all.find((p) => (picture ? pictures.has(p) : p === main || p === file || Object.hasOwn(parts, p)));
       if (found === undefined) {
-        whole.missing ??= { text: /^https?:/.test(l.value) ? 'Pictures from other sites aren’t loaded. Save it, and choose it here.' : `There’s no file “${l.value}”.`, line: l.line, file: from, places: all };
+        whole.missing ??= { text: /^https?:/.test(l.value) ? 'Pictures from other websites aren’t loaded. Save the picture and choose it here.' : `There’s no file “${l.value}”.`, line: l.line, file: from, places: all };
       } else if (l.channel !== undefined) {
         whole.channels[l.channel] = { file: found, picture, nearest: false, wrap: picture ? 'repeat' : 'clamp' };
       } else if (!whole.files.includes(found)) {

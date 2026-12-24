@@ -8,16 +8,16 @@ import { Button, cls, Prose, TextArea, type ButtonVariant } from '../../kit';
 
 const TITLES: Record<string, string> = {
   webde: 'Let the assistant use apps in WebDE?',
-  execute: 'Let the assistant run this?',
-  edit: 'Let the assistant change this?',
-  delete: 'Let the assistant delete this?',
-  move: 'Let the assistant move this?',
-  read: 'Let the assistant read this?',
+  execute: 'Let the assistant run this command?',
+  edit: 'Let the assistant change this file?',
+  delete: 'Let the assistant delete this file?',
+  move: 'Let the assistant move this file?',
+  read: 'Let the assistant read this file?',
   search: 'Let the assistant search here?',
   fetch: 'Let the assistant open this address?',
 };
 const ANSWERED: Record<string, string> = {
-  allow_once: 'Allowed once', allow_always: 'Allowed, and not asked again', reject_once: 'Not allowed', reject_always: 'Not allowed, and not asked again', cancelled: 'Not answered',
+  allow_once: 'Allowed once', allow_always: 'Always allowed', reject_once: 'Not allowed', reject_always: 'Never allowed', cancelled: 'Not answered',
 };
 
 type Option = ChatQuestion['options'][number];
@@ -41,7 +41,7 @@ export function Question({ id, n, q }: { id: string; n: number; q: ChatQuestion 
   return (
     <div className="chat-question" role="group" aria-label={TITLES[q.what] ?? 'Let the assistant do this?'}>
       <b>{TITLES[q.what] ?? 'Let the assistant do this?'}</b>
-      {q.what === 'webde' && <p>It opens them in a session of its own. They run as you, with your files.</p>}
+      {q.what === 'webde' && <p>The assistant opens apps in its own session. They have access to all your files.</p>}
       {words && <p>{words}</p>}
       {about.map((a) => <pre key={a} tabIndex={0}>{a}</pre>)}
       <div className="chat-options">{q.options.map((o) => <Button key={o.id} variant={look(o)} onClick={() => chat.answer(id, n, o.id)}>{optionLabel(o, q.options)}</Button>)}</div>
@@ -54,13 +54,13 @@ type Did = Extract<ChatItem, { kind: 'did' }>;
 /** Things it did in a row, as one: "Used Calc: 6 steps". */
 export function Steps({ steps, appName }: { steps: Did[]; appName: (id: string) => string }) {
   const last = steps.at(-1)!;
-  const step = (d: Did) => <>{d.text}{d.state === 'failed' && <span className="chat-failed"> (didn’t work)</span>}</>;
+  const step = (d: Did) => <>{d.text}{d.state === 'failed' && <span className="chat-failed"> (failed)</span>}</>;
   if (steps.length === 1) return <p className="chat-did">{step(last)}</p>;
   const apps = [...new Set(steps.flatMap((d) => (d.app ? [appName(d.app)] : [])))];
   const used = apps.length ? `Used ${apps.length > 1 ? `${apps.slice(0, -1).join(', ')} and ${apps.at(-1)}` : apps[0]}: ` : '';
   return (
     <details className="chat-did">
-      <summary>{used}{steps.length} steps{last.state === 'now' && `. Now: ${last.text}`}</summary>
+      <summary>{used}{steps.length} steps{last.state === 'now' && `. Current step: ${last.text}`}</summary>
       <ul>{steps.map((d, i) => <li key={i}>{step(d)}</li>)}</ul>
     </details>
   );
@@ -107,7 +107,7 @@ export function Compose({ conversation: c, worksIn, onAsked, rows, placeholder, 
       const id = await chat.ask(text.trim(), c?.id ?? null, worksIn);
       if (alive.current) { setText(''); onAsked(id); }
     } catch (e: any) {
-      toasts.show(`Couldn’t send it: ${e?.message || e}`, 6000, 'critical');
+      toasts.show(`Couldn’t send the message: ${e?.message || e}`, 6000, 'critical');
     }
     if (alive.current) setSending(false);
   };

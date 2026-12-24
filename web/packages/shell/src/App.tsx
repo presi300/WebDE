@@ -121,9 +121,9 @@ function AutoHide({ edge, children }: { edge: Edge; children: React.ReactNode })
 function SessionPicker() {
   return (
     <MessageCard icon={Layers} title="Choose a session" soft className="picker">
-      <p>Sessions keep running on the server while no tab shows them. Open one here, or start a new one.</p>
+      <p>Sessions keep running on the server when they aren’t open. Open one here, or start a new one.</p>
       <SessionList big />
-      <Button variant="plain" icon={Laptop} className="picker-share" title="Its microphone, speakers and camera, for a session on another device" onClick={() => { location.href = shareAddress(); }}>Share this device</Button>
+      <Button variant="plain" icon={Laptop} className="picker-share" title="Use this device’s microphone, speakers and camera in a session on another device" onClick={() => { location.href = shareAddress(); }}>Share this device</Button>
     </MessageCard>
   );
 }

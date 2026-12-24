@@ -118,7 +118,7 @@ export function watchPanels() {
     if (slow.frame(now, ms)) {
       slow = new SlowBrowser();
       panels.tooSlow();
-      toasts.show('This browser couldn’t keep up, so its panels are solid now.', NOTICE_MS, 'neutral', { label: 'Undo', run: () => panels.choose('on') });
+      toasts.show('Translucent panels were turned off because this browser couldn’t keep up.', NOTICE_MS, 'neutral', { label: 'Undo', run: () => panels.choose('on') });
       return;
     }
     if (now < until) frame = requestAnimationFrame(tick);

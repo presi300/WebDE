@@ -124,7 +124,7 @@ def main(binary):
             assert reply.status == 200, reply
         only(["someone@else"])
         status, _, body = get(webde, "/login", PHONE)
-        assert status == 403 and b"tester@github isn't one of the tailnet users" in body, (status, body[:300])
+        assert status == 403 and "tester@github isn’t one of the tailnet users".encode() in body, (status, body[:300])
         assert get(webde, "/api/me", PHONE, cookie=cookie)[0] == 403
         only(["Tester@GitHub"])
         assert get(webde, "/api/me", PHONE, cookie=cookie)[0] == 200, "case doesn't matter"

@@ -13,7 +13,7 @@ const PATIENCE: Duration = Duration::from_secs(120);
 pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     let ("GET", ["downloads", id]) = (a.req.method.as_str(), a.parts) else { return Err(Box::new(NoRoute)) };
     let paths = downloads::take(&a.server.dir, id).unwrap_or_default();
-    let gone = |stream: &mut Conn| json_response(stream, "404 Not Found", &json!({"error": "This download is over. Copy the files again."}));
+    let gone = |stream: &mut Conn| json_response(stream, "404 Not Found", &json!({"error": "This download has expired. Copy the files again."}));
     let Some(first) = paths.first() else { return gone(stream) };
     let name = first.file_name().map_or("Files".into(), |n| n.to_string_lossy().into_owned());
     stream.set_write_timeout(Some(PATIENCE))?;

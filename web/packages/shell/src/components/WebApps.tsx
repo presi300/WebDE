@@ -27,7 +27,7 @@ export function openSettings(section?: string, setting?: string) {
 export function openMonitor(resource?: string) {
   const s = manager.active;
   if (!s) { toasts.show('Open a session first.'); return; }
-  s.openWeb('monitor', 'System Monitor', { w: 980, h: 660 }, resource ? { resource, at: Date.now() } : undefined);
+  s.openWeb('monitor', 'System monitor', { w: 980, h: 660 }, resource ? { resource, at: Date.now() } : undefined);
 }
 
 /** Open the chat in the session in front (at a conversation). */
@@ -42,7 +42,7 @@ export async function askAssistant(text: string) {
   try {
     openChat(await chat.ask(text, null, null));
   } catch (e: any) {
-    toasts.show(`Couldn’t ask the assistant: ${e?.message || e}`, 6000, 'critical');
+    toasts.show(`Couldn’t send the message to the assistant: ${e?.message || e}`, 6000, 'critical');
   }
 }
 

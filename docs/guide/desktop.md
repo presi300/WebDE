@@ -12,14 +12,13 @@ to any browser.
 ## Settings
 
 A window like any other, with sections for Appearance, Fonts & cursors, Desktop & bars, Sound,
-Displays & input, Keyboard shortcuts, Streaming, Apps, Sessions, Devices & sign-in, Remote access,
+Displays & input, Keyboard shortcuts, Streaming, Apps, Sessions, Devices & login, Remote access,
 System and About, each with its rarely needed settings
 folded under Advanced. The search above the sections (Ctrl+F) looks through every setting by its
 name, description, other words for it and its choices, and shows the matches from all sections with
 their controls, the words marked; Enter shows the first one in its section, Escape clears the
-search. Badges say where a setting is kept: *this browser*, *system* (config.toml, for new sessions,
-saved with the Save bar that appears when one changed), *kiosk*; the rest are the shell's
-(shell.json).
+search. Badges in the results say where a setting is kept: *This browser*, *This session*, *Server* (config.toml, saved with
+the Save bar that appears when one changed), *Kiosk*; the rest are the same in every browser (shell.json).
 
 ### Streaming, Sessions and System
 
@@ -33,10 +32,10 @@ saved with the Save bar that appears when one changed), *kiosk*; the rest are th
 ## Bars
 
 Bars can be on any screen edge (several are fine), each with a chosen size and widgets in any order:
-app menu (installed apps from `.desktop` files, search, run a command), task manager, pinned apps,
+app menu (installed apps from `.desktop` files, search, run a command), the taskbar's windows, pinned apps,
 run box, clock with calendar, sessions, sound (with the microphone), status, tray, on-screen
 keyboard (touch screens only), now playing (media controls), clipboard sync, settings, spacers and
-separators. The default bar has the app menu, task manager, now playing, tray, keyboard, sound,
+separators. The default bar has the app menu, the open windows, now playing, tray, keyboard, sound,
 status, sessions and clock. Windows are maximized into the space between the bars, which is also the
 output size apps see.
 
@@ -57,15 +56,15 @@ Home/End too); Enter starts; Shift+F10 or the Menu key opens an app's menu (its 
 desktop file, such as "New private window"; pin; add to the desktop); Tab goes to the categories
 (the arrows pick one, typing searches again); Escape clears the search, then closes.
 
-## Task manager
+## Taskbar
 
 The window list: an icon per app, pinned and running together, with a mark for each open window (a
 count past three). Hovering over an icon shows the app's windows, each with a still of it, its title
 and a close button; clicking starts the app, brings its window forward (or minimizes it, if it's in
 front), or with several lists them to choose from. Middle-click opens another window; right-click
 offers the app's own actions (from its desktop file), pins or unpins it, opens a new window, and has
-the window's menu (or closes all its windows). Its option **A button per window** shows a button per
-window instead (with **Window titles** on or off). A Pinned apps widget on the same bar hides while
+the window's menu (or closes all its windows). Its option **Separate windows** shows a button per
+window instead (with **Show window titles** on or off). A Pinned apps widget on the same bar hides while
 the icons are shown, as they include the pinned apps.
 
 An app with a window [in its own browser tab](windows.md#a-window-in-its-own-browser-tab) has a mark
@@ -75,7 +74,7 @@ on its icon.
 
 In the default bar, in place of Sound and Status: the connection's dot, the speaker, and marks for a
 microphone or camera that's on and Do not disturb; scroll on it to change the volume. Click it for one panel: the
-connection and its numbers; **Paste to apps**, the system monitor, Settings and **Log out** (when
+connection and its numbers; **Send clipboard to apps**, the system monitor, Settings and **Log out** (when
 WebDE is the login's desktop); tiles for this browser's sound, the microphone, **Do not disturb**
 and full screen (and the on-screen keyboard on touch screens); the session's volume; this browser's
 **Streaming quality** (Auto, Best, High, Balanced, Saver; **More settings** opens the rest); and the
@@ -83,8 +82,8 @@ mixer, the running apps and the sessions, each opening in place.
 
 ## Status
 
-The connection's dot in the bar (and, with **Statistics in the bar**, the frame rate and bandwidth);
-click it for the connection, the stream's numbers, **Send the clipboard to apps**, the streaming
+The connection's dot in the bar (and, with **Show statistics**, the frame rate and bandwidth);
+click it for the connection, the stream's numbers, **Send clipboard to apps**, the streaming
 settings, the system monitor and Settings.
 
 ## Tray and running apps
@@ -194,10 +193,10 @@ address; while you look for a place, it also gets what you type.
   colour; choose another of its colours, or any, under **Accent colour**. Text is made lighter or
   darker where a scheme's own couldn't be read. Apps follow dark or light, and the accent (the
   [Settings portal](../reference/dbus.md#settings)).
-- **Colour terminals** (off until you turn it on): terminals get the scheme's colours, open ones at
+- **Apply the colour scheme to terminals** (off until you turn it on): terminals get the scheme's colours, open ones at
   once. Nothing in their own settings changes, and they get their own colours back when it's turned
   off. One in a sandbox (a Flatpak) keeps its own.
-- **Colour GTK and KDE apps** (off until you turn it on): they get the scheme's colours when they next
+- **Apply the colour scheme to GTK and KDE apps** (off until you turn it on): they get the scheme's colours when they next
   open.
   - GTK reads them only from your own settings, so WebDE adds `webde.css` to `~/.config/gtk-3.0` and
     `gtk-4.0`, and a first line to `gtk.css` there that includes it; both go again when it's turned
@@ -224,10 +223,10 @@ address; while you look for a place, it also gets what you type.
   move as the [screensaver](#screensaver), on the [login screen](#login-screen) and while you choose a
   session, and stand still while you work. **Animate the wallpaper**
   is this browser's own choice: *Automatic* keeps them still on a device too slow for them, *On*
-  always moves them, *Off* never. Both use fewer pixels where the full size is too much. **How fast it moves**
+  always moves them, *Off* never. Both use fewer pixels where the full size is too much. **Animation speed**
   is kept for each wallpaper, on all your devices, from a tenth of its usual speed to twice that; the
   wallpaper moves for a few seconds to show it. (Shaders that go on from their own last frame get choppy
-  when they're very slow.) **Speed on
+  when they're very slow.) **Performance on
   this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture
   in a browser without WebGL.
 - **Screensaver:** when it starts, and whether it shows the time.
@@ -257,7 +256,7 @@ shader later.
   Shaders (`u_time`, `u_resolution`) or GLSL Sandbox (`time`, `resolution`). The mouse is always at 0.
   Shaders that make sound are refused, and nothing gives them sound, video, a camera or the keyboard. The
   browser needs WebGL 2.
-- **Stands still:** wherever it stops, or at a moment you choose: after moving, it slows down and fades to
+- **Still picture:** wherever it stops, or at a moment you choose: after moving, it slows down and fades to
   that picture.
 - **The files** are in `~/.local/share/webde/shaders/`, one `.glsl` or `.frag` each, or a folder for one
   made of several. You can also edit them there (reload the page to see it), or put some in and choose
@@ -296,7 +295,7 @@ reload it stands still at its 24th second, unless you chose another.
 - **Heavy ones:** a shader can't read anything or reach the network, but it can keep a graphics card
   busy. Each browser tests one with small pictures before it draws it, uses fewer pixels for slow ones, and
   doesn't move those that are hopeless there. If one stops the browser's graphics, that browser shows a plain
-  picture from then on; *Test again* under *Speed on this device* gives it another try.
+  picture from then on; *Test again* under *Performance on this device* gives it another try.
 - **Licences:** code from shadertoy.com keeps its author's, by default one that doesn't allow
   commercial use.
 
@@ -310,7 +309,7 @@ to a stop behind it. What ended the screensaver doesn't reach an app.
 It doesn't start while an app keeps the screen on (a video), records sound or uses the camera (a
 call), or fills the screen (a game), nor while you use WebDE in another tab of the same browser. The
 windows aren't streamed meanwhile; sound goes on. It doesn't lock WebDE: devices lock as set in
-[Devices & sign-in](logging-in.md).
+[Devices & login](logging-in.md).
 
 ## Login screen
 

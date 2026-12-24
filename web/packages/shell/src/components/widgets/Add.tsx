@@ -53,7 +53,7 @@ export default function AddWidgets({ place }: { place: Place }) {
   return (
     <Dialog title="Add widgets" size="lg" className="widget-picker" onClose={() => picker.close()}
       actions={def && size && <>
-        <span className="widget-picked k-weak">{def.name}: {def.sizes.length > 1 ? 'pick a size, then add it.' : 'comes in one size.'} Its settings are on the widget.</span>
+        <span className="widget-picked k-weak">{def.name}: {def.sizes.length > 1 ? 'choose a size and add it.' : 'available in one size.'} You can change its settings after adding it.</span>
         {def.sizes.length > 1 && <Tabs value={size} label="Size" options={def.sizes.map((v) => ({ value: v, label: SIZE_NAMES[v] }))} onChange={(v) => setSizes({ ...sizes, [type]: v })} />}
         <Button variant="primary" icon={Plus} onClick={add}>{place === 'desktop' ? 'Add to desktop' : 'Add over games'}</Button>
       </>}>
@@ -63,7 +63,7 @@ export default function AddWidgets({ place }: { place: Place }) {
         <div className="widget-cards">
           {type
             ? <OptionCards value={type} label="Widgets" columns={3} onChange={setPicked} options={found.map(([t, d]) => ({ value: t, label: d.name, description: d.description, preview: <Sample type={t} /> }))} />
-            : <EmptyState icon={SearchX} title="No such widget">Try another word: “time”, “disk”, “music”.</EmptyState>}
+            : <EmptyState icon={SearchX} title="No widgets match">Try another word, such as “time”, “disk” or “music”.</EmptyState>}
         </div>
       </div>
     </Dialog>

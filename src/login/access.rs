@@ -4,7 +4,7 @@
 //!
 //! A browser logs in with a one-time link: `/login?t=<token>`. Links are
 //! made by `webde --login-link` on the machine, by the kiosk's start script
-//! (`webde --kiosk-token`), or on a logged-in device (Settings → Devices & sign-in →
+//! (`webde --kiosk-token`), or on a logged-in device (Settings → Devices & login →
 //! Add a device). A link works once, for 10 minutes. A link for another
 //! device has a pairing code as its secret, short enough to type on the
 //! login page (`K7QM-4XPA-9TZC`) when opening the link there is harder
@@ -444,26 +444,26 @@ impl Access {
             self.failed(from);
             Err(msg)
         };
-        let Some(token) = normalize(token) else { return fail("This login link or code is not valid.") };
+        let Some(token) = normalize(token) else { return fail("This login link or code isn’t valid.") };
         let file = self.links.join(format!("{}.json", sha256(&token)));
         // Read and remove at once: a link works once, even if two
         // requests race.
         let claimed = file.with_extension("claimed");
         if std::fs::rename(&file, &claimed).is_err() {
-            return fail("This login link or code is not valid, or was used already.");
+            return fail("This login link or code isn’t valid, or it has already been used.");
         }
         let link = std::fs::read(&claimed).ok().and_then(|b| serde_json::from_slice::<Link>(&b).ok());
         let _ = std::fs::remove_file(&claimed);
-        let Some(link) = link else { return fail("This login link is not valid.") };
+        let Some(link) = link else { return fail("This login link isn’t valid.") };
         if link.expires < now() {
-            return fail("This login link or code has expired. Make a new one.");
+            return fail("This login link or code has expired. Create a new one.");
         }
         if link.kind.local_only() && !local {
             tracing::warn!("a local login link was used from another device or through a proxy; refused");
-            return fail("This link only works on the machine WebDE runs on. Use “Add a device” for other devices.");
+            return fail("This link only works on the server itself. For other devices, use “Add a device”.");
         }
         if link.kind == Kind::Device && !local && !device_links {
-            return fail("Login links for other devices are turned off here. Log in through the login service instead.");
+            return fail("Login links for other devices are turned off. Log in through the login service instead.");
         }
         let cookie = random_hex(32);
         let browser = browser_name(user_agent);

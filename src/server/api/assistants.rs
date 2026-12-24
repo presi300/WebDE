@@ -3,7 +3,7 @@
 
 use super::*;
 
-const NO_PASSWORD: &str = "Set a WebDE password first (Settings → Devices & sign-in → WebDE password).";
+const NO_PASSWORD: &str = "Set a WebDE password first, under Devices & login in Settings.";
 
 /// The addresses an assistant connects to: on this machine, and from other
 /// devices, likeliest to work first.
@@ -24,7 +24,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
     let Api { server, req, parts, body, device, ctx } = *a;
     let days = ctx.config.assistants.expire_days;
     let failed = |stream: &mut Conn, e: String| json_response(stream, "500 Internal Server Error", &json!({"error": e}));
-    let not_found = json!({"error": "no such assistant"});
+    let not_found = json!({"error": "This assistant no longer exists."});
     match (req.method.as_str(), parts) {
         ("GET", ["assistants"]) => {
             let list: Vec<Value> = server
@@ -67,7 +67,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         // Also stops installing it.
         ("DELETE", ["assistants", "programs", id]) => match server.chat.uninstall(id) {
             Ok(true) => json_response(stream, "200 OK", &json!({"ok": true})),
-            Ok(false) => json_response(stream, "404 Not Found", &json!({"error": "no such program"})),
+            Ok(false) => json_response(stream, "404 Not Found", &json!({"error": "This program no longer exists."})),
             Err(e) => failed(stream, e),
         },
         // {name, password}: it stays logged in, so the password is asked for.

@@ -39,7 +39,7 @@ const HEAT_IO = 50 * (1 << 20);
 const sum = (ps: ProcessStat[], f: (p: ProcessStat) => number) => ps.reduce((a, p) => a + f(p), 0);
 
 function procLine(p: ProcessStat, sessionName: string, name = p.name): Line {
-  const locked = p.role ? 'Part of WebDE: end its session instead (Sessions).' : !p.mine ? 'Another user’s process.' : undefined;
+  const locked = p.role ? 'This process belongs to WebDE. To stop it, end its session under Sessions.' : !p.mine ? 'This process belongs to another user.' : undefined;
   return { key: `p:${p.pid}:${p.start}`, name, title: p.cmd || undefined, pid: p.pid, session: sessionName, cpu: p.cpu, mem: p.rss_kb, io: p.io_bps, proc: p, locked };
 }
 
@@ -97,7 +97,7 @@ function sorter(key: SortKey, dir: 1 | -1) {
 /** End (or force) what a line stands for. */
 async function end(l: Line, kill: boolean) {
   if (l.locked) { toasts.show(l.locked); return; }
-  if (kill && !(await confirmDialog(`Force quit ${l.name}?`, 'It stops at once: unsaved work in it is lost.', 'Force quit', true))) return;
+  if (kill && !(await confirmDialog(`Force quit ${l.name}?`, 'The app closes immediately and unsaved work is lost.', 'Force quit', true))) return;
   try {
     if (l.app) await api.closeApps(l.app.session, { pids: [l.app.pid], mode: kill ? 'kill' : 'close' });
     else if (l.proc) await api.endProcess(l.proc.pid, l.proc.start, kill);
@@ -193,7 +193,7 @@ export function Processes({ stats, installed, onSession }: { stats: MonitorStats
     <div className="mon-page mon-processes">
       <Toolbar className="mon-toolbar" label="Processes"
         start={<>
-          <SearchField value={query} onChange={setQuery} placeholder="Search by name or PID" className="mon-search" onEnter={() => { if (lines[0]) setSelected(lines[0].key); }} />
+          <SearchField value={query} onChange={setQuery} placeholder="Search by name or process ID" className="mon-search" onEnter={() => { if (lines[0]) setSelected(lines[0].key); }} />
           <Chip on={allUsers} onChange={setAllUsers}>Other users</Chip>
         </>}
         end={<Button disabled={!current || !!current.locked} title={current?.locked} onClick={() => current && end(current, false)}>End task</Button>} />
@@ -201,7 +201,7 @@ export function Processes({ stats, installed, onSession }: { stats: MonitorStats
         sort={{ column: sort.key, dir: sort.dir === 1 ? 'asc' : 'desc' }} onSort={sortBy}
         selected={selected} onSelect={setSelected} onOpen={(k) => { const l = lines.find((x) => x.key === k); if (l?.app) toggle(k); }}
         onContextMenu={(k, at) => { const l = lines.find((x) => x.key === k); if (l) openMenu(at, menu(l)); }} onKeyDown={onKey}
-        empty={q ? <EmptyState icon={SearchX} title={`Nothing is called “${query.trim()}”`}>Search matches names, command lines and process IDs.</EmptyState> : <span className="k-weak">Measuring…</span>} />
+        empty={q ? <EmptyState icon={SearchX} title={`No processes match “${query.trim()}”`}>You can search by name, command line or process ID.</EmptyState> : <span className="k-weak">Measuring…</span>} />
     </div>
   );
 }

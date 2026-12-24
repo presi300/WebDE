@@ -84,8 +84,8 @@ test('one open on another device says which, and from where', async ({ desktop }
   await page.evaluate(() => webde.manager.refresh());
   await desktop.bar.locator('.sessions-btn').click();
   const where = page.locator('.session-row', { hasText: 'Phone’s' }).locator('small').first();
-  await expect(where).toHaveText('open on Pixel 8 over Tailscale, relayed. Click to move it here.');
-  await expect(where).toHaveAttribute('title', /^Pixel 8, from 100\.70\.0\.2, since .+\. It’s tester@github’s pixel-8 on the tailnet, connected through a Tailscale server \(fra\)\.$/);
+  await expect(where).toHaveText('Open on Pixel 8 over Tailscale, relayed. Click to move it here.');
+  await expect(where).toHaveAttribute('title', /^Pixel 8, from 100\.70\.0\.2, since .+\. On the tailnet, it’s pixel-8, owned by tester@github, relayed through a Tailscale server \(fra\)\.$/);
   // The list asks again every few seconds: not of a WebDE that's stopping.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
@@ -99,7 +99,7 @@ test('hovering one shows how it looked when last shown', async ({ desktop }) => 
   await expect.poll(() => page.evaluate((id) => webde.manager.activeId !== id, first)).toBe(true);
   await expect.poll(() => page.evaluate(async (id) => { await webde.manager.refresh(); return !!webde.manager.info(id)?.preview_at; }, first), { timeout: 10_000 }).toBe(true);
   await desktop.bar.locator('.sessions-btn').click();
-  const row = page.locator('.session-row').filter({ has: page.locator('.dot.here') }).filter({ hasNotText: 'shown here' }).first();
+  const row = page.locator('.session-row').filter({ has: page.locator('.dot.here') }).filter({ hasNotText: 'Current session' }).first();
   await row.hover();
   const card = page.locator('.session-preview');
   await expect(card).toBeVisible();

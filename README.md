@@ -110,7 +110,7 @@ for sound (the camera needs PipeWire).
    The first time, WebDE asks you to set a password: it unlocks paired devices that locked
    (unused for a while, the kiosk at start or left idle); it never pairs a new one.
    For another device, start WebDE with `--listen 0.0.0.0:8080` (or set `listen` in the
-   NixOS module), then use Settings → Devices & sign-in → Add a device: open the link (or scan the
+   NixOS module), then use Settings → Devices & login → Add a device: open the link (or scan the
    code) on that device. It opens **https://*that-machine*:8080**.
 2. From another device the browser warns about the certificate the first time: WebDE
    makes its own. Accept it. HTTPS is required for sound, video and the clipboard.
@@ -151,7 +151,7 @@ the app menu; its search finds any setting):
 ## Security
 
 Every browser has to log in once, with a one-time link: `webde --login-link` on this
-machine, or Settings → Devices & sign-in → Add a device for another device (see
+machine, or Settings → Devices & login → Add a device for another device (see
 [Logging in](docs/guide/logging-in.md)). A password is required, but only unlocks
 devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on the server itself (`127.0.0.1`). If
 you open it to your network:

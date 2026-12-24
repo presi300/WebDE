@@ -76,7 +76,7 @@ test('a colour is added; what’s neither a link nor a colour isn’t', async ({
   await expect(field).toBeFocused();
   await field.fill('hills');
   await field.press('Enter');
-  await expect(dialog.getByRole('alert')).toContainText('neither a link nor a colour');
+  await expect(dialog.getByRole('alert')).toContainText('Enter a link that starts with https://, or a colour');
   await field.fill('#2c4a52');
   await field.press('Enter');
   await expect(dialog).toBeHidden();
