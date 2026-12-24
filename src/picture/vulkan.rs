@@ -5,6 +5,7 @@
 // (As in video.rs.)
 #![allow(clippy::unnecessary_cast)]
 
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::ptr;
 
@@ -36,19 +37,68 @@ struct Vulkan {
     converter: Option<Converter>,
 }
 
+/// A GPU opened for Vulkan, by its render node.
+struct Device {
+    node: String,
+    device: *mut ff::AVBufferRef,
+}
+
+thread_local! {
+    /// The one this thread's last encoder used. Opening it is most of what an
+    /// encoder takes to open (36 of 38 ms on an RX 6800 XT), and each new bitrate
+    /// needs a new encoder. Not shared between threads: its queues aren't locked.
+    static DEVICE: RefCell<Option<Device>> = const { RefCell::new(None) };
+}
+
+impl Device {
+    /// The GPU of the render node, by way of it: Vulkan's own first choice may
+    /// be another one, or a driver that does it all on the CPU.
+    fn open(node: &str) -> Result<Device, String> {
+        let path = CString::new(node).map_err(|e| e.to_string())?;
+        let (mut drm, mut device) = (ptr::null_mut(), ptr::null_mut());
+        // SAFETY: standard FFmpeg setup, checked; Vulkan's device keeps what it
+        // needs of the other.
+        unsafe {
+            check(ff::av_hwdevice_ctx_create(&mut drm, ff::AVHWDeviceType::AV_HWDEVICE_TYPE_DRM, path.as_ptr(), ptr::null_mut(), 0), "render node")?;
+            let r = ff::av_hwdevice_ctx_create_derived(&mut device, ff::AVHWDeviceType::AV_HWDEVICE_TYPE_VULKAN, drm, 0);
+            ff::av_buffer_unref(&mut drm);
+            check(r, "Vulkan device")?;
+        }
+        Ok(Device { node: node.into(), device })
+    }
+
+    /// This thread's, opened if need be: a reference of the caller's own.
+    fn get(node: &str) -> Result<*mut ff::AVBufferRef, String> {
+        DEVICE.with_borrow_mut(|kept| {
+            if kept.as_ref().is_none_or(|d| d.node != node) {
+                *kept = Some(Device::open(node)?);
+            }
+            // SAFETY: it's valid as long as it's kept.
+            let device = unsafe { ff::av_buffer_ref(kept.as_ref().unwrap().device) };
+            if device.is_null() { Err("out of memory".into()) } else { Ok(device) }
+        })
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        // SAFETY: ours; encoders have references of their own.
+        unsafe { ff::av_buffer_unref(&mut self.device) };
+    }
+}
+
+/// Something failed: this thread's next encoder opens the GPU anew, as the
+/// device may be lost.
+pub fn forget_device() {
+    DEVICE.take();
+}
+
 fn set_up(s: &Setup, c: &mut ff::AVCodecContext, opts: &mut Options) -> Result<Box<dyn Backend>, String> {
     let mut v = Vulkan { device: ptr::null_mut(), frames: ptr::null_mut(), converter: None };
-    let node = CString::new(s.render_node).map_err(|e| e.to_string())?;
+    v.device = Device::get(s.render_node)?;
     // SAFETY: standard FFmpeg setup; every allocation is checked and freed in
     // Drop (also on the error paths, since `v` owns them).
     unsafe {
-        // The GPU of the render node, by way of it: Vulkan's own first choice
-        // may be another one, or a driver that does it all on the CPU.
-        let mut drm = ptr::null_mut();
-        check(ff::av_hwdevice_ctx_create(&mut drm, ff::AVHWDeviceType::AV_HWDEVICE_TYPE_DRM, node.as_ptr(), ptr::null_mut(), 0), "render node")?;
-        let r = ff::av_hwdevice_ctx_create_derived(&mut v.device, ff::AVHWDeviceType::AV_HWDEVICE_TYPE_VULKAN, drm, 0);
-        ff::av_buffer_unref(&mut drm);
-        check(r, "Vulkan device")?;
         v.frames = ff::av_hwframe_ctx_alloc(v.device);
         if v.frames.is_null() {
             return Err("Vulkan frames".into());
@@ -79,7 +129,7 @@ impl Backend for Vulkan {
     }
 
     fn gpu_frame(&mut self, buf: &Dmabuf, size: (u32, u32)) -> Result<*mut ff::AVFrame, String> {
-        // SAFETY: the device is this encoder's alone and outlives the converter;
+        // SAFETY: the device is this thread's alone and outlives the converter;
         // the frame is freed if it isn't returned.
         unsafe {
             if self.converter.is_none() {
@@ -103,5 +153,37 @@ impl Drop for Vulkan {
             ff::av_buffer_unref(&mut self.frames);
             ff::av_buffer_unref(&mut self.device);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::video::{Encoder, Kind};
+    use super::*;
+
+    fn kept() -> Option<*mut u8> {
+        // SAFETY: valid while it's kept.
+        DEVICE.with_borrow(|d| d.as_ref().map(|d| unsafe { (*d.device).data }))
+    }
+
+    /// (Skipped where Vulkan has no video encoder.)
+    #[test]
+    fn the_gpu_stays_open_between_encoders() {
+        let encode = |(w, h): (u32, u32)| {
+            let mut e = Encoder::new(Kind::Vulkan, false, (w, h), (w, h), 60, 4000, "/dev/dri/renderD128")?;
+            e.encode(&vec![90; (w * h * 4) as usize], w, h, w as usize * 4, 0, true)
+        };
+        if let Err(e) = encode((320, 240)) {
+            println!("not here ({e})");
+            return;
+        }
+        let first = kept();
+        assert!(first.is_some());
+        let (data, key) = encode((640, 480)).unwrap();
+        assert!(key && !data.is_empty());
+        assert_eq!(kept(), first);
+        forget_device();
+        assert_eq!(kept(), None);
+        assert!(encode((320, 240)).is_ok(), "it's opened again");
     }
 }

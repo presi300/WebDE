@@ -5,8 +5,8 @@
 //! into the encoder's image, as FFmpeg does with pixels from memory. So it asks
 //! nothing of the driver but what desktops need anyway.
 //!
-//! It's all done on the encoder's thread, on the device FFmpeg opened for this
-//! encoder alone: nothing else uses its queues meanwhile.
+//! It's all done on the encoder's thread, on a device FFmpeg opened for that
+//! thread alone: nothing else uses its queues meanwhile.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd, IntoRawFd};

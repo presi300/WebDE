@@ -15,7 +15,7 @@ use crate::config::VideoEncoder;
 use crate::picture::bitrate::{Bitrate, softer, worth_it_free};
 use crate::picture::frame::Shot;
 use crate::picture::pixels::{Image, unpremultiply};
-use crate::picture::video;
+use crate::picture::{video, vulkan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -342,6 +342,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                                 break;
                             }
                             Err(e) => {
+                                vulkan::forget_device();
                                 if only_here(kind, false, &render_node) {
                                     tracing::info!("window {}: {kind:?} can't encode it at {ew}x{eh} ({e}); another encoder does", job.id);
                                     continue;
@@ -386,6 +387,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     Some(Err(e)) => {
                         tracing::warn!("window {}: video encoding failed: {e}", job.id);
                         enc = None;
+                        vulkan::forget_device();
                         gpu_failed = matches!(img, Picture::Gpu(_));
                         video_failed = !gpu_failed;
                         Vec::new()
