@@ -450,6 +450,10 @@ fn deliver_when_done(state: &mut State, id: u32, fetch: Fetch, done: Option<Owne
 
 /// An encoder thread finished a frame.
 pub fn frame_encoded(state: &mut State, d: crate::picture::encoder::Done) {
+    if let Some(kind) = d.encoder {
+        let who = state.who_sees(d.id);
+        state.viewer_mut(who).net.encoded_by(kind);
+    }
     if let Some(w) = state.win_mut(d.id) {
         w.stream.encoded(&d);
         if d.gpu_failed {

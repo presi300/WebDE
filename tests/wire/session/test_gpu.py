@@ -250,6 +250,8 @@ def test_another_video_encoder_takes_over_at_once(gpu, new_webde):
         assert f"window {cube}: {name} H.264 encoder" in log[since:]
         assert log[since:].count(" H.264 encoder ") == 1, "opened once, not for each frame"
         assert page.codecs[cube][-5:] == [H264] * 5
+        told = page.expect(lambda m: m["t"] == "net", 3, "the connection's numbers", len(page.seen))
+        assert told["encoder"] == video, "the page is told what's really used"
 
 
 @pytest.mark.parametrize("video", ["vaapi", "vulkan", "x264"])

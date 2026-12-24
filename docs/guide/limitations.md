@@ -45,9 +45,10 @@ available on the server itself. Only make it available on a network you trust, s
 - **Tested hardware:** video encoding on the GPU has only been tested on AMD. Intel should work the
   same way.
 - **NVIDIA** hasn't been tested. The GPU should encode video through Vulkan Video, which requires a
-  recent driver. Otherwise, the processor encodes it. To see which one is used, start WebDE with
-  `--log-level debug` and look in the session's log for `Vulkan H.264 encoder`, or for `Vulkan encoder
-  unavailable` and the reason. [Reports](logs.md#bug-reports) are welcome, whether it works or not.
+  recent driver. Otherwise, the processor encodes it. To see which one is used, play a
+  video and look under **Video encoder** in Settings → Streaming. If it isn't Vulkan, the session's
+  log says `Vulkan encoder unavailable` and the reason. [Reports](logs.md#bug-reports) are welcome, whether it works or
+  not.
 - **Explicit sync** hasn't been tested with NVIDIA's driver either. Copying frames uses GBM and EGL,
   which recent NVIDIA drivers support.
 

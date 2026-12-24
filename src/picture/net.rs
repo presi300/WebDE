@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use crate::config::{Games, Stream as StreamConfig, VideoCodec};
+use crate::picture::video;
 
 // Tuning of the estimate. Each value is a trade-off found by trying it on
 // real links; the note says which way.
@@ -156,11 +157,18 @@ struct Ceiling {
 /// general resolution: less is no picture).
 const LEAST_SHARE: f64 = 0.25;
 
+/// The page is told which encoder is in use until there was no video for this
+/// long: longer than the pauses of a game or a video that go unnoticed.
+const ENCODER_KNOWN: Duration = Duration::from_secs(3);
+
 /// Connection-wide bandwidth estimate and the browser's preferences.
 pub struct Net {
     pub prefs: StreamConfig,
     /// What's different for games (see `config::Games`).
     pub games: Games,
+    /// What encoded the last video sent, and when: not always the encoder
+    /// that's set, which may not work here.
+    encoder: Option<(video::Kind, Instant)>,
     pub caps: Caps,
     /// Estimated link capacity, kbit/s.
     pub bw_kbps: f64,
@@ -220,6 +228,7 @@ impl Net {
         Net {
             prefs,
             games: Games::default(),
+            encoder: None,
             caps: Caps::default(),
             bw_kbps: 50_000.0,
             rtts: VecDeque::new(),
@@ -507,6 +516,11 @@ impl Net {
         ((rtt / frame).ceil() as u32 + 1).clamp(3, MOST_IN_FLIGHT)
     }
 
+    /// Video went out that `kind` encoded.
+    pub fn encoded_by(&mut self, kind: video::Kind) {
+        self.encoder = Some((kind, Instant::now()));
+    }
+
     pub fn stats(&self) -> serde_json::Value {
         serde_json::json!({
             "bw_kbps": self.bw_kbps.round(),
@@ -522,6 +536,7 @@ impl Net {
             // The settings in effect, for the settings page.
             "prefs": self.prefs,
             "games": self.games,
+            "encoder": self.encoder.filter(|(_, at)| at.elapsed() < ENCODER_KNOWN).map(|(kind, _)| kind),
         })
     }
 }

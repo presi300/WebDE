@@ -35,7 +35,7 @@ You can also open the panel with:
 To close it, press Super+G again or Escape, or click the game.
 
 - **Statistics** shows the frame rate, the latency, how much data is received and how the picture is
-  sent. To see them while you play, turn on **Keep statistics on screen**.
+  sent, such as "H.264 (Vulkan)": the codec and the encoder in use. To see them while you play, turn on **Keep statistics on screen**.
 - **Widgets** can be placed anywhere over the game. They're the same ones as [on the
   desktop](desktop.md#desktop-icons-and-widgets), and appear together with the panel. To keep one
   visible while you play, turn on **Keep on screen while playing** in its settings. Clicks then go

@@ -119,6 +119,8 @@ pub struct Done {
     /// Whether the window's video encoder takes frames from the GPU, if it
     /// has one: not always the one other windows get (`only_here`).
     pub from_gpu: Option<bool>,
+    /// What encoded it, if it went out as video.
+    pub encoder: Option<video::Kind>,
     /// How long encoding took.
     pub took: Duration,
 }
@@ -281,7 +283,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
         for m in job.pre {
             let _ = job.out.send(m);
         }
-        let (mut video_failed, mut gpu_failed, mut takes) = (false, false, None);
+        let (mut video_failed, mut gpu_failed, mut takes, mut used) = (false, false, None, None);
         let t0 = Instant::now();
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
@@ -362,6 +364,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 takes = enc.as_ref().map(|e| from_gpu(e.kind));
                 match encoded {
                     Some(Ok((au, is_key))) => {
+                        used = enc.as_ref().map(|e| e.kind);
                         if let Some(b) = &mut bitrate {
                             b.sent(au.len());
                         }
@@ -413,7 +416,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
             }
             let _ = job.out.send(Message::Binary(m.into()));
         }
-        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, from_gpu: takes, took: t0.elapsed(), sent: Instant::now() }).is_err() {
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, from_gpu: takes, encoder: used, took: t0.elapsed(), sent: Instant::now() }).is_err() {
             return;
         }
     }

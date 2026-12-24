@@ -2,7 +2,7 @@
 // quick settings both offer them.
 
 import { Gauge, Gem, Scale, Sparkles, Wifi } from 'lucide-react';
-import { effectiveStreamPrefs, manager, type GamesQuality, type Quality, type StreamSettings, type VideoCodec } from '@webde/client';
+import { effectiveStreamPrefs, manager, type EncoderUsed, type GamesQuality, type Quality, type Session, type StreamSettings, type VideoCodec } from '@webde/client';
 import type { LucideIcon } from '../../kit';
 
 /** Picture quality, from automatic to the lightest. */
@@ -20,6 +20,17 @@ export const GAMES_QUALITY: readonly { value: GamesQuality; label: string }[] = 
 export const CODEC: readonly { value: VideoCodec; label: string }[] = [
   { value: 'auto', label: 'Automatic' }, { value: 'h264', label: 'H.264' }, { value: 'hevc', label: 'HEVC' },
 ];
+
+/** The encoders as they're named in a sentence. */
+export const ENCODER_USED: Record<EncoderUsed, string> = { vaapi: 'VAAPI', vulkan: 'Vulkan', x264: 'software' };
+
+/** How the video arriving now is made: its codec, and what encodes it if the
+ * session tells. Null while only pictures come. */
+export function sentAs(s: Session): string | null {
+  if (!s.stats.video) return null;
+  const codec = s.stats.hevc ? 'HEVC' : 'H.264', encoder = s.net?.encoder;
+  return encoder ? `${codec} (${ENCODER_USED[encoder]})` : codec;
+}
 
 /** Frame rate stops. */
 export const FPS = [15, 24, 30, 45, 60, 90, 120, 144];

@@ -59,7 +59,9 @@ pub struct Encoder {
 // The raw pointers are only used from the thread that owns the encoder.
 unsafe impl Send for Encoder {}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (Pages get them by the names the setting has.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     Vaapi,
     Vulkan,

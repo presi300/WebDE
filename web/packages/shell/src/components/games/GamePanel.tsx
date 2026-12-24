@@ -11,6 +11,7 @@ import { Button, cls, IconButton, Stats, Toggle, useDismiss, useOverlayFocus } f
 import { shell, uid, useShell } from '../../shell/config';
 import { SlowNotice } from '../Slowdown';
 import { openSettings } from '../WebApps';
+import { sentAs } from '../settings/streamChoices';
 import { WidgetBoard } from '../widgets/Board';
 import { MARGIN } from '../widgets/model';
 import { picker } from '../widgets/state';
@@ -27,7 +28,7 @@ function Figures({ s }: { s: Session }) {
       { label: 'Frame rate', value: `${s.stats.fps} fps` },
       { label: 'Latency', value: s.net ? `${s.net.rtt_ms.toFixed(0)} ms` : '…' },
       { label: 'Received', value: kbit < 1000 ? `${kbit.toFixed(0)} kbit/s` : `${(kbit / 1000).toFixed(1)} Mbit/s` },
-      { label: 'Sent as', value: s.stats.video ? (s.stats.hevc ? 'HEVC' : 'H.264') : 'Pictures' },
+      { label: 'Sent as', value: sentAs(s) ?? 'Pictures' },
     ]} />
   );
 }

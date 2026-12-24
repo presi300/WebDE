@@ -13,7 +13,7 @@ const kept = () => JSON.parse(localStorage.getItem('webde.stream') ?? '{}');
 
 test('shows live numbers, and keeps the quality picked', async ({ desktop: { page, settings } }) => {
   await expect(settings.section).toHaveText('Streaming');
-  await expect(settings.window.locator('.set-live .k-stat')).toHaveCount(4);
+  await expect(settings.window.locator('.set-live .k-stat')).toHaveCount(5);
   const low = settings.card('stream.own.quality', 'low');
   await low.click();
   await expect(low).toBeChecked();
@@ -42,6 +42,23 @@ test('the video encoder is kept and told to the session', async ({ desktop: { pa
   await encoder.getByRole('tab', { name: 'Vulkan' }).click();
   await expect.poll(() => page.evaluate(kept)).toMatchObject({ video: 'vulkan' });
   await expect.poll(() => page.evaluate(() => (webde.manager.active as any).net?.prefs?.video)).toBe('vulkan');
+});
+
+test('the encoder in use shows by its setting, in the statistics and over games', async ({ desktop: { page, settings } }) => {
+  await settings.unfold('Motion and video');
+  const note = settings.setting('stream.own.video').locator('.set-note');
+  await expect(note).toContainText('No video is being sent');
+  // As the session and the worker would say it while a game runs.
+  await page.evaluate(() => {
+    const session = webde.manager.active as any;
+    const said = session.onMessage.bind(session);
+    session.onMessage = (m: any) => said(m.t === 'net' ? { ...m, encoder: 'x264' } : m);
+    Object.defineProperty(session, 'stats', { get: () => ({ fps: 60, kbps: 900, video: true, hevc: false, decodeMs: 1 }), set: () => {} });
+  });
+  await expect(note).toHaveText('In use now: software.');
+  await expect(settings.window.locator('.set-live')).toContainText('H.264 (software)');
+  await page.keyboard.press('Meta+KeyG');
+  await expect(page.locator('.game-figures')).toContainText('H.264 (software)');
 });
 
 test('what slows the session down shows where it’s looked for', async ({ desktop }) => {

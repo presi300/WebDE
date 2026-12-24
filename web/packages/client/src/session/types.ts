@@ -3,7 +3,7 @@
 // dialogs). Types only, besides the title bar height.
 
 import type { SharedParts } from '../sharing';
-import type { StreamSettings } from '../api';
+import type { EncoderUsed, StreamSettings } from '../api';
 
 export const TITLEBAR_H = 32;
 
@@ -125,6 +125,9 @@ export interface NetStats {
   spread_ms?: number;
   carried_kbps?: number;
   prefs?: StreamSettings;
+  /** What encodes the video being sent, whatever the setting says (null: no
+   * video lately; undefined: the session is from before it told). */
+  encoder?: EncoderUsed | null;
   /** The last slowdown (null: none lately; undefined: the session is from
    * before it could tell). */
   slow?: Slow | null;

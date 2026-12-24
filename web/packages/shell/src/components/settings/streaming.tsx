@@ -15,7 +15,7 @@ import { SlowLine, uneven } from '../Slowdown';
 import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';
 import { useLoaded, useServer, useSession } from './state';
-import { CODEC, DEFAULT_STREAM, FPS, GAMES_QUALITY, KBPS, kbpsLabel, nearest, QUALITY } from './streamChoices';
+import { CODEC, DEFAULT_STREAM, ENCODER_USED, FPS, GAMES_QUALITY, KBPS, kbpsLabel, nearest, QUALITY, sentAs } from './streamChoices';
 import { GAME_SETTINGS, ResetGames, ResetGameSetting, type GameSetting } from '../games/rows';
 
 export const SOUND: readonly { value: Sound; label: string; description: string; icon: LucideIcon }[] = [
@@ -57,7 +57,8 @@ function Live() {
   const kbps = s.stats.kbps;
   // Each tile: label, value, a word beside it, and what that word means in full.
   const tiles: [string, string, string?, string?][] = [
-    ['Frame rate', `${s.stats.fps} fps`, s.stats.video ? (s.stats.hevc ? 'HEVC' : 'H.264') : undefined, s.stats.video ? 'Sent as video' : undefined],
+    ['Frame rate', `${s.stats.fps} fps`],
+    ['Sent as', sentAs(s) ?? 'Pictures'],
     ['Received', bits(kbps * 1024)],
     // What WebDE plans with, not a speed test: it finds out more only when
     // there's more to send.
@@ -108,7 +109,24 @@ function CodecTabs() {
   );
 }
 
-function segmented<K extends 'video' | 'prefer' | 'resize'>(key: K, options: readonly { value: NonNullable<StreamSettings[K]> & string; label: string }[]) {
+/** What encodes video, and what really does at the moment: the one chosen
+ * may not work on this server. */
+function EncoderTabs() {
+  const eff = useStream();
+  const used = useSession().net?.encoder;
+  return (
+    <>
+      <Tabs value={eff.video} options={VIDEO} label={useLabel()} onChange={(v) => own.update({ video: v })} />
+      {used !== undefined && eff.video !== 'off' && (
+        <p className="k-weak set-note">
+          {used ? <>In use now: <b>{ENCODER_USED[used]}</b>.</> : 'No video is being sent. The encoder in use appears here while a game or video plays.'}
+        </p>
+      )}
+    </>
+  );
+}
+
+function segmented<K extends 'prefer' | 'resize'>(key: K, options: readonly { value: NonNullable<StreamSettings[K]> & string; label: string }[]) {
   return function Segmented() {
     const eff = useStream();
     return <Tabs value={eff[key] as NonNullable<StreamSettings[K]> & string} options={options} label={useLabel()} onChange={(v) => own.update({ [key]: v })} />;
@@ -211,7 +229,7 @@ export const streaming: SettingDef[] = [
   {
     id: 'stream.own.video', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Video encoder',
     description: 'What compresses games and videos on the server. VAAPI and Vulkan use the GPU, which HEVC requires.', words: 'h264 encoder hardware vaapi vulkan gpu cpu x264 nvidia amd intel games',
-    choices: VIDEO.map((x) => x.label), Control: segmented('video', VIDEO),
+    choices: VIDEO.map((x) => x.label), Control: EncoderTabs,
   },
   {
     id: 'stream.own.codec', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Video codec',

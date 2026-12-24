@@ -264,7 +264,7 @@ Coordinates are relative to the window.
 | `desktop` | `on` | to own tabs: a page took or left the desktop |
 | `desks` | `s` | the desktops as the last page left them, after `hello` and before the windows |
 | `work_area` | `x`, `y`, `w`, `h` | the desktop minus layer surfaces' exclusive zones |
-| `net` | `bw_kbps`, `rtt_ms`, `min_rtt_ms`, `congested`, `queue_ms`, `spread_ms`, `carried_kbps`, `prefs`, `slow` | every second: the bandwidth estimate, round-trip times, congestion, the settings in effect (`prefs`), and the last slowdown or null (`slow`, below) |
+| `net` | `bw_kbps`, `rtt_ms`, `min_rtt_ms`, `congested`, `queue_ms`, `spread_ms`, `carried_kbps`, `prefs`, `games`, `encoder`, `slow` | every second: the bandwidth estimate, round-trip times, congestion, the settings in effect (`prefs`, and `games` for what differs in games), what encodes the video sent in the last 3 seconds (`encoder`: `vaapi`, `vulkan`, `x264`, or null without video), and the last slowdown or null (`slow`, below) |
 | `ping` | `n` | to be answered with `pong` at once, to measure the latency |
 | `error` | `msg` | something failed; shown to the user |
 

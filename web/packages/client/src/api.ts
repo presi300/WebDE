@@ -144,6 +144,8 @@ export type Quality = 'auto' | 'best' | 'high' | 'balanced' | 'low';
 /** `same`: that of everything else. */
 export type GamesQuality = 'same' | Quality;
 export type VideoEncoder = 'auto' | 'vaapi' | 'vulkan' | 'x264' | 'off';
+/** One that video is really encoded with. */
+export type EncoderUsed = Exclude<VideoEncoder, 'auto' | 'off'>;
 /** `auto`: HEVC for games, videos and full-screen windows, where it can be. */
 export type VideoCodec = 'auto' | 'h264' | 'hevc';
 
