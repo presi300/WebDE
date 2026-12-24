@@ -429,6 +429,20 @@ button.k-item-main:focus-visible { box-shadow: var(--focus-ring); }
 .k-dialog-body > p:first-child { margin-top: 0; }
 .k-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-5) var(--space-5); }
 
+/* ---------------------------------------------------------------- coachmarks */
+
+/* Over menus, under dialogs: an app may ask for a password meanwhile. */
+.k-coach-backdrop { position: fixed; inset: 0; z-index: 165000; overflow: hidden; }
+.k-coach-backdrop.k-dim { background: rgba(0, 0, 0, 0.4); }
+.k-coach-lit { position: absolute; border-radius: var(--radius); box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax rgba(0, 0, 0, 0.4); }
+.k-coach { box-sizing: border-box; width: min(calc(var(--font-size) * 26), calc(100vw - 12px)); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-solid); }
+.k-coach-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.k-coach-head h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-strong); }
+.k-coach p { margin: 0; line-height: 1.5; }
+.k-coach-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.k-coach-foot > .k-weak:first-child { margin-right: auto; }
+:root.mobile .k-coach .k-btn { min-width: 44px; min-height: 44px; }
+
 /* ---------------------------------------------------------------- tooltips and toasts */
 
 .k-tooltip {

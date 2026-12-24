@@ -72,6 +72,7 @@ code shows a better one, but keep each component's job and its rules.
 | Popover, ContextMenu, Tooltip | everywhere |
 | Menu | right-click menus, bar menus |
 | Dialog | questions, renaming, passwords |
+| Coachmark | the welcome tour |
 | Toast | confirmations, connection notices |
 | DropTarget | downloading files dragged in an app |
 | NotificationCard | app notifications |
@@ -459,6 +460,14 @@ With `tone?: 'neutral' | 'ok' | 'warning' | 'critical'`, `icon?` and
 close by themselves. Ones with an action or a problem stay until they're dealt with. The
 connection notice ("Connection lost. Reconnecting…", with "Reconnect now") is a Toast at
 the bottom centre.
+
+### Coachmark
+
+`{ target: Element | null; title; children; step?: { at; of }; actions; onClose }`. A card beside
+`target`, which stays lit while the rest is dimmed; without a target it's in the middle. One is a step
+of a tour: the caller changes its props for the next, and the keyboard stays on the main button
+(`data-autofocus`). It's modal as a Dialog is: Tab stays inside, Escape closes it. It's under dialogs,
+since an app may ask for something meanwhile. Two or three sentences at most.
 
 ### DropTarget
 

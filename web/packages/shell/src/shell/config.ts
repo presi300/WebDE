@@ -153,6 +153,8 @@ export interface ShellConfig {
   overlay: {
     widgets: Widget[];
   };
+  /** The welcome tours that were seen, or skipped (components/tour/). */
+  tour: { desktop: boolean; phone: boolean };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -198,6 +200,7 @@ export const DEFAULT_CONFIG: ShellConfig = {
     widgets: [{ id: 'd-clock', type: 'clock', x: -24, y: 24, size: 'M' }],
   },
   overlay: { widgets: [] },
+  tour: { desktop: false, phone: false },
 };
 
 /** Fill in whatever a stored config lacks (older versions, hand edits). */
@@ -243,6 +246,7 @@ function normalize(raw: unknown): ShellConfig {
     pinned: Array.isArray(c.pinned) ? c.pinned : d.pinned,
     desktop: { ...d.desktop, ...(c.desktop || {}) },
     overlay: { ...d.overlay, ...(c.overlay || {}) },
+    tour: { ...d.tour, ...(c.tour || {}) },
   };
 }
 
@@ -257,8 +261,20 @@ function keepCircles(c: unknown): unknown {
 
 const LOCAL_KEY = 'webde.shell';
 
+/** Whether WebDE was used before there was a tour: something is saved, on
+ * the server or in this browser, and it doesn't mention one. */
+export function usedBeforeTour(user: unknown, own: unknown): boolean {
+  const has = (c: unknown) => !!c && typeof c === 'object' && Object.keys(c).length > 0;
+  const knows = (c: unknown) => has(c) && 'tour' in (c as object);
+  return !knows(user) && !knows(own) && (has(user) || has(own));
+}
+
 class ShellStore {
-  config: ShellConfig = normalize(JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'));
+  /** As this browser last had it. */
+  private readonly own: unknown = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+  config: ShellConfig = normalize(structuredClone(this.own));
+  /** The settings are the server's, not only what this browser last had. */
+  loaded = false;
   /** The defaults: built-in, then the system's. */
   defaults: ShellConfig = structuredClone(DEFAULT_CONFIG);
   private listeners = new Set<() => void>();
@@ -281,9 +297,11 @@ class ShellStore {
       theme.scheme = cleanScheme(theme.scheme);
       // (A copy: upgrading an old layout edits its lists in place.)
       const config = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
+      if (usedBeforeTour(user, this.own)) config.tour = { desktop: true, phone: true };
       // Older versions stored every setting, which would hide the
       // system's defaults: keep only the changes.
       const save = !equal(diff(config, this.defaults) ?? {}, user);
+      this.loaded = true;
       this.set(config, save);
     } catch (e) {
       reportError('shell settings (loading)', e);
@@ -325,9 +343,10 @@ class ShellStore {
     this.set(fn(structuredClone(this.config)));
   }
 
-  /** Back to the defaults (the system's, if it sets any). */
+  /** Back to the defaults (the system's, if it sets any). The tour isn't
+   * new again. */
   reset() {
-    this.set(structuredClone(this.defaults));
+    this.set({ ...structuredClone(this.defaults), tour: this.config.tour });
   }
 }
 

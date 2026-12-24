@@ -9,7 +9,7 @@ import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Fold, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Coachmark, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Fold, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
   Popover, Prose, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
@@ -61,6 +61,7 @@ export function Gallery() {
   const [tab, setTab] = useState<'one' | 'two' | 'three'>('one');
   const [choice, setChoice] = useState<'auto' | 'lossless' | 'low'>('auto');
   const [dialog, setDialog] = useState(false);
+  const [coach, setCoach] = useState<Element | null>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [anchor, toggle, close] = usePopover();
   const [area, setArea] = useState<Area | null>({ x: 60, y: 40, w: 160, h: 80 });
@@ -336,6 +337,7 @@ export function Gallery() {
               <Button onClick={toggle}>Popover</Button>
               <Button onContextMenu={(e) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }} onClick={(e) => setMenuAt({ x: e.clientX, y: e.clientY })}>Context menu</Button>
               <Button variant="primary" onClick={() => setDialog(true)}>Dialog</Button>
+              <Button onClick={(e) => setCoach(e.currentTarget)}>Coachmark</Button>
             </div>
             <div className="gallery-menu"><Menu items={MENU} onDone={() => {}} label="Example menu" /></div>
           </Section>
@@ -458,6 +460,10 @@ export function Gallery() {
         </div>
       </Popover>}
       {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} items={MENU} onClose={() => setMenuAt(null)} />}
+      {coach && <Coachmark target={coach} title="Start an app" step={{ at: 1, of: 6 }} onClose={() => setCoach(null)}
+        actions={<><Button variant="plain" onClick={() => setCoach(null)}>Back</Button><Button variant="primary" data-autofocus onClick={() => setCoach(null)}>Next</Button></>}>
+        Search for an app, or type a command to run.
+      </Coachmark>}
       {dialog && <Dialog title="End “Session 1”?" onClose={() => setDialog(false)}
         actions={<><Button onClick={() => setDialog(false)}>Cancel</Button><Button variant="danger" onClick={() => setDialog(false)}>End session</Button></>}>
         <p>Its apps will be closed, in every tab.</p>

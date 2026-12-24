@@ -9,6 +9,20 @@ bars. The layout and appearance are stored on the server, so they're the same in
 They're in `shell.json`, next to `config.toml`. The file only contains what differs from the
 defaults, which are either built in or set by the system (`[shell]`).
 
+## Welcome tour
+
+The first time you open the desktop, a short tour shows where things are. It opens once on the
+desktop and once on a phone, not on every device you add. If you skip it, it doesn't open again. To
+see it again, go to Settings → About and choose **Start the tour**.
+
+To turn it off for new users, set it as seen in the system's defaults:
+
+```toml
+[shell.tour]
+desktop = true
+phone = true
+```
+
 ## Settings
 
 Settings opens in a window. When you open a section, its groups appear below it as links, and a note

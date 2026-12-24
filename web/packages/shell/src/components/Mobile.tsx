@@ -15,7 +15,7 @@ import { useEmitter } from '@webde/client/react';
 import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
 import { WEB_ICONS } from './windows/Windows';
 import { shell, timeFormat, useShell } from '../shell/config';
-import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, appActions, launcherOf, loadApps, pin, useNow } from './bar';
+import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, appActions, launcherOf, showApps, pin, useNow } from './bar';
 import { AppIcon, openMenu, type MenuItem } from './ui';
 import { drawThumbnail } from './windows/thumb';
 import { QuickPanel } from './bar/QuickSettings';
@@ -113,7 +113,7 @@ export function HomeScreen({ s }: { s: Session }) {
   const pinned = useShell().pinned;
   const [apps, setApps] = useState<App[] | null>(null);
   const [q, setQ] = useState('');
-  useEffect(() => { loadApps().then(setApps); }, []);
+  useEffect(() => { void showApps(setApps); }, []);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!apps) return [];

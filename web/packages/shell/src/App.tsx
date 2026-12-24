@@ -20,6 +20,7 @@ import { useTheme } from './shell/panels';
 import { screenshot } from './components/screenshot/state';
 import { Notifications } from './components/Notifications';
 import { OverGame } from './components/games/Over';
+import { TourHost } from './components/tour/TourHost';
 import { WidgetPicker } from './components/widgets/Board';
 import { FullscreenHandle, HomeScreen, NavBar, QuickSettings, StatusBar, Switcher } from './components/Mobile';
 
@@ -42,6 +43,8 @@ export function App() {
   // top bar sits there, or a strip to move the window by.
   const inTitle = installed.titleBar && !hide;
   const mobile = !!shown && (shown.mobile || !!manager.info(shown.id)?.mobile);
+  // A mobile session shows its home screen until an app opens.
+  const home = !!shown && mobile && (shown.overlay === 'home' || (!shown.overlay && !shown.appWindows.length && shown.status === 'open'));
   const hosts = <>
     {shown && <OverGame s={shown} phone={mobile} />}
     <WidgetPicker />
@@ -52,13 +55,13 @@ export function App() {
     <AuthHost />
     <WindowSwitcher />
     {shown && <OwnTabOffer key={shown.id} s={shown} />}
+    {shown && <TourHost s={shown} kind={mobile ? 'phone' : 'desktop'} ready={!hide && (!mobile || home)} />}
     {shown && screenshot.open && <Suspense fallback={null}><Capture s={shown} /></Suspense>}
   </>;
   useLayoutEffect(() => { document.documentElement.classList.toggle('mobile', mobile); }, [mobile]);
   // A mobile session: a phone's shell instead of bars and a desktop.
   if (shown && mobile) {
     const s = shown;
-    const home = s.overlay === 'home' || (!s.overlay && !s.appWindows.length && s.status === 'open');
     return (
       <div className={`shell mobile${hide ? ' fullscreen' : ''}`}>
         {inTitle && <TitleStrip name={s.name} />}

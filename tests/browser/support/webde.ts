@@ -63,15 +63,16 @@ export class WebDE {
     };
   }
 
-  /** Start one. `env` adds to its environment, which can set any option. */
-  static async start(env: Record<string, string> = {}): Promise<WebDE> {
+  /** Start one. `env` adds to its environment, which can set any option. The
+   * welcome tour, which would be in the way, only opens with `tour`. */
+  static async start(env: Record<string, string> = {}, { tour = false } = {}): Promise<WebDE> {
     // (A short path, as those of Unix sockets can't be long, without capitals,
     // as tests type it: Playwright presses no Shift for them.)
     const folder = `/tmp/webde-test-${randomBytes(4).toString('hex')}`;
     mkdirSync(folder, { mode: 0o700 });
     const webde = new WebDE(folder, `127.0.0.1:${await freePort()}`, env);
     mkdirSync(`${folder}/config`);
-    writeFileSync(`${folder}/config/defaults.toml`, '[shell.theme]\nmode = "light"\n');
+    writeFileSync(`${folder}/config/defaults.toml`, `[shell.theme]\nmode = "light"\n${tour ? '' : '[shell.tour]\ndesktop = true\nphone = true\n'}`);
     mkdirSync(`${folder}/data/applications`, { recursive: true });
     writeFileSync(`${folder}/data/applications/webde-test-actions.desktop`, testApp(folder));
     try {

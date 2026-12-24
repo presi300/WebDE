@@ -485,6 +485,8 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
 - `games/`: the panel over a full-screen window: whether it's open and over what (`state.ts`), the layer
   with it and its widgets (`Over.tsx`), the panel (`GamePanel.tsx`, loaded on first use), and the
   streaming settings of games' own, for it and for Settings (`rows.tsx`)
+- `tour/`: the welcome tour: whether it was asked for and is over (`state.ts`), when it's due
+  (`TourHost.tsx`), and its steps (`Tour.tsx`, loaded when it opens)
 - on their own: the desktop behind the windows (`Desktop.tsx`: wallpaper, icons, its board of widgets),
   the mobile shell (`Mobile.tsx`), notifications (`Notifications.tsx`), opening Settings
   and the system monitor, and the shell's other windows (`WebApps.tsx`, each loaded on first use), and shared pieces

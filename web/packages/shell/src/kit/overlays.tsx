@@ -5,7 +5,7 @@
 // gives it back to the app window that had it when it closes
 // (returnFocusToApp), unless the user has moved on to another field.
 
-import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { returnFocusToApp } from '@webde/client';
@@ -262,10 +262,28 @@ export function Dialog({ title, children, actions, onClose, size = 'md', classNa
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const keys = useModal(ref, onClose);
+  return createPortal(
+    <div className="k-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} className={cls('k-dialog', `k-dialog-${size}`, className)} data-overlay role="dialog" aria-modal aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys}>
+        <header className="k-dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <IconButton icon={X} label="Close" size="sm" onClick={onClose} />
+        </header>
+        {children !== undefined && <div className="k-dialog-body">{children}</div>}
+        {actions && <footer className="k-dialog-actions">{actions}</footer>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** The keyboard of something modal: it stays here, even when an app's
+ * window is focused behind it (a session reconnecting, a window opening).
+ * Overlays over it (menus, another dialog) may take it. Answers the keys
+ * of it: Tab goes round inside, Escape closes. */
+function useModal(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
   useOverlayFocus(ref);
-  // Modal: the keyboard stays here, even when an app's window is focused
-  // behind it (a session reconnecting, a window opening). Overlays over
-  // it (menus, another dialog) may take it.
   useEffect(() => {
     const back = (e: FocusEvent) => {
       const el = ref.current, t = e.target as Element | null;
@@ -274,8 +292,8 @@ export function Dialog({ title, children, actions, onClose, size = 'md', classNa
     };
     document.addEventListener('focusin', back);
     return () => document.removeEventListener('focusin', back);
-  }, []);
-  const trapTab = (e: KeyboardEvent) => {
+  }, [ref]);
+  return (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key !== 'Tab' || !ref.current) return;
     const all = [...ref.current.querySelectorAll<HTMLElement>('button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])')].filter((el) => !(el as HTMLButtonElement).disabled);
@@ -284,15 +302,64 @@ export function Dialog({ title, children, actions, onClose, size = 'md', classNa
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
+}
+
+// ------------------------------------------------------------ coachmarks
+
+/** How far the light around a coachmark's target reaches past it. */
+const HALO = 3;
+
+/** A card beside something on screen, which stays lit while the rest is
+ * dimmed: a step of a tour. Without a `target` it's in the middle. The rest
+ * can't be used while it's open; Escape and its close button close it. */
+export function Coachmark({ target, title, children, step, actions, onClose }: {
+  target: Element | null;
+  title: string;
+  children: ReactNode;
+  /** Which of how many it is. */
+  step?: { at: number; of: number };
+  /** Its buttons, the main one last. */
+  actions: ReactNode;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const keys = useModal(ref, onClose);
+  const [place, setPlace] = useState<{ card: { left: number; top: number }; lit: CSSProperties | null } | null>(null);
+  useLayoutEffect(() => {
+    const card = ref.current!;
+    const update = () => {
+      const size = sizeOf(card), r = target?.isConnected ? target.getBoundingClientRect() : null;
+      if (!r) {
+        setPlace({ card: { left: Math.max(0, (window.innerWidth - size.width) / 2), top: Math.max(0, (window.innerHeight - size.height) / 2) }, lit: null });
+        return;
+      }
+      const a = anchorOf(target!);
+      setPlace({
+        card: placeNear({ x: a.x - HALO, y: a.y - HALO, w: a.w + HALO * 2, h: a.h + HALO * 2 }, size),
+        lit: { left: r.left - HALO, top: r.top - HALO, width: r.width + HALO * 2, height: r.height + HALO * 2 },
+      });
+    };
+    update();
+    // What's beside the target moves it by growing (a tray icon arriving).
+    const ro = new ResizeObserver(update);
+    for (const el of [card, document.documentElement, ...(target?.parentElement?.children ?? [])]) ro.observe(el);
+    return () => ro.disconnect();
+  }, [target]);
   return createPortal(
-    <div className="k-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className={cls('k-dialog', `k-dialog-${size}`, className)} data-overlay role="dialog" aria-modal aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
-        <header className="k-dialog-head">
+    <div className={cls('k-coach-backdrop', !place?.lit && 'k-dim')} onContextMenu={(e) => e.preventDefault()}>
+      {place?.lit && <div className="k-coach-lit" style={place.lit} />}
+      <div ref={ref} className="k-popover k-coach" data-overlay role="dialog" aria-modal aria-labelledby={titleId} tabIndex={-1} onKeyDown={keys} style={place?.card ?? { left: -9999, top: -9999 }}>
+        <header className="k-coach-head">
           <h2 id={titleId}>{title}</h2>
-          <IconButton icon={X} label="Close" size="sm" onClick={onClose} />
+          {step && <IconButton icon={X} label="Close" size="sm" onClick={onClose} />}
         </header>
-        {children !== undefined && <div className="k-dialog-body">{children}</div>}
-        {actions && <footer className="k-dialog-actions">{actions}</footer>}
+        {/* (Read out as it changes: the keyboard stays on the button.) */}
+        <p aria-live="polite">{children}</p>
+        <footer className="k-coach-foot">
+          <span className="k-weak">{step && `${step.at} of ${step.of}`}</span>
+          {actions}
+        </footer>
       </div>
     </div>,
     document.body,

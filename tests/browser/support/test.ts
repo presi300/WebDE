@@ -15,6 +15,8 @@ interface Options {
   expectedErrors: RegExp[];
   /** See-through panels are left on Automatic, which looks at how fast the browser is. */
   slowBrowser: boolean;
+  /** The welcome tour opens, as for someone new. */
+  tour: boolean;
 }
 
 interface Fixtures {
@@ -27,9 +29,10 @@ export const test = base.extend<Options & Fixtures>({
   env: [{}, { option: true }],
   expectedErrors: [[], { option: true }],
   slowBrowser: [false, { option: true }],
+  tour: [false, { option: true }],
 
-  webde: async ({ env, pageErrors }, use, info) => {
-    const webde = await WebDE.start(env);
+  webde: async ({ env, tour, pageErrors }, use, info) => {
+    const webde = await WebDE.start(env, { tour });
     try {
       await webde.setPassword(PASSWORD);
       await use(webde);

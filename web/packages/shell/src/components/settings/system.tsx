@@ -9,6 +9,7 @@ import { shell } from '../../shell/config';
 import { installed } from '../../shell/installed';
 import { auth } from '../dialogs/Auth';
 import { SessionList } from '../bar';
+import { tour } from '../tour/state';
 import { AddDevicePanel, DeviceList, LoginServicesPanel, PasswordPanel } from '../login/Devices';
 import { confirmDialog } from '../ui';
 import { serverNumber, serverSelect, serverText, serverToggle, useLabel } from './controls';
@@ -285,6 +286,10 @@ export const system: SettingDef[] = [
     words: 'bug report crash reports debug issue', Control: LogLinks,
   },
   { id: 'tips', section: 'about', group: 'Tips', scope: 'none', layout: 'bare', label: 'Tips', words: 'help shortcuts alt drag paste', Control: Tips },
+  {
+    id: 'tour', section: 'about', group: 'Tips', scope: 'none', label: 'Welcome tour',
+    description: 'Shows where things are on the desktop.', words: 'help introduction guide first start onboarding', Control: () => <Button onClick={() => tour.start()}>Start the tour</Button>,
+  },
   {
     id: 'shell.reset', section: 'about', group: 'Reset', scope: 'shell', label: 'Reset the desktop',
     description: 'Returns bars, widgets, desktop icons, pinned apps and appearance to the defaults.', words: 'factory defaults layout', Control: ResetShell,

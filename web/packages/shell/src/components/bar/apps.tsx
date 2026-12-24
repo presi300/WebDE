@@ -10,10 +10,18 @@ let appsCache: Promise<App[]> | null = null;
  * an app that needs it says which is missing: the apps log.) */
 let terminal = 'foot';
 const starts = (a: App, exec: string) => (a.terminal ? `${terminal} ${exec}` : exec);
-/** The installed apps (.desktop files), read once. */
+/** The installed apps (.desktop files), as last read. */
 export function loadApps(refresh = false) {
   if (!appsCache || refresh) appsCache = api.apps().then((r) => { terminal = r.terminal ?? terminal; return r.apps; }).catch(() => []);
   return appsCache;
+}
+
+/** The same for a list on screen: what's known at once, then as it is now
+ * (an app may have been installed since). */
+export async function showApps(show: (apps: App[]) => void) {
+  const known = appsCache;
+  show(await loadApps());
+  if (known) show(await loadApps(true));
 }
 
 export function launcherOf(a: App): Launcher {

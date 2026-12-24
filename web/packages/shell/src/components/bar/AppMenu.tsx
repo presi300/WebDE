@@ -12,7 +12,7 @@ import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { askAssistant, openChat, openMonitor, openSettings } from '../WebApps';
 import { screenshot } from '../screenshot/state';
-import { addToDesktop, appActions, Elsewhere, launcherOf, loadApps, pin } from './apps';
+import { addToDesktop, appActions, Elsewhere, launcherOf, showApps, pin } from './apps';
 import { CATEGORIES, categoryOf, frequentApps, isSentence, onLauncherKey, recordLaunch, searchApps } from './launcher';
 import type { ModuleProps } from './modules';
 
@@ -66,7 +66,7 @@ function Launcher({ s, close }: { s: Session | null; close: () => void }) {
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { loadApps().then(setApps); }, []);
+  useEffect(() => { void showApps(setApps); }, []);
   const asks = chat.on;
 
   const command = q.trim();
