@@ -156,11 +156,18 @@ All under `services.webde`.
 
 ## Without NixOS
 
-Without NixOS, `webde-session` (in the flake's `nix/session.nix`) is the same login-screen session:
-install its `share/wayland-sessions/webde.desktop` where your display manager looks.
+The [`.deb`](#on-debian-and-ubuntu) puts WebDE on the login screen too. Elsewhere, `webde-session`
+([contrib/webde-session](../../contrib/webde-session), one script) is the same session: put it and
+`webde` on the `PATH`, and [contrib/webde.desktop](../../contrib/webde.desktop) in
+`/usr/share/wayland-sessions`. It needs `sway`, `curl` and a Chromium-based browser, and `grim` for
+screenshots of the kiosk's screen.
 
-The package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio tools, `fc-list`)
-after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`. Apps are started with your
+The Nix package wraps `webde` with what it runs itself (Xwayland, dbus-daemon, the PulseAudio tools, `fc-list`)
+after your own `PATH`, and finds the GPU drivers in `/run/opengl-driver`, where NixOS has them. Where
+that doesn't exist, `nix run github:presi300/WebDE` brings Mesa's (AMD, Intel), for WebDE itself: apps
+use your system's. Not covered are NVIDIA's own driver, and the package installed by itself (`nix profile
+install`): they need `/run/opengl-driver`, which Home Manager's `targets.genericLinux.gpu` can set up;
+without it WebDE runs without the GPU. Apps are started with your
 login environment (the service runs `webde` from a login shell). Settings changed in the web UI are
 saved to `~/.config/webde`, on top of `settings`; `listen` and `tls` are always set by the module,
 so they're fixed there.
@@ -193,8 +200,35 @@ Environment=WEBDE_LISTEN=0.0.0.0:8080
 - **Game controllers** reach games for whoever is logged in at the machine. For the service, add its
   user to the group: `sudo usermod -aG input you` (which also lets that user's programs read the
   machine's keyboards), then restart it.
-- **WebDE on the login screen**, and the kiosk, only come with Nix for now.
+- **On a server without a screen**, leave out the programs for the kiosk and other extras:
+  `sudo apt install --no-install-recommends ./webde-….deb`. Without a graphics driver
+  (`libgl1-mesa-dri`) apps are drawn by the processor, and without `va-driver-all` it also makes the video.
 - **Updates:** install the next release's `.deb` the same way. Nothing updates it by itself.
+
+### On the login screen of Debian and Ubuntu
+
+The `.deb` also adds **WebDE** to the login screen: choose it there before you type your password (in
+GDM with the cog in the corner, once you've chosen your name). WebDE then runs as you and shows full-screen
+on that machine, [as on NixOS](#webde-on-the-login-screen); other devices connect meanwhile. "Log out" ends it.
+
+It's shown by a Chromium-based browser on `sway`. `apt` installs both along with WebDE (on Ubuntu,
+the browser is the Chromium snap). With several browsers it takes the first of Chromium, Chrome,
+Brave, Edge and Vivaldi. These change it, in
+`~/.config/environment.d/webde.conf` (GDM reads that; with another login screen, use `/etc/environment`).
+Log in again after:
+
+```ini
+WEBDE_KIOSK_BROWSER=brave-browser
+WEBDE_LISTEN=0.0.0.0:8080
+```
+
+`WEBDE_HEADLESS=1` runs WebDE without showing it on that machine, for other devices only.
+
+- **Back at the login screen at once?** `journalctl -b | grep webde-session` says what was missing.
+- **If `webde@you` runs already**, the login shows that WebDE instead of starting another.
+- **In a virtual machine** with Debian 13, the screen can stay blank unless the machine has 3D
+  acceleration.
+- It has been tried in virtual machines only so far, not on real graphics cards and screens.
 
 ## Smooth scrolling from afar
 

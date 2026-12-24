@@ -8,9 +8,10 @@ FROM debian:trixie-slim
 COPY dist/webde-*-debian13-*.deb /tmp/
 # The package brings its recommendations (the GPU's drivers, sound, portals). Besides: a terminal,
 # fonts with emoji, and an init that passes signals on. The two folders are systemd's job elsewhere
-# (X11 apps don't start without the second).
+# (X11 apps don't start without the second). A container has no screen of its own: without what's
+# for that (the names with a -).
 RUN apt-get update \
-    && apt-get install -y /tmp/webde-*.deb foot fonts-dejavu-core fonts-noto-color-emoji tini \
+    && apt-get install -y /tmp/webde-*.deb sway- grim- chromium- foot fonts-dejavu-core fonts-noto-color-emoji tini \
     && rm -rf /var/lib/apt/lists/* /tmp/webde-*.deb \
     && useradd --create-home --uid 1000 --shell /bin/bash webde \
     && install -d -o webde -g webde -m 700 /run/user/1000 \

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=WebDE
+Comment=WebDE on this screen, and for other devices
+Exec=webde-session
+# Without sway there's nothing to show it with: then it isn't offered.
+TryExec=sway
+Type=Application
+DesktopNames=WebDE

@@ -43,7 +43,7 @@ browser tab (web/)            front server          session (one per desktop)
 ```
 
 **The kiosk** is WebDE on the machine's own screen. A login-screen session
-(`nix/session.nix`) starts the server, then sway running Chromium full screen. Chromium
+(`contrib/webde-session`, which `nix/session.nix` and the `.deb` install) starts the server, then sway running Chromium full screen. Chromium
 logs in with a one-time token from `webde --kiosk-token`. To WebDE it's an ordinary
 browser on loopback. `src/server/kiosk.rs` turns the `[kiosk]` settings into a sway config
 snippet and reloads sway.
@@ -493,8 +493,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
   uses the same code
 - `vendor/smithay/`: Smithay 0.7.0 with a patch of ours, used instead of the release;
   [vendor/README.md](../vendor/README.md) describes the patch
-- `nix/`: package, NixOS module (what it takes from Stylix in `stylix.nix`; its tests: one in a virtual machine, one evaluated), login-screen session
-- `contrib/`: for everyone without Nix: a systemd unit, the controllers' udev rule, the `.deb`
+- `nix/`: package, NixOS module (what it takes from Stylix in `stylix.nix`; its tests: two in virtual machines, one evaluated), login-screen session
+- `contrib/`: for everyone without Nix: the login screen's session (Nix uses it too), a systemd unit, the controllers' udev rule, the `.deb`
   (`debian/`) and the Docker image (`docker/`), each with a script that tries it out. Also
   `book-links.py`, for the documentation's website (`book.toml`)
 - `.github/workflows/`: CI; [RELEASING.md](RELEASING.md) says what each does

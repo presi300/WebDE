@@ -52,7 +52,10 @@ Any of the first two and Docs can be started by hand: Actions → the workflow �
 ### What CI can't check
 
 GitHub's machines have no GPU, so the tests that need one skip themselves: run `tests/all.sh` on a
-machine with a GPU before a release. Nothing tests NVIDIA, the login screen or the kiosk.
+machine with a GPU before a release. The login
+screen and the kiosk are only tried in a virtual machine with NixOS, drawn without a GPU. Nothing tests
+NVIDIA, the kiosk on a real screen, or the login screen of Debian and Ubuntu: after changing
+`contrib/webde-session`, install the `.deb` on one with a desktop and log in to WebDE there.
 
 ## Setting it up
 
@@ -110,7 +113,8 @@ The packages need Docker, nothing else.
   FFmpeg 7.1 or newer, which rules out Ubuntu 24.04. There's one `.deb` per distribution
   because the binary only runs with the FFmpeg version it was built with.
 - **What the `.deb` depends on:** libraries are worked out by themselves; programs WebDE starts are
-  listed in `contrib/debian/package.sh`.
+  listed in `contrib/debian/package.sh`; those only the kiosk needs are recommended,
+  so a server can go without.
 - **The licences of the libraries** built in are collected by the build itself (`build/licences.rs`, and
   `web/packages/shell/vite.config.ts` for the page), from what's really linked: `webde --licences`,
   Settings → About, and the `.deb`'s `copyright`. The build fails if a new library names a licence whose

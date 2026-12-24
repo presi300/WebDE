@@ -91,3 +91,4 @@
         };
       });
 }
+        checks.login-mode = pkgs.callPackage ./nix/test-login-mode.nix { module = self.nixosModules.default; };

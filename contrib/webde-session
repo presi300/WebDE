@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# The login screen's "WebDE" session (SDDM, GDM, ly…): WebDE runs as whoever
+# logs in, in that login, and shows full-screen on this machine in a browser
+# kiosk (a Chromium, full screen on sway). Other devices can connect
+# meanwhile, as always. WebDE's Settings → Displays & input → Kiosk configures
+# sway (mouse, keyboard, screens, shortcuts): it writes a snippet this sway
+# includes and reloads it over a socket at a known place.
+#
+#   webde-session [WEBDE'S OPTIONS]
+#
+# WEBDE_KIOSK_BROWSER: the browser's program (without: the first one found).
+# WEBDE_HEADLESS=1: nothing on this machine's screen, for other devices only.
+#
+# Nix (nix/session.nix) and the .deb (contrib/debian) install this same file.
+# What it says is in the journal: journalctl --user, or journalctl -t xsession.
+set -euo pipefail
+
+say() { echo "webde-session: $*" >&2; }
+
+# The Chromium-based browsers it knows, by their programs. Firefox can't play
+# all of WebDE's video.
+BROWSERS="chromium google-chrome-stable google-chrome brave-browser microsoft-edge-stable vivaldi-stable"
+
+find_browser() {
+  if [ -n "${WEBDE_KIOSK_BROWSER:-}" ]; then
+    command -v "$WEBDE_KIOSK_BROWSER"
+    return
+  fi
+  local b
+  for b in $BROWSERS; do
+    command -v "$b" && return
+  done
+  # (Not every login has snaps in its PATH.)
+  [ -x /snap/bin/chromium ] && echo /snap/bin/chromium
+}
+
+# -- in sway: the browser, full screen; closing it ends the login
+
+if [ "${1:-}" = --kiosk ]; then
+  # The options WebDE was started with, quoted (sway would split them).
+  eval "set -- ${WEBDE_KIOSK_ARGS:-}"
+  # Logged in with a one-time token, made afresh each start (the profile
+  # keeps the login; a used token is then simply skipped).
+  if token=$(webde "$@" --kiosk-token); then
+    url="$WEBDE_KIOSK_BASE/login?t=$token&to=kiosk"
+  else
+    url="$WEBDE_KIOSK_BASE/?kiosk"
+  fi
+  # A snap asks the desktop's portal about its look before it shows anything,
+  # and that waits half a minute for a helper that doesn't know the display.
+  if [ -n "${WEBDE_KIOSK_SNAP:-}" ]; then
+    dbus-update-activation-environment --systemd WAYLAND_DISPLAY || true
+  fi
+  # Plain HTTP on this machine is a secure context: no certificate warning.
+  # Autoplay: sound without a first click.
+  "$WEBDE_KIOSK_BROWSER" \
+    --ozone-platform=wayland \
+    --user-data-dir="$WEBDE_KIOSK_PROFILE" \
+    --kiosk --start-fullscreen --no-first-run --noerrdialogs --disable-infobars \
+    --disable-session-crashed-bubble --disable-features=Translate \
+    --autoplay-policy=no-user-gesture-required \
+    --app="$url" || say "the browser ended with an error ($?)"
+  if [ -n "${WEBDE_KIOSK_SNAP:-}" ]; then systemctl --user unset-environment WAYLAND_DISPLAY || true; fi
+  swaymsg exit
+  exit
+fi
+
+# -- WebDE itself
+
+headless=${WEBDE_HEADLESS:-}
+if [ -z "$headless" ]; then
+  missing=""
+  command -v sway >/dev/null || missing="sway"
+  browser=$(find_browser) || missing="${missing:+$missing and }a Chromium-based browser (Chromium, Chrome, Brave or Edge)"
+  if [ -n "$missing" ]; then
+    say "showing WebDE on this screen needs $missing. Install it, then log in again."
+    exit 1
+  fi
+fi
+
+# Marks WebDE as this login's desktop: its shell can then log out.
+export WEBDE_LOGIN_SESSION=1
+
+# Where to reach it from this machine (all addresses: loopback).
+listen=$(webde "$@" --print-config | sed -n 's/^listen = "\(.*\)"$/\1/p' | head -n 1)
+listen=${listen:-127.0.0.1:8080}
+host=${listen%:*}
+case "$host" in "" | 0.0.0.0 | "[::]") host=127.0.0.1 ;; esac
+base="http://$host:${listen##*:}"
+running() { curl -fs -o /dev/null --max-time 1 "$base/api/ping"; }
+
+server=""
+if running; then
+  say "WebDE already runs on $listen; showing it"
+else
+  webde "$@" &
+  server=$!
+  for _ in $(seq 150); do
+    running && break
+    kill -0 "$server" 2>/dev/null || { say "WebDE didn't start"; exit 1; }
+    sleep 0.1
+  done
+fi
+stop() { if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; }
+trap stop EXIT
+
+if [ -n "$headless" ]; then
+  say "WebDE runs on $listen; use it from a browser (log out ends it)"
+  if [ -n "$server" ]; then wait "$server"; else sleep infinity; fi
+  exit
+fi
+
+# -- the kiosk
+
+profile="${XDG_STATE_HOME:-$HOME/.local/state}/webde/kiosk"
+# A snap can't write there: only in a folder of its own.
+case "$browser $(readlink -f "$browser")" in
+  /snap/* | */snap)
+    export WEBDE_KIOSK_SNAP=1
+    profile="$HOME/snap/$(basename "$browser")/common/webde-kiosk"
+    ;;
+esac
+mkdir -p "$profile"
+WEBDE_KIOSK_ARGS=""
+[ $# = 0 ] || WEBDE_KIOSK_ARGS=$(printf '%q ' "$@")
+export WEBDE_KIOSK_ARGS WEBDE_KIOSK_BROWSER="$browser" WEBDE_KIOSK_PROFILE="$profile" WEBDE_KIOSK_BASE="$base"
+
+# This login takes the screen: with either of these set, wlroots would try to
+# run inside another desktop instead (and fail: "Unable to create the wlroots
+# backend").
+unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY
+# Machines without a GPU, such as virtual ones: slow, but there.
+export WLR_RENDERER_ALLOW_SOFTWARE="${WLR_RENDERER_ALLOW_SOFTWARE:-1}"
+# Where WebDE finds sway (it manages the snippet below), and the snippet
+# itself (WebDE writes it at startup; empty until then).
+rt="${XDG_RUNTIME_DIR:?}"
+export SWAYSOCK="$rt/webde-kiosk.sock"
+rm -f "$SWAYSOCK"
+touch "$rt/webde-kiosk.conf"
+conf="$rt/webde-kiosk-sway.conf"
+self=$(readlink -f "$0")
+cat > "$conf" <<END
+# The WebDE kiosk: one browser, full screen, nothing else.
+default_border none
+default_floating_border none
+titlebar_border_thickness 0
+titlebar_padding 1
+font pango:sans 1
+focus_follows_mouse no
+xwayland disable
+# Config errors (a mistyped layout…) mustn't put a bar over WebDE.
+swaynag_command -
+for_window [app_id=".*"] fullscreen enable, border none
+include $rt/webde-kiosk.conf
+exec $self --kiosk
+END
+started=$SECONDS
+if ! sway --unsupported-gpu -c "$conf" && [ $((SECONDS - started)) -lt 5 ]; then
+  # Failed at once: again, with sway's debug log, which says why.
+  say "the kiosk didn't start; trying again with debug output"
+  say "XDG_SESSION_ID=${XDG_SESSION_ID:-} XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-} XDG_VTNR=${XDG_VTNR:-} XDG_SEAT=${XDG_SEAT:-}"
+  rm -f "$SWAYSOCK"
+  sway --unsupported-gpu -d -c "$conf" || say "the kiosk failed again; see the lines above"
+fi
+rm -f "$SWAYSOCK"

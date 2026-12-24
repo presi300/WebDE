@@ -21,6 +21,9 @@ root=$work/root
 install -Dm755 "$binary" "$root/usr/bin/webde"
 strip --strip-unneeded "$root/usr/bin/webde"
 install -Dm644 contrib/webde@.service "$root/usr/lib/systemd/system/webde@.service"
+install -Dm755 contrib/webde-session "$root/usr/bin/webde-session"
+sed -i '1s|.*|#!/bin/bash|' "$root/usr/bin/webde-session"
+install -Dm644 contrib/webde.desktop "$root/usr/share/wayland-sessions/webde.desktop"
 install -Dm644 contrib/60-webde-uinput.rules "$root/usr/lib/udev/rules.d/60-webde-uinput.rules"
 doc=$root/usr/share/doc/webde
 mkdir -p "$doc"
@@ -40,15 +43,17 @@ echo "Source: webde" > "$work/debian/control"
 libs=$(cd "$work" && dpkg-shlibdeps -O "$root/usr/bin/webde" | sed -n 's/^shlibs:Depends=//p')
 
 mkdir "$root/DEBIAN"
-# Beyond the libraries: EGL is loaded at run time, the rest are programs WebDE starts.
+# Beyond the libraries: EGL is loaded at run time, the rest are programs WebDE starts. sway,
+# grim and a browser show it on the machine's own screen (webde-session); Ubuntu has no chromium
+# package, only a snap, and apt passes over what it doesn't have.
 cat > "$root/DEBIAN/control" <<EOF
 Package: webde
 Version: $deb_version
 Architecture: $arch
 Maintainer: The WebDE project <noreply@invalid>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: $libs, libegl1, xwayland, dbus-bin, dbus-daemon, pulseaudio-utils, fontconfig
-Recommends: libgl1-mesa-dri, va-driver-all, pipewire-pulse | pulseaudio, wireplumber, polkitd, xdg-desktop-portal, xdg-desktop-portal-gtk
+Depends: $libs, libegl1, xwayland, dbus-bin, dbus-daemon, pulseaudio-utils, fontconfig, curl
+Recommends: libgl1-mesa-dri, va-driver-all, pipewire-pulse | pulseaudio, wireplumber, polkitd, xdg-desktop-portal, xdg-desktop-portal-gtk, sway, grim, chromium | google-chrome-stable
 Section: x11
 Priority: optional
 Description: Linux desktop used from a web browser

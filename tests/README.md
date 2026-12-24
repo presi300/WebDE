@@ -164,5 +164,9 @@ test('Escape stays on the same window', async ({ desktop }) => {
 session of its own, and keeps it through a restart of the service. Not part of `all.sh` (it builds
 the package and needs KVM): run it after changing `nix/module.nix`.
 
+`nix build -L .#checks.x86_64-linux.login-mode` does the same for `mode = "login"`
+(`nix/test-login-mode.nix`): someone logs in, the test reads the kiosk's screen, then ends the
+login. Run it after changing `contrib/webde-session` or `nix/session.nix`.
+
 `nix build .#checks.x86_64-linux.stylix` checks what the module takes from Stylix (`nix/stylix.nix`), with
 a stand-in for it (`nix/test-stylix.nix`). It only evaluates, so it's quick.

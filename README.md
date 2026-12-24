@@ -73,6 +73,7 @@ sudo apt install ./webde-*.deb
 webde                         # then open the login link it prints
 ```
 
+It's also on the login screen now, as **WebDE**, to use it full-screen on that machine.
 [More about it](docs/guide/install.md#on-debian-and-ubuntu), such as running it at boot.
 
 ### Docker
@@ -162,7 +163,7 @@ you open it to your network:
 |---|---|
 | No sound from another device | Use **https://**, not http://, click once in the page, and check that **Speakers** is on **This device** under the taskbar's speaker |
 | Certificate warning every time | Accept it once per device, or install `~/.config/webde/tls/cert.pem` as trusted |
-| Password prompts appear on the host's own screen | Use the login screen's WebDE session (NixOS) or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
+| Password prompts appear on the host's own screen | Use the login screen's WebDE session or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
 | Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/guide/controllers.md) |
 | Keyboard doesn't work on a Mac | Check the key tester in Settings → Displays & input (under Advanced) and report what it shows |
