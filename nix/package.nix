@@ -44,6 +44,7 @@ let
       ../Cargo.toml
       ../Cargo.lock
       ../build.rs
+      ../build
       ../src
       ../crates
       ../vendor

@@ -31,9 +31,7 @@ mkdir -p "$doc"
     echo
     cat LICENSE
     echo
-    echo "It includes Smithay, under this licence:"
-    echo
-    cat vendor/smithay/LICENSE.txt
+    "$binary" --licences
 } > "$doc/copyright"
 
 # The libraries it's linked to. dpkg-shlibdeps wants a source package around it.

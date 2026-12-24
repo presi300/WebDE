@@ -127,6 +127,7 @@ function AboutWebDE() {
       <dl>
         {info?.build && <><dt>Build</dt><dd>{describeBuild(info.build)}</dd></>}
         <dt>Licence</dt><dd>GNU AGPL, version 3 or later</dd>
+        <dt>Libraries</dt><dd><a href="/api/licences" target="_blank" rel="noreferrer">Those built in, and their licences</a></dd>
         <dt>Source code</dt><dd><a href={SOURCE} target="_blank" rel="noreferrer">{SOURCE.replace('https://', '')}</a></dd>
         {s && <><dt>Session</dt><dd>{s.name}: <code>WAYLAND_DISPLAY={s.socketName}</code></dd></>}
         {info && <><dt>Config file</dt><dd><code>{info.path}</code></dd></>}

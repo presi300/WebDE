@@ -334,6 +334,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             let text = crate::logging::report(&config, &server.dir, req.header("user-agent"));
             respond(stream, "200 OK", "text/plain; charset=utf-8", text.as_bytes(), &[("Content-Disposition", "inline; filename=\"webde-report.txt\"")])
         }
+        ("GET", ["licences"]) => respond(stream, "200 OK", "text/plain; charset=utf-8", crate::server::licences().as_bytes(), &[]),
         // Errors in the page (the browser's console isn't where anyone
         // looks): logged here, a few a minute at most.
         ("POST", ["client-log"]) => {

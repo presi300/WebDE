@@ -29,6 +29,7 @@ ENV PATH=/usr/local/cargo/bin:$PATH CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr
 ENV TURBOJPEG_SOURCE=vendor WEBDE_WEB_DIST=/web-dist
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
+COPY build build
 COPY vendor vendor
 COPY crates crates
 COPY examples examples

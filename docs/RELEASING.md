@@ -111,6 +111,11 @@ The packages need Docker, nothing else.
   because the binary only runs with the FFmpeg version it was built with.
 - **What the `.deb` depends on:** libraries are worked out by themselves; programs WebDE starts are
   listed in `contrib/debian/package.sh`.
+- **The licences of the libraries** built in are collected by the build itself (`build/licences.rs`, and
+  `web/packages/shell/vite.config.ts` for the page), from what's really linked: `webde --licences`,
+  Settings → About, and the `.deb`'s `copyright`. The build fails if a new library names a licence whose
+  text it doesn't bring, until there's a text for it. Code of others copied into WebDE's own needs its
+  notice added there by hand.
 - **Newer Rust:** `RUST` in `contrib/debian/Dockerfile`. The Nix build has the one of `flake.lock`.
 - **The actions the workflows use** are pinned to exact commits, so a changed tag can't slip code
   into a release. Dependabot suggests updates each month (`.github/dependabot.yml`).

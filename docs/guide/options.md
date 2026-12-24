@@ -167,4 +167,5 @@ These do one thing and exit.
 | `--pair` | | | prints a code to pair a login service with (see [Login services](logging-in.md#login-services)) |
 | `--set-password` | | | sets the WebDE password (asks for it) |
 | `--hash-password` | | | prints a hash for `password_hash` (asks for the password) |
+| `--licences` | | | prints the libraries built into WebDE, and their licences |
 | `--report` | | | prints a bug report (see [Bug reports](logs.md#bug-reports)) |

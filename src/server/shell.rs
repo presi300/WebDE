@@ -10,6 +10,17 @@ mod embedded {
     include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 }
 
+/// The licences of the libraries in the program, and in the built-in shell
+/// (its vite.config.ts writes them down).
+pub fn licences() -> String {
+    let mut text = String::from(include_str!(concat!(env!("OUT_DIR"), "/licences.txt")));
+    if let Some(shell) = embedded::get("/licences.txt") {
+        text += "\n\n";
+        text += &String::from_utf8_lossy(shell);
+    }
+    text
+}
+
 pub(super) enum ShellFiles {
     Embedded,
     /// A folder (canonical path), holding index.html.

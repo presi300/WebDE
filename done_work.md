@@ -413,13 +413,13 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *An icon theme for GTK 4 and KDE apps and for apps' icons in the shell; a font for GTK 4 apps.*
     - *Not possible without changing the user's settings for every desktop: icons and font of GTK 3 apps; colours of Qt apps that aren't KDE's; GTK's own old theme has fixed colours.*
     - *Fixed on the way: a switch that's on looked off while the pointer was on it.*
-40. An MCP server (asked 2026-12-22; plan and mockup, https://claude.ai/artifact/UrRZuqbosYrwihVv64kERZ, approved). *Done 2026-12-23; not yet tried by the user:*
+40. An MCP server (asked 2026-12-22; plan and mockup, https://claude.ai/artifact/UrRZuqbosYrwihVv64kERZ, approved). *Done 2026-12-23, tried by the user 2026-12-24:*
     - *An AI assistant opens apps, sees their windows as pictures, clicks, types, scrolls and uses the clipboard, over `/mcp` (docs/guide/assistants.md). Tried with Claude Code: it filled in and sent a form by itself.*
     - *Off by default. Each assistant has a key of its own, added in Settings with the WebDE password, that opens nothing else. It works in sessions of its own; in the user's only if they allowed that and say yes there.*
     - *The bar says who's at work, with what it did, Pause and Stop; a mark shows where it pointed. It waits until the user has been still. How long, and when an unused key ends, are settings (the user's wish).*
     - *Fixed on the way: the first app installed for the user, when `~/.local/share` didn't exist at the start, wasn't found until a restart.*
     - *Later, if wanted: Claude.ai's connectors (they need a public HTTPS address and OAuth: security steps C and D, pinned); reading windows as text (accessibility); sound.*
-42. A chat app and a desktop widget for talking to an assistant (asked 2026-12-23; plan and mockup, https://claude.ai/artifact/CgmarS8dpeEF4amBoiZcFF, approved). *Done 2026-12-23; not yet tried by the user:*
+42. A chat app and a desktop widget for talking to an assistant (asked 2026-12-23; plan and mockup, https://claude.ai/artifact/CgmarS8dpeEF4amBoiZcFF, approved). *Done 2026-12-23, tried by the user 2026-12-24:*
     - *An agent program on the server answers (Claude Code and Codex through an adapter, Copilot CLI, Gemini CLI, Goose, OpenCode, or any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com)), with its own login. WebDE gives it the desktop through `/mcp`, with a key that lives as long as the program (docs/guide/assistants.md).*
     - *Only there once it's chosen in Settings, with assistants on. A window, a medium widget to ask from and a large one with the answer; the same conversations in every browser, on after a restart.*
     - *WebDE's tools are asked about once per conversation, a command to start each time. For the rest the program's own rules count: with the user's own Claude Code settings, the trial asked nothing.*

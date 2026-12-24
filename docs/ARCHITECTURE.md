@@ -9,7 +9,8 @@ Building another shell on the client library: [SHELLS.md](SHELLS.md); apps in We
 ## The parts
 
 WebDE is one binary (`webde`, from `src/`) and a web client (`web/`, React + TypeScript)
-embedded in it at build time (`build.rs`). The binary runs in one of three roles:
+embedded in it at build time (`build.rs`, which also
+collects the licences of the libraries it's built from: `build/licences.rs`). The binary runs in one of three roles:
 
 - **The front server** (plain `webde`): serves the web client and its JSON API, logs
   browsers in, starts and ends sessions, and connects browser tabs to them. It's also the

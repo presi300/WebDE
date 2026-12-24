@@ -71,6 +71,7 @@ pub mod listen;
 mod mcp;
 mod shaders;
 mod shell;
+pub use shell::licences;
 pub mod tailscale;
 pub mod tls;
 pub mod vpn;

@@ -63,7 +63,6 @@ After all the improvements and bug fixes:
 
 - Make sure all tests pass, all basic functionality works and the UI is consistent.
 - Packages (the CI, the website, the `.deb`s for Debian 13 and Ubuntu 26.04 and the Docker image are there: docs/RELEASING.md). Left:
-    - The licences of the libraries built into the program, in the packages: most ask for their notice to go along.
     - The login screen and kiosk in the `.deb`: `nix/session.nix`'s script has to work without Nix.
     - Fedora. An AppImage and ARM if people ask.
     - `nix run` outside NixOS: the package looks for GPU drivers in `/run/opengl-driver` only, so most likely it runs without the GPU there. Try it, then fix it or say so in the README.

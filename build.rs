@@ -8,10 +8,15 @@
 //! separately and point `WEBDE_WEB_DIST` at the output (no npm here then).
 //! Without the `embedded-shell` feature nothing is built or embedded: the
 //! server then serves a shell from `shell_dir`.
+//!
+//! Also collects the licences of the libraries in the program (build/licences.rs).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
+
+#[path = "build/licences.rs"]
+mod licences;
 
 fn newest(path: &Path) -> Option<SystemTime> {
     let meta = std::fs::metadata(path).ok()?;
@@ -83,8 +88,12 @@ fn main() {
     let rev = revision();
     println!("cargo:rustc-env=WEBDE_BUILD={version}-{rev}-{t:x}");
     println!("cargo:rustc-env=WEBDE_BUILD_TEXT={version} ({rev}, built {} UTC)", utc(t));
+    println!("cargo:rerun-if-changed=build");
+    println!("cargo:rerun-if-changed=Cargo.lock");
+    let folder = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(folder.join("licences.txt"), licences::text(Path::new("src/wayland/protocol"))).unwrap();
     println!("cargo:rerun-if-env-changed=WEBDE_WEB_DIST");
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("assets.rs");
+    let out = folder.join("assets.rs");
     if std::env::var_os("CARGO_FEATURE_EMBEDDED_SHELL").is_none() {
         std::fs::write(out, "pub const EMBEDDED: bool = false;\npub fn get(_path: &str) -> Option<&'static [u8]> {\n    None\n}\n").unwrap();
         return;

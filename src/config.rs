@@ -748,6 +748,9 @@ pub struct Cli {
     /// Print an Argon2id hash of a password (asks for it), for password_hash, and exit
     #[arg(long)]
     pub hash_password: bool,
+    /// Print the licences of the libraries built into WebDE and exit
+    #[arg(long, alias = "licenses")]
+    pub licences: bool,
     /// Print a one-time link to log in with on the server (with --device: for another device) and exit
     #[arg(long)]
     pub login_link: bool,

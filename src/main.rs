@@ -26,6 +26,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Before anything starts, so nothing inherits it.
     password::take_from_env();
     let cli = config::Cli::parse_with_sources();
+    if cli.licences {
+        // (Not println!, which panics when `| head` has enough.)
+        let _ = std::io::Write::write_all(&mut std::io::stdout(), server::licences().as_bytes());
+        return Ok(());
+    }
     if let Some(id) = &cli.session_id
         && !sessions::valid_id(id) {
         return Err(format!("invalid session id {id:?}").into());

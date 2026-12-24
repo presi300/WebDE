@@ -3,6 +3,7 @@
 !Cargo.toml
 !Cargo.lock
 !build.rs
+!build
 !LICENSE
 !contrib
 !crates

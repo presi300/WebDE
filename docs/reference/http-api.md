@@ -265,4 +265,5 @@ activity and filesystems), WebDE's server, each session (traffic, compositor, ap
 | `GET /api/logs` | `{dir, logs: [{name, size, modified}], crashes: [{name, size, modified, session?, summary, reason}]}` |
 | `GET /api/logs/<name>`, `GET /api/logs/crashes/<name>` | one as plain text (big logs: their end) |
 | `GET /api/report` | a [bug report](../guide/logs.md#bug-reports) (plain text) |
+| `GET /api/licences` | the libraries built into WebDE, and their licences (plain text), as `webde --licences` prints |
 | `POST /api/client-log {source, msg, stack?}` | log an error from the page |
