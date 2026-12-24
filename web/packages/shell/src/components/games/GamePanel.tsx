@@ -66,25 +66,28 @@ export default function GamePanel({ s, phone }: { s: Session; phone?: boolean })
           <span><h2>Game settings</h2><small className="k-weak">{game ? `${game.title || 'The game'} keeps running` : 'Applies when a window is full screen'}</small></span>
           <IconButton icon={X} label="Close" onClick={close} />
         </header>
-        <Figures s={s} />
-        <SlowNotice s={s} />
-        {!phone && <>
-          <div className="game-row"><span>Keep statistics on screen</span><KeepFigures /></div>
-          <div className="game-row"><span>Widgets<small className="k-weak">Drag widgets anywhere over the game.</small></span><Button size="sm" icon={Plus} onClick={() => picker.open('overlay')}>Add widgets…</Button></div>
-        </>}
-        <div className="game-rows">
-          {GAME_SETTINGS.map((g) => (
-            <div key={g.key} className={cls('game-row', g.wide && 'wide')}>
-              <span className="game-label">{g.label}<ResetGameSetting of={g} />{g.key === 'resolution' && <small className="k-weak">{g.description}</small>}</span>
-              <g.Control />
-            </div>
-          ))}
+        {/* All that scrolls, on a low screen: the title and the buttons stay. */}
+        <div className="game-body">
+          <Figures s={s} />
+          <SlowNotice s={s} />
+          {!phone && <div>
+            <div className="game-row"><span>Keep statistics on screen</span><KeepFigures /></div>
+            <div className="game-row"><span>Widgets over the game</span><Button size="sm" icon={Plus} onClick={() => picker.open('overlay')}>Add widgets…</Button></div>
+          </div>}
+          <div className="game-rows">
+            {GAME_SETTINGS.map((g) => (
+              <div key={g.key} className={cls('game-row', g.wide && 'wide')}>
+                <span className="game-label">{g.label}<ResetGameSetting of={g} />{g.key === 'resolution' && <small className="k-weak">The game’s own resolution doesn’t change.</small>}</span>
+                <g.Control />
+              </div>
+            ))}
+          </div>
+          <small className="k-weak">For games, videos and full-screen windows in this browser.</small>
         </div>
         <footer className="game-foot">
           <ResetGames />
           {s.ownWindow === null && <Button icon={SlidersHorizontal} onClick={() => { close(); openSettings(undefined, 'stream.own.games_quality'); }}>All settings</Button>}
         </footer>
-        <small className="k-weak">These settings apply to games, videos and full-screen windows in this browser. Reset uses the same settings as for everything else.</small>
       </section>
     </div>
   );

@@ -5,13 +5,20 @@
 .over-game.playing { z-index: 119000; pointer-events: none; }
 .over-catch { position: absolute; inset: 0; }
 .game-panel {
-  position: absolute; top: var(--space-4); right: var(--space-4); max-height: calc(100% - var(--space-4) * 2); width: calc(var(--font-size) * 27); box-sizing: border-box;
-  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); overflow: auto; outline: none; background: var(--surface-solid);
+  position: absolute; top: var(--space-4); right: var(--space-4); max-height: calc(100% - var(--space-4) * 2); --panel-w: calc(var(--font-size) * 27); width: var(--panel-w); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); overflow: hidden; outline: none; background: var(--surface-solid);
 }
 .game-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .game-head > span { min-width: 0; display: flex; flex-direction: column; }
 .game-head h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-strong); }
 .game-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its scrollbar is in the panel's padding: what's in it stays as wide as without one. */
+.game-body {
+  flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3);
+  margin-inline: calc(var(--space-4) * -1); padding-inline: var(--space-4); overflow: hidden auto;
+}
+.game-body > *, .game-head, .game-foot { flex: none; }
+.over-game:not(.phone) .game-body > * { width: calc(var(--panel-w) - var(--space-4) * 2 - 2px); box-sizing: border-box; }
 .game-rows { display: flex; flex-direction: column; padding-block: var(--space-2); border-block: 1px solid var(--border); }
 .game-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--control-h) + var(--space-2)); }
 .game-row > span:first-child:not(.game-label) { display: flex; flex-direction: column; }
@@ -28,3 +35,11 @@
 
 .over-game.phone .game-panel { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 72%; border-radius: var(--radius) var(--radius) 0 0; padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
 .over-game.phone .game-row { min-height: 44px; }
+
+/* A laptop's browser window: closer together, so that it still fits. */
+@media (max-height: 760px) {
+  .game-panel { padding-block: var(--space-3); gap: var(--space-2); }
+  .game-body { gap: var(--space-2); }
+  .over-game:not(.phone) .game-row { min-height: calc(var(--control-h) + var(--space-1)); }
+  .game-rows { padding-block: var(--space-1); }
+}

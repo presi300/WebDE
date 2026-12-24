@@ -32,6 +32,21 @@ test('Super+G opens the panel over a full-screen window; Escape or a click goes 
   expect(await front()).toBe(app.id);
 });
 
+test('the panel fits a laptop’s browser window; lower, its title and buttons stay in view', async ({ desktop }) => {
+  const { page } = desktop;
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await play(desktop);
+  await page.keyboard.press('Meta+KeyG');
+  const panel = page.getByRole('dialog', { name: 'Game settings' });
+  const hidden = () => panel.locator('.game-body').evaluate((b) => b.scrollHeight - b.clientHeight);
+  await expect(panel.locator('.game-figures')).toContainText('fps');
+  expect(await hidden(), 'nothing to scroll').toBe(0);
+  await page.setViewportSize({ width: 1366, height: 450 });
+  await expect.poll(hidden).toBeGreaterThan(0);
+  await expect(panel.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole('button', { name: 'All settings' })).toBeInViewport({ ratio: 1 });
+});
+
 test('a lower resolution for games is applied at once, and can be reset', async ({ desktop }) => {
   const { page } = desktop;
   const app = await play(desktop);

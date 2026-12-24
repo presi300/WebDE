@@ -113,5 +113,5 @@ export function ResetGameSetting({ of: { key, label } }: { of: GameSetting }) {
 
 export function ResetGames() {
   useEmitter(streamPrefs);
-  return <Button disabled={!GAME_SETTINGS.some((x) => changed(x.key))} onClick={() => { streamPrefs.resetGames(); if (changed('quality')) streamPrefs.update({ games_quality: 'same' }); }}>Reset all</Button>;
+  return <Button title="Use the same settings as everything else" disabled={!GAME_SETTINGS.some((x) => changed(x.key))} onClick={() => { streamPrefs.resetGames(); if (changed('quality')) streamPrefs.update({ games_quality: 'same' }); }}>Reset all</Button>;
 }
