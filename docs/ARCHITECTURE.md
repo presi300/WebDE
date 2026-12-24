@@ -343,8 +343,9 @@ In `src/picture/`:
 | `bitrate.rs` | when a window's video gets another bitrate, which costs the GPU's encoders a keyframe |
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
-| `video.rs` | H.264 and HEVC through FFmpeg |
-| `vaapi.rs` | frames on the GPU, taken into VAAPI |
+| `video.rs` | H.264 and HEVC through FFmpeg: what all encoders share, and how to add one |
+| `vaapi.rs` | the GPU's encoder on AMD and Intel, also for frames that are already on the GPU |
+| `x264.rs` | the encoder on the CPU |
 
 ### Sound
 

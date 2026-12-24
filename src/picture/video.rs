@@ -1,5 +1,9 @@
-//! H.264 or HEVC encoding of busy windows (games, video), through FFmpeg:
-//! VAAPI on the GPU when available, otherwise x264 (H.264 only).
+//! H.264 or HEVC encoding of busy windows (games, video), through FFmpeg.
+//!
+//! What all encoders share is here. What sets one apart is in its own file
+//! (vaapi.rs, x264.rs): what it can do (`About`), its settings, and how it
+//! takes a frame (`Backend`). Another one is such a file, a `Kind`, and its
+//! place in `candidates`; everything else goes by what `About` says.
 //!
 //! Low-latency settings: no B-frames, one frame in flight in the encoder,
 //! keyframes only when asked for (a new viewer, a decoder that lost track,
@@ -18,7 +22,7 @@ use ffmpeg_sys_next as ff;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer;
 
-use super::vaapi::Import;
+use super::{vaapi, x264};
 use crate::config::VideoEncoder;
 
 /// How RGB becomes the video's YUV: BT.601, and marked so, rather than the
@@ -36,12 +40,9 @@ pub(super) const MATRIX_FILTER: &str = "smpte170m";
 pub struct Encoder {
     ctx: *mut ff::AVCodecContext,
     sws: *mut ff::SwsContext,
-    /// CPU-side YUV frame (NV12 for VAAPI, YUV420P for x264).
+    /// CPU-side YUV frame (`About::pixels`).
     sw: *mut ff::AVFrame,
-    hw_frames: *mut ff::AVBufferRef,
-    hw_device: *mut ff::AVBufferRef,
-    /// For frames already on the GPU (VAAPI, opened with the first one).
-    import: Option<Import>,
+    backend: Option<Box<dyn Backend>>,
     pkt: *mut ff::AVPacket,
     pub width: u32,
     pub height: u32,
@@ -62,6 +63,79 @@ unsafe impl Send for Encoder {}
 pub enum Kind {
     Vaapi,
     X264,
+}
+
+impl Kind {
+    /// All of them, in the enum's order.
+    pub const ALL: [Kind; 2] = [Kind::Vaapi, Kind::X264];
+
+    pub fn about(self) -> &'static About {
+        match self {
+            Kind::Vaapi => &vaapi::ABOUT,
+            Kind::X264 => &x264::ABOUT,
+        }
+    }
+}
+
+/// What an encoder can do, and how to set it up.
+pub struct About {
+    /// FFmpeg's names for it, by codec.
+    pub h264: &'static CStr,
+    pub hevc: Option<&'static CStr>,
+    /// It runs on the GPU: fast enough for more than x264 is asked for.
+    pub hardware: bool,
+    /// It takes frames straight from GPU buffers (`Backend::gpu_frame`).
+    pub takes_gpu_frames: bool,
+    /// It takes another bitrate as it runs. (FFmpeg gives some encoders
+    /// theirs with keyframes only, always the first one.)
+    pub changes_kbps: bool,
+    /// What it wants pixels in memory converted to.
+    pub pixels: ff::AVPixelFormat,
+    /// Its part of opening: the pixel format, its options, its device.
+    pub set_up: SetUp,
+}
+
+type SetUp = fn(&Setup, &mut ff::AVCodecContext, &mut Options) -> Result<Box<dyn Backend>, String>;
+
+/// What an encoder is opened for.
+pub struct Setup<'a> {
+    pub hevc: bool,
+    /// The video's size.
+    pub size: (u32, u32),
+    pub render_node: &'a str,
+}
+
+/// An open encoder's own part. The frames it returns are the caller's.
+pub trait Backend {
+    /// Pixels in memory (`About::pixels`) as a frame for the encoder.
+    ///
+    /// # Safety
+    /// `pixels` is a valid frame of the video's size.
+    unsafe fn frame(&mut self, pixels: *mut ff::AVFrame) -> Result<*mut ff::AVFrame, String>;
+
+    /// A GPU buffer as a frame of the video's `size`, its colours converted
+    /// on the GPU; for those that say `takes_gpu_frames`.
+    fn gpu_frame(&mut self, _buf: &Dmabuf, _size: (u32, u32)) -> Result<*mut ff::AVFrame, String> {
+        Err("it takes no frames from the GPU".into())
+    }
+}
+
+/// Options for FFmpeg.
+pub struct Options(*mut ff::AVDictionary);
+
+impl Options {
+    pub fn set(&mut self, k: &CStr, v: &str) {
+        let v = CString::new(v).unwrap();
+        // SAFETY: both are copied.
+        unsafe { ff::av_dict_set(&mut self.0, k.as_ptr(), v.as_ptr(), 0) };
+    }
+}
+
+impl Drop for Options {
+    fn drop(&mut self) {
+        // SAFETY: null or ours.
+        unsafe { ff::av_dict_free(&mut self.0) };
+    }
 }
 
 fn err_str(e: i32) -> String {
@@ -100,9 +174,9 @@ fn set_kbps(c: &mut ff::AVCodecContext, kbps: u32) {
 }
 
 impl Encoder {
-    /// `render_node` is used for VAAPI. Sizes are rounded up to even.
+    /// `render_node`: for those on the GPU. Sizes are rounded up to even.
     /// `src`: the frames' size; `size`: the video's (smaller when scaling
-    /// down). `hevc`: HEVC rather than H.264 (VAAPI only).
+    /// down). `hevc`: HEVC rather than H.264, for those that can.
     pub fn new(kind: Kind, hevc: bool, src: (u32, u32), size: (u32, u32), fps: u32, kbps: u32, render_node: &str) -> Result<Encoder, String> {
         let (width, height) = ((size.0 + 1) & !1, (size.1 + 1) & !1);
         let (src_w, src_h) = ((src.0 + 1) & !1, (src.1 + 1) & !1);
@@ -110,9 +184,7 @@ impl Encoder {
             ctx: ptr::null_mut(),
             sws: ptr::null_mut(),
             sw: ptr::null_mut(),
-            hw_frames: ptr::null_mut(),
-            hw_device: ptr::null_mut(),
-            import: None,
+            backend: None,
             pkt: ptr::null_mut(),
             width,
             height,
@@ -126,12 +198,8 @@ impl Encoder {
         // SAFETY: standard FFmpeg setup; every allocation is checked and
         // freed in Drop (also on the error paths, since `e` owns them).
         unsafe {
-            let name = match (kind, hevc) {
-                (Kind::Vaapi, false) => c"h264_vaapi",
-                (Kind::Vaapi, true) => c"hevc_vaapi",
-                (Kind::X264, false) => c"libx264",
-                (Kind::X264, true) => return Err("HEVC is only encoded on the GPU".into()),
-            };
+            let about = kind.about();
+            let name = if hevc { about.hevc.ok_or("it can't encode HEVC")? } else { about.h264 };
             let codec = ff::avcodec_find_encoder_by_name(name.as_ptr());
             if codec.is_null() {
                 return Err(format!("{name:?} not available"));
@@ -152,52 +220,13 @@ impl Encoder {
             c.color_trc = ff::AVColorTransferCharacteristic::AVCOL_TRC_BT709;
             c.flags |= ff::AV_CODEC_FLAG_LOW_DELAY as i32;
 
-            let mut opts: *mut ff::AVDictionary = ptr::null_mut();
-            let set = |opts: &mut *mut ff::AVDictionary, k: &CStr, v: &str| {
-                let v = CString::new(v).unwrap();
-                ff::av_dict_set(opts, k.as_ptr(), v.as_ptr(), 0);
-            };
-            let sw_format = match kind {
-                Kind::Vaapi => {
-                    let dev = CString::new(render_node).unwrap();
-                    check(
-                        ff::av_hwdevice_ctx_create(&mut e.hw_device, ff::AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI, dev.as_ptr(), ptr::null_mut(), 0),
-                        "VAAPI device",
-                    )?;
-                    e.hw_frames = ff::av_hwframe_ctx_alloc(e.hw_device);
-                    let fc = &mut *((*e.hw_frames).data as *mut ff::AVHWFramesContext);
-                    fc.format = ff::AVPixelFormat::AV_PIX_FMT_VAAPI;
-                    fc.sw_format = ff::AVPixelFormat::AV_PIX_FMT_NV12;
-                    fc.width = width as i32;
-                    fc.height = height as i32;
-                    fc.initial_pool_size = 4;
-                    check(ff::av_hwframe_ctx_init(e.hw_frames), "VAAPI frames")?;
-                    c.pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_VAAPI;
-                    c.hw_frames_ctx = ff::av_buffer_ref(e.hw_frames);
-                    set(&mut opts, c"rc_mode", "VBR");
-                    set(&mut opts, c"async_depth", "1");
-                    // HEVC's Main: 8 bits, what every HEVC decoder takes.
-                    set(&mut opts, c"profile", if hevc { "main" } else { "high" });
-                    ff::AVPixelFormat::AV_PIX_FMT_NV12
-                }
-                Kind::X264 => {
-                    c.pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_YUV420P;
-                    c.thread_count = 0;
-                    set(&mut opts, c"preset", "superfast");
-                    set(&mut opts, c"tune", "zerolatency");
-                    set(&mut opts, c"profile", "high");
-                    // In-band SPS/PPS on every keyframe; no periodic ones.
-                    set(&mut opts, c"x264-params", "repeat-headers=1:keyint=infinite:scenecut=0");
-                    set(&mut opts, c"forced-idr", "1");
-                    ff::AVPixelFormat::AV_PIX_FMT_YUV420P
-                }
-            };
-            let r = ff::avcodec_open2(e.ctx, codec, &mut opts);
-            ff::av_dict_free(&mut opts);
+            let mut opts = Options(ptr::null_mut());
+            e.backend = Some((about.set_up)(&Setup { hevc, size: (width, height), render_node }, c, &mut opts)?);
+            let r = ff::avcodec_open2(e.ctx, codec, &mut opts.0);
             check(r, "open encoder")?;
 
             e.sw = ff::av_frame_alloc();
-            (*e.sw).format = sw_format as i32;
+            (*e.sw).format = about.pixels as i32;
             (*e.sw).width = width as i32;
             (*e.sw).height = height as i32;
             check(ff::av_frame_get_buffer(e.sw, 0), "frame buffer")?;
@@ -216,7 +245,7 @@ impl Encoder {
                 (c"src_format", ff::AVPixelFormat::AV_PIX_FMT_RGBA as i64),
                 (c"dstw", width as i64),
                 (c"dsth", height as i64),
-                (c"dst_format", sw_format as i64),
+                (c"dst_format", about.pixels as i64),
                 // SWS_POINT when the size stays (no scaling happens), else
                 // SWS_FAST_BILINEAR (cheap, and smooth enough for motion).
                 (c"sws_flags", if (src_w, src_h) == (width, height) { 16 } else { 1 }),
@@ -235,13 +264,7 @@ impl Encoder {
         Ok(e)
     }
 
-    /// Whether it takes another bitrate while it runs. (FFmpeg gives VAAPI's
-    /// encoders theirs with keyframes only, always the first one.)
-    pub fn can_change_kbps(&self) -> bool {
-        self.kind == Kind::X264
-    }
-
-    /// Another bitrate from the next frame on, if it `can_change_kbps`.
+    /// Another bitrate from the next frame on, if it `changes_kbps`.
     pub fn change_kbps(&mut self, kbps: u32) {
         self.kbps = kbps;
         // SAFETY: the context is open, and only used from this thread.
@@ -289,23 +312,7 @@ impl Encoder {
             check(r, "colour conversion")?;
             // Keep timestamps increasing even if the clock doesn't.
             self.pts = time_ms.max(self.pts + 1);
-            let frame = match self.kind {
-                Kind::Vaapi => {
-                    let hw = ff::av_frame_alloc();
-                    let r = ff::av_hwframe_get_buffer(self.hw_frames, hw, 0);
-                    if r < 0 {
-                        ff::av_frame_free(&mut (hw as *mut _));
-                        return Err(format!("VAAPI surface: {}", err_str(r)));
-                    }
-                    let r = ff::av_hwframe_transfer_data(hw, self.sw, 0);
-                    if r < 0 {
-                        ff::av_frame_free(&mut (hw as *mut _));
-                        return Err(format!("VAAPI upload: {}", err_str(r)));
-                    }
-                    hw
-                }
-                Kind::X264 => ff::av_frame_clone(self.sw),
-            };
+            let frame = self.backend.as_mut().unwrap().frame(self.sw)?;
             self.send(frame, key)
         }
     }
@@ -314,15 +321,12 @@ impl Encoder {
     /// colours are converted (and it's scaled) on the GPU. It can be reused
     /// once this returns.
     pub fn encode_dmabuf(&mut self, buf: &Dmabuf, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
-        if self.kind != Kind::Vaapi || (buf.width(), buf.height()) != (self.src_w, self.src_h) {
+        if (buf.width(), buf.height()) != (self.src_w, self.src_h) {
             return Err("not a frame for this encoder".into());
         }
-        if self.import.is_none() {
-            self.import = Some(Import::new(self.hw_device, (self.src_w, self.src_h), (self.width, self.height))?);
-        }
-        let frame = self.import.as_ref().unwrap().convert(buf)?;
+        let frame = self.backend.as_mut().unwrap().gpu_frame(buf, (self.width, self.height))?;
         self.pts = time_ms.max(self.pts + 1);
-        // SAFETY: `convert` gives us a frame of our own.
+        // SAFETY: the frame is valid, and ours.
         unsafe { self.send(frame, key) }
     }
 
@@ -362,7 +366,6 @@ impl Encoder {
 
 impl Drop for Encoder {
     fn drop(&mut self) {
-        self.import = None;
         // SAFETY: each pointer is either null or owned by us.
         unsafe {
             if !self.pkt.is_null() {
@@ -376,12 +379,6 @@ impl Drop for Encoder {
             }
             if !self.ctx.is_null() {
                 ff::avcodec_free_context(&mut self.ctx);
-            }
-            if !self.hw_frames.is_null() {
-                ff::av_buffer_unref(&mut self.hw_frames);
-            }
-            if !self.hw_device.is_null() {
-                ff::av_buffer_unref(&mut self.hw_device);
             }
         }
     }
@@ -413,6 +410,23 @@ mod tests {
             ff::avcodec_free_context(&mut ctx);
             out
         }
+    }
+
+    #[test]
+    fn encoders_are_listed_once_in_order() {
+        for (n, k) in Kind::ALL.into_iter().enumerate() {
+            assert_eq!(k as usize, n, "{k:?}");
+        }
+        for choice in [VideoEncoder::Auto, VideoEncoder::Vaapi, VideoEncoder::X264] {
+            assert!(!candidates(choice).is_empty(), "{choice:?}");
+        }
+        assert!(candidates(VideoEncoder::Off).is_empty());
+        assert!(!candidates(VideoEncoder::Auto).last().unwrap().about().hardware, "software is the last resort");
+    }
+
+    #[test]
+    fn x264_makes_no_hevc() {
+        assert!(Encoder::new(Kind::X264, true, (128, 128), (128, 128), 60, 4000, "").is_err());
     }
 
     #[test]

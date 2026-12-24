@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 
 use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoCodec, VideoEncoder};
-use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, is_opaque};
+use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, hevc_video, is_opaque, video_from_gpu};
 use crate::picture::frame_log::{FrameLog, WaitsFor};
 use crate::picture::lossy::{Limit, Lossy};
 use crate::picture::net::Net;
@@ -531,7 +531,7 @@ impl WinStream {
             && !(self.is_quiet() && self.incomparable)
             && !self.shape.stale
             && self.video_ok(net)
-            && hardware_video(net.prefs.video)
+            && video_from_gpu(net.prefs.video)
             && crate::picture::gpu::targets_work()
     }
 
@@ -636,7 +636,7 @@ impl WinStream {
             VideoCodec::Hevc => true,
             VideoCodec::Auto => game,
         };
-        wanted && net.caps.hevc && hardware_video(net.prefs.video)
+        wanted && net.caps.hevc && hevc_video(net.prefs.video)
     }
 
     /// Bitrate for this window's video: what its quality asks for, within
