@@ -17,7 +17,10 @@ RUN apt-get update \
     && install -d -o webde -g webde -m 700 /run/user/1000 \
     && install -d -m 1777 /tmp/.X11-unix
 COPY contrib/docker/start.sh /usr/local/bin/webde-container
-USER webde
+COPY contrib/docker/as-user.sh /usr/local/bin/webde-user
+RUN ln -s webde-user /usr/local/bin/webde
+# It starts as root, to install the apps in WEBDE_APPS (and for `docker exec webde apt-get …`). WebDE
+# and the apps run as webde.
 WORKDIR /home/webde
 ENV XDG_RUNTIME_DIR=/run/user/1000 LANG=C.UTF-8 WEBDE_LISTEN=0.0.0.0:8080
 # Settings, logins and the apps' own files.

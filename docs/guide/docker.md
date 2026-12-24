@@ -61,24 +61,40 @@ be reached from outside.
 
 ## Add apps
 
-The image is based on Debian 13 and includes one app, the terminal foot. To add more, build an image
-of your own:
+The image is based on Debian 13 and includes one app, the terminal foot. List the others you want in
+`WEBDE_APPS`, by the names of their Debian packages, separated by spaces. In `compose.yaml`:
+
+```yaml
+environment:
+  WEBDE_APPS: "firefox-esr thunar"
+```
+
+Then run `docker compose up -d`. With `docker run`, add `-e WEBDE_APPS="firefox-esr thunar"` before
+the image's name.
+
+WebDE starts right away and installs the apps in the background. They appear in the app menu when
+they're ready. To see how far it is, or why a package couldn't be installed, run
+`docker logs webde` (`docker compose logs` with Compose).
+
+You can also install an app in the running container:
+
+```sh
+docker exec webde apt-get update
+docker exec webde apt-get install -y gimp
+```
+
+It stays when the container restarts, but not when you replace the container, for example to update
+WebDE. Apps in `WEBDE_APPS` are installed again then, which needs an internet connection. The apps'
+own files and settings are in the volume and stay either way.
+
+With many apps, or without an internet connection, build an image that already contains them:
 
 ```dockerfile
 FROM ghcr.io/presi300/webde
-USER root
 RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/apt/lists/*
-USER webde
 ```
 
-```sh
-docker build -t my-webde .
-```
-
-Then use `my-webde` as the image in the command above. With Docker Compose, you don't need a separate
-file: replace the `image` line in `compose.yaml` with the `build` lines below it, and run
-`docker compose up -d --build`. Apps that you install in a running container
-are lost when you replace it.
+Run `docker build -t my-webde .` and use `my-webde` as the image.
 
 ## Update it
 
@@ -89,14 +105,14 @@ docker rm -f webde      # ends the sessions in it; the volume stays
 
 Then start it again as described above.
 
-With Docker Compose, run `docker compose pull && docker compose up -d`. If you added apps, run
-`docker compose build --pull && docker compose up -d` instead. Both end the sessions too.
+With Docker Compose, run `docker compose pull && docker compose up -d`, which ends the sessions too.
 
 ## What's different
 
 - **Sessions:** stopping the container ends its sessions. Outside a container, sessions keep running
   when WebDE restarts.
-- **Password prompts (polkit):** these don't work, and nothing in the container can become root.
+- **Password prompts (polkit):** these don't work, and apps in the container can't become root.
+  The container itself starts as root to install apps, and runs WebDE as the user `webde`.
 - **Game controllers:** add `--device /dev/uinput` and its group (`--group-add`), as for the GPU.
 - **NVIDIA:** not tested.
 - **Apps with their own sandbox** (Flatpak, Chromium): these may not start, because Docker blocks

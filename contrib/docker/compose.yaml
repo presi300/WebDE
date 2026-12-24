@@ -5,13 +5,11 @@
 services:
   webde:
     image: ghcr.io/presi300/webde
-    # To add apps, replace the line above with these (and run `docker compose up -d --build`):
-    # build:
-    #   dockerfile_inline: |
-    #     FROM ghcr.io/presi300/webde
-    #     USER root
-    #     RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/apt/lists/*
-    #     USER webde
+    environment:
+      # Apps to install when it starts: Debian packages, separated by spaces.
+      WEBDE_APPS: "firefox-esr thunar"
+      # WebDE's own options go here too (docs/guide/options.md):
+      # WEBDE_MAX_FPS: 30
     restart: unless-stopped
     ports:
       # The whole network can reach this. For this machine only: "127.0.0.1:8080:8080"
@@ -26,9 +24,6 @@ services:
     # Keeps scrolling smooth from afar. Only affects the container.
     sysctls:
       net.ipv4.tcp_slow_start_after_idle: 0
-    # WebDE's own options (docs/guide/options.md):
-    # environment:
-    #   WEBDE_MAX_FPS: 30
     volumes:
       - home:/home/webde
 
