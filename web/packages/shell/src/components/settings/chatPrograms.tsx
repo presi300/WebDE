@@ -64,7 +64,8 @@ export function ChatWith() {
       <Select label="Chat with" value={own ? OTHER : command} options={[['', 'Nothing (no chat)'], ...programs.found.map((p) => [p.command, p.name] as [string, string]), [OTHER, 'Another command…']]}
         onChange={(v) => { setOther(v === OTHER); if (v !== OTHER) set(v); else if (known) set(''); }} />
       {own && <TextField value={command} placeholder="my-agent --acp" aria-label="Command that starts it" onCommit={(v) => set(v.trim())} />}
-      {known?.login && <Button size="sm" icon={LogIn} title="Opens its own login in a terminal, in this session" onClick={() => logIn(known.name, known.login!)}>Log in to {known.name}</Button>}
+      {known?.login && programs.terminal && <Button size="sm" icon={LogIn} title="Opens its own login in a terminal, in this session" onClick={() => logIn(known.name, known.login!, programs.terminal!)}>Log in to {known.name}</Button>}
+      {known?.login && !programs.terminal && <p className="k-weak">There’s no terminal app on the server to log in to {known.name} with. Install one, or run this over SSH: <code>{known.login}</code></p>}
       {!programs.found.length && !own && <p className="k-weak">There’s none on the server yet. You can install one below.</p>}
       {programs.missing.map((p) => <p key={p.name} className="k-weak">{p.name} is installed, but needs <code>{p.needs}</code> to chat here.</p>)}
       {!!command && !getPath(server.draft, 'assistants.enabled') && <p className="k-weak">Switch on “Let assistants use WebDE” above, too.</p>}
@@ -73,10 +74,10 @@ export function ChatWith() {
 }
 
 /** WebDE never sees the login: it's between the program and the user. */
-function logIn(name: string, command: string) {
+function logIn(name: string, command: string, terminal: string) {
   if (!manager.active) { toasts.show('Open a session first.'); return; }
   const script = `${command}; printf '\\nPress Enter to close this. '; read -r _`;
-  launch(manager.active, `foot sh -c '${script.replace(/'/g, `'\\''`)}'`, `${name}’s login`);
+  launch(manager.active, `${terminal} sh -c '${script.replace(/'/g, `'\\''`)}'`, `${name}’s login`);
 }
 
 /** In MB, as downloads are given. */

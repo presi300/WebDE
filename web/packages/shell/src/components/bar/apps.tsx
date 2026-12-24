@@ -6,14 +6,18 @@ import { useEmitter } from '@webde/client/react';
 import { shell, uid, type Launcher } from '../../shell/config';
 
 let appsCache: Promise<App[]> | null = null;
+/** What runs a command in a terminal. (Without one on the server, starting
+ * an app that needs it says which is missing: the apps log.) */
+let terminal = 'foot';
+const starts = (a: App, exec: string) => (a.terminal ? `${terminal} ${exec}` : exec);
 /** The installed apps (.desktop files), read once. */
 export function loadApps(refresh = false) {
-  if (!appsCache || refresh) appsCache = api.apps().catch(() => []);
+  if (!appsCache || refresh) appsCache = api.apps().then((r) => { terminal = r.terminal ?? terminal; return r.apps; }).catch(() => []);
   return appsCache;
 }
 
 export function launcherOf(a: App): Launcher {
-  return { id: uid(), name: a.name, cmd: a.terminal ? `foot ${a.exec}` : a.exec, icon: a.icon || a.id };
+  return { id: uid(), name: a.name, cmd: starts(a, a.exec), icon: a.icon || a.id };
 }
 
 /** An app's own actions as menu items ("New private window"), each
@@ -21,7 +25,7 @@ export function launcherOf(a: App): Launcher {
 export function appActions(s: Session | null, a: App | undefined, done?: () => void): { label: string; action: () => void }[] {
   return (a?.actions ?? []).map((x) => ({
     label: x.name,
-    action: () => { launch(s, a!.terminal ? `foot ${x.exec}` : x.exec, a!.name, a!.icon || a!.id); done?.(); },
+    action: () => { launch(s, starts(a!, x.exec), a!.name, a!.icon || a!.id); done?.(); },
   }));
 }
 

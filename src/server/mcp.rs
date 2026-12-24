@@ -501,7 +501,12 @@ fn command(args: &Value, choice: &AssistantApps) -> Result<String, String> {
     // The user's choice first: some apps are called just "Files" or "Terminal".
     let kind = KINDS.iter().find(|k| k.is(app));
     let found = apps.iter().find(|a| same(&a.id)).or_else(|| kind.and_then(|k| k.app(&apps, choice))).or_else(|| apps.iter().find(|a| same(&a.name)));
-    found.map(|a| a.exec.clone()).ok_or_else(|| format!("No app is called {app:?}. find_apps finds them; `command` runs any program."))
+    let found = found.ok_or_else(|| format!("No app is called {app:?}. find_apps finds them; `command` runs any program."))?;
+    if !found.terminal {
+        return Ok(found.exec.clone());
+    }
+    let terminal = icons::terminal(&apps, &choice.terminal).ok_or_else(|| format!("{} needs a terminal, and there's none on this machine.", found.name))?;
+    Ok(format!("{terminal} {}", found.exec))
 }
 
 fn find_apps(query: &str, choice: &AssistantApps) -> String {

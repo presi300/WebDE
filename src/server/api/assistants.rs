@@ -39,6 +39,8 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["assistants", "programs"]) => json_response(stream, "200 OK", &{
             let mut found = chat::known::found();
             found["install"] = server.chat.installs.job();
+            // (Where one is logged in to.)
+            found["terminal"] = json!(icons::terminal(&super::system::apps_cached(), &ctx.config.assistants.apps.terminal));
             found
         }),
         // Those that can be installed: it asks the network, so only when the

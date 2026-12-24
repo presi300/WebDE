@@ -134,6 +134,7 @@ export interface App {
   keywords: string[];
   /** freedesktop.org categories ("AudioVideo", "Game"…). */
   categories: string[];
+  /** It runs in a terminal: `exec` goes after `api.apps`'s `terminal`. */
   terminal: boolean;
   /** Its own actions ("New private window"), in its order. */
   actions?: { name: string; exec: string }[];
@@ -441,6 +442,8 @@ export interface ChatPrograms {
     installed: { id: string; version: string } | null;
   }[];
   missing: { name: string; needs: string }[];
+  /** What goes before a command to run it in a terminal; null: there's none. */
+  terminal: string | null;
   /** The installation that runs, or the last that did. */
   install: {
     id: string; name: string; command: string; step: 'download' | 'unpack' | 'npm' | 'wait';
@@ -616,7 +619,9 @@ export const api = {
    * login screen: `login`, and some of `theme`. Only what's set: not the
    * shell's built-in defaults. */
   loginScreen: () => call<Record<string, unknown>>('GET', 'login-screen'),
-  apps: () => call<{ apps: App[] }>('GET', 'apps').then((r) => r.apps),
+  /** `terminal`: what goes before a command to run it in one, such as the
+   * `exec` of an app that's `terminal`; null: there's none. */
+  apps: () => call<{ apps: App[]; terminal: string | null }>('GET', 'apps'),
   /** The wallpapers installed on the server (`wallpaperUrl` shows one). */
   wallpapers: () => call<{ name: string; path: string }[]>('GET', 'wallpapers'),
   /** The user's own shaders on the server: text files the page writes and

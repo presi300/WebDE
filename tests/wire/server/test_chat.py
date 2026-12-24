@@ -293,4 +293,4 @@ def test_its_key_ends_with_the_program(chat, own_webde):
 
 def test_the_programs_there_are(own_webde):
     reply = own_webde.get("/api/assistants/programs", cookie=own_webde.owner)
-    assert reply.status == 200 and set(reply.body) == {"found", "missing", "install"}
+    assert reply.status == 200 and set(reply.body) == {"found", "missing", "install", "terminal"}

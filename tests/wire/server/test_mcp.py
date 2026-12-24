@@ -184,6 +184,25 @@ def test_the_users_choice_of_apps(own_webde, helper):
     assert "No app" in helper.call("launch_app", app="video player")[0]
 
 
+def test_an_app_that_runs_in_a_terminal(own_webde, helper):
+    """In the terminal the user chose, not one that may not be there."""
+    folder = own_webde.folder
+    os.makedirs(f"{folder}/share/applications", exist_ok=True)
+    with open(f"{folder}/terminal", "w") as f:
+        f.write(f'#!/bin/sh\necho "$@" > {folder}/ran\n[ "$1" = -- ] && shift\nexec "$@"\n')
+    os.chmod(f"{folder}/terminal", 0o755)
+    for id, more in (("test-term", f"Exec={folder}/terminal\nX-TerminalArgExec=--"), ("test-inside", f"Exec={PROBE} {folder}/inside\nTerminal=true")):
+        with open(f"{folder}/share/applications/{id}.desktop", "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={id}\n{more}\n")
+    own_webde.request("PATCH", "/api/config", {"assistants": {"apps": {"terminal": "test-term"}}}, cookie=own_webde.owner)
+    helper.do("launch_app", app="test-inside")
+    with open(f"{folder}/ran") as f:
+        assert f.read().startswith("-- ")
+    # The pages are told of it, too.
+    for path in ("/api/apps", "/api/assistants/programs"):
+        assert own_webde.request("GET", path, cookie=own_webde.owner).body["terminal"] == f"{folder}/terminal --"
+
+
 def test_the_users_instructions(own_webde, helper):
     own_webde.request("PATCH", "/api/config", {"assistants": {"instructions": "Be brief."}}, cookie=own_webde.owner)
     assert helper.ask("server/discover")[2]["result"]["instructions"].endswith("The user's own instructions:\nBe brief.")

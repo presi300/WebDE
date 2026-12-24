@@ -300,6 +300,10 @@ pub struct App {
     pub keywords: Vec<String>,
     pub categories: Vec<String>,
     pub terminal: bool,
+    /// What goes before a command to run it in this app, if it's a terminal
+    /// that says so (`X-TerminalArgExec=`).
+    #[serde(skip)]
+    runs_with: Option<String>,
     /// Its own actions (`[Desktop Action …]`: "New private window"…).
     pub actions: Vec<AppAction>,
 }
@@ -339,6 +343,7 @@ fn parse_entry(id: &str, text: &str) -> Option<App> {
         keywords: Vec::new(),
         categories: Vec::new(),
         terminal: false,
+        runs_with: None,
         actions: Vec::new(),
     };
     let (mut hidden, mut is_app) = (false, false);
@@ -379,6 +384,7 @@ fn parse_entry(id: &str, text: &str) -> Option<App> {
             "Categories" => app.categories = v.split(';').filter(|c| !c.is_empty()).map(String::from).collect(),
             "Actions" => listed = v.split(';').filter(|a| !a.is_empty()).map(String::from).collect(),
             "Terminal" => app.terminal = v == "true",
+            "X-TerminalArgExec" => app.runs_with = Some(v.into()),
             "Type" => is_app = v == "Application",
             "NoDisplay" | "Hidden" if v == "true" => hidden = true,
             _ => {}
@@ -424,6 +430,37 @@ pub fn apps() -> Vec<App> {
     list
 }
 
+/// Terminals, by their program, and what goes before a command to run it in
+/// one: the likeliest to be there first. (Weston's own can't.)
+const TERMINALS: &[(&str, &str)] = &[
+    ("foot", ""), ("kitty", ""), ("alacritty", "-e"), ("ghostty", "-e"), ("wezterm", "-e"), ("konsole", "-e"), ("ptyxis", "--"), ("kgx", "--"),
+    ("gnome-terminal", "--"), ("xfce4-terminal", "-x"), ("lxterminal", "-e"), ("st", "-e"), ("urxvt", "-e"), ("xterm", "-e"),
+];
+
+/// How a command is run in a terminal here: what goes before it. The one the
+/// user `chose` (an app's id), else one of those above, else any that says
+/// how. None: there's no terminal.
+pub fn terminal(apps: &[App], chose: &str) -> Option<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    terminal_of(apps, chose, |program| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+}
+
+fn terminal_of(apps: &[App], chose: &str, there: impl Fn(&str) -> bool) -> Option<String> {
+    let with = |program: &str, arg: &str| format!("{program} {arg}").trim_end().to_string();
+    let of = |a: &App| {
+        let program = a.exec.split(' ').next().filter(|p| there(p))?;
+        let name = program.rsplit('/').next()?;
+        match TERMINALS.iter().find(|(t, _)| *t == name) {
+            Some((_, arg)) => Some(with(program, arg)),
+            None => a.runs_with.as_ref().map(|arg| with(&a.exec, arg)),
+        }
+    };
+    apps.iter().find(|a| a.id == chose).and_then(of)
+        .or_else(|| TERMINALS.iter().find(|(t, _)| there(t)).map(|(t, arg)| with(t, arg)))
+        // (In a Flatpak it would run in there, without the user's programs.)
+        .or_else(|| apps.iter().filter(|a| !a.exec.contains("flatpak ")).find_map(of))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,6 +474,23 @@ mod tests {
         assert_eq!(t.folders, ["64x64/apps", "16x16/apps"]);
         assert_eq!(t.inherits, ["breeze", "hicolor"]);
         assert!(in_theme("../secret", "x").is_none() && in_theme("Adwaita", "../x").is_none());
+    }
+
+    #[test]
+    fn a_terminal_thats_there() {
+        let app = |id: &str, exec: &str, more: &str| parse_entry(id, &format!("[Desktop Entry]\nType=Application\nName={id}\nExec={exec}\n{more}")).unwrap();
+        let apps = [app("Alacritty", "alacritty", ""), app("org.wezfurlong.wezterm", "wezterm start --cwd .", ""), app("new-term", "new-term --window", "X-TerminalArgExec=--\n"), app("gimp", "gimp", "")];
+        let is = |chose: &str, there: &[&str]| terminal_of(&apps, chose, |p| there.contains(&p));
+        assert_eq!(is("", &["kitty", "xterm"]).as_deref(), Some("kitty"));
+        assert_eq!(is("", &["foot", "alacritty"]).as_deref(), Some("foot"));
+        assert_eq!(is("Alacritty", &["foot", "alacritty"]).as_deref(), Some("alacritty -e"));
+        assert_eq!(is("org.wezfurlong.wezterm", &["foot", "wezterm"]).as_deref(), Some("wezterm -e"));
+        // The one chosen is gone, or isn't one.
+        assert_eq!(is("Alacritty", &["foot"]).as_deref(), Some("foot"));
+        assert_eq!(is("gimp", &["gimp", "foot"]).as_deref(), Some("foot"));
+        // One not known here that says how.
+        assert_eq!(is("", &["new-term"]).as_deref(), Some("new-term --window --"));
+        assert_eq!(is("", &["gimp"]), None);
     }
 
     #[test]

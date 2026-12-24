@@ -73,7 +73,8 @@ can also read your files and run commands on the server.
 2. Under **Programs for the chat**, choose **Look for programs**, then **Install** next to one of them:
    Claude Code, Codex, Copilot CLI, Gemini CLI, Goose or OpenCode. It asks for the WebDE password,
    because the program will run as you. When it's installed, it's chosen under **Chat with**; save.
-3. **Log in to…**, under **Chat with**, opens the program's own login in a terminal. If you're logged in
+3. **Log in to…**, under **Chat with**, opens the program's own login in a terminal (the one chosen for
+   assistants, else any that's installed). If you're logged in
    to it on the server already, skip this.
 
 A program that's on the server already is found by itself, and only has to be chosen. Claude Code and

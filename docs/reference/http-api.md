@@ -86,7 +86,7 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 | `POST /api/assistants {name, password}` | add one: `{id, name, key, addresses}`. `key`: what it logs in with, only said here. A wrong password answers as for `unlock` |
 | `POST /api/assistants/<id> {name?, user_sessions?}` | rename it; whether it may ask to use the user's own sessions |
 | `DELETE /api/assistants/<id>` | remove it: its key opens nothing any more |
-| `GET /api/assistants/programs` | the agent programs [the chat](../guide/assistants.md#chat-with-one-in-webde) knows that are on the server: `{found: [{name, command, login, installed}], missing: [{name, needs}], install}` |
+| `GET /api/assistants/programs` | the agent programs [the chat](../guide/assistants.md#chat-with-one-in-webde) knows that are on the server: `{found: [{name, command, login, installed}], missing: [{name, needs}], install, terminal}` |
 | `GET /api/assistants/programs/offers` | those that can be installed: `{offers: [{id, name, version, by, license, license_url, size, npm, problem, installed, elsewhere}]}`. Loads the registry's list over the network (at most every 5 minutes); 502 if that fails |
 | `POST /api/assistants/programs {id, version, password}` | begin installing one, or updating it; `version`: the one that was offered. 403 with a wrong password or before one is set; 409 `{error}` if there's another version by now, or another is being installed |
 | `DELETE /api/assistants/programs/<id>` | remove one that WebDE installed, or stop installing it; 404 if there's neither |
@@ -98,6 +98,7 @@ Wrong passwords answer `403 {error, left}` (`{unpaired: true}` the last time) or
 - `password`: as in `GET /api/me` (without one, none can be added).
 - `programs`: `login`: the command that logs in to it, for a terminal, or `null`; `installed`: `{id,
   version}` if WebDE installed it. `missing`: it's there, but not `needs`, the program that speaks for it.
+- `terminal`: as in `GET /api/apps`.
 - `install`: the installation that runs, or the last one that did, `{id, name, command, step, done, size,
   ended, error}`, or `null`. `step`: `download`, `unpack`, `npm`, `wait` (for the chat to finish with the
   version before); `done` and `size` in bytes, `size` `null` if it isn't known.
@@ -206,7 +207,7 @@ assistant asks for), which pages can't reach.
 
 | Request | What it does |
 |---|---|
-| `GET /api/apps` | installed apps: `id`, `name`, `exec`, `icon`, `comment`, `generic_name`, `keywords`, `categories`, `terminal`, `actions` (its own, each `name` and `exec`) |
+| `GET /api/apps` | installed apps: `id`, `name`, `exec`, `icon`, `comment`, `generic_name`, `keywords`, `categories`, `terminal`, `actions` (its own, each `name` and `exec`). Next to the list, `terminal`: what goes before a command to run it in a terminal, as the `exec` of an app with `terminal` needs, or `null` if there's none |
 | `GET /api/icon/<name or app id>?theme=<icon theme>` | an icon, from that theme if it has one (left out: from the usual ones) |
 | `GET /api/icon-themes` | the icon themes |
 | `GET /api/fonts` | the families of the fonts installed on the server |

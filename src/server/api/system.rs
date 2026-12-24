@@ -441,7 +441,10 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
             }
         }
-        ("GET", ["apps"]) => json_response(stream, "200 OK", &json!({"apps": apps_cached()})),
+        ("GET", ["apps"]) => json_response(stream, "200 OK", &{
+            let apps = apps_cached();
+            json!({"terminal": icons::terminal(&apps, &ctx.config.assistants.apps.terminal), "apps": apps})
+        }),
         ("GET", ["icon", name]) => {
             let name = percent_decode(name);
             // Paths only as installed apps give them (not any file).

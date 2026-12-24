@@ -25,7 +25,9 @@ straight to the internet. What protects it: [Protections](logging-in.md#protecti
   [windows in their own tabs](windows.md#a-window-in-its-own-browser-tab).
 - Popup grabs are simplified (outside clicks are detected by the browser).
 - GTK3 ignores the toplevel size hint, so some GTK3 apps open larger than the viewport.
-- Terminal apps from the app menu (`Terminal=true`) are started in `foot`.
+- Terminal apps from the app menu (`Terminal=true`) are started in the terminal chosen under
+  [the apps assistants use](assistants.md), else in the first of foot, kitty and other common ones that's
+  installed. An app pinned before keeps the terminal it was pinned with.
 
 ## GPUs
 
