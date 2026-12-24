@@ -137,8 +137,13 @@ tab.").
 
 A list of sections on the left, one section on the right, with groups
 (`Section`) of rows (`SettingRow`). Each row has a label, an optional one-line
-description, and the control on the right. Rarely changed settings go under Advanced, not
-in a separate screen. Choices people judge by eye (theme, wallpaper, quality presets) show a
+description, and the control on the right. Only headings are bold. Under the section's title, one
+line says what it covers or where its settings apply; a setting that's an exception has a badge.
+The open section lists its groups in the sidebar, as links. Rarely changed settings are folded away
+at the end of the group they belong to (`Fold`), not in a separate block or screen. A setting that
+can't matter now (the speed of a still wallpaper) isn't shown. A number's unit is beside its field,
+not in its label. Things people have several of (devices, assistants) are plain rows, with what's
+rarely needed behind Edit. Choices people judge by eye (theme, wallpaper, quality presets) show a
 preview, like the kit's `OptionCards`, not a dropdown.
 
 ### Data screens

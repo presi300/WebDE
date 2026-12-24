@@ -66,6 +66,7 @@ test('apps get the scheme, icons and a font when they’re told to', async ({ de
   await desktop.openTerminal();
   await desktop.openSettings('appearance');
   await settings.card('theme.scheme', 'nord').click();
+  await settings.unfold('App colours');
   const toggle = settings.setting('theme.apps').getByRole('switch');
   await expect(toggle, 'off until it’s turned on').not.toBeChecked();
   expect(existsSync(gtk)).toBe(false);

@@ -60,7 +60,7 @@ test.describe('with a wrong password first', () => {
   test.use({ expectedErrors: [/403/] });
   test('one is installed, logged in to, updated and removed', async ({ desktop, shop, webde: server }) => {
     const { page, settings } = desktop;
-    await desktop.openSettings('devices', 'assistants.programs');
+    await desktop.openSettings('assistants', 'assistants.programs');
     const row = settings.window.locator('[data-setting="assistants.programs"]');
     const goose = row.locator('.set-program', { hasText: 'Goose' });
     await row.getByRole('button', { name: 'Show available programs' }).click();
@@ -83,7 +83,7 @@ test.describe('with a wrong password first', () => {
 
     await settings.window.getByRole('button', { name: 'Log in to Goose' }).click();
     await expect.poll(() => existsSync(shop.loggedIn), { message: 'its login runs in a terminal' }).toBe(true);
-    await desktop.openSettings('devices', 'assistants.programs');
+    await desktop.openSettings('assistants', 'assistants.programs');
 
     // Another version. (The server keeps the list for a while: one that's just started doesn't.)
     shop.has('goose', '1.1', 'goose.tar.gz');
@@ -93,7 +93,7 @@ test.describe('with a wrong password first', () => {
     await page.goto(server.url);
     await desktop.picker.locator('.session-main').first().click();
     await desktop.waitConnected();
-    await desktop.openSettings('devices', 'assistants.programs');
+    await desktop.openSettings('assistants', 'assistants.programs');
     await expect(goose).toContainText('Version 1.0');
     await row.getByRole('button', { name: 'Check for more programs and updates' }).click();
     await goose.getByRole('button', { name: 'Update Goose' }).click();
@@ -111,7 +111,7 @@ test.describe('with a wrong password first', () => {
 
 test('how far it is, and it can be cancelled', async ({ desktop }) => {
   const { page, settings } = desktop;
-  await desktop.openSettings('devices', 'assistants.programs');
+  await desktop.openSettings('assistants', 'assistants.programs');
   const row = settings.window.locator('[data-setting="assistants.programs"]');
   const opencode = row.locator('.set-program', { hasText: 'OpenCode' });
   await row.getByRole('button', { name: 'Show available programs' }).click();
@@ -131,7 +131,7 @@ test.describe('without the list', () => {
   test('it says so', async ({ desktop, shop }) => {
     rmSync(`${shop.env.STAND_IN_FILES}/registry.json`);
     const { settings } = desktop;
-    await desktop.openSettings('devices', 'assistants.programs');
+    await desktop.openSettings('assistants', 'assistants.programs');
     const row = settings.window.locator('[data-setting="assistants.programs"]');
     await row.getByRole('button', { name: 'Show available programs' }).click();
     await expect(row.getByRole('alert')).toBeVisible();

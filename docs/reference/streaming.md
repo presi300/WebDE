@@ -97,7 +97,7 @@ smaller before they're encoded, and the page enlarges them, sharply if it's set 
 
 ## Motion
 
-Settings → Streaming; the default for every browser is under Advanced. Full-screen windows (games)
+Settings → Streaming; the default for every browser is there too, under Defaults. Full-screen windows (games)
 aren't affected, but for the last row's last point.
 
 | Choice | What it does |
@@ -131,7 +131,7 @@ sharpened. The browser does it for games too without WebGL 2, or where FSR takes
 
 ## Window resizing
 
-Settings → Streaming; the default for every browser is under Advanced (`stream.resize`). Each new
+Settings → Streaming; the default for every browser is there too, under Defaults (`stream.resize`). Each new
 size means a redraw and a full frame at that size, so resizing live trails the pointer on a slow
 link.
 

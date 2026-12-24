@@ -6,7 +6,7 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type SectionId = 'appearance' | 'fonts' | 'desktop' | 'sound' | 'input' | 'shortcuts' | 'streaming' | 'apps' | 'sessions' | 'devices' | 'remote' | 'system' | 'about';
+export type SectionId = 'appearance' | 'fonts' | 'desktop' | 'sound' | 'input' | 'shortcuts' | 'streaming' | 'apps' | 'sessions' | 'assistants' | 'devices' | 'remote' | 'system' | 'about';
 
 /** Where a setting's value is kept.
  * - shell: the shell's settings (shell.json), the same in every browser
@@ -29,6 +29,9 @@ export interface Env {
   mac: boolean;
   /** The Command key is used as Ctrl (macOS shortcuts). */
   macShortcuts: boolean;
+  /** The wallpaper is an animated one, and so is the login screen's. */
+  animated: boolean;
+  animatedLogin: boolean;
 }
 
 export interface SettingDef {
@@ -43,7 +46,8 @@ export interface SettingDef {
   words?: string;
   /** Labels of its choices (found by them too). */
   choices?: readonly string[];
-  /** Folded away under "Advanced" until opened (search finds it anyway). */
+  /** Rarely changed: folded away at the end of its group until that's
+   * opened (search finds it anyway). */
   advanced?: boolean;
   scope: Scope;
   /** row: text left, control right; stacked: control under the text;
@@ -65,8 +69,38 @@ export interface SectionDef {
   icon: LucideIcon;
   /** Words the whole section is found by. */
   words?: string;
-  /** Headings within it, in order, with what they're about. */
-  groups?: Record<string, string | undefined>;
+  /** What it covers, or where its settings apply: a line under the title. */
+  about?: string;
+  /** Where most of its settings are kept, when that's the same for (nearly)
+   * all: those of this browser only are marked in it. */
+  scope?: Scope;
+  /** It begins another kind of section: some room above it in the list. */
+  gap?: boolean;
+  /** Its headings, in order (any others come after them). */
+  groups?: readonly GroupDef[];
+}
+
+export interface GroupDef {
+  name: string;
+  /** What its settings have in common. */
+  about?: string;
+  /** What its folded settings (`advanced`) are called together. */
+  more?: string;
+}
+
+/** A group with its settings: those shown, and those folded away. */
+export interface Group extends GroupDef { shown: SettingDef[]; folded: SettingDef[] }
+
+/** A section's settings in their groups. Those without one come first. */
+export function groupsOf(section: SectionDef, defs: readonly SettingDef[]): Group[] {
+  const groups = new Map<string, Group>([{ name: '' }, ...(section.groups || [])].map((g) => [g.name, { ...g, shown: [], folded: [] }]));
+  for (const d of defs) {
+    if (d.section !== section.id) continue;
+    const name = d.group || '';
+    if (!groups.has(name)) groups.set(name, { name, shown: [], folded: [] });
+    groups.get(name)![d.advanced ? 'folded' : 'shown'].push(d);
+  }
+  return [...groups.values()].filter((g) => g.shown.length || g.folded.length);
 }
 
 /** Old section names (links from before the regrouping). */

@@ -55,7 +55,7 @@ code shows a better one, but keep each component's job and its rules.
 | PathField | file dialog |
 | ReorderList | bar widgets, pinned apps |
 | Panel, Section | everywhere |
-| SettingRow | settings |
+| SettingRow, Fold | settings |
 | NavList | settings, monitor, file dialog places |
 | SidebarLayout, Toolbar | settings, monitor, file dialog, shortcuts |
 | List, ListItem | menus, launcher, devices, running apps |
@@ -280,7 +280,13 @@ the description, so it's never just greyed out without saying why.
 
 The group title above a framed set of rows. A whole section kept in
 one place says so once, in `description` or by the page title, not as a badge on every
-row.
+row. With an `id`, `revealSection(box, id)` scrolls to it and moves the focus there.
+
+### Fold
+
+`{ title: string; count: number; open: boolean; onToggle: (open: boolean) => void; children }`: a
+quiet row at the end of a group that shows its rarely changed settings, under it. `title` says what
+they are ("More window settings"), and the count follows it.
 
 ### NavList
 
@@ -288,14 +294,17 @@ In `kit/layout.tsx`. The list of sections down the left of Settings,
 the monitor and the file dialog.
 
 ```ts
-{ items: readonly { id: string; label: string; icon: LucideIcon; badge?: ReactNode; title?: string }[];
-  value: string; onChange: (id: string) => void; label: string;
+{ items: readonly { id: string; label: string; icon: LucideIcon; badge?: ReactNode; title?: string;
+             gap?: boolean; links?: readonly { id: string; label: string }[] }[];
+  value: string; onChange: (id: string) => void; onLink?: (id: string) => void; label: string;
   header?: ReactNode; footer?: ReactNode }
 ```
 
 `header` holds a SearchField, `footer` something like the host name. Arrows move, and
 Enter or Space opens. The open item has `aria-current="page"`; a `value` that matches no
-item (Settings while searching) marks none.
+item (Settings while searching) marks none. `gap` leaves room above an item, where another kind
+begins. The open item's `links` (Settings' groups) are listed under it, and hidden when the list is
+a strip.
 
 ### SidebarLayout
 

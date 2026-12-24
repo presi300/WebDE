@@ -1,4 +1,4 @@
-// Settings → Devices & login → Assistants: which AI assistants may use
+// Settings → Assistants: which AI assistants may use
 // WebDE (over MCP), and what of it. One at work: components/Assistant.tsx.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -53,7 +53,7 @@ function Assistants() {
       {list.map((a) => <Row key={a.id} a={a} on={on} load={load} />)}
       {added ? <HowToConnect added={added} onDone={() => setAdded(null)} />
         : !on ? <p className="k-weak">{wanted ? 'Save your changes to add an assistant.' : 'To add an assistant, turn on Let assistants use WebDE.'}</p>
-          : password === 'none' ? <p className="k-weak">To add an assistant, first set a WebDE password under Login.</p>
+          : password === 'none' ? <p className="k-weak">To add an assistant, first set a WebDE password under Devices & login.</p>
             : <Add days={days} onAdded={(r) => { setAdded(r); load(); }} />}
     </div>
   );
@@ -62,10 +62,10 @@ function Assistants() {
 function Row({ a, on, load }: { a: AssistantInfo; on: boolean; load: () => void }) {
   const soon = a.expires - Date.now() / 1000 < ENDS_SOON;
   return (
-    <Panel className="set-device set-assistant">
+    <div className="set-device set-assistant">
       <Icon icon={Bot} size="lg" />
       <div className="set-device-main">
-        <div className="set-device-name"><b>{a.name}</b>{on && a.working && <Badge tone="accent">Working</Badge>}</div>
+        <div className="set-device-name"><span>{a.name}</span>{on && a.working && <Badge tone="accent">Working</Badge>}</div>
         <div className="k-weak">
           {a.used ? `Last used ${ago(a.used)}` : 'Never used'}. Added {day(a.created)}.{soon && ` Expires on ${day(a.expires)} unless it’s used before then.`}
         </div>
@@ -86,7 +86,7 @@ function Row({ a, on, load }: { a: AssistantInfo; on: boolean; load: () => void 
           }
         }}>Remove</Button>
       </div>
-    </Panel>
+    </div>
   );
 }
 
@@ -185,49 +185,47 @@ function AppChoice({ kind, apps }: { kind: (typeof KINDS)[number]; apps: App[] }
   );
 }
 
-const GROUP = 'Assistants';
-
 export const assistants: SettingDef[] = [
   {
-    id: 'assistants.enabled', section: 'devices', group: GROUP, label: 'Let assistants use WebDE',
+    id: 'assistants.enabled', section: 'assistants', group: 'Access', label: 'Let assistants use WebDE',
     words: 'ai mcp claude agent bot automation model context protocol', ...serverToggle('assistants.enabled'),
   },
   {
-    id: 'assistants', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Added assistants',
+    id: 'assistants', section: 'assistants', group: 'Added assistants', scope: 'account', layout: 'stacked', label: 'Added assistants',
     words: 'ai mcp claude agent bot key token add remove', Control: Assistants,
   },
   {
-    id: 'assistants.instructions', section: 'devices', group: GROUP, layout: 'stacked', label: 'Instructions',
+    id: 'assistants.instructions', section: 'assistants', group: 'Guidance', layout: 'stacked', label: 'Instructions',
     description: 'Every assistant receives these instructions at the start of a conversation. Existing conversations keep the instructions they started with.',
     words: 'assistant ai chat mcp system prompt custom rules personality tone language', ...serverProse('assistants.instructions', 'Answer briefly. Save new files in ~/Projects.'),
   },
   {
-    id: 'assistants.apps', section: 'devices', group: GROUP, scope: 'server', keys: KINDS.map((k) => `assistants.apps.${k.key}`), layout: 'stacked', label: 'Preferred apps',
+    id: 'assistants.apps', section: 'assistants', group: 'Guidance', scope: 'server', keys: KINDS.map((k) => `assistants.apps.${k.key}`), layout: 'stacked', label: 'Preferred apps',
     description: 'The apps an assistant opens for each kind of task. With no preference, the assistant chooses. This doesn’t change your own default apps.',
     words: 'ai mcp default preferred app browser email mail files editor terminal music video pictures photos player', Control: AppChoices,
   },
   {
-    id: 'assistants.chat', section: 'devices', group: GROUP, scope: 'server', keys: ['assistants.chat'], label: 'Chat program',
+    id: 'assistants.chat', section: 'assistants', group: 'Chat', scope: 'server', keys: ['assistants.chat'], label: 'Chat program',
     description: 'The program that answers in WebDE’s chat. It runs on the server with your permissions, so it can read your files and run commands. It uses its own login, and its own rules for when to ask first.',
     words: 'assistant ai chat talk agent acp claude code gemini opencode codex copilot goose', choices: ['None', 'Another command…'], Control: ChatWith,
   },
   {
-    id: 'assistants.programs', section: 'devices', group: GROUP, scope: 'account', layout: 'stacked', label: 'Install chat programs',
+    id: 'assistants.programs', section: 'assistants', group: 'Chat', scope: 'account', layout: 'stacked', label: 'Install chat programs',
     description: 'WebDE can install common chat programs for you. They’re made by other companies, have their own terms and aren’t part of WebDE.',
     words: 'assistant ai chat install download update remove adapter acp claude code codex copilot gemini goose opencode', Control: ChatPrograms,
   },
   {
-    id: 'assistants.chat_folder', section: 'devices', group: GROUP, label: 'Chat folder', description: 'The folder where new conversations start. Existing conversations keep their folder.',
+    id: 'assistants.chat_folder', section: 'assistants', group: 'Chat', label: 'Chat folder', description: 'The folder where new conversations start. Existing conversations keep their folder.',
     words: 'assistant ai chat directory path documents', ...serverText('assistants.chat_folder', '~/Documents'),
   },
   {
-    id: 'assistants.wait_secs', section: 'devices', group: GROUP, label: 'Pause while you work (seconds)',
-    description: 'When you click or type in a session that an assistant is using, it waits until you’ve been inactive for this long. Enter 0 to never wait.',
-    words: 'assistant ai mcp pause still idle', ...serverNumber('assistants.wait_secs', 0, 60, 5),
+    id: 'assistants.wait_secs', section: 'assistants', group: 'Added assistants', advanced: true, label: 'Pause while you work',
+    description: 'When you click or type in a session that an assistant is using, it waits until you’ve been inactive for this long. Set to 0 for no waiting.',
+    words: 'assistant ai mcp pause still idle', ...serverNumber('assistants.wait_secs', 0, 60, 5, 'seconds'),
   },
   {
-    id: 'assistants.expire_days', section: 'devices', group: GROUP, label: 'Remove unused assistants after (days)',
+    id: 'assistants.expire_days', section: 'assistants', group: 'Added assistants', advanced: true, label: 'Remove unused assistants after',
     description: 'An assistant that isn’t used for this long must be added again.',
-    words: 'assistant ai mcp key expire token', ...serverNumber('assistants.expire_days', 1, 365, 90),
+    words: 'assistant ai mcp key expire token', ...serverNumber('assistants.expire_days', 1, 365, 90, 'days'),
   },
 ];

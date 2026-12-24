@@ -4,50 +4,100 @@
 // use (its own chunk).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Type, Volume2 } from 'lucide-react';
+import { Bot, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Type, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { ActionBar, Badge, Button, cls, Icon, NavList, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
+import { ActionBar, Badge, Button, cls, Fold, Icon, NavList, revealSection, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
 import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';
 import { desktop } from './desktop';
 import { fonts } from './fonts';
+import { KIOSK_GROUPS } from './Kiosk';
 import { input } from './input';
 import { shortcutSettings } from './shortcuts';
-import { streaming, STREAMING_GROUPS } from './streaming';
-import { bySection, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SectionId, type SettingDef } from './model';
+import { streaming } from './streaming';
+import { bySection, groupsOf, OLD_SECTIONS, search, type Env, type Scope, type SectionDef, type SettingDef, type SectionId } from './model';
 import { assistants } from './assistants';
 import { remote } from './remote';
 import { sound } from './sound';
+import { shaderOf } from '../../shell/wallpapers';
+import { useShell } from '../../shell/config';
 import { SettingsState, useLoaded, type Server } from './state';
 import { system } from './system';
 import './settings.css';
 
+const DEFAULTS_GROUP = { name: 'Defaults for other browsers', about: 'New browsers use these settings until you change them there.', more: 'Default settings' };
+const EVERY_BROWSER = 'These settings are the same in every browser.';
+
 export const SECTIONS: SectionDef[] = [
-  { id: 'appearance', label: 'Appearance', icon: Palette, words: 'look theme style' },
-  { id: 'fonts', label: 'Fonts & cursors', icon: Type, words: 'text pointer mouse' },
-  { id: 'desktop', label: 'Desktop & bars', icon: PanelBottom, words: 'panel taskbar' },
-  { id: 'sound', label: 'Sound', icon: Volume2, words: 'audio volume' },
   {
-    id: 'input', label: 'Displays & input', icon: MonitorCog, words: 'screen keyboard mouse',
-    groups: {
-      'Keyboard': undefined,
-      'Tests': 'Use these if keys or the mouse don’t work in apps as expected.',
-      'Defaults for other browsers': 'New browsers use these settings until you change them there.',
-    },
+    id: 'appearance', label: 'Appearance', icon: Palette, words: 'look theme style', scope: 'shell',
+    about: 'These settings are the same in every browser, except those marked “This browser”.',
+    groups: [
+      { name: 'Colours', more: 'App colours' }, { name: 'Wallpaper' }, { name: 'Effects' }, { name: 'Windows', more: 'More window settings' },
+      { name: 'Apps' }, { name: 'Clock' }, { name: 'Screensaver' }, { name: 'Login screen' },
+    ],
+  },
+  { id: 'fonts', label: 'Fonts & cursors', icon: Type, words: 'text pointer mouse', scope: 'shell', about: EVERY_BROWSER },
+  { id: 'desktop', label: 'Desktop & bars', icon: PanelBottom, words: 'panel taskbar', scope: 'shell', about: EVERY_BROWSER },
+  {
+    id: 'input', label: 'Displays & input', icon: MonitorCog, words: 'screen keyboard mouse', scope: 'server', gap: true,
+    about: 'Changes to the keyboard layout apply to new sessions, after you save them.',
+    groups: [
+      { name: 'Keyboard' },
+      ...KIOSK_GROUPS.map((name) => ({ name })),
+      { name: 'Tests', about: 'Use these if keys or the mouse don’t work in apps as expected.', more: 'Key and mouse tests' },
+      DEFAULTS_GROUP,
+    ],
   },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard, words: 'keybindings hotkeys keys' },
-  { id: 'streaming', label: 'Streaming', icon: MonitorPlay, words: 'stream quality video network bandwidth fps frame rate resolution latency', groups: STREAMING_GROUPS },
-  { id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs' },
-  { id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops' },
-  { id: 'devices', label: 'Devices & login', icon: KeyRound, words: 'sign-in security account',
-    groups: { Assistants: 'Let AI assistants, such as Claude Code, open apps, see their windows, click and type. Assistants connect using MCP.' } },
+  {
+    id: 'sound', label: 'Sound', icon: Volume2, words: 'audio volume',
+    about: 'Each session has its own volumes. The speakers, microphone and camera are chosen for this browser.',
+    groups: [{ name: 'Volume' }, { name: 'This device' }, { name: 'Sessions' }, DEFAULTS_GROUP],
+  },
+  {
+    id: 'streaming', label: 'Streaming', icon: MonitorPlay, words: 'stream quality video network bandwidth fps frame rate resolution latency', scope: 'browser',
+    about: 'These settings apply to this browser. Changes take effect immediately.',
+    groups: [
+      { name: 'Performance' }, { name: 'Picture', more: 'Motion and video' }, { name: 'Sound' },
+      { name: 'Games, videos and full screen', about: 'These replace the settings above for games, videos and full-screen windows. Press Super+G to change them while you play.' },
+      { name: 'Defaults', about: 'New browsers use the server’s defaults until you change them there.', more: 'Defaults for other browsers' },
+    ],
+  },
+  {
+    id: 'apps', label: 'Apps', icon: LayoutGrid, words: 'applications programs', gap: true,
+    about: 'Pinned apps are the same in every browser. The other settings apply to new sessions, after you save them.',
+    groups: [{ name: 'Pinned apps' }, { name: 'Startup' }, { name: 'Folders' }, { name: 'Compatibility', more: 'More compatibility settings' }],
+  },
+  {
+    id: 'sessions', label: 'Sessions', icon: Layers, words: 'desktops',
+    about: 'A session is a desktop with its own apps that runs on the server. Sessions keep running when you close the tab.',
+  },
+  {
+    id: 'assistants', label: 'Assistants', icon: Bot, words: 'ai mcp claude agent bot chat',
+    about: 'AI assistants, such as Claude Code, can open apps, see their windows, click and type. They connect using MCP.',
+    groups: [{ name: 'Access' }, { name: 'Added assistants', more: 'Limits' }, { name: 'Guidance' }, { name: 'Chat' }],
+  },
+  {
+    id: 'devices', label: 'Devices & login', icon: KeyRound, words: 'sign-in security account', gap: true,
+    about: 'The browsers that can use WebDE, and how they log in.',
+    groups: [{ name: 'Logged-in devices' }, { name: 'Add a device', more: 'Rules for new devices' }, { name: 'Password and services', more: 'Time limits' }],
+  },
   {
     id: 'remote', label: 'Remote access', icon: Globe, words: 'vpn tailscale wireguard network away internet',
-    groups: { Tailscale: 'Tailscale is a private network between your devices. With it, you can reach WebDE from anywhere with a trusted certificate.' },
+    about: 'How other devices reach WebDE on this server.',
+    groups: [
+      { name: 'This browser' },
+      { name: 'Tailscale', about: 'Tailscale is a private network between your devices. With it, you can reach WebDE from anywhere with a trusted certificate.', more: 'More Tailscale settings' },
+      { name: 'VPNs', more: 'More VPN settings' }, { name: 'Networks' },
+    ],
   },
-  { id: 'system', label: 'System', icon: ServerIcon, words: 'server' },
+  {
+    id: 'system', label: 'System', icon: ServerIcon, words: 'server', about: 'The server’s settings apply after you save them.',
+    groups: [{ name: 'This device' }, { name: 'Server' }, { name: 'Troubleshooting', more: 'More troubleshooting settings' }, { name: 'Saved settings' }],
+  },
   { id: 'about', label: 'About', icon: Info, words: 'help version build commit' },
 ];
 
@@ -68,6 +118,12 @@ const SOURCE_BADGE: Record<string, [string, string]> = {
   flag: ['Set at launch', 'Set by a launch option, so it can’t be changed here while WebDE is running.'],
 };
 
+/** A group's folded settings, as remembered while the window is open. */
+const foldKey = (section: SectionId, group = '') => `${section}/${group}`;
+const foldOf = (d: SettingDef) => foldKey(d.section, d.group);
+/** What a link to a group in the open section goes by. */
+const groupId = (name: string) => `settings-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
 export default function Settings({ s, w }: { s: Session; w: Win }) {
   return <SettingsState session={s}><SettingsWindow w={w} /></SettingsState>;
 }
@@ -75,12 +131,16 @@ export default function Settings({ s, w }: { s: Session; w: Win }) {
 function useEnv(): Env {
   useEmitter(keyPrefs);
   const { server, kiosk } = useLoaded();
+  const { theme, login } = useShell();
   return {
     kiosk: !!server?.info.kiosk,
     touchpad: !!kiosk?.info.inputs?.some((i) => i.type === 'touchpad'),
     pickOutput: canPickOutput(),
     mac: isMac,
     macShortcuts: isMac && keyPrefs.value.cmd === 'ctrl',
+    animated: !!shaderOf(theme.wallpaper),
+    // (Empty: the desktop's.)
+    animatedLogin: !!shaderOf(login.wallpaper || theme.wallpaper),
   };
 }
 
@@ -93,21 +153,25 @@ function SettingsWindow({ w }: { w: Win }) {
   const [section, setSection] = useState<SectionId>(want);
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<string | null>(linked?.id ?? null);
-  const [advanced, setAdvanced] = useState<Set<SectionId>>(() => new Set(linked?.advanced ? [linked.section] : []));
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set(linked?.advanced ? [foldOf(linked)] : []));
   const searchRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const { server } = useLoaded();
   const env = useEnv();
 
-  const shown = useMemo(() => SETTINGS.filter((d) => !d.when || d.when(env)), [env.kiosk, env.touchpad, env.pickOutput, env.macShortcuts]);
-  const sections = SECTIONS.filter((x) => shown.some((d) => d.section === x.id));
+  const shown = useMemo(() => SETTINGS.filter((d) => !d.when || d.when(env)), [env.kiosk, env.touchpad, env.pickOutput, env.macShortcuts, env.animated, env.animatedLogin]);
+  const sections = SECTIONS.map((x) => ({ ...x, groups: groupsOf(x, shown) })).filter((x) => x.groups.length);
+  const items = sections.map((x) => {
+    const links = x.groups.filter((g) => g.name).map((g) => ({ id: groupId(g.name), label: g.name }));
+    return { ...x, links: links.length > 1 ? links : undefined };
+  });
   const results = useMemo(() => search(query, shown, SECTIONS), [query, shown]);
 
-  /** Show one setting in its section (unfolding Advanced for it). */
+  /** Show one setting in its section (unfolding its group for it). */
   const show = (def: SettingDef) => {
     setQuery('');
     setSection(def.section);
-    if (def.advanced) setAdvanced((a) => new Set(a).add(def.section));
+    if (def.advanced) setUnfolded((a) => new Set(a).add(foldOf(def)));
     setTarget(def.id);
   };
   const open = (id: SectionId) => { setQuery(''); setSection(id); setTarget(null); bodyRef.current?.scrollTo(0, 0); };
@@ -134,15 +198,16 @@ function SettingsWindow({ w }: { w: Win }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
     }}
       sidebar={
-        <NavList className="settings-nav" label="Settings sections" items={sections} value={query ? '' : section} onChange={(id) => open(id as SectionId)}
+        <NavList className="settings-nav" label="Settings sections" items={items} value={query ? '' : section} onChange={(id) => open(id as SectionId)}
+          onLink={(id) => revealSection(bodyRef.current, id)}
           header={<SearchField ref={searchRef} value={query} onChange={setQuery} placeholder="Search settings" aria-label="Search settings"
             onEnter={() => { if (results[0]) show(results[0].def); }} />} />
       }
       footer={server?.changes && <SaveBar server={server} />}>
       {query.trim()
         ? <Results query={query} results={results} show={show} />
-        : <SectionView id={section} defs={shown} target={target}
-            advanced={advanced.has(section)} toggleAdvanced={() => setAdvanced((a) => { const n = new Set(a); if (!n.delete(section)) n.add(section); return n; })} />}
+        : <SectionView sec={SECTIONS.find((x) => x.id === section)!} defs={shown} target={target}
+            unfolded={unfolded} toggle={(fold) => setUnfolded((a) => { const n = new Set(a); if (!n.delete(fold)) n.add(fold); return n; })} />}
     </SidebarLayout>
   );
 }
@@ -190,52 +255,38 @@ function Results({ query, results, show }: { query: string; results: ReturnType<
   );
 }
 
-function SectionView({ id, defs, target, advanced, toggleAdvanced }: {
-  id: SectionId; defs: SettingDef[]; target: string | null; advanced: boolean; toggleAdvanced: () => void;
+function SectionView({ sec, defs, target, unfolded, toggle }: {
+  sec: SectionDef; defs: SettingDef[]; target: string | null; unfolded: Set<string>; toggle: (fold: string) => void;
 }) {
-  const sec = SECTIONS.find((x) => x.id === id)!;
-  const mine = defs.filter((d) => d.section === id);
-  const basic = mine.filter((d) => !d.advanced);
-  const more = mine.filter((d) => d.advanced);
+  const view = (d: SettingDef, titled = false) => <SettingView key={d.id} def={d} target={target === d.id} titled={titled} mark={d.scope === 'browser' && !!sec.scope && sec.scope !== 'browser'} />;
   return (
     <>
-      {id !== 'about' && <h2 className="settings-title">{sec.label}</h2>}
-      <Groups sec={sec} defs={basic} target={target} />
-      {more.length > 0 && (
-        <div className="settings-advanced">
-          <Button variant="plain" icon={advanced ? ChevronDown : ChevronRight} aria-expanded={advanced} onClick={toggleAdvanced}>
-            Advanced ({more.length})
-          </Button>
-          {advanced && <Groups sec={sec} defs={more} target={target} />}
-        </div>
-      )}
+      {sec.id !== 'about' && <h2 className="settings-title">{sec.label}</h2>}
+      {sec.about && <p className="settings-about k-weak">{sec.about}</p>}
+      {groupsOf(sec, defs).map((g) => {
+        const fold = foldKey(sec.id, g.name);
+        // A picker or list named like its group isn't named twice.
+        const [first] = g.shown, titled = first?.label === g.name && first.layout === 'stacked' && !first.keys;
+        const rows = <>
+          {g.shown.map((d) => view(d, titled && d === first))}
+          {g.folded.length > 0 && (
+            <Fold title={g.more || 'More settings'} count={g.folded.length} open={unfolded.has(fold)} onToggle={() => toggle(fold)}>{g.folded.map((d) => view(d))}</Fold>
+          )}
+        </>;
+        return g.name
+          ? <Section key={g.name} id={groupId(g.name)} title={g.name} description={g.about ?? (titled ? first.description : undefined)}>{rows}</Section>
+          : <div key="" className="k-section">{rows}</div>;
+      })}
     </>
   );
 }
 
-/** Settings under their headings, in the order they're listed. */
-function Groups({ sec, defs, target }: { sec: SectionDef; defs: SettingDef[]; target: string | null }) {
-  const groups = new Map<string, SettingDef[]>();
-  for (const d of defs) {
-    const g = groups.get(d.group || '');
-    if (g) g.push(d);
-    else groups.set(d.group || '', [d]);
-  }
-  return <>
-    {[...groups].map(([name, list]) => {
-      const rows = list.map((d) => <SettingView key={d.id} def={d} target={target === d.id} />);
-      return name
-        ? <Section key={name} title={name} description={sec.groups?.[name]}>{rows}</Section>
-        : <div key="" className="k-section">{rows}</div>;
-    })}
-  </>;
-}
-
 /** One setting: its row (label, description, control), with where its
  * value comes from and Reset for system settings. In search results,
- * whole panels are links to where they are. */
-function SettingView({ def, highlight, choices = [], target, inResults, onShow }: {
-  def: SettingDef; highlight?: string; choices?: string[]; target?: boolean; inResults?: boolean; onShow?: () => void;
+ * whole panels are links to where they are. `titled`: its group's heading
+ * names and describes it; `mark`: say that it's this browser's only. */
+function SettingView({ def, highlight, choices = [], target, titled, mark, inResults, onShow }: {
+  def: SettingDef; highlight?: string; choices?: string[]; target?: boolean; titled?: boolean; mark?: boolean; inResults?: boolean; onShow?: () => void;
 }) {
   const { server, serverError, kiosk, kioskError } = useLoaded();
   const needsServer = !!def.keys;
@@ -267,14 +318,11 @@ function SettingView({ def, highlight, choices = [], target, inResults, onShow }
       else if (changed) control = <>{control}<Button size="sm" variant="plain" title="Reset to the default" onClick={() => server.reset(keys)}>Reset</Button></>;
     }
   }
-  if (inResults) {
-    const scope = SCOPE_BADGE[def.scope];
-    if (scope && !badges.length) badges.push(<Badge key="scope" title={scope[1]}>{scope[0]}</Badge>);
-    if (def.advanced) badges.push(<Badge key="adv" title="This setting is under Advanced">Advanced</Badge>);
-  }
+  const scope = (inResults || mark) && SCOPE_BADGE[def.scope];
+  if (scope && !badges.length) badges.push(<Badge key="scope" title={scope[1]}>{scope[0]}</Badge>);
 
-  if (def.layout === 'bare' && !inResults) {
-    return <div className={cls('settings-bare', target && 'k-target')} data-setting={def.id}>{control}</div>;
+  if ((def.layout === 'bare' || titled) && !inResults) {
+    return <div className={cls('settings-bare', target && 'k-target')} data-setting={def.id}>{titled && def.Note && <def.Note />}{control}</div>;
   }
   // In results, its group says which of the same names this is.
   const description = [inResults && def.group && `Under ${def.group}.`, def.description, choices.length ? `Options: ${choices.join(', ')}.` : ''].filter(Boolean).join(' ') || undefined;

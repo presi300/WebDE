@@ -21,6 +21,7 @@ test('shows live numbers, and keeps the quality picked', async ({ desktop: { pag
 });
 
 test('the video codec is kept and told to the session; a browser that can’t decode HEVC says so', async ({ desktop: { page, settings } }) => {
+  await settings.unfold('Motion and video');
   const codec = settings.setting('stream.own.codec');
   const note = codec.getByText('This browser can’t decode HEVC');
   await codec.getByRole('tab', { name: 'HEVC' }).click();

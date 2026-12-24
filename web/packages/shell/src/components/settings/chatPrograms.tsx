@@ -1,11 +1,11 @@
-// Settings → Devices & login → Assistants: the program the chat is with,
+// Settings → Assistants: the program the chat is with,
 // and installing those on the server (src/server/chat/install.rs).
 
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Download, LogIn } from 'lucide-react';
 import { api, Emitter, getPath, launch, manager, toasts, type ChatPrograms as Programs, type ProgramOffer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, Icon, Panel, Progress, Select, TextField } from '../../kit';
+import { Badge, Button, Icon, Progress, Select, TextField } from '../../kit';
 import { PasswordConfirm } from '../login/Devices';
 import { confirmDialog } from '../ui';
 import { useLoaded } from './state';
@@ -135,10 +135,10 @@ export function ChatPrograms() {
         const o = r.offer, has = r.installed, update = !!has && !!o && o.version !== has;
         const command = programs.found.find((p) => p.installed?.id === r.id)?.command ?? '';
         return (
-          <Panel key={r.id} className="set-device set-program">
+          <div key={r.id} className="set-device set-program">
             <Icon icon={Bot} size="lg" />
             <div className="set-device-main">
-              <div className="set-device-name"><b>{r.name}</b>{has ? <Badge tone="ok">Installed</Badge> : o?.elsewhere && <Badge>Already on the server</Badge>}</div>
+              <div className="set-device-name"><span>{r.name}</span>{has ? <Badge tone="ok">Installed</Badge> : o?.elsewhere && <Badge>Already on the server</Badge>}</div>
               <div className="k-weak">{about(r)}</div>
               {o?.problem && !has && !o.elsewhere && <div className="k-weak">{o.problem}</div>}
               {job?.id === r.id && job.error && <p className="k-error" role="alert">{job.error}</p>}
@@ -159,7 +159,7 @@ export function ChatPrograms() {
                 }} />
             )}
             {running?.id === r.id && <Running job={running} />}
-          </Panel>
+          </div>
         );
       })}
       {running && !rows.some((r) => r.id === running.id) && <Running job={running} />}

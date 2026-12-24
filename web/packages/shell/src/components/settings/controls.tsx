@@ -87,13 +87,18 @@ export function serverText(key: string, placeholder?: string, nullable = false):
   };
 }
 
-export function serverNumber(key: string, min: number, max: number, fallback: number): MadeServer {
+/** A number; `unit` says of what, after the field. */
+export function serverNumber(key: string, min: number, max: number, fallback: number, unit?: string): MadeServer {
   return {
     scope: 'server', keys: [key],
     Control: () => {
       const s = useServer();
-      return <TextField className="set-number" type="number" min={min} max={max} value={String(getPath(s.draft, key) ?? '')} aria-label={useLabel()}
-        onCommit={(v) => { const n = Number(v); s.set(key, Number.isFinite(n) && v.trim() ? Math.max(min, Math.min(max, n)) : fallback); }} />;
+      const label = useLabel();
+      return <>
+        <TextField className="set-number" type="number" min={min} max={max} value={String(getPath(s.draft, key) ?? '')} aria-label={unit ? `${label}, in ${unit}` : label}
+          onCommit={(v) => { const n = Number(v); s.set(key, Number.isFinite(n) && v.trim() ? Math.max(min, Math.min(max, n)) : fallback); }} />
+        {unit && <span className="k-weak">{unit}</span>}
+      </>;
     },
   };
 }

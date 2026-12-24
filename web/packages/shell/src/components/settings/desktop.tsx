@@ -129,25 +129,25 @@ export const desktop: SettingDef[] = [
     Control: Bars,
   },
   {
-    id: 'desktop.showIcons', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Show icons on the desktop', words: 'shortcuts launchers',
+    id: 'desktop.showIcons', section: 'desktop', group: 'Icons', scope: 'shell', label: 'Show icons on the desktop', words: 'shortcuts launchers',
     ...shellToggle((c) => c.desktop.showIcons, (c, v) => { c.desktop.showIcons = v; }),
   },
   {
-    id: 'desktop.iconSize', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Icon size', words: 'desktop icons big small',
+    id: 'desktop.iconSize', section: 'desktop', group: 'Icons', scope: 'shell', label: 'Icon size', words: 'desktop icons big small',
     ...shellSlider((c) => c.desktop.iconSize, (c, v) => { c.desktop.iconSize = v; }, 32, 96, 4, (v) => `${v} px`),
   },
   {
-    id: 'desktop.icons', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop icons', layout: 'stacked',
+    id: 'desktop.icons', section: 'desktop', group: 'Icons', scope: 'shell', label: 'Desktop icons', layout: 'stacked',
     description: 'To add an app, right-click it in the app menu and choose Add to the desktop. Drag icons to arrange them.',
     words: 'shortcuts launchers', Control: DesktopIcons,
   },
   {
-    id: 'desktop.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Desktop widgets', layout: 'stacked',
+    id: 'desktop.widgets', section: 'desktop', group: 'Widgets', scope: 'shell', label: 'Desktop widgets', layout: 'stacked',
     description: 'Drag widgets anywhere on the desktop. Point at a widget to see its settings button.',
     words: 'gadgets sticky note clock', choices: WIDGET_NAMES, Control: () => <Widgets place="desktop" label="Desktop widgets" />,
   },
   {
-    id: 'overlay.widgets', section: 'desktop', group: 'Desktop', scope: 'shell', label: 'Widgets over games', layout: 'stacked',
+    id: 'overlay.widgets', section: 'desktop', group: 'Widgets', scope: 'shell', label: 'Widgets over games', layout: 'stacked',
     description: 'Press Super+G to show these over a game or another full-screen window. Widgets set to stay on screen remain visible while you play.',
     words: 'gadgets overlay full screen fps', choices: WIDGET_NAMES, Control: () => <Widgets place="overlay" label="Widgets over games" />,
   },

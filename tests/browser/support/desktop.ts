@@ -290,6 +290,9 @@ export class Settings {
     await expect(this.section).toHaveText(name);
   }
 
+  /** Show a group's rarely changed settings, by what they're called together. */
+  unfold(name: string) { return this.window.locator('.k-fold-toggle[aria-expanded=false]').filter({ hasText: name }).click(); }
+
   /** Choose one of a setting's cards or pictures, by its value or text. */
   card(setting: string, value: string) { return this.setting(setting).locator(`[role=radio][data-value="${value}"]`); }
 

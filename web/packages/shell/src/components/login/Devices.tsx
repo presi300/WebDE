@@ -8,7 +8,7 @@ import { Copy, KeyRound, Link, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Badge, Button, MessageCard, Panel, Select, TextField } from '../../kit';
-import { ask, confirmDialog } from '../ui';
+import { confirmDialog } from '../ui';
 
 const KIND: Record<DeviceInfo['kind'], string> = {
   local: 'On the server',
@@ -77,12 +77,13 @@ const store = new (class extends Emitter {
 })();
 
 /** What's known about a device, a line for each: how it logged in, when it
- * was used, and its place on Tailscale. */
+ * was used, when it locks, and its place on Tailscale. */
 function about(d: DeviceInfo, service: string): string[] {
   const how = d.kind === 'ticket' ? `Logged in as ${d.user || 'an unknown user'} through ${service}${d.method ? ` (${d.method})` : ''}` : KIND[d.kind];
   const use = [`Last used ${ago(d.last_seen)}`];
   if (d.open > 0) use.push(d.open > 1 ? `${d.open} sessions open` : '1 session open');
   if (d.expires > 0) use.push(`logged out ${until(d.expires)}`);
+  if (d.lock_after > 0) use.push(`locks after ${duration(d.lock_after)}${d.kind === 'kiosk' ? ' and each time it starts' : ''}`);
   return [
     d.browser && d.browser !== d.name ? `${how}, ${d.browser}` : how,
     use.join(', '),
@@ -93,15 +94,10 @@ function about(d: DeviceInfo, service: string): string[] {
 /** Settings → Devices & login: the logged-in browsers. */
 export function DeviceList() {
   const { list, services, error, load } = store.use();
-  const [lockFor, setLockFor] = useState<{ id: string; secs: number } | null>(null);
+  /** The one being edited. */
+  const [editing, setEditing] = useState('');
   const serviceName = (id?: string) => services.find((s) => s.id === id)?.name || 'a login service';
 
-  const rename = async (d: DeviceInfo) => {
-    const name = await ask('Rename device', d.name, 'Rename');
-    if (!name?.trim()) return;
-    await api.renameDevice(d.id, name).catch((e) => toasts.show(`Couldn’t rename the device: ${e.message || e}`, 5000, 'critical'));
-    load();
-  };
   const remove = async (d: DeviceInfo) => {
     const again = d.kind === 'ticket' ? 'You need to log in there again to use WebDE.' : 'The device needs a new link or code to use WebDE again.';
     const ok = d.current
@@ -123,38 +119,51 @@ export function DeviceList() {
   return (
     <div className="set-devices">
       {list.map((d) => (
-        <Panel key={d.id} className="set-device">
+        <div key={d.id} className="set-device">
           <div className="set-device-main">
-            <div className="set-device-name"><b>{d.name}</b>{d.current && <Badge tone="accent">This browser</Badge>}{d.state === 'locked' && <Badge tone="warning">Locked</Badge>}</div>
+            <div className="set-device-name"><span>{d.name}</span>{d.current && <Badge tone="accent">This browser</Badge>}{d.state === 'locked' && <Badge tone="warning">Locked</Badge>}</div>
             {about(d, serviceName(d.service)).map((line) => <div key={line} className="k-weak">{line}</div>)}
-            {d.lock_after > 0 && (
-              <div className="set-device-lock k-weak">
-                <span>Lock when unused for</span>
-                <Select size="sm" label="Lock after" value={String(lockFor?.id === d.id ? lockFor.secs : d.lock_after)}
-                  options={[...(!LOCK_TIMES.some(([s]) => s === d.lock_after) ? [[String(d.lock_after), duration(d.lock_after)] as const] : []),
-                    ...LOCK_TIMES.map(([s, label]) => [String(s), label] as const)]}
-                  onChange={(v) => setLockFor({ id: d.id, secs: Number(v) })} />
-                {d.kind === 'kiosk' && <span>and each time it starts</span>}
-              </div>
-            )}
-            {lockFor?.id === d.id && lockFor.secs !== d.lock_after && (
-              <PasswordConfirm
-                label={`Enter the WebDE password to lock “${d.name}” when it hasn’t been used for ${duration(lockFor.secs)}.`}
-                onCancel={() => setLockFor(null)}
-                onConfirm={async (pw) => {
-                  await api.setLockAfter(d.id, lockFor.secs, pw);
-                  setLockFor(null);
-                  load();
-                }}
-              />
-            )}
           </div>
           <div className="set-device-actions">
-            <Button size="sm" onClick={() => rename(d)}>Rename</Button>
-            <Button size="sm" variant="danger" onClick={() => remove(d)}>Log out</Button>
+            <Button size="sm" aria-label={`Edit ${d.name}`} aria-expanded={editing === d.id} onClick={() => setEditing(editing === d.id ? '' : d.id)}>Edit</Button>
+            <Button size="sm" variant="danger" aria-label={`Log out ${d.name}`} onClick={() => remove(d)}>Log out</Button>
           </div>
-        </Panel>
+          {editing === d.id && <EditDevice d={d} onClose={() => setEditing('')} onChange={load} />}
+        </div>
       ))}
+    </div>
+  );
+}
+
+/** A device's name, and when it locks: that takes the password. */
+function EditDevice({ d, onClose, onChange }: { d: DeviceInfo; onClose: () => void; onChange: () => void }) {
+  const [name, setName] = useState(d.name);
+  const [lock, setLock] = useState(d.lock_after);
+  const [error, setError] = useState('');
+  const save = async (password?: string) => {
+    if (password !== undefined) await api.setLockAfter(d.id, lock, password);
+    if (name.trim() && name.trim() !== d.name) await api.renameDevice(d.id, name.trim());
+    onChange();
+    onClose();
+  };
+  const rename = () => save().catch((e) => setError(`Couldn’t rename the device: ${errorText(e)}`));
+  const times = LOCK_TIMES.some(([s]) => s === d.lock_after) ? LOCK_TIMES : [[d.lock_after, duration(d.lock_after)] as [number, string], ...LOCK_TIMES];
+  return (
+    <div className="set-device-edit" role="group" aria-label={`Edit ${d.name}`}>
+      <div className="set-device-field">
+        <span>Name</span>
+        <TextField value={name} autoFocus aria-label="Name" onChange={setName} onKeyDown={(e) => { if (e.key === 'Enter' && lock === d.lock_after) rename(); }} />
+      </div>
+      {d.lock_after > 0 && (
+        <div className="set-device-field">
+          <span>Lock when unused for</span>
+          <Select label="Lock when unused for" value={String(lock)} options={times.map(([s, label]) => [String(s), label] as const)} onChange={(v) => setLock(Number(v))} />
+        </div>
+      )}
+      {lock !== d.lock_after
+        ? <PasswordConfirm label="Enter the WebDE password to change when this device locks." onCancel={onClose} onConfirm={save} />
+        : <div className="set-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!name.trim()} onClick={rename}>Save</Button></div>}
+      {error && <p className="k-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -163,7 +172,7 @@ export function DeviceList() {
 export function AddDevicePanel() {
   const { links, password, load } = store.use();
   if (!links) return <p className="k-weak">Login links for other devices are turned off (<code>device_links</code> in config.toml). Other devices can log in through a login service.</p>;
-  if (password === 'none') return <p className="k-weak">To add other devices, first set a WebDE password under Login.</p>;
+  if (password === 'none') return <p className="k-weak">To add other devices, first set a WebDE password under Password and services.</p>;
   return <AddDevice onAdded={load} />;
 }
 
@@ -330,13 +339,13 @@ function LoginServices({ services, onChange }: { services: LoginService[]; onCha
   return (
     <>
       {services.map((s) => (
-        <Panel key={s.id} className="set-device">
+        <div key={s.id} className="set-device">
           <div className="set-device-main">
-            <b>{s.name || 'Login service'}</b>
+            <span>{s.name || 'Login service'}</span>
             <div className="k-weak">{s.url}, paired {ago(s.paired)}</div>
           </div>
           <div className="set-device-actions"><Button size="sm" variant="danger" onClick={() => unpair(s)}>Unpair</Button></div>
-        </Panel>
+        </div>
       ))}
       <div className="set-actions">
         <Button icon={Plus} onClick={pair}>Pair a login service</Button>

@@ -51,24 +51,24 @@ function PanelsNote() {
 
 export const appearance: SettingDef[] = [
   {
-    id: 'theme.scheme', section: 'appearance', group: 'Style', scope: 'shell', label: 'Colour scheme', layout: 'stacked',
+    id: 'theme.scheme', section: 'appearance', group: 'Colours', scope: 'shell', label: 'Colour scheme', layout: 'stacked',
     words: 'theme dark mode light mode night color palette base16 stylix', choices: ['Dark', 'Light', ...Object.values(BUILT_IN_SCHEMES).map((s) => s.name)], Control: ColorScheme,
   },
   {
-    id: 'theme.accent', section: 'appearance', group: 'Style', scope: 'shell', label: 'Accent colour', description: 'Used for buttons, switches and selections. Choosing a colour scheme also changes the accent.',
+    id: 'theme.accent', section: 'appearance', group: 'Colours', scope: 'shell', label: 'Accent colour', description: 'Used for buttons, switches and selections. Choosing a colour scheme also changes the accent.',
     words: 'color highlight tint', Control: Accent,
   },
   {
-    id: 'theme.wallpaper', section: 'appearance', group: 'Style', scope: 'shell', label: 'Wallpaper', layout: 'stacked',
+    id: 'theme.wallpaper', section: 'appearance', group: 'Wallpaper', scope: 'shell', label: 'Wallpaper', layout: 'stacked',
     words: 'background desktop picture image photo colour link', choices: BUILT_IN.map((w) => w.name), Control: Wallpaper,
   },
   {
-    id: 'theme.blur', section: 'appearance', group: 'Style', scope: 'browser', label: 'Translucent panels',
+    id: 'theme.blur', section: 'appearance', group: 'Effects', scope: 'browser', label: 'Translucent panels',
     description: 'Gives bars, menus and All windows a frosted-glass look. Automatic switches to solid panels if this browser is too slow.', words: 'blur glass transparency transparent effects performance slow gpu',
     choices: TRANSLUCENT.map(([, l]) => l), Control: PanelsHere, Note: PanelsNote,
   },
   {
-    id: 'theme.animations', section: 'appearance', group: 'Style', scope: 'shell', label: 'Animations',
+    id: 'theme.animations', section: 'appearance', group: 'Effects', scope: 'shell', label: 'Animations',
     description: 'Animates windows, menus and panels. Always off when your system asks for reduced motion.', words: 'motion effects transitions reduce',
     ...shellToggle((c) => c.theme.animations !== false, (c, v) => { c.theme.animations = v; }),
   },
@@ -90,7 +90,7 @@ export const appearance: SettingDef[] = [
     ...shellSelect((c) => c.theme.titleAlign || 'left', (c, v) => { c.theme.titleAlign = v; }, [['left', 'On the left'], ['center', 'Centred']]),
   },
   {
-    id: 'theme.titleDoubleClick', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Double-clicking a title bar', words: 'titlebar',
+    id: 'theme.titleDoubleClick', section: 'appearance', group: 'Windows', advanced: true, scope: 'shell', label: 'Double-clicking a title bar', words: 'titlebar',
     ...shellSelect((c) => c.theme.titleDoubleClick || 'maximize', (c, v) => { c.theme.titleDoubleClick = v; },
       [['maximize', 'Maximizes'], ['minimize', 'Minimizes'], ['none', 'Does nothing']]),
   },
@@ -100,7 +100,7 @@ export const appearance: SettingDef[] = [
     ...shellToggle((c) => c.theme.snap !== false, (c, v) => { c.theme.snap = v; }),
   },
   {
-    id: 'theme.offerTab', section: 'appearance', group: 'Windows', scope: 'shell', label: 'Offer full-screen apps their own tab',
+    id: 'theme.offerTab', section: 'appearance', group: 'Windows', advanced: true, scope: 'shell', label: 'Offer full-screen apps their own tab',
     description: 'Shows a short prompt when an app goes full screen. You can also open any window in its own tab from its menu.', words: 'browser tab game fullscreen window prompt popup',
     ...shellToggle((c) => c.theme.offerTab !== false, (c, v) => { c.theme.offerTab = v; }),
   },
@@ -109,12 +109,12 @@ export const appearance: SettingDef[] = [
     ...shellSlider((c) => c.theme.radius, (c, v) => { c.theme.radius = v; }, 0, 16, 1, (v) => `${v} px`),
   },
   {
-    id: 'theme.terminals', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Apply the colour scheme to terminals',
+    id: 'theme.terminals', section: 'appearance', group: 'Colours', advanced: true, scope: 'shell', label: 'Apply the colour scheme to terminals',
     description: 'Open terminals change immediately. The settings of your terminal app aren’t modified.', words: 'terminal console theme color scheme foot kitty konsole ansi',
     ...shellToggle((c) => c.theme.terminals, (c, v) => { c.theme.terminals = v; }),
   },
   {
-    id: 'theme.apps', section: 'appearance', group: 'Apps', scope: 'shell', label: 'Apply the colour scheme to GTK and KDE apps',
+    id: 'theme.apps', section: 'appearance', group: 'Colours', advanced: true, scope: 'shell', label: 'Apply the colour scheme to GTK and KDE apps',
     description: 'Takes effect the next time an app opens. GTK apps also keep these colours in your other desktops.', words: 'gtk kde qt libadwaita gnome theme color scheme', Note: GtkManaged,
     ...shellToggle((c) => c.theme.apps, (c, v) => { c.theme.apps = v; }),
   },

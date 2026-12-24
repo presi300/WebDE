@@ -1,8 +1,9 @@
 // Settings: finding a setting, changing it, and the Appearance section.
 
 import { expect, test } from '../support/test.ts';
+import { PASSWORD } from '../support/webde.ts';
 
-const SECTIONS = ['Appearance', 'Fonts & cursors', 'Desktop & bars', 'Sound', 'Displays & input', 'Keyboard shortcuts', 'Streaming', 'Apps', 'Sessions', 'Devices & login', 'Remote access', 'System', 'About'];
+const SECTIONS = ['Appearance', 'Fonts & cursors', 'Desktop & bars', 'Displays & input', 'Keyboard shortcuts', 'Sound', 'Streaming', 'Apps', 'Sessions', 'Assistants', 'Devices & login', 'Remote access', 'System', 'About'];
 
 test.beforeEach(({ desktop }) => desktop.openSettings());
 
@@ -18,7 +19,7 @@ test.describe('search', () => {
   for (const [words, ids] of [
     ['microphone', ['sound.input', 'sound.echoCancellation']],
     ['dark', ['theme.scheme']], // one of its choices
-    ['frame rate', ['stream.own.max_fps', 'stream.max_fps']], // advanced ones
+    ['frame rate', ['stream.own.max_fps', 'stream.max_fps']], // one is folded away
   ] as const) {
     test(`“${words}” finds ${ids.join(' and ')}`, async ({ desktop: { settings } }) => {
       await settings.search.fill(words);
@@ -42,11 +43,55 @@ test.describe('search', () => {
   });
 });
 
-test('advanced settings are folded away until opened', async ({ desktop: { settings } }) => {
+test('rarely changed settings are folded away in their group, and a link unfolds them', async ({ desktop }) => {
+  const { settings } = desktop;
   await settings.openSection('Displays & input');
   await expect(settings.setting('keys.test')).toBeHidden();
-  await settings.window.locator('.settings-advanced').getByRole('button').first().click();
+  const fold = settings.body.getByRole('button', { name: 'Key and mouse tests (2)' });
+  await fold.click();
   await expect(settings.setting('keys.test')).toBeVisible();
+  await fold.click();
+  await expect(settings.setting('keys.test')).toBeHidden();
+  await desktop.openSettings(undefined, 'stream.own.codec');
+  await expect(settings.setting('stream.own.codec')).toBeInViewport();
+  await expect(settings.setting('stream.codec'), 'only its own group').toBeHidden();
+});
+
+test('the open section’s groups are listed under it, and lead there by keyboard', async ({ desktop: { page, settings } }) => {
+  const links = settings.window.locator('.k-nav-link');
+  await expect(links).toHaveText(['Colours', 'Wallpaper', 'Effects', 'Windows', 'Apps', 'Clock', 'Screensaver', 'Login screen']);
+  await settings.section.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+  await expect(links.filter({ hasText: 'Windows' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const windows = settings.body.getByRole('heading', { name: 'Windows', exact: true });
+  await expect(windows).toBeInViewport();
+  await expect(settings.setting('theme.scheme')).not.toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(settings.setting('theme.buttonStyle').locator(':focus'), 'Tab goes on from there').toHaveCount(1);
+  await settings.openSection('Fonts & cursors');
+  await expect(links).toHaveText(['Text', 'Pointer']);
+});
+
+test('a device is renamed with Edit; when it locks takes the password', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  await settings.openSection('Devices & login');
+  const list = settings.setting('devices'), row = list.locator('.set-device').filter({ hasText: 'This browser' });
+  await row.getByRole('button', { name: /^Edit/ }).click();
+  const form = row.getByRole('group');
+  await expect(form.getByLabel('Name')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Test bench');
+  await page.keyboard.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(row).toContainText('Test bench');
+
+  await row.getByRole('button', { name: 'Edit Test bench' }).click();
+  await form.getByLabel('Lock when unused for').selectOption('3 days');
+  await form.getByLabel('Password').fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(row).toContainText('locks after 3 days');
 });
 
 test('a system setting is saved with the Save bar, and can be reset', async ({ desktop: { settings }, webde }) => {

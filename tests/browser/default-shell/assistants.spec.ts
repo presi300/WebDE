@@ -36,7 +36,7 @@ test('the apps they should use are chosen in Settings', async ({ desktop }) => {
   const app = (id: string, name: string, categories: string[]) => ({ id, name, exec: 'true', icon: '', comment: '', generic_name: '', keywords: [], categories, terminal: false });
   await page.route('**/api/apps', (route) => route.fulfill({ json: { apps: [app('test-tunes', 'Test Tunes', ['AudioVideo', 'Audio', 'Player']), app('test-plain', 'Test Plain', [])] } }));
   await desktop.reload();
-  await desktop.openSettings('devices', 'assistants.apps');
+  await desktop.openSettings('assistants', 'assistants.apps');
   const music = settings.window.getByLabel('Music player');
   await expect(music.locator('option', { hasText: 'Test Tunes' })).toHaveCount(1);
   await expect(music.locator('option', { hasText: 'Test Plain' })).toHaveCount(0);
@@ -53,7 +53,7 @@ test('the apps they should use are chosen in Settings', async ({ desktop }) => {
 
 test('one is added in Settings, and removed', async ({ desktop }) => {
   const { page, settings } = desktop;
-  await desktop.openSettings('devices', 'assistants');
+  await desktop.openSettings('assistants', 'assistants');
   const row = settings.window.locator('[data-setting="assistants"]');
   await expect(row).toContainText('Assistants have the same access as you');
   await expect(row).toContainText('To add an assistant, turn on Let assistants use WebDE.');

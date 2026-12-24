@@ -46,8 +46,8 @@ the microphone's processing, the Mac Command key); `stream.resolution` too.
 
 Settings apply to sessions started afterwards (`listen` after a restart). The streaming and
 `[browser]` settings are defaults: each browser can choose its own (Settings → Sound, Displays &
-input and Streaming), which apply at once and win over them. The defaults themselves are under
-Advanced in those sections.
+input and Streaming), which apply at once and win over them. The defaults themselves are at
+the end of those sections, under Defaults.
 
 ### Older config files
 

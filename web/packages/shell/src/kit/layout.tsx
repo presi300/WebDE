@@ -2,7 +2,7 @@
 // rows, facts (Stats), empty states, toasts, places to drop things; and a window's layout: side
 // navigation beside the content, toolbars.
 
-import { useId, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { Fragment, useId, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Button, cls, Icon, IconButton, type LucideIcon, type Tone } from './Button';
 import { arrowNav } from './overlays';
 import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, TriangleAlert, X } from 'lucide-react';
@@ -12,10 +12,11 @@ export function Panel({ className, children, padded = true, ...rest }: HTMLAttri
   return <div className={cls('k-panel', padded && 'k-padded', className)} {...rest}>{children}</div>;
 }
 
-/** A titled group of things (settings, controls). */
+/** A titled group of things (settings, controls). With an `id`, a link can
+ * lead to it, and focus it (`revealSection`). */
 export function Section({ title, description, actions, children, id }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className="k-section" id={id}>
+    <section className="k-section" id={id} tabIndex={id ? -1 : undefined}>
       <header className="k-section-head">
         <div>
           <h3>{title}</h3>
@@ -25,6 +26,28 @@ export function Section({ title, description, actions, children, id }: { title: 
       </header>
       <div className="k-section-body">{children}</div>
     </section>
+  );
+}
+
+/** Goes to a Section inside `box`: scrolls it to the top and moves the focus
+ * there, so that Tab goes on from it. */
+export function revealSection(box: HTMLElement | null | undefined, id: string) {
+  const el = box?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+  if (!box || !el) return;
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - parseFloat(getComputedStyle(box).paddingTop);
+  el.focus({ preventScroll: true });
+}
+
+/** Things needed rarely, at the end of a group: a quiet row that says what
+ * and how many they are, and shows them under it. */
+export function Fold({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+  return (
+    <div className="k-fold">
+      <button type="button" className="k-fold-toggle" aria-expanded={open} onClick={() => onToggle(!open)}>
+        <Icon icon={open ? ChevronDown : ChevronRight} size="sm" /><span>{title} ({count})</span>
+      </button>
+      {open && <div className="k-fold-body">{children}</div>}
+    </div>
   );
 }
 
@@ -239,18 +262,24 @@ export interface NavItem {
   badge?: ReactNode;
   /** Tooltip (a folder's path). */
   title?: string;
+  /** Some room above it: another kind of place begins. */
+  gap?: boolean;
+  /** Parts of it, listed under it while it's open. */
+  links?: readonly { id: string; label: string }[];
 }
 
 /** The places down the side of a window (Settings' sections, the
  * monitor's pages, a file dialog's folders): one is open (`value`; none
  * when it's ""). The arrow keys move between them, Enter or Space opens.
+ * The open one's `links` are under it; `onLink` goes to one.
  * `header` goes above them (a SearchField), `footer` at the bottom (the
  * host's name). On a narrow window, in a SidebarLayout, they become a
  * strip across the top that scrolls sideways (the footer hidden). */
-export function NavList({ items, value, onChange, label, header, footer, className }: {
+export function NavList({ items, value, onChange, onLink, label, header, footer, className }: {
   items: readonly NavItem[];
   value: string;
   onChange: (id: string) => void;
+  onLink?: (id: string) => void;
   label: string;
   header?: ReactNode;
   footer?: ReactNode;
@@ -262,10 +291,17 @@ export function NavList({ items, value, onChange, label, header, footer, classNa
       {header && <div className="k-nav-header">{header}</div>}
       <div ref={ref} className="k-nav-items" onKeyDown={(e) => arrowNav(e, ref.current, e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')}>
         {items.map((x) => (
-          <button key={x.id} type="button" data-menu-item className={cls('k-nav-item', value === x.id && 'k-on')} title={x.title}
-            aria-current={value === x.id ? 'page' : undefined} onClick={() => onChange(x.id)}>
-            <Icon icon={x.icon} /><span className="k-nav-label">{x.label}</span>{x.badge}
-          </button>
+          <Fragment key={x.id}>
+            <button type="button" data-menu-item className={cls('k-nav-item', value === x.id && 'k-on', x.gap && 'k-gap')} title={x.title}
+              aria-current={value === x.id ? 'page' : undefined} onClick={() => onChange(x.id)}>
+              <Icon icon={x.icon} /><span className="k-nav-label">{x.label}</span>{x.badge}
+            </button>
+            {value === x.id && !!x.links?.length && (
+              <div className="k-nav-links" role="group" aria-label={x.label}>
+                {x.links.map((l) => <button key={l.id} type="button" data-menu-item className="k-nav-link" onClick={() => onLink?.(l.id)}>{l.label}</button>)}
+              </div>
+            )}
+          </Fragment>
         ))}
       </div>
       {footer && <div className="k-nav-footer">{footer}</div>}

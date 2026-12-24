@@ -199,6 +199,8 @@ function Shortcuts() {
 
 const onKiosk = (e: Env) => e.kiosk;
 const KEYBOARD = 'Kiosk: keyboard';
+/** The headings of these settings, in order. */
+export const KIOSK_GROUPS = ['Kiosk', 'Kiosk: mouse', 'Kiosk: touchpad', KEYBOARD, 'Kiosk: displays'];
 
 /** Settings for the kiosk (the server's own screen) and what's plugged into it. */
 export const kiosk: SettingDef[] = [

@@ -174,69 +174,67 @@ function ResetShell() {
   }}>Reset</Button>;
 }
 
-const ACCOUNT = 'Login';
-
 export const system: SettingDef[] = [
   // ---------------------------------------------------------- sessions
   {
-    id: 'sessions', section: 'sessions', group: 'Sessions', scope: 'none', layout: 'stacked', label: 'Your sessions',
-    description: 'A session is a desktop with its own apps that runs on the server. Sessions keep running when you close the tab. If you open a session that’s shown in another tab, it moves to this one.',
+    id: 'sessions', section: 'sessions', group: 'Your sessions', scope: 'none', layout: 'stacked', label: 'Your sessions',
+    description: 'If you open a session that’s shown in another tab, it moves to this one.',
     words: 'desktops workspaces switch new end close reconnect', Control: Sessions,
   },
   {
-    id: 'session.restore', section: 'sessions', group: 'Sessions', label: 'Restore sessions',
+    id: 'session.restore', section: 'sessions', group: 'Recovery', label: 'Restore sessions',
     description: 'Whether to reopen the apps and windows of a session that crashed or was shut down.',
     words: 'crash recover recovery reopen resume reboot shutdown',
     ...serverSelect('session.restore', [['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']], 'ask'),
   },
   // ---------------------------------------------------------- devices & sign-in
   {
-    id: 'devices', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Logged-in devices',
+    id: 'devices', section: 'devices', group: 'Logged-in devices', scope: 'account', layout: 'stacked', label: 'Logged-in devices',
     description: 'When you log out a device, its sessions close there but keep running on the server.',
     words: 'devices log out logout rename lock sign out phones laptops', Control: DeviceList,
   },
   {
-    id: 'devices.add', section: 'devices', group: 'Devices', scope: 'account', layout: 'stacked', label: 'Add a device',
+    id: 'devices.add', section: 'devices', group: 'Add a device', scope: 'account', layout: 'stacked', label: 'Add a device',
     description: 'Creates a link, a QR code and a pairing code. Use one of them to log in one device within 10 minutes.',
     words: 'pair login link qr code pairing code type phone new', Control: AddDevicePanel,
   },
   {
-    id: 'devices.local', section: 'devices', group: 'Devices', scope: 'none', label: 'Log in on the server',
+    id: 'devices.local', section: 'devices', group: 'Add a device', scope: 'none', label: 'Log in on the server',
     description: 'To log in a browser on the server itself, run “webde --login-link” in a terminal and open the link it prints. The link doesn’t work on other devices or through a proxy.',
     words: 'terminal command login link', Control: () => null,
   },
   {
-    id: 'password', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'WebDE password',
+    id: 'password', section: 'devices', group: 'Password and services', scope: 'account', layout: 'stacked', label: 'WebDE password',
     description: 'Unlocks paired devices that are locked. Devices lock when they haven’t been used for a while and when the password changes. The kiosk also locks when it starts. New devices still need a link.',
     words: 'change set unlock lock screen', Control: PasswordPanel,
   },
   {
-    id: 'login-services', section: 'devices', group: ACCOUNT, scope: 'account', layout: 'stacked', label: 'Login services',
+    id: 'login-services', section: 'devices', group: 'Password and services', scope: 'account', layout: 'stacked', label: 'Login services',
     description: 'Lets people log in with passkeys or passwords through a login service (WebDE-auth).',
     words: 'webde-auth passkeys pair unpair sso', Control: LoginServicesPanel,
   },
   {
-    id: 'auth.prompts', section: 'devices', group: ACCOUNT, scope: 'none', layout: 'stacked', label: 'Administrator password prompts',
+    id: 'auth.prompts', section: 'devices', group: 'Password and services', scope: 'none', layout: 'stacked', label: 'Administrator password prompts',
     description: 'When an app needs an administrator’s password, WebDE can ask for it in this session.', words: 'polkit sudo admin authentication agent root',
     Control: AuthStatus,
   },
   {
-    id: 'lock_after_days', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock new devices after (days unused)',
-    description: 'Applies to devices that you add from now on. You can change each device under Logged-in devices.', words: 'lock timeout',
-    ...serverNumber('lock_after_days', 1, 3650, 14),
+    id: 'lock_after_days', section: 'devices', group: 'Add a device', advanced: true, label: 'Lock new devices after',
+    description: 'How long a device can go unused before it asks for the WebDE password. Applies to devices that you add from now on. To change a device that’s already logged in, choose Edit next to it.', words: 'lock timeout',
+    ...serverNumber('lock_after_days', 1, 3650, 14, 'days'),
   },
   {
-    id: 'kiosk_lock_minutes', section: 'devices', group: ACCOUNT, advanced: true, label: 'Lock the kiosk after (minutes unused)',
-    words: 'kiosk lock timeout idle', when: (e) => e.kiosk, ...serverNumber('kiosk_lock_minutes', 1, 1440, 10),
+    id: 'kiosk_lock_minutes', section: 'devices', group: 'Password and services', advanced: true, label: 'Lock the kiosk after',
+    words: 'kiosk lock timeout idle', when: (e) => e.kiosk, ...serverNumber('kiosk_lock_minutes', 1, 1440, 10, 'minutes'),
   },
   {
-    id: 'device_links', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login links for other devices',
+    id: 'device_links', section: 'devices', group: 'Add a device', advanced: true, label: 'Login links for other devices',
     description: 'Lets you add devices with a link or a code. When this is off, other devices can only log in through a login service. Links created on the server still work.', words: 'pair qr',
     ...serverToggle('device_links'),
   },
   {
-    id: 'ticket_hours', section: 'devices', group: ACCOUNT, advanced: true, label: 'Login service session length (hours)',
-    words: 'webde-auth session expiry', ...serverNumber('ticket_hours', 1, 24 * 365, 12),
+    id: 'ticket_hours', section: 'devices', group: 'Password and services', advanced: true, label: 'Login service session length',
+    words: 'webde-auth session expiry', ...serverNumber('ticket_hours', 1, 24 * 365, 12, 'hours'),
   },
   // ---------------------------------------------------------- system
   {

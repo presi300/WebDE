@@ -198,7 +198,7 @@ function TailscaleSetup() {
   const s = useLoaded().server;
   if (error) return <p className="k-error">{error}</p>;
   if (!status || !s) return <p className="k-weak">Checking Tailscale…</p>;
-  if (status.state === 'off') return <p className="k-weak">To set up Tailscale, turn on Use Tailscale under Advanced.</p>;
+  if (status.state === 'off') return <p className="k-weak">To set up Tailscale, turn on Use Tailscale under More Tailscale settings.</p>;
 
   const installed = status.state !== 'missing';
   const running = installed && status.state !== 'down';
@@ -277,7 +277,7 @@ function VpnList() {
     return () => clearInterval(t);
   }, [on, load]);
   if (!server) return <p className="k-weak">Loading…</p>;
-  if (!on) return <p className="k-weak">To see and change the server’s VPN connections, turn on Manage VPNs under Advanced.</p>;
+  if (!on) return <p className="k-weak">To see and change the server’s VPN connections, turn on Manage VPNs under More VPN settings.</p>;
   if (!data) return <p className="k-weak">Loading…</p>;
   if (!data.vpns) return <p className="k-weak">{data.error}. VPNs that are connected in another way appear under Networks.</p>;
   const here = networks?.here ?? null;

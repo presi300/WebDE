@@ -142,7 +142,7 @@ the app menu; its search finds any setting):
 | it's choppy or blurry over Wi-Fi | **Streaming → Motion: Smoothness**, or a lower **Quality** |
 | your screen is high-DPI and the link is slow | **Streaming → Resolution**: a lower share, such as 50 % (a quarter of the data) |
 | you're on a Mac | **Displays & input → Command (⌘) key** (Ctrl, Mac-style, is the default) |
-| keys or the mouse misbehave | the **Key test** and **Mouse capture test** in Displays & input (under Advanced) |
+| keys or the mouse misbehave | the **Key test** and **Mouse capture test** in Displays & input (under Tests) |
 | you want to see what's using the CPU or network, or end an app that hangs | the **System monitor** (Apps menu, or click the connection status): Processes, Performance and Sessions, like Task Manager |
 | an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers, microphone and camera, or [another device's](docs/guide/meetings.md) |
 | you use the machine's own screen (the login session) | **Displays & input → Kiosk**: mouse acceleration, keyboard, resolution and scale; its shortcuts are under **Keyboard shortcuts** |
@@ -171,7 +171,7 @@ you open it to your network:
 | Password prompts appear on the host's own screen | Use the login screen's WebDE session or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
 | An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
 | Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/guide/controllers.md) |
-| Keyboard doesn't work on a Mac | Try the Key test in Settings → Displays & input (under Advanced) and report what it shows |
+| Keyboard doesn't work on a Mac | Try the Key test in Settings → Displays & input (under Tests) and report what it shows |
 | Wrong keyboard layout | Set the layout of the device you browse from in Settings → Displays & input → Keyboard layout for apps |
 | Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/guide/logs.md) |
 

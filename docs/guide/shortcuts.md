@@ -84,7 +84,7 @@ Or make Command Super.
 
 ## When keys or the mouse misbehave
 
-Under Advanced in Displays & input:
+Under Tests in Displays & input:
 
 - The **Key test** shows what the browser reports, for keyboards and input methods that misbehave.
 - The **Mouse capture test** shows whether the browser grants pointer lock (games) and what movement

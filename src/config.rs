@@ -72,7 +72,7 @@ pub struct Config {
     pub lock_after_days: u32,
     /// The kiosk locks after this long without input (minutes).
     pub kiosk_lock_minutes: u32,
-    /// AI assistants that use WebDE over MCP (Settings → Devices & login).
+    /// AI assistants that use WebDE over MCP (Settings → Assistants).
     pub assistants: Assistants,
     /// Serve the shell (the web page) from this folder instead of the
     /// built-in one: a shell's build output, with its index.html (see

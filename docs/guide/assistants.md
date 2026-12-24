@@ -15,7 +15,7 @@ reads it) goes to whoever runs it.
 
 ## Add an assistant
 
-1. In Settings → Devices & login, under **Assistants**, switch on **Let assistants use WebDE** and
+1. In Settings → Assistants, switch on **Let assistants use WebDE** and
    save.
 2. Give the assistant a name, click **Add an assistant** and enter the WebDE password.
 3. Copy what WebDE shows, now or never: the key in it isn't shown again. For Claude Code it's a
@@ -69,7 +69,7 @@ An agent program on the server can answer in a chat of WebDE's own: a window (**
 menu) and a [widget](desktop.md#desktop-icons-and-widgets). It uses apps like any other assistant, and
 can also read your files and run commands on the server.
 
-1. In Settings → Devices & login, under **Assistants**, switch on **Let assistants use WebDE**.
+1. In Settings → Assistants, switch on **Let assistants use WebDE**.
 2. Under **Install chat programs**, choose **Show available programs**, then **Install** next to one of them:
    Claude Code, Codex, Copilot CLI, Gemini CLI, Goose or OpenCode. It asks for the WebDE password,
    because the program will run as you. When it's installed, it's chosen under **Chat program**; save.

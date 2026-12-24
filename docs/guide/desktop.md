@@ -11,10 +11,11 @@ to any browser.
 
 ## Settings
 
-A window like any other, with sections for Appearance, Fonts & cursors, Desktop & bars, Sound,
-Displays & input, Keyboard shortcuts, Streaming, Apps, Sessions, Devices & login, Remote access,
-System and About, each with its rarely needed settings
-folded under Advanced. The search above the sections (Ctrl+F) looks through every setting by its
+A window like any other, with sections for Appearance, Fonts & cursors, Desktop & bars,
+Displays & input, Keyboard shortcuts, Sound, Streaming, Apps, Sessions, Assistants, Devices & login,
+Remote access, System and About. The open section lists its groups under it, as links to them, and
+says at the top where its settings apply. Rarely needed settings are folded away at the end of their
+group. The search above the sections (Ctrl+F) looks through every setting by its
 name, description, other words for it and its choices, and shows the matches from all sections with
 their controls, the words marked; Enter shows the first one in its section, Escape clears the
 search. Badges in the results say where a setting is kept: *This browser*, *This session*, *Server* (config.toml, saved with
@@ -227,7 +228,7 @@ address; while you look for a place, it also gets what you type.
   is kept for each wallpaper, on all your devices, from a tenth of its usual speed to twice that; the
   wallpaper moves for a few seconds to show it. (Shaders that go on from their own last frame get choppy
   when they're very slow.) **Performance on
-  this device** tests the one in use. They also stay still when the system asks for reduced motion, and are a plain picture
+  this device** tests the one in use. (These settings only show while the wallpaper is an animated one.) They also stay still when the system asks for reduced motion, and are a plain picture
   in a browser without WebGL.
 - **Screensaver:** when it starts, and whether it shows the time.
 - **Login screen:** its wallpaper, the time and the greeting ([below](#login-screen)).

@@ -500,7 +500,7 @@ impl Chat {
         let failed = |e: Failed| match e {
             Failed::Ended => format!("{name} can’t be used. {}", agent.why_ended()),
             Failed::TookTooLong => format!("{name} took too long to start."),
-            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in under Devices & login in Settings, or in a terminal on the server, then try again."),
+            Failed::NotLoggedIn => format!("{name} isn’t logged in. Log in under Assistants in Settings, or in a terminal on the server, then try again."),
             Failed::Said(s) => format!("{name} couldn’t start: {s}"),
         };
         let known = |chat: &Chat, session: &str| {
@@ -602,7 +602,7 @@ impl Chat {
             Ok(end) => Ok(end["stopReason"].as_str().map(String::from)),
             Err(_) if self.stopped(id).is_some() => Ok(Some("cancelled".into())),
             Err(Failed::Ended) => Err(format!("{name} stopped before it finished. {}", agent.why_ended())),
-            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in under Devices & login in Settings, or in a terminal on the server, then try again.")),
+            Err(Failed::NotLoggedIn) => Err(format!("{name} isn’t logged in. Log in under Assistants in Settings, or in a terminal on the server, then try again.")),
             Err(Failed::TookTooLong) => Err(format!("{name} didn’t respond.")),
             Err(Failed::Said(s)) => Err(format!("{name} couldn’t reply: {s}")),
         }

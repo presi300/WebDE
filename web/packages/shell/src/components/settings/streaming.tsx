@@ -172,15 +172,8 @@ function DefaultResolution() {
   return <Slider value={Math.round(v * 100)} min={25} max={100} step={5} label={useLabel()} format={(x) => `${x} %`} onChange={(x) => s.set('stream.resolution', x / 100)} />;
 }
 
-const HERE = 'This browser';
 const GAMES = 'Games, videos and full screen';
-const DEFAULTS = 'Defaults for other browsers';
-
-export const STREAMING_GROUPS = {
-  [HERE]: 'These settings are kept by this browser. Changes apply immediately to every session in this tab.',
-  [GAMES]: 'These replace the settings above for games, videos and full-screen windows. Press Super+G to change them while you play.',
-  [DEFAULTS]: 'New browsers use these settings until you change them there.',
-};
+const DEFAULTS = 'Defaults';
 
 const PREFER_HINT = 'When to switch from sharp pictures to video. Smoothness switches as soon as something moves. Balanced switches while things move and sharpens soon after. Sharpness only switches for long motion.';
 const RESIZE_HINT = 'When an app redraws as you resize its window. Live redraws while you drag, which can lag on slow networks. Automatic uses Live on fast networks, and otherwise waits until the pointer pauses.';
@@ -194,52 +187,52 @@ const gameSetting = (g: GameSetting): SettingDef => ({
 
 export const streaming: SettingDef[] = [
   {
-    id: 'stream.live', section: 'streaming', group: HERE, scope: 'none', layout: 'stacked', label: 'Performance',
+    id: 'stream.live', section: 'streaming', group: 'Performance', scope: 'none', layout: 'stacked', label: 'Performance',
     description: 'Live statistics for the session in this tab.', words: 'monitor fps latency ping bandwidth statistics slow stutter lag gpu cpu', Control: Live,
   },
   {
-    id: 'stream.own.quality', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Quality',
+    id: 'stream.own.quality', section: 'streaming', group: 'Picture', scope: 'browser', layout: 'stacked', label: 'Quality',
     description: 'How much moving pictures are compressed. Still pictures are always sharpened until they’re exact. Bandwidth figures are for 2560 × 1440 at 60 fps.',
     words: 'image compression lossless lossy sharp blurry bitrate', choices: QUALITY.map((q) => q.label), Control: QualityCards,
   },
   {
-    id: 'stream.own.resolution', section: 'streaming', group: HERE, scope: 'browser', label: 'Resolution',
+    id: 'stream.own.resolution', section: 'streaming', group: 'Picture', scope: 'browser', label: 'Resolution',
     description: 'A lower resolution uses less bandwidth but looks softer. To make a game run faster, lower the resolution in the game itself.',
     words: 'hidpi retina scale pixels dpi render resolution performance games', Control: Resolution,
   },
   {
-    id: 'stream.own.max_fps', section: 'streaming', group: HERE, scope: 'browser', label: 'Maximum frame rate', description: 'The limit for each window.',
+    id: 'stream.own.max_fps', section: 'streaming', group: 'Picture', scope: 'browser', label: 'Maximum frame rate', description: 'The limit for each window.',
     words: 'fps frames per second refresh hz', Control: Fps,
   },
   {
-    id: 'stream.own.max_kbps', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Bandwidth limit',
+    id: 'stream.own.max_kbps', section: 'streaming', group: 'Picture', scope: 'browser', layout: 'stacked', label: 'Bandwidth limit',
     words: 'bitrate data limit network speed kbps mbit', Control: Bandwidth,
   },
   {
-    id: 'stream.own.video', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video encoder',
+    id: 'stream.own.video', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Video encoder',
     description: 'What compresses games and videos on the server. Hardware uses the GPU (VAAPI) and is required for HEVC.', words: 'h264 encoder hardware vaapi gpu x264 games',
     choices: VIDEO.map((x) => x.label), Control: segmented('video', VIDEO),
   },
   {
-    id: 'stream.own.codec', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Video codec',
+    id: 'stream.own.codec', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Video codec',
     description: 'HEVC uses less bandwidth than H.264. Automatic uses HEVC for games, videos and full-screen windows if the server’s GPU and this browser support it.',
     words: 'hevc h265 h.265 h264 h.264 codec compression games slow', choices: CODEC.map((x) => x.label), Control: CodecTabs,
   },
   {
-    id: 'stream.own.prefer', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Motion', description: PREFER_HINT,
+    id: 'stream.own.prefer', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Motion', description: PREFER_HINT,
     words: 'scrolling animation motion smooth sharp', choices: PREFER.map((x) => x.label), Control: segmented('prefer', PREFER),
   },
   {
-    id: 'stream.own.resize', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Window resizing', description: RESIZE_HINT,
+    id: 'stream.own.resize', section: 'streaming', group: 'Picture', advanced: true, scope: 'browser', layout: 'stacked', label: 'Window resizing', description: RESIZE_HINT,
     words: 'resize drag live', choices: RESIZE.map((x) => x.label), Control: segmented('resize', RESIZE),
   },
   {
-    id: 'stream.own.sound', section: 'streaming', group: HERE, scope: 'browser', layout: 'stacked', label: 'Sound quality',
+    id: 'stream.own.sound', section: 'streaming', group: 'Sound', scope: 'browser', layout: 'stacked', label: 'Sound quality',
     description: 'How much the session’s sound and your microphone are compressed. Lower quality uses less bandwidth.',
     words: 'audio sound microphone opus compression bitrate music uncompressed pcm', choices: SOUND.map((x) => x.label), Control: SoundCards,
   },
   {
-    id: 'stream.own.reset', section: 'streaming', group: HERE, scope: 'browser', label: 'Reset this browser’s settings',
+    id: 'stream.own.reset', section: 'streaming', group: DEFAULTS, scope: 'browser', label: 'Reset this browser’s settings',
     description: 'Replaces the streaming settings of this browser with the server’s defaults.', words: 'reset defaults', Control: UseDefaults,
   },
   ...GAME_SETTINGS.map(gameSetting),
@@ -268,8 +261,8 @@ export const streaming: SettingDef[] = [
     ...serverNumber('stream.max_fps', 1, 240, 60),
   },
   {
-    id: 'stream.max_kbps', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Bandwidth limit (kbit/s)', description: 'Enter 0 for no limit.',
-    words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0),
+    id: 'stream.max_kbps', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Bandwidth limit', description: 'Set to 0 for no limit.',
+    words: 'default bitrate', ...serverNumber('stream.max_kbps', 0, 10_000_000, 0, 'kbit/s'),
   },
   {
     id: 'stream.video', section: 'streaming', group: DEFAULTS, advanced: true, label: 'Video encoder', words: 'default h264 vaapi x264',

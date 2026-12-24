@@ -6,12 +6,11 @@
 
 .settings-body { padding: var(--space-4) var(--space-6) var(--space-6); }
 .settings-title { margin: var(--space-2) 0 var(--space-5); font-size: var(--text-xxl); font-weight: var(--weight-strong); }
+.settings-title:has(+ .settings-about) { margin-bottom: 0; }
+.settings-about { margin: var(--space-1) 0 var(--space-6); max-width: 70ch; }
 /* Panels here sit in the window rather than float over it: no shadow. */
 .settings-body .k-panel { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .settings-body code { font-family: var(--font-mono); font-size: 0.92em; word-break: break-all; }
-
-.settings-advanced { margin-top: var(--space-6); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.settings-advanced > .k-btn { margin: 0 0 var(--space-3); color: var(--text-weak); }
 
 .settings .k-setting.k-stacked .k-setting-control { display: block; }
 .settings .k-setting-control > p { margin: 0; }
@@ -69,11 +68,17 @@
 .set-bar .k-item-end { flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .set-bar .k-chip + .k-btn { margin-left: var(--space-2); }
 
-.set-devices { display: flex; flex-direction: column; gap: var(--space-2); }
-.set-device { display: flex; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); }
+/* Devices, assistants, login services and chat programs: plain rows. */
+.set-device { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) 0; }
+.set-device + .set-device { border-top: 1px solid var(--border); }
+.set-device .k-weak { font-size: var(--text-sm); }
 .set-device-main { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
 .set-device-name { display: flex; align-items: center; gap: var(--space-2); }
-.set-device-lock { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1); }
+/* What Edit opens, under the row. */
+.set-device-edit { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius); background: var(--surface-sunken); }
+.set-device-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.set-device-field > .k-field { width: calc(var(--font-size) * 18); max-width: 100%; }
+.set-device-edit > .set-actions { justify-content: flex-end; }
 .set-device-actions { display: flex; gap: var(--space-2); }
 
 .set-test pre { margin: var(--space-2) 0 0; min-height: 4em; font-size: var(--text-xs); line-height: 1.45; white-space: pre-wrap; word-break: break-all; }
@@ -213,7 +218,6 @@
 .set-scheme-made { display: flex; flex-direction: column; gap: var(--space-2); width: 240px; }
 
 /* Assistants */
-.set-assistant { align-items: center; }
 .set-assistant > .k-icon, .set-program > .k-icon { color: var(--text-weak); }
 .set-program > .password-confirm, .set-program > .k-progress { flex-basis: 100%; }
 .set-program .k-error { margin: 0; }

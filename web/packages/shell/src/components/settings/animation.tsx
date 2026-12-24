@@ -26,7 +26,6 @@ function AnimateHere() {
  * changed, to see it. */
 function Pace() {
   const t = useShell().theme, label = useLabel();
-  if (!shaderOf(t.wallpaper)) return <span className="k-weak">The current wallpaper isn’t animated.</span>;
   return (
     <Slider value={speedOf(t.wallpapers, t.wallpaper)} min={SPEEDS.min} max={SPEEDS.max} step={0.1} label={label} format={(v) => `${v.toFixed(1)}×`} onChange={(v) => {
       setShell(({ theme }) => { theme.wallpapers = theme.wallpapers.map((w) => (w.value === theme.wallpaper ? { ...w, speed: v === 1 ? undefined : v } : w)); });
@@ -40,7 +39,7 @@ function Speed() {
   useEmitter(animationPrefs);
   const t = useShell().theme, id = shaderOf(t.wallpaper);
   const [state, setState] = useState('');
-  if (!id) return <span className="k-weak">The current wallpaper isn’t animated.</span>;
+  if (!id) return null; // (Not offered then: `when`.)
   const name = t.wallpapers.find((w) => w.value === t.wallpaper)?.name ?? id, took = animationPrefs.speed(id);
   const unsafe = animationPrefs.isUnsafe(id);
   const result = () => {
@@ -96,18 +95,18 @@ function Greeting() {
 
 export const animation: SettingDef[] = [
   {
-    id: 'wallpaper.animate', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Animate the wallpaper',
+    id: 'wallpaper.animate', section: 'appearance', group: 'Wallpaper', scope: 'browser', label: 'Animate the wallpaper',
     description: 'The wallpaper moves in the screensaver, on the login screen and while you choose a session. It stays still while you work. Automatic turns animation off on devices that are too slow.',
-    words: 'motion shader live performance battery gpu', choices: ANIMATE.map(([, l]) => l), Control: AnimateHere,
+    words: 'motion shader live performance battery gpu', choices: ANIMATE.map(([, l]) => l), when: (e) => e.animated || e.animatedLogin, Control: AnimateHere,
   },
   {
-    id: 'wallpaper.pace', section: 'appearance', group: 'Animated wallpapers', scope: 'shell', label: 'Animation speed',
+    id: 'wallpaper.pace', section: 'appearance', group: 'Wallpaper', scope: 'shell', label: 'Animation speed',
     description: 'Applies to the current wallpaper on all your devices. 1× is the original speed.',
-    words: 'speed slow down slower faster animation motion', Control: Pace,
+    words: 'speed slow down slower faster animation motion', when: (e) => e.animated, Control: Pace,
   },
   {
-    id: 'wallpaper.speed', section: 'appearance', group: 'Animated wallpapers', scope: 'browser', label: 'Performance on this device', layout: 'stacked',
-    words: 'benchmark test performance slow heavy gpu graphics', Control: Speed,
+    id: 'wallpaper.speed', section: 'appearance', group: 'Wallpaper', scope: 'browser', label: 'Performance on this device', layout: 'stacked',
+    words: 'benchmark test performance slow heavy gpu graphics', when: (e) => e.animated, Control: Speed,
   },
   {
     id: 'saver.minutes', section: 'appearance', group: 'Screensaver', scope: 'shell', label: 'Start after',

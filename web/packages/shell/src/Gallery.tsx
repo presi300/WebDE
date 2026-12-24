@@ -9,7 +9,7 @@ import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Fold, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
   Popover, Prose, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
 } from './kit';
 
@@ -67,7 +67,7 @@ export function Gallery() {
   const [picked, setPicked] = useState(1);
   const [keys, setKeys] = useState('Alt+Backquote');
   const [place, setPlace] = useState('apps');
-  const [groups, setGroups] = useState({ windows: true, background: false });
+  const [groups, setGroups] = useState({ windows: true, background: false, more: false });
   const [btnStyle, setBtnStyle] = useState<'icons' | 'circles'>('icons');
   const [placement, setPlacement] = useState<'left' | 'right'>('left');
   const [mode, setMode] = useState<'dark' | 'light'>('dark');
@@ -180,6 +180,9 @@ export function Gallery() {
             <SettingRow label="X11 apps" description="Run apps made for X11 through Xwayland" badge={<Badge>System default</Badge>}>
               <Toggle label="X11 apps" value onChange={() => {}} />
             </SettingRow>
+            <Fold title="More settings" count={1} open={groups.more} onToggle={(o) => setGroups({ ...groups, more: o })}>
+              <SettingRow label="Rarely changed" description="Folded away until it’s needed"><Badge>Default</Badge></SettingRow>
+            </Fold>
             <SettingRow label="Shown after following a link" description="A row a link led to" target>
               <Toggle label="Example" value={false} onChange={() => {}} />
             </SettingRow>
@@ -220,8 +223,8 @@ export function Gallery() {
                       footer="workstation.local"
                       items={[
                         { id: 'apps', label: 'Apps', icon: AppWindow },
-                        { id: 'sound', label: 'Sound', icon: Volume2 },
-                        { id: 'network', label: 'Network', icon: Wifi, badge: <Badge tone="accent">1</Badge> },
+                        { id: 'sound', label: 'Sound', icon: Volume2, links: [{ id: 'volume', label: 'Volume' }, { id: 'devices', label: 'Devices' }] },
+                        { id: 'network', label: 'Network', icon: Wifi, gap: true, badge: <Badge tone="accent">1</Badge> },
                         { id: 'notify', label: 'Notifications', icon: Bell },
                       ]} />}
                     toolbar={<Toolbar className="gallery-toolbar" start={<strong>Running apps</strong>} end={<><IconButton icon={Plus} size="sm" label="Add" /><IconButton icon={Settings} size="sm" label="Options" /></>} />}

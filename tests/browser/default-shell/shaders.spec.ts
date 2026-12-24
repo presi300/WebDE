@@ -361,7 +361,7 @@ test('how fast it moves is kept for each', async ({ desktop, page, webde: server
   };
   expect(await moved(), 'slowly').toBeLessThan(15);
   await desktop.settings.card('theme.wallpaper', 'dusk').click();
-  await expect(desktop.settings.setting('wallpaper.pace')).toContainText('isn’t animated');
+  await expect(desktop.settings.setting('wallpaper.pace'), 'only for animated ones').toHaveCount(0);
   await desktop.settings.card('theme.wallpaper', VALUE).click();
   await expect(pace).toHaveValue('0.1');
   await pace.fill('1');

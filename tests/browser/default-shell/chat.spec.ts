@@ -29,7 +29,7 @@ test('it’s there once a program is chosen', async ({ desktop, webde: server })
   await expect(page.locator('.app-menu').getByRole('button', { name: 'Assistant' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  await desktop.openSettings('devices', 'assistants.chat');
+  await desktop.openSettings('assistants', 'assistants.chat');
   await settings.window.getByRole('switch', { name: 'Let assistants use WebDE' }).click();
   await settings.window.getByLabel('Chat program').selectOption('Another command…');
   await settings.window.getByLabel('Command that starts the program').fill(agent(server.folder));
