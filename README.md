@@ -2,35 +2,34 @@
 
 **A Linux desktop you use from a web browser.**
 
-WebDE runs your real Linux apps (GTK, Qt, Electron, X11 apps through Xwayland, Flatpaks,
-games) on one machine, and shows them in a browser tab on any device: another computer,
-a tablet, a phone. The whole desktop (windows, taskbar, menus, settings) is a web page;
-the apps themselves run on the host, with its GPU.
+WebDE runs your Linux apps on one machine and shows them in a browser tab on any device: another
+computer, a tablet or a phone. It supports GTK, Qt, Electron and X11 apps, Flatpaks and games. The
+desktop itself, with its windows, taskbar, menus and settings, is a web page. The apps run on the
+server and use its GPU.
 
-> **Status:** a working proof of concept. Expect rough edges, and read
-> [Security](#security) before letting anything but `localhost` reach it.
+> **Status:** WebDE is a working proof of concept, so expect rough edges. Read [Security](#security)
+> before you make it available to other devices.
 
 ## What you get
 
-- **A full desktop in a tab**: movable, resizable windows, a taskbar with an app launcher
-  (categories, your frequent apps, search; Super or Alt+F1),
-  an icon per app (hover to see its windows), a tray, notifications, desktop icons and widgets. All of it can be customized:
-  themes, wallpapers, fonts, cursors, bars on any edge.
-- **Smooth enough for games and video**: busy windows are streamed as hardware-encoded
-  video, still ones losslessly, adapting to your network (it holds up over Wi-Fi). Game
-  controllers, mouse capture and rumble work.
-- **Sound and microphone**, **clipboard** both ways, **drag and drop** of files from the
-  device you're browsing on, and **file dialogs** that can upload from it.
-- **Meetings**: apps see your browser's camera and can share your screen, and you can use your laptop's camera, microphone,
-  speakers or earbuds in the session on your desktop computer.
-- **Several desktops ("sessions")** that keep running when you close the tab, and come
-  back where you left them from any device.
-- **A phone mode**: on a phone, WebDE behaves like one (full-screen apps, home screen,
-  app switcher, on-screen keyboard).
-- **AI assistants, if you want them**: off by default. One you add can use apps in a session of its
-  own while you watch, or answer in a chat ([more](docs/guide/assistants.md)).
-- **Fits in**: password prompts (polkit), media keys, dark mode and accent colours for
-  apps, Mac keyboard shortcuts, a system monitor.
+- **A full desktop in a tab:** windows that you can move, resize and snap, a taskbar, an app menu with
+  search, a tray, notifications, desktop icons and widgets. You can customize all of it, including
+  themes, wallpapers, fonts, cursors, and bars at any edge of the screen.
+- **Smooth games and video:** windows with a lot of movement are streamed as hardware-encoded video,
+  and still ones without any loss of quality. The stream adapts to your network, including Wi-Fi. Game
+  controllers, rumble and mouse capture work.
+- **Sound, clipboard and files:** sound and microphone, a clipboard shared in both directions, and
+  drag and drop of files from your device. You can also upload files in apps' file dialogs.
+- **Meetings:** apps can use your browser's camera and share your screen. You can also use your
+  laptop's camera, microphone, speakers or earbuds in a session on your desktop computer.
+- **Sessions:** you can have several desktops. They keep running when you close the tab, and you can
+  continue on any device.
+- **A phone mode:** on a phone, WebDE has full-screen apps, a home screen, an app switcher and an
+  on-screen keyboard.
+- **AI assistants, if you want them:** these are off by default. An assistant can use apps in a session
+  of its own while you watch, or answer in a chat. See [AI assistants](docs/guide/assistants.md).
+- **Integration with your system:** password prompts (polkit), media keys, dark mode and accent colours
+  in apps, Mac keyboard shortcuts and a system monitor.
 
 ## Install
 
@@ -61,26 +60,26 @@ Add WebDE to your flake and enable it:
 }
 ```
 
-After rebuilding, **WebDE appears on your login screen** (SDDM, GDM, ly…). Log in with it
-and WebDE starts as you, full-screen on that machine, and other devices can connect at
-the same time. Want it running at boot instead, with no one logging in, or headless? See
+After you rebuild, **WebDE appears on your login screen** (SDDM, GDM, ly and others). Log in with it to
+use WebDE in full screen on that machine. Other devices can connect at the same time. To start WebDE at
+boot without anyone logging in, or on a machine without a screen, see
 [the NixOS options](docs/guide/install.md#options-of-the-nixos-module).
 
 ### Debian 13 and Ubuntu 26.04
 
-Download the `.deb` for yours from the latest release, then:
+Download the `.deb` for your distribution from the latest release, and then run:
 
 ```sh
 sudo apt install ./webde-*.deb
 webde                         # then open the login link it prints
 ```
 
-It's also on the login screen now, as **WebDE**, to use it full-screen on that machine.
-[More about it](docs/guide/install.md#on-debian-and-ubuntu), such as running it at boot.
+**WebDE** is now also on the login screen, for using it in full screen on that machine. To start it at
+boot, and for more details, see [On Debian and Ubuntu](docs/guide/install.md#on-debian-and-ubuntu).
 
 ### Docker
 
-A desktop in a container, with its own apps: [WebDE in Docker](docs/guide/docker.md).
+To run a desktop with its own apps in a container, see [WebDE in Docker](docs/guide/docker.md).
 
 ### Any Linux with Nix
 
@@ -88,104 +87,107 @@ A desktop in a container, with its own apps: [WebDE in Docker](docs/guide/docker
 nix run github:presi300/WebDE      # then open the login link it prints
 ```
 
-It brings the GPU drivers for AMD and Intel along. With NVIDIA's own driver it runs without the GPU
-([more](docs/guide/install.md#without-nixos)).
+This includes GPU drivers for AMD and Intel. With NVIDIA's own driver, WebDE runs without the GPU. See
+[Without NixOS](docs/guide/install.md#without-nixos).
 
 ### From source
 
 ```sh
-git clone … && cd webde
+git clone https://github.com/presi300/WebDE.git && cd WebDE
 nix develop                   # Rust, Node.js, ffmpeg and some test apps
 cargo run --release           # then open the login link it prints
 ```
 
-You need a Linux machine with a GPU (AMD and Intel work best; see the
-[limitations](docs/guide/limitations.md) about NVIDIA) and PulseAudio or PipeWire
-for sound (the camera needs PipeWire).
+You need a Linux machine with a GPU. AMD and Intel work best. For NVIDIA, see the
+[limitations](docs/guide/limitations.md#gpus). Sound requires PulseAudio or PipeWire, and the camera
+requires PipeWire.
 
 ## Using it
 
-1. Log in: open the link WebDE prints when it starts (or run `webde --login-link`) in a
-   browser on the machine running WebDE. The login screen's WebDE session logs itself in.
-   The first time, WebDE asks you to set a password: it unlocks paired devices that locked
-   (unused for a while, the kiosk at start or left idle); it never pairs a new one.
-   For another device, start WebDE with `--listen 0.0.0.0:8080` (or set `listen` in the
-   NixOS module), then use Settings → Devices & login → Add a device: open the link (or scan the
-   code) on that device. It opens **https://*that-machine*:8080**.
-2. From another device the browser warns about the certificate the first time: WebDE
-   makes its own. Accept it. HTTPS is required for sound, video and the clipboard.
-3. Click anywhere once to turn on sound (browsers want a click first). The **speaker** in
-   the taskbar has the volume of each app and the microphone.
-4. Start apps from the **Apps** menu. You can also type any command into it.
+1. **Log in.** On the machine that runs WebDE, open the link that WebDE prints when it starts, or run
+   `webde --login-link` to get one. If you use WebDE from the login screen, you're already logged in.
+2. **Set a password** when WebDE asks for one. It unlocks devices that locked because they weren't used
+   for a while. It doesn't log in new devices.
+3. **Add another device.** Start WebDE with `--listen 0.0.0.0:8080`, or set `listen` in the NixOS
+   module. Then go to Settings → Devices & login → Add a device, and open the link or scan the QR code
+   on the other device. The address starts with `https://`. The first time, the browser warns you about
+   WebDE's own certificate. Accept it, because sound, video and the clipboard require HTTPS.
+4. **Click anywhere in the page** to turn on sound, because browsers require a click first. The speaker
+   in the taskbar has the volume of each app, and the microphone.
+5. **Start apps** from the **Apps** menu. You can also type a command there.
 
-A few things worth knowing:
+Some things that are useful to know:
 
-- **Sessions**: each session is a separate desktop with its own apps. Open more from the
-  Sessions button in the taskbar. They keep running when you close the tab; open the
-  page again (from anywhere) to get back to them.
-- **On a phone**, pick "New mobile session" (it's the default on a phone). Pull down the
-  top bar for quick settings, and use the bottom bar for Back, Home and your open apps.
-- **Moving windows**: drag the title bar, or hold **Alt** and drag anywhere in the
-  window. Hold **Alt** and drag with the right button to resize.
-- **Game controllers**: press a button on the controller while the page has focus;
-  browsers only reveal controllers after that.
-- **Games that capture the mouse**: click into the game window; Esc lets go.
-- **Password prompts** from apps (installing, mounting disks…) appear as a dialog in the page.
+- **Sessions:** each session is a separate desktop with its own apps. Click the sessions button in the
+  taskbar to start another one. Sessions keep running when you close the tab. To return to them, open
+  WebDE again on any device.
+- **On a phone,** choose **Mobile session**. Pull down the top bar for quick settings. The bottom bar has
+  Back, Home and your open apps.
+- **Windows:** drag the title bar to move a window, or hold **Alt** and drag anywhere in it. To resize
+  it, hold **Alt** and drag with the right button.
+- **Game controllers:** press a button on the controller while the page has focus. Browsers only reveal
+  controllers after that.
+- **Games that capture the mouse:** click in the game's window. Press Esc to release the mouse.
+- **Password prompts** from apps, for example when you install software or mount a disk, appear in the
+  page.
 
 ## Settings worth a look
 
-Everything lives in **Settings** (in the taskbar's status menu, the dot by the clock, and
-the app menu; its search finds any setting):
+You can open **Settings** from the app menu or the quick settings in the taskbar. Use its search to find
+any setting.
 
-| If… | Try |
+| If… | Try this |
 |---|---|
-| it's choppy or blurry over Wi-Fi | **Streaming → Motion: Smoothness**, or a lower **Quality** |
-| your screen is high-DPI and the link is slow | **Streaming → Resolution**: a lower share, such as 50 % (a quarter of the data) |
-| you're on a Mac | **Displays & input → Command (⌘) key** (Ctrl, Mac-style, is the default) |
-| keys or the mouse misbehave | the **Key test** and **Mouse capture test** in Displays & input (under Tests) |
-| you want to see what's using the CPU or network, or end an app that hangs | the **System monitor** (Apps menu, or click the connection status): Processes, Performance and Sessions, like Task Manager |
-| an app is too loud, or you want another microphone | **Sound** (or the taskbar's speaker): a volume for every app, this device's speakers, microphone and camera, or [another device's](docs/guide/meetings.md) |
-| you use the machine's own screen (the login session) | **Displays & input → Kiosk**: mouse acceleration, keyboard, resolution and scale; its shortcuts are under **Keyboard shortcuts** |
-| WebDE was updated | **System → Restart WebDE** (your apps keep running) |
+| The picture is choppy or blurry over Wi-Fi | Set **Streaming → Motion** to **Smoothness**, or choose a lower **Quality**. |
+| Your screen has a high resolution and the connection is slow | Lower **Streaming → Resolution**. 50 % needs about a quarter of the data. |
+| You use a Mac | Choose what the Command key does, under **Displays & input → Command (⌘) key**. By default, it works as Ctrl. |
+| Keys or the mouse don't work as expected | Use the **Key test** and the **Mouse capture test**, under **Displays & input → Tests**. |
+| You want to know what uses the processor or network, or an app hangs | Open the **System monitor** from the app menu or the quick settings. |
+| An app is too loud, or you want to use another microphone | Go to **Sound**, or click the speaker in the taskbar. You can also use [another device's](docs/guide/meetings.md) speakers, microphone and camera. |
+| You use the server's own screen (the kiosk) | Set its mouse, keyboard, resolution and scale under **Displays & input**, and its shortcuts under **Keyboard shortcuts**. |
+| WebDE was updated | Choose **System → Restart WebDE**. Your apps keep running. |
 
 ## Security
 
-Every browser has to log in once, with a one-time link: `webde --login-link` on this
-machine, or Settings → Devices & login → Add a device for another device (see
-[Logging in](docs/guide/logging-in.md)). A password is required, but only unlocks
-devices that are already paired and locked; a stronger login service is planned. By default WebDE only listens on the server itself (`127.0.0.1`). If
-you open it to your network:
+A logged-in browser controls the desktop and can run programs as you. Each browser therefore has to log in
+once with a one-time link, from `webde --login-link` on the server or from Settings → Devices & login on a
+device that's already logged in. You also need to set a password, which only unlocks paired devices that are
+locked. A stronger login service is planned. See [Logging in](docs/guide/logging-in.md).
 
-- only do so on a network you trust (your LAN, or a VPN such as Tailscale or WireGuard),
-  never straight on the internet;
-- keep HTTPS on (the default) so passwords and clipboard contents aren't sent in the clear;
-- give WebDE a host name of its own if other web services run on the same one: browsers
-  send cookies to every port of a host name (see [protections](docs/guide/logging-in.md#protections)).
+By default, WebDE is only available on the server itself (`127.0.0.1`). If you make it available on your
+network:
+
+- Only do this on a network you trust, such as your LAN or a VPN like Tailscale or WireGuard. Never expose
+  WebDE directly to the internet.
+- Keep HTTPS on, which is the default. Otherwise, passwords and the contents of the clipboard are sent
+  unencrypted.
+- If other web services run on the same host name, give WebDE a host name of its own. Browsers send cookies
+  to every port of a host name. See [Protections](docs/guide/logging-in.md#protections).
 
 ## When something doesn't work
 
 | Problem | What to do |
 |---|---|
-| No sound from another device | Use **https://**, not http://, click once in the page, and check that **Speakers** is on **This device** under the taskbar's speaker |
-| Certificate warning every time | Accept it once per device, or install `~/.config/webde/tls/cert.pem` as trusted |
-| Password prompts appear on the host's own screen | Use the login screen's WebDE session or run WebDE in its own login; see [polkit](docs/reference/polkit.md) |
-| An app opens on the host's screen instead | It's already running there (browsers, VS Code, Steam); WebDE offers to close it there or use a separate profile |
-| Controllers don't reach games | WebDE needs access to `/dev/uinput`; see [controllers](docs/guide/controllers.md) |
-| Keyboard doesn't work on a Mac | Try the Key test in Settings → Displays & input (under Tests) and report what it shows |
-| Wrong keyboard layout | Set the layout of the device you browse from in Settings → Displays & input → Keyboard layout for apps |
-| Something crashed or misbehaves | **Settings → About → Logs** has WebDE's logs and crash reports; **Bug report** collects what to attach to an issue (`webde --report` from a terminal). For more detail, set **System → Log level** to Debug. See [logs](docs/guide/logs.md) |
+| There's no sound on another device | Open WebDE with **https://**, not http://, and click once in the page. Click the speaker in the taskbar, and check that **Speakers** is set to **This device**. |
+| The browser warns about the certificate every time | Install `~/.config/webde/tls/cert.pem` as a trusted certificate on the device. |
+| Password prompts appear on the server's own screen | Start WebDE from the login screen, or run it in a login of its own. See [Password prompts](docs/reference/polkit.md). |
+| An app opens on the server's own screen instead | The app is already running there. This happens with browsers, VS Code and Steam. WebDE offers to close it there, or to use a separate profile. |
+| Controllers don't reach games | WebDE needs access to `/dev/uinput`. See [Game controllers](docs/guide/controllers.md). |
+| The keyboard doesn't work correctly on a Mac | Use the **Key test** under Settings → Displays & input → Tests, and report what it shows. |
+| The keyboard layout is wrong | Set **Keyboard layout for apps** under Settings → Displays & input to the layout of the keyboard you're using. |
+| WebDE crashed or doesn't work correctly | Open **Settings → About → Logs and bug reports** for the logs and crash reports. To report an issue, attach the **Bug report** from there, or from `webde --report`. For more detailed logs, set **System → Log level** to **Debug**. See [Logs](docs/guide/logs.md). |
 
 ## Learn more
 
-[The documentation](docs/README.md) has a page per topic. Good places to start:
+[The documentation](docs/README.md) has a page for each topic. Good places to start:
 
-- [installing](docs/guide/install.md), [all options](docs/guide/options.md) and
-  [using WebDE from other devices](docs/guide/other-devices.md)
-- [the desktop](docs/guide/desktop.md), [windows](docs/guide/windows.md),
-  [shortcuts](docs/guide/shortcuts.md) and [sessions](docs/guide/sessions.md)
-- [streaming](docs/reference/streaming.md), and [what doesn't work](docs/guide/limitations.md)
+- [Installing WebDE](docs/guide/install.md), [Options](docs/guide/options.md) and
+  [Using WebDE from other devices](docs/guide/other-devices.md)
+- [The desktop](docs/guide/desktop.md), [Windows](docs/guide/windows.md),
+  [Keyboard shortcuts](docs/guide/shortcuts.md) and [Sessions](docs/guide/sessions.md)
+- [Streaming](docs/reference/streaming.md) and [Known limitations](docs/guide/limitations.md)
 
-Want to help, or change WebDE's code? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+To help with WebDE or change its code, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

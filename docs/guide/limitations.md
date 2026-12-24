@@ -1,87 +1,99 @@
 # Known limitations
 
-What doesn't work, or works differently than on an ordinary desktop, by topic.
+This page lists what doesn't work, or works differently than on other desktops, by topic.
 
 ## Security
 
-A logged-in browser controls the desktop and can run programs as you. WebDE listens only on the
-server itself by default; open it to a network you trust (your LAN, or a [VPN](vpn.md)), never
-straight to the internet. What protects it: [Protections](logging-in.md#protections).
+A logged-in browser controls the desktop and can run programs as you. By default, WebDE is only
+available on the server itself. Only make it available on a network you trust, such as your LAN or a
+[VPN](vpn.md), and never directly on the internet. For the measures that protect it, see
+[Protections](logging-in.md#protections).
 
 ## Browser and keyboard
 
-- macOS and the browser keep some shortcuts: Cmd+Q, Cmd+Tab, Cmd+Space, and Cmd+W/T/N outside full
-  screen (Chromium-based browsers hand over more in full screen).
-- Pointer lock: the browser grants it only after a click in the window, and Esc always releases it;
-  the game gets the pointer back on the next click or key press.
-- IME: in apps that don't say what text is around their caret (X11 apps, terminals), the browser's
-  input method can't correct words that are there already or go by them.
+- **Reserved shortcuts:** macOS and the browser keep some shortcuts for themselves: Cmd+Q, Cmd+Tab
+  and Cmd+Space, and also Cmd+W, Cmd+T and Cmd+N outside full screen. Chromium-based browsers pass
+  more shortcuts to apps in full screen.
+- **Mouse capture:** the browser only captures the mouse after a click in the window, and Esc always
+  releases it. The game gets the mouse back at the next click or key press.
+- **Input methods (IME):** X11 apps and terminals don't report the text around the cursor. In these
+  apps, the browser's input method can't correct existing words or use them for suggestions.
 
 ## Sessions and windows
 
-- Moving an app to another session restarts it: Wayland and X11 apps can't migrate between
-  compositors while running.
-- A session shows in one tab at a time (no shared viewing), but for
-  [windows in their own tabs](windows.md#a-window-in-its-own-browser-tab).
-- Popup grabs are simplified (outside clicks are detected by the browser).
-- Wayland apps are told a screen up to 15 pixels smaller than it is, a multiple of 16 each way,
-  because Proton 11 can end a game otherwise. Windows still get all of it. Only Wine's own full
-  screen (`PROTON_ENABLE_WAYLAND=1`) goes by the screen's size: it has a thin black edge.
-- GTK3 ignores the toplevel size hint, so some GTK3 apps open larger than the viewport.
-- Terminal apps from the app menu (`Terminal=true`) are started in the terminal chosen under
-  [the apps assistants use](assistants.md), else in the first of foot, kitty and other common ones that's
-  installed. An app pinned before keeps the terminal it was pinned with.
+- **Moving an app to another session restarts it.** Wayland and X11 apps can't move to another
+  compositor while they're running.
+- **A session can only be shown in one tab at a time**, so several people can't view it together.
+  The exception is [windows in their own tabs](windows.md#a-window-in-its-own-browser-tab).
+- **Pop-up menus:** the browser detects clicks outside a menu, so popup grabs are simplified.
+- **Screen size:** Wayland apps are told that the screen is up to 15 pixels smaller than it is, a
+  multiple of 16 in each direction, because Proton 11 can otherwise end a game. Windows still use
+  the full size. Only Wine's own full screen (`PROTON_ENABLE_WAYLAND=1`) uses the reported size,
+  which leaves a thin black edge.
+- **GTK 3 apps** ignore the suggested window size, so some open larger than the screen.
+- **Terminal apps** in the app menu (`Terminal=true`) open in the terminal chosen under [Preferred
+  apps](assistants.md#preferred-apps) for assistants. If none is chosen, they open in the first
+  common terminal that's installed, starting with foot and kitty. Apps you pinned earlier keep the
+  terminal they were pinned with.
 
 ## GPUs
 
-- `nix run` on systems other than NixOS brings drivers for AMD and Intel only: see
-  [Without NixOS](install.md#without-nixos).
-- Without VAAPI encoding (usually NVIDIA), GPU buffers are read back to the CPU for every frame sent
-  and composited there before encoding. Games run, but a 4K window costs more CPU than it should.
-  Tested on AMD only; Intel should work the same way.
-- Explicit sync isn't tested on NVIDIA's driver (no hardware here); readback still goes through
-  GBM/EGL, which NVIDIA supports on recent drivers.
+- **Without NixOS:** `nix run` only provides drivers for AMD and Intel. See [Without
+  NixOS](install.md#without-nixos).
+- **Without VAAPI encoding**, which is usually the case with NVIDIA, every frame is copied from the
+  GPU to the processor and put together there before it's encoded. Games run, but a 4K window uses
+  more processor time than it should.
+- **Tested hardware:** WebDE has only been tested on AMD. Intel should work the same way.
+- **NVIDIA:** explicit sync hasn't been tested with NVIDIA's driver. Copying frames uses GBM and
+  EGL, which recent NVIDIA drivers support.
 
 ## Sound
 
-- An app that uses PipeWire directly may play
-  on the server's own speakers for an instant, until its stream is moved to the session's; JACK apps
-  aren't moved at all.
-- With [another device's speakers](meetings.md), that device plays all of the session's sound, not one
-  app's.
+- Apps that use PipeWire directly may play on the server's own speakers for a moment, until their
+  sound is moved to the session. JACK apps aren't moved at all.
+- If you use [another device's speakers](meetings.md), they play all of the session's sound. You
+  can't choose them for a single app.
 
 ## Camera
 
-- Apps see a [PipeWire camera](meetings.md#what-apps-need): those that only know `/dev/video0` have
-  none, and Firefox needs a setting. WebDE adds no kernel modules to make one.
-- It's 1280×720 at up to 30 pictures a second, whatever the real camera can do.
+- Apps see a [PipeWire camera](meetings.md#what-apps-need). Apps that only support `/dev/video0`
+  don't see it, and Firefox needs a setting. WebDE doesn't use kernel modules to provide a camera
+  device.
+- The camera's picture is always 1280×720 at up to 30 frames a second, regardless of what your
+  camera supports.
 
 ## Screen sharing
 
-- What's shared comes [from the browser](meetings.md#share-your-screen): a screen, window or tab of the
-  device you're on. A single window of the session can't be chosen, and its sound isn't shared.
-- Each time, the browser asks again: it doesn't let a page remember the choice.
+- The shared picture comes [from your browser](meetings.md#share-your-screen): a screen, window or
+  tab of the device you're using. You can't share a single window of the session, and sound isn't
+  shared.
+- The browser asks what to share each time, because it doesn't let pages remember the choice.
 
 ## Clipboard, drag and drop
 
-- Clipboard: text (formatted too) and PNG cross to and from the browser. Files can be pasted from your
-  device into apps; the other way they're [a download](other-devices.md#files-between-the-device-and-apps),
-  as browsers can't put files on the clipboard. Primary selection (middle-click) stays between host apps.
-- An X11 app can't be given more than 16 MB in one drop. (Files don't count: apps get their names.)
-- Dragging with a pen in an X11 app doesn't reach Wayland apps; with a mouse or a finger it does.
+- **Clipboard:** text, including formatted text, and PNG pictures can be copied in both directions
+  between the browser and apps. You can paste files from your device into apps. In the other
+  direction, files are [downloaded](other-devices.md#files-between-the-device-and-apps), because
+  browsers can't put files on the clipboard.
+- **Middle-click paste** (the primary selection) only works between apps in the session.
+- **X11 apps** can receive at most 16 MB in one drop. This doesn't limit files, because apps only
+  receive their names.
+- **Pens:** dragging with a pen from an X11 app to a Wayland app doesn't work. It does with a mouse
+  or a finger.
 
 ## X11 apps
 
-- Those that know nothing of scales come out small on a screen with one (Wine, xterm): see
-  [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale).
-- An open X11 menu isn't closed by clicking a web element or a Wayland window (X only sees clicks on
-  X windows).
-- X11 screen capture sees only X11 windows.
-- A keyboard grab gives the keyboard to windows that place themselves (launchers like rofi or dmenu,
-  menus), also while a Wayland window has it, until they let go or the user goes to another window.
-  An ordinary window has the keyboard only while it's in front, and WebDE's own shortcuts always
-  work, whatever an app grabs.
-- X picks the window for pointer input from its own stacking order, so the X11 window under the
-  pointer is raised in X (not on screen) as the pointer enters it.
-- There's no `_NET_WM_PING` hang detection.
-- Old XEmbed tray icons (X11 apps that embed a window in the tray) aren't shown.
+- **Small apps:** X11 apps that don't support scaling, such as Wine and xterm, look small on a
+  screen with scaling. See [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale).
+- **Open menus:** clicking a part of the page or a Wayland window doesn't close an open X11 menu,
+  because X11 only detects clicks on X11 windows.
+- **Screen capture:** X11 screen capture only sees X11 windows.
+- **Keyboard grabs:** windows that position themselves, such as menus and launchers like rofi and
+  dmenu, can take the keyboard even while a Wayland window has it. They keep it until they release
+  it or you switch to another window. An ordinary window only has the keyboard while it's in front.
+  WebDE's own shortcuts always work.
+- **Window order:** X11 decides which window receives the mouse from its own window order. When the
+  pointer enters an X11 window, WebDE therefore raises that window within X11. This isn't visible on
+  the screen.
+- **Hanging apps** aren't detected (`_NET_WM_PING`).
+- **Old tray icons** (XEmbed, where an X11 app embeds a window in the tray) aren't shown.

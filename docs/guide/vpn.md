@@ -1,78 +1,116 @@
 # Tailscale and other VPNs
 
-Reaching WebDE from away from home: Tailscale (its certificate, who may connect, setting it up),
-WireGuard and other VPNs.
+This page covers reaching WebDE when you're away from home. It explains how to set up Tailscale,
+what its certificate does and how to choose who may connect, and how to use WireGuard and other
+VPNs.
 
 ## Use a VPN, not the open internet
 
-**From away from home, use a VPN**, Tailscale or WireGuard, and serve WebDE on it (`networks`),
-never straight on the internet: a logged-in browser controls the desktop, so strangers shouldn't
-even reach the login page. The VPN doesn't replace logging in: a device on it still needs a
-[link or a pairing code](logging-in.md). Tailscale is the easiest, and it gives WebDE a real
-certificate (below); Settings → Remote access sets it up.
+To use WebDE away from home, connect through a VPN such as Tailscale or WireGuard, and make WebDE
+available on that network (`networks`). Never expose it directly to the internet. A logged-in
+browser controls the desktop, so strangers shouldn't be able to reach even the login page.
+
+A VPN doesn't replace logging in: a device on the VPN still needs a [link or a pairing
+code](logging-in.md).
+
+Tailscale is the easiest choice, and it provides a certificate that browsers trust. You can set it
+up under Settings → Remote access.
 
 ## Tailscale
 
+### Setting it up
+
+Settings → Remote access guides you through these steps. Each one is marked as done when it's
+complete, even if you did it elsewhere:
+
+1. **Install Tailscale on the server.** On NixOS, use `services.tailscale.enable = true;`.
+2. **Start Tailscale.**
+3. **Let WebDE manage Tailscale.** **Allow** runs `pkexec tailscale set --operator=USER`, and the
+   password prompt appears in WebDE. On NixOS, you can use `services.tailscale.extraSetFlags = [
+   "--operator=USER" ];` instead.
+4. **Log the server in.** Tailscale's login page opens in a new tab.
+5. **Turn on HTTPS certificates.** Turn on MagicDNS and HTTPS certificates in Tailscale's admin
+   console.
+6. **Serve WebDE on Tailscale.** This adds `tailscale0` to `networks`.
+
+WebDE then shows the address to open.
+
+Under Networks on the same page, you can choose all the networks that WebDE is available on. WebDE
+asks for confirmation before you turn off the network that your browser is using.
+
 ### What WebDE reads
 
-Where Tailscale is installed (and `tailscale` isn't `false`), WebDE reads its state through the
-`tailscale` command every 15 s: the machine's MagicDNS name, its tailnet addresses, whether the
-tailnet has HTTPS certificates on (admin console → DNS → HTTPS Certificates), and whether WebDE's
-user may change tailscaled's settings (it's root, or tailscaled's operator:
-`tailscale set --operator=USER`).
+If Tailscale is installed and the `tailscale` setting isn't `false`, WebDE runs the `tailscale`
+command every 15 seconds to read:
+
+- the server's MagicDNS name and its addresses in the tailnet;
+- whether HTTPS certificates are turned on for the tailnet (admin console → DNS → HTTPS
+  Certificates);
+- whether WebDE's user may change Tailscale's settings. This requires root, or being Tailscale's
+  operator (`tailscale set --operator=USER`).
 
 ### The certificate
 
-With HTTPS certificates on and that permission, WebDE gets a real certificate for the MagicDNS name
-(`tailscale cert`, Let's Encrypt), keeps it in `tls/<name>.crt` and `.key`, and runs
-`tailscale cert` again daily, which renews it when a third of its 90 days is left (after a failure:
-hourly). A browser opening the `.ts.net` name gets that certificate (by SNI): no warning, and
-passkeys work. Every other name still gets the self-signed one (or your own). When the tailnet
-reaches WebDE (`networks` has `tailscale0`, or `listen` is on every address), login links list the
-`.ts.net` name first.
+If HTTPS certificates are turned on and WebDE may manage Tailscale, WebDE gets a certificate from
+Let's Encrypt for the server's MagicDNS name (`tailscale cert`). Browsers that open the `.ts.net`
+name show no warning, and passkeys work. For all other names, the server uses the self-signed
+certificate or your own.
+
+The certificate is stored as `tls/<name>.crt` and `.key`. WebDE runs `tailscale cert` daily, which
+renews the certificate when a third of its 90 days is left. After a failure, WebDE tries again every
+hour.
+
+Login links list the `.ts.net` name first if WebDE is available on the tailnet, which means that
+`networks` includes `tailscale0` or `listen` covers every address.
 
 ### Who each browser is
 
-For browsers on the tailnet, `tailscale whois` says whose device each one is; Settings → Devices &
-login shows it, and whether Tailscale connects it directly or through one of its relay servers
-(DERP, a region like `fra`, from `tailscale status`; or a peer relay). A relayed path is slower:
-when the connection is what slows a session down, the slowdown notice says so.
+For browsers on the tailnet, WebDE uses `tailscale whois` to find out whose device each one is. This
+appears under Settings → Devices & login, together with how Tailscale connects the device: directly,
+through one of its relay servers (DERP, with a region such as `fra`), or through a peer relay.
+
+Relayed connections are slower. If the connection is what slows a session down, the notice about it
+mentions the relay.
 
 ### Letting in only some tailnet users
 
-`tailnet_users` (Settings → Remote access): browsers coming over Tailscale get in only when
-`tailscale whois` names one of these users (case doesn't matter); others get an "Access denied"
-page, the login page included. It's checked on top of logging in, never instead of it: a device
-isn't its person. It fails closed: an address Tailscale doesn't know, or `tailscale` off, is
-refused. A change that would shut out the browser making it (over the tailnet) is refused. Browsers
-not on the tailnet aren't affected. Answers are kept for 10 minutes; the first request from an
-address waits for `tailscale whois` (3 s at most).
+To restrict access over Tailscale to certain people, list them under **Allowed tailnet users** in
+Settings → Remote access (`tailnet_users`). Upper and lower case don't matter. Everyone else on the
+tailnet sees an "Access denied" page instead of the login page.
 
-### Setting it up
-
-Settings → Remote access sets it up step by step, ticking each off as it's done (here or elsewhere):
-install Tailscale (NixOS: `services.tailscale.enable = true;`), start it, let WebDE manage it
-("Allow" runs `pkexec tailscale set --operator=USER`, whose password prompt comes to the page; or
-`services.tailscale.extraSetFlags = [ "--operator=USER" ];`), log the server in (Tailscale's login
-page opens in a new tab), turn on MagicDNS and HTTPS certificates in the admin console, and serve
-WebDE on `tailscale0`. Then it shows the address to open. Its Networks group chooses `networks`, and
-asks before turning off the network the browser came by.
+- This check is in addition to logging in and never replaces it, because a device isn't necessarily
+  used by its owner.
+- If Tailscale doesn't recognize an address, or `tailscale` is turned off, access is denied.
+- WebDE refuses a change that would lock out the browser you're making it from.
+- Browsers that aren't on the tailnet aren't affected.
+- WebDE remembers each answer for 10 minutes. The first request from an address waits up to 3
+  seconds for `tailscale whois`.
 
 ### Packet size
 
-WireGuard's smaller packets (Tailscale's MTU is 1280) need nothing of WebDE's: the stream is TCP,
-which sizes its segments to the path by itself.
+Tailscale uses smaller packets than most networks (an MTU of 1280). You don't need to change
+anything for this: the stream uses TCP, which adapts to the packet size by itself.
 
 ## Other VPNs
 
-Settings → Remote access → VPNs lists NetworkManager's WireGuard and VPN-plugin (OpenVPN and the
-like) connections, through `nmcli`: connect, disconnect, remove, and serve WebDE on one (its
-interface in `networks`; a WireGuard connection's interface is known before it connects). "Import a
-WireGuard file…" takes a `.conf` (`nmcli connection import`): the connection and its interface are
-named after the file, and it's left disconnected and not connecting by itself. A file whose
-`AllowedIPs` has `0.0.0.0/0` or `::/0` (all of the server's traffic) is imported only after a
-warning. Disconnecting or removing the connection the browser came by asks first. While the file is
-imported it's in the runtime directory, readable by WebDE's user only, and removed after. Whether a
-change is allowed is NetworkManager's polkit policy (usually yes in a local session; otherwise the
-prompt comes to the page). Without NetworkManager, a VPN connected another way is chosen by its
-interface under Networks.
+Settings → Remote access → VPNs lists the WireGuard connections in NetworkManager, and those that
+use its VPN plugins, such as OpenVPN. You can connect, disconnect and remove them, and make WebDE
+available on them. For WireGuard, you can do that before the VPN connects, because its interface is
+already known. WebDE uses `nmcli` for all of this.
+
+To add a WireGuard connection, choose **Import a WireGuard file…** and select a `.conf` file:
+
+- The connection and its interface are named after the file. It stays disconnected, and doesn't
+  connect automatically.
+- If `AllowedIPs` contains `0.0.0.0/0` or `::/0`, all of the server's traffic would go through the
+  VPN. WebDE warns you before it imports such a file.
+- During the import, the file is stored in the runtime directory, where only WebDE's user can read
+  it. It's deleted afterwards.
+
+WebDE asks for confirmation before you disconnect or remove the connection that your browser is
+using.
+
+NetworkManager's polkit policy decides whether you may make these changes. In a local session you
+usually can. Otherwise, the password prompt appears in WebDE.
+
+Without NetworkManager, connect the VPN another way and choose its interface under Networks.

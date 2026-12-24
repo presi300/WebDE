@@ -1,42 +1,48 @@
 # Game controllers
 
-How controllers on your device reach games, and the access they need (`/dev/uinput`).
+This page explains how controllers connected to your device reach games, and the access that WebDE
+needs for this (`/dev/uinput`).
 
 ## How it works
 
-Game controllers connected to the device the browser runs on reach the session in front: each
-becomes a virtual controller on the host (uinput) that looks exactly like an Xbox 360 pad to Linux's
-xpad driver, so SDL, Steam, Wine/Proton and most games map it by themselves. Rumble a game plays
-goes back to the real controller (where the browser supports it: Chromium-based browsers). Switching
-sessions moves the controllers along.
+You can use a game controller that's connected to the device you browse from. WebDE creates a
+matching virtual controller on the server for the current session. Linux sees it as an Xbox 360
+controller, so SDL, Steam, Wine, Proton and most games recognize it without any setup.
 
-- The browser shows a page its controllers only after a button is pressed while the page has focus
-  (a notice says so when one connects), and only on a secure page (HTTPS or localhost).
-- Controllers the browser reports with the *standard* layout (most do) map exactly; others map their
-  first buttons and axes in order.
+- **Connecting:** press a button on the controller while the page has focus. Browsers only reveal
+  controllers after that, and only on a secure page (HTTPS or `localhost`). A notice tells you when
+  a controller connects.
+- **Rumble:** games can make the controller rumble if the browser supports it. Chromium-based
+  browsers do.
+- **Several sessions:** the controllers follow you when you switch sessions.
+- **Button layout:** controllers that the browser reports with the *standard* layout, which most
+  are, map exactly. For others, the first buttons and axes are mapped in order.
 
 ## Access to /dev/uinput
 
-Creating a virtual controller needs write access to `/dev/uinput`. On a desktop with Steam
-installed, Steam's udev rule gives it to whoever is logged in at the machine; for WebDE in a login
-session of its own, or a headless server, give it for good:
+To create virtual controllers, WebDE needs write access to `/dev/uinput`. Without it, a notice tells
+you that controllers can't reach apps.
+
+If Steam is installed on the server, its udev rule already grants access to whoever is logged in at
+the machine. If WebDE runs in a login session of its own, or on a server without a screen, grant the
+access permanently.
+
+On NixOS, the module does this unless `services.webde.controllers.enable` is `false`:
 
 ```nix
-# NixOS (the module does this unless services.webde.controllers.enable = false)
 hardware.uinput.enable = true;
 users.users.you.extraGroups = [ "uinput" ];
 ```
 
+On other systems, add a udev rule and then log in again. The `.deb` includes this rule:
+
 ```sh
-# elsewhere: a udev rule (the .deb brings one), then log in again
 echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-webde-uinput.rules
 sudo usermod -aG input "$USER"
 ```
 
-Without it, a notice says that controllers can't reach apps.
-
 ## Who sees them
 
-Virtual controllers are system-wide (uinput has no sessions): programs outside the session, Steam
-and games on the host or in other sessions, see them too. They're named
+Virtual controllers are available to the whole system, because uinput has no concept of sessions.
+Steam and games outside the session, including those in other sessions, see them too. They're named
 `Microsoft X-Box 360 pad (WebDE <session>)`.

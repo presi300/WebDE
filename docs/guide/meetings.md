@@ -1,93 +1,104 @@
 # Meetings: camera, microphone, speakers and screen sharing
 
-Use a laptop's camera, microphone and speakers, or the earbuds connected to it, in a session that's
-open on your desktop computer: for a meeting, for example. This page also covers the camera of the
-device you're on, what apps need to see one, and sharing your screen.
+You can use the camera, microphone and speakers of one device in a session that's open on another.
+For example, you can join a meeting on your desktop computer with your laptop's camera and the
+earbuds connected to it. This page explains how to do that, what apps need to see a camera, and how
+to share your screen.
 
 ## Share the device
 
-1. On the laptop, open WebDE and log in. In the list of sessions, click **Share this device**. (If a
-   session is open there: Settings → Sound → **Share with another device**.)
-2. Give it a name, and choose what it shares: the microphone, the speakers and the camera, and which
-   ones. Earbuds connected to the laptop are in these lists too.
+1. On the laptop, open WebDE and log in. In the list of sessions, click **Share this device**. If a
+   session is already open there, go to Settings → Sound → **Share with another device** instead.
+2. Enter a name, and choose which microphone, speakers and camera to share. Earbuds connected to the
+   laptop appear in these lists too.
 3. Click **Start sharing**, and allow the microphone and the camera if the browser asks.
 
-Nothing is recorded yet. The page says when a session uses the device, and which one. Keep it open:
-closing it stops sharing. Another tab or app may be in front of it.
+Nothing is sent until a session uses the device. The page then shows which session it is.
 
-The microphone and the camera need [HTTPS](other-devices.md), as always.
+Keep the page open, because closing it stops sharing. You can use other tabs and apps in front of
+it.
+
+The microphone and the camera require [HTTPS](other-devices.md#https).
 
 ## Use it in a session
 
-On the desktop computer, open the sound menu in the taskbar or Settings → Sound. The laptop is at the
-top: **Use** takes everything it shares, and **Stop using** gives it back.
+On the desktop computer, open the sound menu in the bar or Settings → Sound. The laptop appears at
+the top. Choose **Use** to use everything it shares, and **Stop using** to switch back.
 
-**Speakers**, **Microphone** and **Camera** below it can be changed one by one: **This device**, the
-laptop, or **Off**. Keep the speakers and the microphone on the same device if you can. Otherwise the
-microphone may pick up what the speakers play, and the others in the meeting hear an echo.
+Below it, you can choose the **Speakers**, **Microphone** and **Camera** separately: **This
+device**, the laptop, or **Off**. If possible, use the speakers and the microphone of the same
+device. Otherwise, the microphone may pick up the speakers, and others in the meeting hear an echo.
 
-While a microphone is on, the taskbar says **Microphone on**; while an app uses the camera,
-**Camera on**.
+The bar shows **Microphone on** while a microphone is on, and **Camera on** while an app uses the
+camera.
 
 ## The camera
 
-Every session has one camera for apps, called **WebDE camera**. It shows what you chose under
-**Camera**, also when you change that during a meeting, and black when it's **Off**. The chosen
-camera only runs while an app uses it.
+Every session provides one camera to apps, called **WebDE camera**. It shows the camera you chose
+under **Camera**. You can change this during a meeting. If you choose **Off**, the picture is black.
+Your actual camera only runs while an app uses it.
 
-The first time an app wants it, WebDE asks whether it may. The answer is kept: Settings → Sound lists
-the **Camera permissions**, and **Ask again** there forgets one's answer. Apps that don't
-say who they are, such as browsers that aren't Flatpaks, share one answer; the browser's own question
-for each website comes on top.
+WebDE asks for your permission the first time an app wants to use the camera, and remembers the
+answer. To be asked again, go to Settings → Sound → **Camera permissions** and choose **Ask again**
+next to the app. Apps that don't identify themselves, such as browsers that aren't Flatpaks, share
+one permission. Browsers also ask separately for each website.
 
 ### What apps need
 
-The camera is a PipeWire one, so it needs PipeWire and xdg-desktop-portal on the server, and an app
-that can use such cameras:
+The camera uses PipeWire. It requires PipeWire and xdg-desktop-portal on the server, and an app that
+supports PipeWire cameras:
 
 | App | What to do |
 |---|---|
-| Chromium, Chrome, Brave, Edge, Vivaldi | nothing: WebDE starts them with the setting it takes (`--enable-features=WebRtcPipeWireCamera`). One that was running already has to be started again |
-| Firefox | open `about:config`, set `media.webrtc.camera.allow-pipewire` to `true`, and restart it |
-| other apps that use the camera portal | nothing |
-| Electron apps (Fluxer, Element, Discord, Slack…), also as Flatpaks | nothing: WebDE starts them with Chromium's setting. One that was running already, also just in the tray, has to be quit and started again. Tried with Fluxer. An app that sets Chromium's features itself may drop the setting |
-| OBS Studio | add a **Video Capture Device (PipeWire)**, and choose "WebDE camera" and its format |
-| apps that open `/dev/video0` themselves | they don't see it |
+| Chromium, Chrome, Brave, Edge, Vivaldi | Nothing. WebDE starts them with the required option (`--enable-features=WebRtcPipeWireCamera`). If the browser was already running, restart it. |
+| Firefox | Open `about:config`, set `media.webrtc.camera.allow-pipewire` to `true`, and restart Firefox. |
+| Electron apps (Fluxer, Element, Discord, Slack and others), including Flatpaks | Nothing. WebDE starts them with Chromium's option. If the app was already running, even if only in the tray, quit it and start it again. Tested with Fluxer. An app that sets Chromium's features itself may ignore the option. |
+| OBS Studio | Add a **Video Capture Device (PipeWire)**, and choose "WebDE camera" and its format. |
+| Other apps that use the camera portal | Nothing. |
+| Apps that open `/dev/video0` directly | Not supported. These apps don't see the camera. |
 
 ## Share your screen
 
-Share the screen in the meeting app as usual. WebDE says which app asks; click **Choose what to
-share**, and your browser asks which screen, window or tab of this device:
+Start sharing in the meeting app as usual. WebDE tells you which app is asking. Click **Choose what
+to share**, and your browser asks which screen, window or tab of your device to share:
 
-- **this WebDE tab**: the whole session, as you see it (not in Firefox, which shares no tabs: pick
-  its window);
-- another tab, a window or a screen of the device you're on.
+- To share the whole session as you see it, choose **the WebDE tab**. Firefox can't share tabs, so
+  choose its window instead.
+- You can also choose another tab, a window or a screen of the device you're using.
 
-While the WebDE tab itself is shared, Chromium doesn't let the page go full screen, and ends it if it
-was. Its own full screen still works: click **Full screen** in the quick settings, then press F11
-(Control+Command+F on a Mac) within 10 seconds; the same again leaves it. Chromium's strip that says
-the tab is shared stays at the top, and the browser keeps shortcuts such as Ctrl+W. To keep WebDE's
-usual full screen, share the whole screen instead of the tab.
+To stop, click **Stop sharing** in the bar. Sharing also ends when the app stops it, or when you
+reload the WebDE tab.
 
-The taskbar shows **Stop sharing** until you click it or the app ends it. Reloading the
-WebDE tab ends it too.
+Screen sharing requires HTTPS, a browser on a computer (phones can't share their screen), and
+PipeWire and xdg-desktop-portal on the server. Apps that can only share X11 screens see X11 windows
+at most.
 
-This needs HTTPS, a browser on a computer (phones can't share theirs), and PipeWire and
-xdg-desktop-portal on the server. Apps that only share X11 screens see X11 windows at most.
+### Full screen while you share the WebDE tab
+
+While you share the WebDE tab, Chromium-based browsers don't let the page go full screen, and leave
+full screen if it's on. You can use the browser's own full screen instead:
+
+1. Click **Full screen** in the quick settings.
+2. Within 10 seconds, press F11, or Control+Command+F on a Mac.
+
+Do the same to leave full screen. The browser's message about sharing stays at the top, and the
+browser keeps shortcuts such as Ctrl+W for itself. To use WebDE's normal full screen, share the
+whole screen instead of the tab.
 
 ## When the connection is lost
 
-If the laptop goes to sleep or loses its network, the sound comes back to the desktop computer, and
-the microphone and the camera go **off**. A notice says so, and has a button to use the desktop's own
-microphone. If the laptop is back within a minute, it's used again as before.
+If the laptop goes to sleep or loses its network, sound plays on the desktop computer again, and the
+microphone and the camera turn **off**. A notice tells you this, with a button to use the desktop
+computer's own microphone. If the laptop is back within a minute, the session uses it again as
+before.
 
 ## Good to know
 
-- One session at a time can use a device.
-- What's shared goes up to 1920×1080 at 30 pictures a second, without its sound. On a slow connection
-  there are fewer pictures, not older ones.
-- The laptop plays everything the session plays, not only the meeting.
-- Bluetooth earbuds play in lower quality while their microphone is on. That's Bluetooth, not
-  WebDE: use the laptop's own microphone with the earbuds to avoid it.
-- Sound and picture take [two trips](../reference/sound.md#from-another-device): from the server to
-  the laptop and back. On a home network you won't notice.
+- Only one session can use a shared device at a time.
+- The laptop plays all of the session's sound, not only the meeting.
+- A shared screen is sent at up to 1920×1080 and 30 frames a second, without sound. On a slow
+  connection, the frame rate drops, but the picture isn't delayed.
+- Bluetooth earbuds play at a lower quality while their microphone is on. This is a limitation of
+  Bluetooth. To avoid it, use the laptop's own microphone with the earbuds.
+- Sound and picture travel [twice](../reference/sound.md#from-another-device): from the server to
+  the laptop, and back. You won't notice this on a home network.

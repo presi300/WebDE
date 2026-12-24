@@ -1,196 +1,213 @@
 # Options
 
-Every setting of the server and its sessions: where settings come from, then each with its launch
-option, environment variable, name in `config.toml` and default, by topic. The NixOS module's
-options are in [Installing WebDE](install.md#options-of-the-nixos-module).
+This page lists every setting of the server and its sessions by topic, with its launch option,
+environment variable, name in `config.toml` and default. It also explains where settings come from.
+For the options of the NixOS module, see [Installing WebDE](install.md#options-of-the-nixos-module).
 
 ## Where settings come from
 
-Settings come in layers; each one wins over those before it:
+Settings come from four places. Each one takes priority over those before it:
 
-1. **Built in**: the defaults in the tables below.
-2. **System defaults**: a defaults file (`--defaults FILE` or `WEBDE_DEFAULTS`; on NixOS,
-   `services.webde.settings`), then environment variables.
-3. **Your choices**: `$XDG_CONFIG_HOME/webde/config.toml` (`--config FILE`), which holds only what
-   you changed. Settings writes it: the settings kept on the server, saved together with the Save
-   bar (Reset takes a setting out of it). It can also be edited by hand.
-4. **The command line**, for that run only.
+1. **Built-in defaults,** listed in the tables below.
+2. **System defaults:** a defaults file (`--defaults FILE` or `WEBDE_DEFAULTS`, or
+   `services.webde.settings` on NixOS), followed by environment variables.
+3. **Your choices:** `$XDG_CONFIG_HOME/webde/config.toml` (or `--config FILE`), which only contains
+   what you changed. Settings writes this file when you click **Save**, and **Reset** removes a
+   setting from it. You can also edit it by hand.
+4. **The command line,** for that run only.
 
-The defaults file and config.toml use the same names (the "Setting" column, `.` being a TOML table:
-`stream.max_fps` is `max_fps` under `[stream]`). Besides the named variables and options in the
-tables, any setting can be given by its name: `WEBDE__STREAM__MAX_FPS=30` (`__` between the parts;
-parts in capitals are lowercased) or `--set stream.max_fps=30` (repeatable). Their values are TOML
-(`30`, `true`, `["foot", "kitty"]`), else text. Unknown names are warned about and ignored (`--set`
-refuses them).
+In the tables, the "Setting" column shows up to three names for each setting: its name in the defaults
+file and `config.toml`, its launch option (starting with `--`) and its environment variable (starting
+with `WEBDE_`). In the first one, a dot stands for a TOML table: `stream.max_fps` is `max_fps` under
+`[stream]`.
 
-`webde --print-config` prints the settings in effect; `webde --help` lists every option
-(`webde -h` in short), and the manual page, `man webde`, has them all with examples and the files WebDE uses.
+You can also set any setting by its name, in addition to the options and variables in the tables:
+
+- As an environment variable: `WEBDE__STREAM__MAX_FPS=30`. Put `__` between the parts. Parts in
+  capitals are converted to lower case.
+- On the command line: `--set stream.max_fps=30`. You can repeat this option.
+
+These values are read as TOML (`30`, `true`, `["foot", "kitty"]`), or as text if they aren't valid
+TOML. WebDE warns about unknown names and ignores them, except with `--set`, which rejects them.
+
+To see the settings in effect, run `webde --print-config`. For a list of the options, run `webde
+--help`, or `webde -h` for a short version. The manual page, `man webde`, also has examples and the
+files that WebDE uses.
 
 ### Settings fixed by the system
 
-Deployment settings (`listen`, `tls`, `tls_cert`, `tls_key`, `password_file`, `password_hash`,
-`shell_dir`) set by the system (defaults file or environment) can't be changed in config.toml or
-Settings: the login session and services rely on them. Settings marks them, and settings the command
-line sets, and disables them.
+The login session and services rely on the deployment settings: `listen`, `tls`, `tls_cert`,
+`tls_key`, `password_file`, `password_hash` and `shell_dir`. If the system sets them, in the
+defaults file or the environment, you can't change them in `config.toml` or Settings. Settings marks
+and disables them, as it does with settings from the command line.
 
 ### The shell's settings and each browser's
 
-The shell's settings (theme, bars, desktop: what `shell.json` holds, see [The desktop](desktop.md))
-take system defaults the same way, under `[shell]` in the defaults file or as `WEBDE__SHELL__…`
-variables (`WEBDE__SHELL__THEME__mode=light`: a part with small letters keeps its case, as the
-shell's names are camelCase), but not from the command line. Other shells (see
-[SHELLS.md](../SHELLS.md)) have a table each, by their id: `[shells.<id>]`, or
-`WEBDE__SHELLS__<ID>__…`. `[browser]` holds defaults for what each browser keeps for itself (sound,
-the microphone's processing, the Mac Command key); `stream.resolution` too.
+- **The desktop's settings,** such as the theme and bars, are stored in `shell.json` (see [The
+  desktop](desktop.md)). System defaults for them go under `[shell]` in the defaults file, or in
+  `WEBDE__SHELL__…` variables, such as `WEBDE__SHELL__THEME__mode=light`. Parts with small letters
+  keep their case, because these names are in camelCase. They can't be set on the command line.
+- **Other shells** (see [SHELLS.md](../SHELLS.md)) each have a table named after their ID:
+  `[shells.<id>]`, or `WEBDE__SHELLS__<ID>__…`.
+- **Each browser's settings** (sound, microphone processing and the Mac Command key) get their
+  defaults from `[browser]`. `stream.resolution` works the same way.
 
 ### When a change applies
 
-Settings apply to sessions started afterwards (`listen` after a restart). The streaming and
-`[browser]` settings are defaults: each browser can choose its own (Settings → Sound, Displays &
-input and Streaming), which apply at once and win over them. The defaults themselves are at
-the end of those sections, under Defaults.
+Settings apply to sessions that you start afterwards. `listen` applies after WebDE restarts.
+
+The streaming and `[browser]` settings are only defaults. Each browser can choose its own under
+Streaming, Sound, and Displays & input in Settings. Those choices apply immediately and take
+priority. To change the defaults themselves, go to the end of the same sections.
 
 ### Older config files
 
-An older config.toml that held every setting is converted once on start: it keeps only what differs
-from the built-in defaults, and the original is kept as `config.toml.bak` (`shell.json`'s as
-`shell.json.bak`).
+Older versions of WebDE saved every setting in `config.toml`. WebDE converts such a file once, when
+it starts, so that it only contains what differs from the built-in defaults. The original is kept as
+`config.toml.bak`. The same applies to `shell.json` (`shell.json.bak`).
 
 ## Server and network
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--listen ADDR:PORT` | `WEBDE_LISTEN` (or `WEBDE_ADDR`) | `listen` | `127.0.0.1:8080` |
-| `--networks NAMES` | `WEBDE_NETWORKS` (comma-separated, `none` for none) | `networks` | none (network interfaces served too, at `listen`'s port, by name: `tailscale0`, `wg0`, or `*` for every network. Followed as they come and go: a VPN that starts later, or restarts, is served within 3 s, and a change applies without a restart. Each address gets a socket of its own, so a network not chosen can't reach WebDE. Set by the system, it can't be changed in Settings) |
-| `--tls[=BOOL]` | `WEBDE_TLS` | `tls` | `true` (HTTPS on the same port, see [HTTPS](other-devices.md#https)) |
-| `--tls-cert FILE`, `--tls-key FILE` | `WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | `tls_cert`, `tls_key` | a self-signed certificate |
-| `--network-manager[=BOOL]` | `WEBDE_NETWORK_MANAGER` | `network_manager` | `true` (Settings → Remote access lists and changes the server's VPN connections through NetworkManager. `false`: WebDE never runs `nmcli`) |
-| `--tailscale[=BOOL]` | `WEBDE_TAILSCALE` | `tailscale` | `true` (use Tailscale where it's installed: see [Tailscale](vpn.md#tailscale). `false`: WebDE never runs `tailscale`) |
-| `--tailnet-users LOGINS` | `WEBDE_TAILNET_USERS` (comma-separated, `none` for anyone) | `tailnet_users` | anyone (browsers coming over Tailscale get in only as one of these tailnet users, `name@github`: see [Tailscale](vpn.md#letting-in-only-some-tailnet-users)) |
-| `--shell-dir DIR` | `WEBDE_SHELL_DIR` | `shell_dir` | the built-in shell (serve a shell's build output from this folder instead; read at start; see [SHELLS.md](../SHELLS.md)) |
-| `--runtime-dir DIR` | `WEBDE_RUNTIME_DIR` | | `$XDG_RUNTIME_DIR/webde` |
+| Setting | Default | What it does |
+|---|---|---|
+| `listen`<br>`--listen ADDR:PORT`<br>`WEBDE_LISTEN` (or `WEBDE_ADDR`) | `127.0.0.1:8080` | The address and port that WebDE uses. |
+| `networks`<br>`--networks NAMES`<br>`WEBDE_NETWORKS` (comma-separated, or `none`) | none | More network interfaces to serve, on `listen`'s port: names such as `tailscale0` and `wg0`, or `*` for every network. See [Networks](#networks). |
+| `tls`<br>`--tls[=BOOL]`<br>`WEBDE_TLS` | `true` | Serves HTTPS on the same port. See [HTTPS](other-devices.md#https). |
+| `tls_cert`, `tls_key`<br>`--tls-cert FILE`, `--tls-key FILE`<br>`WEBDE_TLS_CERT`, `WEBDE_TLS_KEY` | a self-signed certificate | Your own certificate and its key. |
+| `network_manager`<br>`--network-manager[=BOOL]`<br>`WEBDE_NETWORK_MANAGER` | `true` | Lets Settings → Remote access list and change the server's VPN connections, using NetworkManager. If `false`, WebDE never runs `nmcli`. |
+| `tailscale`<br>`--tailscale[=BOOL]`<br>`WEBDE_TAILSCALE` | `true` | Uses [Tailscale](vpn.md#tailscale) if it's installed. If `false`, WebDE never runs `tailscale`. |
+| `tailnet_users`<br>`--tailnet-users LOGINS`<br>`WEBDE_TAILNET_USERS` (comma-separated, or `none` for anyone) | anyone | The only tailnet users, such as `name@github`, who can connect over Tailscale. See [Letting in only some tailnet users](vpn.md#letting-in-only-some-tailnet-users). |
+| `shell_dir`<br>`--shell-dir DIR`<br>`WEBDE_SHELL_DIR` | the built-in shell | Serves a shell's build output from this folder instead. Read when WebDE starts. See [SHELLS.md](../SHELLS.md). |
+| `--runtime-dir DIR`<br>`WEBDE_RUNTIME_DIR` | `$XDG_RUNTIME_DIR/webde` | The folder for sockets and other files that are only needed while WebDE runs. |
+
+### Networks
+
+WebDE follows the interfaces in `networks` as they come and go. A VPN that starts later, or
+restarts, is served within 3 seconds. Changes apply without a restart. Each address has its own
+socket, so WebDE can't be reached from a network that you haven't chosen. If the system sets
+`networks`, you can't change it in Settings.
 
 ## Config files
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--config FILE` | `WEBDE_CONFIG` | | `$XDG_CONFIG_HOME/webde/config.toml` |
-| `--defaults FILE` | `WEBDE_DEFAULTS` | | none (the system defaults file) |
-| `--set NAME=VALUE` | `WEBDE__NAME__PARTS` | any | |
+| Setting | Default | What it does |
+|---|---|---|
+| `--config FILE`<br>`WEBDE_CONFIG` | `$XDG_CONFIG_HOME/webde/config.toml` | The file with your own settings. |
+| `--defaults FILE`<br>`WEBDE_DEFAULTS` | none | The file with the system defaults. |
+| `--set NAME=VALUE`<br>`WEBDE__NAME__PARTS` |  | Sets any setting by its name. |
 
 ## Logging in
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--password-file FILE` | `WEBDE_PASSWORD_FILE` | `password_file` | none (the WebDE password, see [The password](logging-in.md#the-password); `WEBDE_PASSWORD` also works) |
-| `--password-hash HASH` | `WEBDE_PASSWORD_HASH` | `password_hash` | none (an Argon2id hash: `webde --hash-password`) |
-| | | `lock_after_days` | `14` (a paired device unused this long locks; each device can have its own) |
-| | | `kiosk_lock_minutes` | `10` (the kiosk locks after this long without input) |
-| `--device-links[=BOOL]` | `WEBDE_DEVICE_LINKS` | `device_links` | `true` (one-time links for other devices; off: they log in through a login service) |
-| | | `ticket_hours` | `12` (how long a login through a login service lasts, 1–720) |
+| Setting | Default | What it does |
+|---|---|---|
+| `password_file`<br>`--password-file FILE`<br>`WEBDE_PASSWORD_FILE` | none | A file that contains the [WebDE password](logging-in.md#the-password). `WEBDE_PASSWORD` can contain the password itself. |
+| `password_hash`<br>`--password-hash HASH`<br>`WEBDE_PASSWORD_HASH` | none | An Argon2id hash of the password, from `webde --hash-password`. |
+| `lock_after_days` | `14` | How long a paired device can go unused before it locks. You can change this for each device. |
+| `kiosk_lock_minutes` | `10` | How long the kiosk can go without input before it locks. |
+| `device_links`<br>`--device-links[=BOOL]`<br>`WEBDE_DEVICE_LINKS` | `true` | Allows one-time links for other devices. If `false`, they can only log in through a login service. |
+| `ticket_hours` | `12` | How many hours a login through a login service lasts, from 1 to 720. |
 
 ## AI assistants
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| | | `assistants.enabled` | `false` (AI assistants added in Settings may use WebDE, over MCP) |
-| | | `assistants.wait_secs` | `5` (how long an assistant waits after you clicked or typed in its session, 0–60) |
-| | | `assistants.expire_days` | `90` (an assistant's key ends after this long unused, 1–365) |
-| | | `assistants.instructions` | `""` (what every assistant is told before anything you ask) |
-| | | `assistants.apps.browser`, `.email`, `.files`, `.editor`, `.terminal`, `.music`, `.video`, `.pictures` | `""` (the app assistants use for that kind, by its id, such as `firefox`: its desktop file's name without `.desktop`; empty: they choose) |
-| | | `assistants.chat` | `""` (the command of the agent program that answers in [the chat](assistants.md#chat-with-one-in-webde), such as `gemini --acp`; empty: no chat. Needs `assistants.enabled`) |
-| | | `assistants.chat_folder` | your Documents folder, or your home folder without one (where that program starts) |
+| Setting | Default | What it does |
+|---|---|---|
+| `assistants.enabled` | `false` | Lets [AI assistants](assistants.md) that you add in Settings use WebDE, over MCP. |
+| `assistants.wait_secs` | `5` | How many seconds an assistant waits after you click or type in its session, from 0 to 60. |
+| `assistants.expire_days` | `90` | How many days an assistant can go unused before its key expires, from 1 to 365. |
+| `assistants.instructions` | `""` | What every assistant is told before you ask it anything. |
+| `assistants.apps.browser`, `.email`, `.files`, `.editor`, `.terminal`, `.music`, `.video`, `.pictures` | `""` | The app that assistants use for each purpose, by its ID, such as `firefox`. The ID is the name of its desktop file without `.desktop`. If empty, assistants choose. |
+| `assistants.chat` | `""` | The command of the agent program that answers in [the chat](assistants.md#chat-with-one-in-webde), such as `gemini --acp`. If empty, there's no chat. Requires `assistants.enabled`. |
+| `assistants.chat_folder` | your Documents folder, or your home folder if there's none | The folder that the agent program starts in. |
 
 ## Sessions and apps
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `APP...` (positional) | | `apps = [...]` | none; apps started in each new session |
-| | | `session.restore` | `ask` (a session that crashed, or was stopped by a shutdown, can be started again with its apps and windows: `ask` offers it, `always` does it by itself, `never` saves nothing; see [Windows come back](sessions.md#windows-come-back-after-a-crash-or-a-shutdown)) |
-| `--single-instance-apps NAMES` | `WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, `none` for none) | `session.single_instance_apps` | browsers, Electron apps and Steam (`webde --print-config` lists them): apps the page offers to close on the server's desktop first, as their windows would open there (NixOS: `services.webde.singleInstanceApps`) |
-| `--drop-dir DIR` | `WEBDE_DROP_DIR` | `session.drop_dir` | `~/Downloads/WebDE` |
-| | | `session.screenshot_dir` | `Screenshots` in your Pictures folder (as `~/.config/user-dirs.dirs` has it, else `~/Pictures`); made with the first one saved |
-| `--dbus[=BOOL]` | `WEBDE_DBUS` | `session.dbus` | `true` (a private D-Bus bus per session) |
-| | | `session.dbus_forward` | the keyring: `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5`, `org.kde.kwalletd6` |
-| `--xwayland[=BOOL]` | `WEBDE_XWAYLAND` | `session.xwayland` | `true` |
-| | | `session.sharp_x11` | `true` (X11 apps draw at the screen's scale; off: at 1×, enlarged, in new sessions. See [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale)) |
-| `--audio[=BOOL]` | `WEBDE_AUDIO` | `session.audio` | `true` |
-| `--camera[=BOOL]` | `WEBDE_CAMERA` | `session.camera` | `true` ([a camera for apps](meetings.md#the-camera) that shows a browser's; needs PipeWire) |
-| `--gpu[=BOOL]` | `WEBDE_GPU` (`WEBDE_NO_GPU=1` = false) | `session.gpu` | `true` |
-| `--render-node PATH` | `WEBDE_RENDER_NODE` | `session.render_node` | first `/dev/dri/renderD*` |
-| `--check-damage` | `WEBDE_CHECK_DAMAGE` | `session.check_damage` | off |
+| Setting | Default | What it does |
+|---|---|---|
+| `apps = [...]`<br>`APP...` (without an option name) | none | Apps to start in each new session. |
+| `session.restore` | `ask` | Whether to restore the apps and windows of a session that crashed or was shut down: `ask` offers it, `always` does it automatically, and `never` saves nothing. See [Windows come back](sessions.md#windows-come-back-after-a-crash-or-a-shutdown). |
+| `session.single_instance_apps`<br>`--single-instance-apps NAMES`<br>`WEBDE_SINGLE_INSTANCE_APPS` (comma-separated, or `none`) | browsers, Electron apps and Steam | Apps that open their windows on the server's desktop if they're already running there. WebDE offers to close them there first. `webde --print-config` shows the full list. On NixOS, use `services.webde.singleInstanceApps`. |
+| `session.drop_dir`<br>`--drop-dir DIR`<br>`WEBDE_DROP_DIR` | `~/Downloads/WebDE` | The folder for files that you drop or paste into apps from your device. |
+| `session.screenshot_dir` | `Screenshots` in your Pictures folder | The folder for screenshots, created when you save the first one. The Pictures folder is taken from `~/.config/user-dirs.dirs`, or is `~/Pictures`. |
+| `session.dbus`<br>`--dbus[=BOOL]`<br>`WEBDE_DBUS` | `true` | Gives each session its own D-Bus bus. |
+| `session.dbus_forward` | the keyring | Services that sessions use from your user's own D-Bus bus, because they must only run once. The default is `org.freedesktop.secrets`, `org.freedesktop.impl.portal.Secret`, `org.kde.kwalletd5` and `org.kde.kwalletd6`. |
+| `session.xwayland`<br>`--xwayland[=BOOL]`<br>`WEBDE_XWAYLAND` | `true` | Supports X11 apps, using Xwayland. |
+| `session.sharp_x11` | `true` | X11 apps draw at the screen's scale. If `false`, they draw at 1× and are enlarged. Applies to new sessions. See [X11 apps and the screen's scale](../reference/x11.md#the-screens-scale). |
+| `session.audio`<br>`--audio[=BOOL]`<br>`WEBDE_AUDIO` | `true` | Gives each session its own speakers and microphone. |
+| `session.camera`<br>`--camera[=BOOL]`<br>`WEBDE_CAMERA` | `true` | Gives apps [a camera](meetings.md#the-camera) that shows the one of a browser. Requires PipeWire. |
+| `session.gpu`<br>`--gpu[=BOOL]`<br>`WEBDE_GPU` (`WEBDE_NO_GPU=1` means `false`) | `true` | Lets sessions use the GPU. |
+| `session.render_node`<br>`--render-node PATH`<br>`WEBDE_RENDER_NODE` | the first `/dev/dri/renderD*` | The GPU to use. |
+| `session.check_damage`<br>`--check-damage`<br>`WEBDE_CHECK_DAMAGE` | `false` | Checks each partial update of a window against a full copy. For troubleshooting. |
 
 ## Keyboard
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--xkb-layout`, `--xkb-variant`, `--xkb-options` | `WEBDE_XKB_LAYOUT`, `_VARIANT`, `_OPTIONS` | `keyboard.*` | libxkbcommon's (`XKB_DEFAULT_*`) |
+| Setting | Default | What it does |
+|---|---|---|
+| `keyboard.layout`, `keyboard.variant`, `keyboard.options`<br>`--xkb-layout`, `--xkb-variant`, `--xkb-options`<br>`WEBDE_XKB_LAYOUT`, `WEBDE_XKB_VARIANT`, `WEBDE_XKB_OPTIONS` | from libxkbcommon (`XKB_DEFAULT_*`) | The keyboard layout for apps. |
 
 ## Streaming
 
-What they do in detail: [Streaming](../reference/streaming.md).
+For details, see [Streaming](../reference/streaming.md).
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--quality auto\|best\|high\|balanced\|low` | `WEBDE_QUALITY` | `stream.quality` | `auto` ([the levels](../reference/streaming.md#quality); the old `lossless` reads as `best`) |
-| `--games-quality same\|auto\|best\|high\|balanced\|low` | `WEBDE_GAMES_QUALITY` | `stream.games_quality` | `same` (the quality of games, videos and full-screen windows) |
-| `--video auto\|vaapi\|x264\|off` | `WEBDE_VIDEO` | `stream.video` | `auto` |
-| `--codec auto\|h264\|hevc` | `WEBDE_CODEC` | `stream.codec` | `auto` (HEVC for games, videos and full-screen windows, H.264 for the rest; `hevc`: HEVC for every window. HEVC only where the GPU encodes it and the browser decodes it, else H.264; see [HEVC or H.264](../reference/streaming.md#hevc-or-h264)) |
-| `--max-fps N` | `WEBDE_MAX_FPS` | `stream.max_fps` | `60` |
-| `--max-kbps N` (0 = none) | `WEBDE_MAX_KBPS` | `stream.max_kbps` | `0` |
-| | | `stream.prefer` | `balanced` (Motion in Settings: what matters more while things move, `smoothness` or `sharpness`; see [Motion](../reference/streaming.md#motion)) |
-| `--resize auto\|live\|pause\|release` | `WEBDE_RESIZE` | `stream.resize` | `auto` (when a window being resized is told its new size; see [Window resizing](../reference/streaming.md#window-resizing)) |
-| `--sound high\|standard\|low\|uncompressed` | `WEBDE_SOUND` | `stream.sound` | `high` (how the session's sound is sent: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM; the microphone follows, at 64, 40 or 24; see [Sound](../reference/sound.md#sent-to-the-browser)) |
-| | | `stream.resolution` | `1.0` (the share of the screen's pixels windows are sent at, 0.25–1; the old words `device` and `standard` still read as 1 and 0.5) |
-| | | `stream.sharp_upscaling` | `true` (full-screen games and videos with fewer pixels than the screen are enlarged with FSR 1; see [Sharp upscaling](../reference/streaming.md#sharp-upscaling)) |
+| Setting | Default | What it does |
+|---|---|---|
+| `stream.quality`<br>`--quality auto\|best\|high\|balanced\|low`<br>`WEBDE_QUALITY` | `auto` | The picture [quality](../reference/streaming.md#quality). The older value `lossless` means `best`. |
+| `stream.games_quality`<br>`--games-quality same\|auto\|best\|high\|balanced\|low`<br>`WEBDE_GAMES_QUALITY` | `same` | The quality of games, videos and full-screen windows. |
+| `stream.video`<br>`--video auto\|vaapi\|x264\|off`<br>`WEBDE_VIDEO` | `auto` | The video encoder: hardware (`vaapi`), software (`x264`) or none. |
+| `stream.codec`<br>`--codec auto\|h264\|hevc`<br>`WEBDE_CODEC` | `auto` | The video codec. `auto` uses HEVC for games, videos and full-screen windows, and H.264 for the rest. `hevc` uses HEVC for every window. If the GPU can't encode HEVC or the browser can't decode it, H.264 is used. See [HEVC or H.264](../reference/streaming.md#hevc-or-h264). |
+| `stream.max_fps`<br>`--max-fps N`<br>`WEBDE_MAX_FPS` | `60` | The maximum frame rate. |
+| `stream.max_kbps`<br>`--max-kbps N`<br>`WEBDE_MAX_KBPS` | `0` | The bandwidth limit in kbit/s. Set to 0 for no limit. |
+| `stream.prefer` | `balanced` | What matters more while things move: `smoothness`, `sharpness` or `balanced`. Settings calls this [Motion](../reference/streaming.md#motion). |
+| `stream.resize`<br>`--resize auto\|live\|pause\|release`<br>`WEBDE_RESIZE` | `auto` | When an app is told its window's new size while you resize it. See [Window resizing](../reference/streaming.md#window-resizing). |
+| `stream.sound`<br>`--sound high\|standard\|low\|uncompressed`<br>`WEBDE_SOUND` | `high` | The sound quality: Opus at 160, 96 or 48 kbit/s, or uncompressed PCM. The microphone uses 64, 40 or 24 kbit/s accordingly. See [Sound](../reference/sound.md#sent-to-the-browser). |
+| `stream.resolution` | `1.0` | The resolution that windows are sent at, as a share of the screen's, from 0.25 to 1. The older values `device` and `standard` mean 1 and 0.5. |
+| `stream.sharp_upscaling` | `true` | Uses FSR 1 to enlarge full-screen games and videos that have a lower resolution than the screen. See [Sharp upscaling](../reference/streaming.md#sharp-upscaling). |
 
 ## Defaults for each browser
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| | | `browser.command_key` | `auto` (what a Mac's Command key sends: `ctrl`, `super`, or `auto`: Ctrl on a Mac) |
-| | | `browser.sound` | `true` (play the session's sound) |
-| | | `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` (the browser's processing of the microphone) |
+| Setting | Default | What it does |
+|---|---|---|
+| `browser.command_key` | `auto` | What the Command key on a Mac sends: `ctrl` or `super`. `auto` means Ctrl on a Mac. |
+| `browser.sound` | `true` | Plays the session's sound. |
+| `browser.echo_cancellation`, `browser.noise_suppression`, `browser.auto_gain` | `true` | How the browser processes the microphone. |
 
 ## The kiosk
 
-For [WebDE on the server's own screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They
-apply at once.
+These settings are for [WebDE on the server's own
+screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They apply immediately.
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| | | `kiosk.mouse.accel_profile`, `kiosk.touchpad.accel_profile` | `adaptive` (faster movements go further), or `flat` |
-| | | `kiosk.mouse.speed`, `kiosk.touchpad.speed` | `0` (from -1 to 1) |
-| | | `kiosk.mouse.natural_scroll`, `kiosk.touchpad.natural_scroll` | `false` for the mouse, `true` for the touchpad (what's on screen follows the fingers) |
-| | | `kiosk.mouse.left_handed`, `kiosk.touchpad.left_handed` | `false` (swaps the left and right buttons) |
-| | | `kiosk.mouse.scroll_factor`, `kiosk.touchpad.scroll_factor` | `1.0` (how far it scrolls) |
-| | | `kiosk.touchpad.tap` | `true` (a tap clicks) |
-| | | `kiosk.touchpad.disable_while_typing` | `true` |
-| | | `kiosk.keyboard.layout`, `.variant`, `.options` | `""` (for typing into WebDE itself; apps go by `keyboard.*`) |
-| | | `kiosk.keyboard.repeat_delay`, `kiosk.keyboard.repeat_rate` | `400` ms, `30` a second |
-| | | `[[kiosk.outputs]]` | none; one for each screen that shouldn't use the mode it prefers: `name` (`HDMI-A-1`), `mode` (`1920x1080@60Hz`), `scale`, `adaptive_sync`, `enabled` |
-| | | `[[kiosk.shortcuts]]` | Ctrl+Alt+BackSpace logs out; each has `keys` (as sway writes them), `action` (`logout`, `screen_off` or `command`) and `command` |
-| | `WEBDE_KIOSK_BROWSER` | | the first Chromium-based browser found (the program that shows it) |
-| | `WEBDE_HEADLESS` | | `1`: the login screen's session runs WebDE without showing it |
+| Setting | Default | What it does |
+|---|---|---|
+| `kiosk.mouse.accel_profile`, `kiosk.touchpad.accel_profile` | `adaptive` | With `adaptive`, the pointer moves further when you move the device faster. `flat` turns this off. |
+| `kiosk.mouse.speed`, `kiosk.touchpad.speed` | `0` | The pointer speed, from -1 to 1. |
+| `kiosk.mouse.natural_scroll`, `kiosk.touchpad.natural_scroll` | `false` for the mouse, `true` for the touchpad | Content moves in the same direction as your fingers. |
+| `kiosk.mouse.left_handed`, `kiosk.touchpad.left_handed` | `false` | Swaps the left and right buttons. |
+| `kiosk.mouse.scroll_factor`, `kiosk.touchpad.scroll_factor` | `1.0` | The scroll speed. |
+| `kiosk.touchpad.tap` | `true` | Tapping the touchpad clicks. |
+| `kiosk.touchpad.disable_while_typing` | `true` | Ignores the touchpad while you type. |
+| `kiosk.keyboard.layout`, `.variant`, `.options` | `""` | The keyboard layout for typing in WebDE itself. Apps use `keyboard.*`. |
+| `kiosk.keyboard.repeat_delay`, `kiosk.keyboard.repeat_rate` | `400`, `30` | How many milliseconds a key is held before it repeats, and how many times a second it then repeats. |
+| `[[kiosk.outputs]]` | none | One entry for each screen that shouldn't use its preferred mode: `name` (`HDMI-A-1`), `mode` (`1920x1080@60Hz`), `scale`, `adaptive_sync` and `enabled`. |
+| `[[kiosk.shortcuts]]` | Ctrl+Alt+BackSpace logs out | One entry for each shortcut: `keys` (in sway's format), `action` (`logout`, `screen_off` or `command`) and `command`. |
+| `WEBDE_KIOSK_BROWSER` | the first Chromium-based browser found | The browser that shows the kiosk. |
+| `WEBDE_HEADLESS` |  | Set to `1` to run the login screen's session without showing WebDE. |
 
 ## Logs
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--log-level error\|warn\|info\|debug\|trace` | `WEBDE_LOG` (`RUST_LOG` overrides it with a full filter) | `log_level` | `info` |
-| | `WEBDE_LOG_DIR` | | `$XDG_STATE_HOME/webde/logs` |
+| Setting | Default | What it does |
+|---|---|---|
+| `log_level`<br>`--log-level error\|warn\|info\|debug\|trace`<br>`WEBDE_LOG` | `info` | How detailed the [logs](logs.md) are. `RUST_LOG` replaces this with a full filter. |
+| `WEBDE_LOG_DIR` | `$XDG_STATE_HOME/webde/logs` | The folder for the logs. |
 
 ## Commands
 
-These do one thing and exit.
+Each of these does one thing and then exits.
 
-| Launch option | Environment | Setting | Default, and what it does |
-|---|---|---|---|
-| `--login-link [--device NAME]` | | | prints a one-time login link (see [Logging in](logging-in.md)); with `--device`, a pairing code too |
-| `--pair` | | | prints a code to pair a login service with (see [Login services](logging-in.md#login-services)) |
-| `--set-password` | | | sets the WebDE password (asks for it) |
-| `--hash-password` | | | prints a hash for `password_hash` (asks for the password) |
-| `--print-config` | | | prints the settings in effect, as config.toml |
-| `--man` | | | prints the manual page; the packages install it. From a build of your own: `webde --man \| man -l -` |
-| `--licences` | | | prints the libraries built into WebDE, and their licences |
-| `--report` | | | prints a bug report (see [Bug reports](logs.md#bug-reports)) |
+| Command | What it does |
+|---|---|
+| `webde --login-link` | Prints a one-time login link for a browser on the server. With `--device NAME`, prints a link and a pairing code for another device. See [Logging in](logging-in.md). |
+| `webde --pair` | Prints a code for pairing a login service. See [Login services](logging-in.md#login-services). |
+| `webde --set-password` | Asks for a new WebDE password and sets it. |
+| `webde --hash-password` | Asks for a password and prints its hash, for `password_hash`. |
+| `webde --print-config` | Prints the settings in effect, in the format of `config.toml`. |
+| `webde --man` | Prints the manual page, which the packages install. To read it from your own build, run `webde --man \| man -l -`. |
+| `webde --licences` | Prints the libraries included in WebDE, and their licences. |
+| `webde --report` | Prints a [bug report](logs.md#bug-reports). |

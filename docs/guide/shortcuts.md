@@ -1,95 +1,128 @@
 # Keyboard, mouse and shortcuts
 
-WebDE's keyboard shortcuts and how to make your own, Mac keyboards, and what to check when keys or
-the mouse misbehave.
+This page covers WebDE's keyboard shortcuts, creating your own, Mac keyboards, and what to check if
+keys or the mouse don't work as expected.
 
 ## Default shortcuts
 
 | Keys | What they do |
 |---|---|
-| Super on its own, Alt+F1 | [Apps](desktop.md#app-menu) |
-| Alt+Tab, Alt+` | [switch windows](windows.md#window-switcher) (with Shift, backwards) |
-| Super+Left, Super+Right | snap the window to a half |
-| Super+Up | maximize or restore the window |
-| Super+W | [all windows](windows.md#all-windows) |
-| Super+G | [Game settings](windows.md#game-settings), over a full-screen window |
-| Ctrl+Super+Left, Ctrl+Super+Right | the [desktop](windows.md#desktops) on either side |
-| Print Screen | take a [screenshot](screenshots.md) |
-| Alt+Print Screen | take a screenshot of the window in front |
+| Super on its own, Alt+F1 | Open the [app menu](desktop.md#app-menu) |
+| Alt+Tab, Alt+` | [Switch windows](windows.md#window-switcher). Add Shift to go backwards |
+| Super+Left, Super+Right | Snap the window to the left or right half |
+| Super+Up | Maximize or restore the window |
+| Super+W | Show [all windows](windows.md#all-windows) |
+| Super+G | Open [Game settings](windows.md#game-settings) over a full-screen window |
+| Ctrl+Super+Left, Ctrl+Super+Right | Go to the [desktop](windows.md#desktops) on the left or right |
+| Print Screen | Take a [screenshot](screenshots.md) |
+| Alt+Print Screen | Take a screenshot of the current window |
 
-Moving the window to the desktop on either side has no keys by default, nor have the other shell
-actions (close, minimize, full screen, log out…).
+Other actions have no keys by default. These include closing or minimizing the window, making it
+full screen, moving it to the desktop on the left or right, and logging out.
 
-**Keys browsers and systems usually keep** (Alt+Tab, Super, Ctrl+W…) are marked in Settings: they
-reach WebDE only in full screen in Chromium (keyboard lock) or on the machine's own screen.
+Browsers and operating systems reserve some keys, such as Alt+Tab, Super and Ctrl+W. Settings marks
+these. They only reach WebDE in full screen in Chromium-based browsers, which can lock the keyboard,
+or in the kiosk.
 
 ## Changing them
 
-Settings → Keyboard shortcuts has one list of every shortcut, each with its keys, what it does and
-its kind, grouped by app (WebDE's own first, then each app's: its own and keys sent to it). Chips
-show one kind, **Add a shortcut** lists them all, and clicking one opens it to change or delete. All
-are kept per browser, except apps' own and the
-[kiosk's](install.md#the-kiosk-webde-on-the-servers-own-screen).
+Settings → Keyboard shortcuts lists all shortcuts with their keys, what they do and their kind.
+They're grouped by app: WebDE's own come first, followed by the shortcuts of each app and the keys
+sent to it.
 
-A key is recorded by pressing it (a modifier on its own counts once it's let go; Escape cancels,
-Backspace clears). Keys are the physical keys, so they stay put on any layout. Any key not listed
-goes to the app, so removing a shortcut gives its keys back to apps. **Reset to
-the default shortcuts** undoes this browser's changes.
+- To see one kind only, use the buttons above the list.
+- To add a shortcut, click **Add a shortcut** and choose a kind.
+- To change or delete a shortcut, click it.
+- To set the keys, press them. A modifier on its own, such as Super, is recorded when you release
+  it. Press Escape to cancel, or Backspace to clear the keys.
+- To undo your changes in this browser, click **Reset to the default shortcuts**.
+
+Shortcuts are saved in each browser. The exceptions are shortcuts from apps, which the server keeps
+for all browsers, and those of the [kiosk](install.md#the-kiosk-webde-on-the-servers-own-screen),
+which are in `config.toml`.
+
+Shortcuts use the physical keys, so they stay in the same place with any keyboard layout. Keys that
+aren't in the list go to the app. If you delete a shortcut, apps receive its keys again.
 
 ## Kinds of shortcut
 
-- **WebDE action**: something WebDE does: switch windows, open Apps, close, maximize or restore,
-  minimize the window in front or make it full screen, log out.
-- **Send keys to an app**: presses keys (Ctrl+Shift+M) in a running app, wherever you are, for apps
-  that can't ask for shortcuts. The app's front window gets the keyboard for a moment and gives it
-  straight back; nothing moves on screen. The keys are pressed then let go at once, so holding them
-  down doesn't work (push to talk needs the app's own), and some games pause for a moment when they
-  lose the keyboard. When the app isn't running, a message says so.
-- **Command**: runs a command in the session in front, as a launcher entry does.
-- **Sequence**: several steps in turn from one shortcut: WebDE actions (not the switcher), keys sent
-  to an app, commands, multibinds, and waits (up to 10 s each). It can show a notification when it
-  runs.
-- **Multibind**: its keys run every shortcut on them at once, not only the first: WebDE's own and
-  apps' own (across apps; held down, they stay held). Without one, only the first shortcut on some
-  keys works. It can show a notification each time; a sequence's step runs it (apps' own get a press
-  and an immediate release), and a sequence it runs again doesn't loop.
-- **From an app**: see [Global shortcuts](../reference/dbus.md#global-shortcuts); apps ask for these
-  themselves.
+| Kind | What it does |
+|---|---|
+| **WebDE action** | Controls WebDE, for example switches windows, opens the app menu, closes, minimizes or maximizes the current window, or logs out. |
+| **Send keys to an app** | Presses keys, such as Ctrl+Shift+M, in a running app, even when it isn't in front. |
+| **Command** | Runs a command in the current session. |
+| **Sequence** | Runs several steps one after another. |
+| **Multibind** | Runs every shortcut that uses the same keys, instead of only the first. |
+| **From an app** | A shortcut that an app asked for itself. See [Global shortcuts](../reference/dbus.md#global-shortcuts). |
+
+### Send keys to an app
+
+This is for apps that can't ask for shortcuts themselves. The app's front window receives the
+keyboard for a moment, and then returns it. Nothing moves on the screen. If the app isn't running, a
+message tells you.
+
+The keys are pressed and released immediately, so you can't hold them. For push to talk, use a
+shortcut from the app itself. Some games pause for a moment when they lose the keyboard.
+
+### Sequence
+
+The steps can be WebDE actions (except switching windows), keys sent to an app, commands,
+multibinds, and pauses of up to 10 seconds. A sequence can also show a notification when it runs.
+
+### Multibind
+
+A multibind runs WebDE's shortcuts and those of all apps that use its keys. Apps' own shortcuts stay
+held for as long as you hold the keys. A multibind can also show a notification each time.
+
+If a sequence runs a multibind, apps' own shortcuts are pressed and released immediately. If the
+multibind includes the same sequence, the sequence isn't started again.
 
 ## New defaults, export and import
 
-A changed list still gets the defaults a newer WebDE adds, unless it already uses their keys or has
-the action on other keys; defaults deleted here stay deleted. **Export** saves this browser's list
-as `webde-shortcuts.json`, and **Import…** reads one, to replace this browser's or add to it (keys
-already in use here keep what they do). Apps' own shortcuts aren't in the file (the server keeps
-them for every browser), nor the kiosk's (`config.toml`). The file is JSON: `webde` ("shortcuts"),
-`version` (1), `shortcuts` (the bindings) and `offered` (the defaults the list has been offered, so
-that one from an older WebDE gets the newer ones). It can hold commands to run, and the import says
-how many.
+When a new version of WebDE adds default shortcuts, they're added to your list too, unless you
+already use their keys or have assigned the action to other keys. Defaults that you deleted stay
+deleted.
+
+To copy your shortcuts to another browser, click **Export**, which saves `webde-shortcuts.json`, and
+then **Import…** in the other browser. You can replace the shortcuts there or add to them. If you
+add them, keys that are already in use there keep their function. Shortcuts from apps and those of
+the kiosk aren't included.
+
+A file can contain commands to run. WebDE tells you how many when you import it, so only import
+files that you trust.
+
+The file is JSON with these fields:
+
+| Field | What it contains |
+|---|---|
+| `webde` | `"shortcuts"` |
+| `version` | `1` |
+| `shortcuts` | The shortcuts. |
+| `offered` | The defaults that have already been added to this list. If the file is from an older version of WebDE, this is how the newer defaults are recognized. |
 
 ## Mac keyboards
 
-On a Mac (Settings → Displays & input, per browser), Command acts as Ctrl: copy, paste, save…; in
-terminals Ctrl+Shift.
+On a Mac, the Command key works as Ctrl, so that Command+C copies, for example. In terminals, it
+works as Ctrl+Shift. To use it as Super instead, change **Command (⌘) key** under Settings →
+Displays & input. Each browser has its own setting.
 
-| Mac keys | Apps get |
+| Mac keys | What apps receive |
 |---|---|
-| Cmd+←/→ | the start/end of the line |
-| Cmd+↑/↓ | the start/end of the document |
-| Option+←/→, Option+⌫ | by word |
-| Cmd+⌫ | delete to the line's start |
+| Cmd+←, Cmd+→ | Go to the start or end of the line |
+| Cmd+↑, Cmd+↓ | Go to the start or end of the document |
+| Option+←, Option+→, Option+⌫ | Move or delete by word |
+| Cmd+⌫ | Delete to the start of the line |
 | Control, Option | Ctrl, Alt |
-
-Or make Command Super.
 
 ## When keys or the mouse misbehave
 
-Under Tests in Displays & input:
+Under Tests in Settings → Displays & input:
 
-- The **Key test** shows what the browser reports, for keyboards and input methods that misbehave.
-- The **Mouse capture test** shows whether the browser grants pointer lock (games) and what movement
-  it reports.
+- **Key test** shows what the browser reports for each key. Use it if a keyboard or an input method
+  doesn't work as expected.
+- **Mouse capture test** shows whether the browser lets games capture the mouse (pointer lock), and
+  what movement it reports.
 
-When a game locks the pointer and the browser won't capture the mouse, the game still gets the
-movement (only its pointer stays put), so a camera doesn't jump when the game re-centres the
-pointer; clicking the window captures it.
+If a game captures the mouse but the browser doesn't allow it, the game still receives the movement,
+although its pointer stays in place. This keeps the camera from jumping when the game centres the
+pointer again. Click the window to capture the mouse.
