@@ -1,5 +1,6 @@
 # WebDE in a container, with Docker Compose. In a folder with this file:
 #   echo "RENDER_GID=$(stat -c %g /dev/dri/renderD128)" > .env
+#   echo "WEBDE_PASSWORD='a password of your own'" >> .env
 #   docker compose up -d
 # Then let a browser in, as docs/guide/docker.md says. It also explains the options here.
 services:
@@ -9,6 +10,8 @@ services:
     environment:
       # Apps to install when it starts: Debian packages, separated by spaces.
       WEBDE_APPS: "firefox-esr thunar"
+      # WebDE's password, also for `sudo` in the desktop. It's set at each start. Put it in .env.
+      WEBDE_PASSWORD: "${WEBDE_PASSWORD:-}"
       # WebDE's own options go here too (docs/guide/options.md):
       # WEBDE_MAX_FPS: 30
     restart: unless-stopped

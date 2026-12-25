@@ -34,29 +34,30 @@ own, and run these commands there:
 
 ```sh
 echo "RENDER_GID=$(stat -c %g /dev/dri/renderD128)" > .env   # the group that may use the GPU
+echo "WEBDE_PASSWORD='a password of your own'" >> .env        # at least 8 characters
 docker compose up -d
 ```
 
-On a machine without a GPU, remove `devices` and `group_add` from the file instead of creating
-`.env`. WebDE also starts again when the machine does, unless you stopped it.
+On a machine without a GPU, remove `devices` and `group_add` from the file, and leave out the first
+command. WebDE also starts again when the machine does, unless you stopped it.
 
 In the rest of this page, use `docker compose exec webde` in place of `docker exec webde` and
 `docker exec -it webde`.
 
 ## Let a browser in
 
-WebDE treats every browser as another device, even one on the same machine. You therefore need to
-set a password first, and then create a pairing code for each browser:
+WebDE treats every browser as another device, even one on the same machine. It needs a password
+first: `WEBDE_PASSWORD`, as above, or with `docker run`, one you set with
+`docker exec -it webde webde --set-password`. Then create a pairing code for each browser:
 
 ```sh
-docker exec -it webde webde --set-password
 docker exec webde webde --login-link --device "My laptop"
 ```
 
 1. Open `https://localhost:8080`, or the machine's address, and accept the certificate.
 2. Enter the **pairing code** under **Have a pairing code?**.
 
-The second command also prints links. They contain the container's own address, which usually can't
+The command also prints links. They contain the container's own address, which usually can't
 be reached from outside.
 
 ## Add apps
@@ -87,6 +88,8 @@ It stays when the container restarts, but not when you replace the container, fo
 WebDE. Apps in `WEBDE_APPS` are installed again then, which needs an internet connection. The apps'
 own files and settings are in the volume and stay either way.
 
+If you've [set a password](#use-sudo), you can also use `sudo apt-get` in the desktop's terminal.
+
 With many apps, or without an internet connection, build an image that already contains them:
 
 ```dockerfile
@@ -95,6 +98,25 @@ RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/a
 ```
 
 Run `docker build -t my-webde .` and use `my-webde` as the image.
+
+## Use sudo
+
+`sudo` works in the desktop's terminal once `WEBDE_PASSWORD` is set, and takes the same password. The
+container sets both passwords from it at each start, so change it there and not in Settings or with
+`passwd`. With Docker Compose, that's the file `.env`; then run `docker compose up -d`. A new password
+locks your devices until you enter it on each of them.
+
+Everyone who can use the desktop and knows the password can become root in the container. That doesn't
+make them root on the machine around it, but they can change everything in the container and use the
+devices you gave it. What you change with `sudo` outside `/home/webde` is lost when you replace the
+container.
+
+Without `WEBDE_PASSWORD`, `sudo` doesn't work until you give the user `webde` a password of its own.
+It lasts until you replace the container:
+
+```sh
+docker exec -it webde passwd webde
+```
 
 ## Update it
 
@@ -111,8 +133,9 @@ With Docker Compose, run `docker compose pull && docker compose up -d`, which en
 
 - **Sessions:** stopping the container ends its sessions. Outside a container, sessions keep running
   when WebDE restarts.
-- **Password prompts (polkit):** these don't work, and apps in the container can't become root.
-  The container itself starts as root to install apps, and runs WebDE as the user `webde`.
+- **Password prompts (polkit):** these don't work. Use [`sudo`](#use-sudo) in a terminal instead.
+- **Root:** the container starts as root to install apps. WebDE and the apps run as the user `webde`,
+  who can only become root with `sudo`, once there's a [password](#use-sudo) for it.
 - **Game controllers:** add `--device /dev/uinput` and its group (`--group-add`), as for the GPU.
 - **NVIDIA:** not tested.
 - **Apps with their own sandbox** (Flatpak, Chromium): these may not start, because Docker blocks

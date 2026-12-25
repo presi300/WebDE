@@ -1,7 +1,7 @@
 #!/bin/sh
-# What the container runs. As root: installs the apps asked for in WEBDE_APPS, and becomes the user
-# webde. Then a sound server of its own (apps' sound goes to the browser) and WebDE, with the options
-# given to `docker run`.
+# What the container runs. As root: makes the password in WEBDE_PASSWORD that of WebDE and of the user
+# webde (for sudo), installs the apps asked for in WEBDE_APPS, and becomes webde. Then a sound server
+# of its own (apps' sound goes to the browser) and WebDE, with the options given to `docker run`.
 set -eu
 
 # Apps are installed beside WebDE, which doesn't wait for them: they show up in the app menu when
@@ -33,6 +33,15 @@ install_apps() {
 }
 
 if [ "$(id -u)" = 0 ]; then
+    # At each start, whatever they were. WebDE gets only a hash of it: every app can read WebDE's
+    # environment, and would have the password for sudo.
+    rm -f /run/webde-password-hash
+    if [ -n "${WEBDE_PASSWORD:-}" ]; then
+        hash=$(printf '%s\n' "$WEBDE_PASSWORD" | webde-user webde-password) || { echo "WEBDE_PASSWORD can't be used: see above" >&2; exit 1; }
+        printf 'webde:%s\n' "$WEBDE_PASSWORD" | chpasswd
+        echo "$hash" > /run/webde-password-hash
+    fi
+    unset WEBDE_PASSWORD
     # (From a shell that ends: what's run next has no child it doesn't know.)
     [ -z "${WEBDE_APPS:-}" ] || (install_apps &)
     unset WEBDE_APPS
