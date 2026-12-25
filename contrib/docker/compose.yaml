@@ -10,6 +10,8 @@ services:
     environment:
       # Apps to install when it starts: Debian packages, separated by spaces.
       WEBDE_APPS: "firefox-esr thunar"
+      # Flatpaks to install, by their names on Flathub. They need `security_opt` below.
+      # WEBDE_FLATPAKS: "org.gnome.Calculator"
       # WebDE's password, also for `sudo` in the desktop. It's set at each start. Put it in .env.
       WEBDE_PASSWORD: "${WEBDE_PASSWORD:-}"
       # WebDE's own options go here too (docs/guide/options.md):
@@ -23,6 +25,12 @@ services:
       - /dev/dri
     group_add:
       - "${RENDER_GID:?put it in .env, as the top of compose.yaml says}"
+    # For Flatpaks. This takes away part of what separates the container from this machine, and `sudo`
+    # stays off with it: read "Flatpaks" in the guide first.
+    # security_opt:
+    #   - seccomp=unconfined
+    #   - systempaths=unconfined
+    #   - apparmor=unconfined
     # Browsers crash with Docker's default of 64 MB.
     shm_size: 1g
     # Keeps scrolling smooth from afar. Only affects the container.

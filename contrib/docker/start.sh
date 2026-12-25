@@ -1,36 +1,8 @@
 #!/bin/sh
 # What the container runs. As root: makes the password in WEBDE_PASSWORD that of WebDE and of the user
-# webde (for sudo), installs the apps asked for in WEBDE_APPS, and becomes webde. Then a sound server
-# of its own (apps' sound goes to the browser) and WebDE, with the options given to `docker run`.
+# webde (for sudo), has the apps installed (apps.sh), and becomes webde. Then a sound server of its own
+# (apps' sound goes to the browser) and WebDE, with the options given to `docker run`.
 set -eu
-
-# Apps are installed beside WebDE, which doesn't wait for them: they show up in the app menu when
-# they're there. Those that are installed already (the container was only restarted) take no time.
-install_apps() {
-    missing=
-    for app in $WEBDE_APPS; do
-        # (Only names of packages: nothing apt would take for an option.)
-        case $app in
-            -* | *[!A-Za-z0-9.+:_-]*) echo "WEBDE_APPS: “$app” isn't the name of a package" >&2 ;;
-            *) [ "$(dpkg-query -W -f '${db:Status-Status}' "$app" 2>/dev/null)" = installed ] || missing="$missing $app" ;;
-        esac
-    done
-    [ -n "$missing" ] || return 0
-    echo "Installing apps:$missing"
-    export DEBIAN_FRONTEND=noninteractive
-    # One at a time: a name that's wrong doesn't keep the others from being installed.
-    # (Stopped while installing, it has to finish that first.)
-    dpkg --configure -a || true
-    apt-get update -q || true
-    for app in $missing; do
-        if apt-get install -y -q "$app"; then
-            echo "Installed $app"
-        else
-            echo "Couldn't install $app: see above" >&2
-        fi
-    done
-    rm -rf /var/lib/apt/lists/*
-}
 
 if [ "$(id -u)" = 0 ]; then
     # At each start, whatever they were. WebDE gets only a hash of it: every app can read WebDE's
@@ -38,16 +10,28 @@ if [ "$(id -u)" = 0 ]; then
     rm -f /run/webde-password-hash
     if [ -n "${WEBDE_PASSWORD:-}" ]; then
         hash=$(printf '%s\n' "$WEBDE_PASSWORD" | webde-user webde-password) || { echo "WEBDE_PASSWORD can't be used: see above" >&2; exit 1; }
-        printf 'webde:%s\n' "$WEBDE_PASSWORD" | chpasswd
+        # Not for sudo where the container's root can change the kernel's settings (Docker's
+        # systempaths=unconfined, for Flatpaks): that's root on the machine around it.
+        if [ -w /proc/sys/kernel/core_pattern ]; then
+            echo "sudo stays off: with this container's security options, it would give control of the machine around it" >&2
+        else
+            printf 'webde:%s\n' "$WEBDE_PASSWORD" | chpasswd
+        fi
         echo "$hash" > /run/webde-password-hash
     fi
     unset WEBDE_PASSWORD
-    # (From a shell that ends: what's run next has no child it doesn't know.)
-    [ -z "${WEBDE_APPS:-}" ] || (install_apps &)
-    unset WEBDE_APPS
+    # Flatpak only installs apps when there's a system bus.
+    if webde-apps sandbox; then
+        mkdir -p /run/dbus
+        dbus-daemon --system --fork --nopidfile || echo "No system bus: Flatpaks can't be installed" >&2
+    fi
+    # Apps are installed beside WebDE, which doesn't wait for them: they show up in the app menu when
+    # they're there. (From a shell that ends: what's run next has no child it doesn't know.)
+    (webde-apps install &)
+    unset WEBDE_APPS WEBDE_FLATPAKS
     exec webde-user "$0" "$@"
 fi
-[ -z "${WEBDE_APPS:-}" ] || echo "WEBDE_APPS only works in a container that starts as root, without \`user\` or \`USER webde\`" >&2
+[ -z "${WEBDE_APPS:-}${WEBDE_FLATPAKS:-}" ] || echo "WEBDE_APPS and WEBDE_FLATPAKS only work in a container that starts as root, without \`user\` or \`USER webde\`" >&2
 
 exec dbus-run-session -- sh -c '
     pipewire &
