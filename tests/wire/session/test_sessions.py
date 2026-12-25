@@ -21,7 +21,7 @@ def test_everything_says_which_build_it_is(page, webde):
     """The server, its sessions, its API and `--version`: the same build,
     with the commit it came from."""
     build = webde.get("/api/sessions", cookie=webde.owner).body["build"]
-    version, commit, built = build.split("-")
+    version, commit, built = build.rsplit("-", 2)
     assert re.fullmatch(r"([0-9a-f]{7,}|unknown)(\+changes)?", commit), build
     assert {s["build"] for s in webde.sessions()} == {build}
     assert webde.get("/api/config", cookie=webde.owner).body["build"] == build
