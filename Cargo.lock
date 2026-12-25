@@ -2649,7 +2649,7 @@ dependencies = [
 
 [[package]]
 name = "webde"
-version = "0.1.0-test.1"
+version = "0.1.0-test.2"
 dependencies = [
  "argon2",
  "ash",

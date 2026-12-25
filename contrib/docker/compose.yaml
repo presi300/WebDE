@@ -6,7 +6,7 @@
 services:
   webde:
     # (A test version: there is no `latest` until the first real release.)
-    image: ghcr.io/presi300/webde:0.1.0-test.1
+    image: ghcr.io/presi300/webde:0.1.0-test.2
     environment:
       # Apps to install when it starts: Debian packages, separated by spaces.
       WEBDE_APPS: "firefox-esr thunar"
