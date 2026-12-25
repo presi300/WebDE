@@ -13,7 +13,7 @@ export interface Build {
 
 /** Null for an ID of another shape (from a WebDE before commits were in it). */
 export function parseBuild(id: string): Build | null {
-  const m = /^([^-]+)-([0-9a-z]+)(\+changes)?-([0-9a-f]+)$/.exec(id);
+  const m = /^(.+)-([0-9a-z]+)(\+changes)?-([0-9a-f]+)$/.exec(id);
   if (!m) return null;
   return { version: m[1], commit: m[2], changes: !!m[3], built: new Date(parseInt(m[4], 16) * 1000) };
 }

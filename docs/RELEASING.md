@@ -9,7 +9,8 @@ done on your own machine too, [as below](#doing-it-on-your-own-machine).
 ## Making a release
 
 1. Set the new version in `Cargo.toml` (`version = "0.2.0"`), run `cargo check` so `Cargo.lock`
-   follows, and commit both.
+   follows, and commit both. For the first real release, also take the test version's tag off the
+   image in `contrib/docker/compose.yaml`.
 2. Push the commit, then a tag with the same version:
 
    ```sh

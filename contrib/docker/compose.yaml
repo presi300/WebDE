@@ -4,7 +4,8 @@
 # Then let a browser in, as docs/guide/docker.md says. It also explains the options here.
 services:
   webde:
-    image: ghcr.io/presi300/webde
+    # (A test version: there is no `latest` until the first real release.)
+    image: ghcr.io/presi300/webde:0.1.0-test.1
     environment:
       # Apps to install when it starts: Debian packages, separated by spaces.
       WEBDE_APPS: "firefox-esr thunar"
