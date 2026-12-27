@@ -23,5 +23,6 @@ export default defineConfig({
   projects: [
     { name: 'default-shell', testDir: 'default-shell' },
     { name: 'example-shell', testDir: 'example-shell' },
+    { name: 'site', testDir: 'site' },
   ],
 });

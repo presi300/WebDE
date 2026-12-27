@@ -11,7 +11,7 @@ typecheck and the tests below. Run it before calling work done. With names it ru
 | `web/packages/*/src/**/*.test.ts` | one piece of the page's logic | `cd web && npm test` |
 | `tests/packages.sh` | the packages for other projects (`web/pack.sh`): something builds from each | `./tests/packages.sh` |
 | `tests/wire/` | WebDE without a browser: the server, and what a session does for apps | `./tests/wire.sh` |
-| `tests/browser/` | the default shell and the example shell, used in a real browser | `./tests/browser.sh` |
+| `tests/browser/` | the default shell, the example shell and the website, used in a real browser | `./tests/browser.sh` |
 
 Everything here runs inside `nix develop`, which has the programs and test apps.
 

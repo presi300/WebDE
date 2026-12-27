@@ -388,7 +388,8 @@ to the server and the sessions, draws app windows, sends them input and manages 
 has no React and never imports the shell, which imports it only as `@webde/client` (and
 `@webde/client/react` for the hooks, `@webde/client/base.css` for the styles its elements
 need). Any shell built on it can be served instead of the default one (`shell_dir`; see
-[SHELLS.md](SHELLS.md)); `web/examples/minimal-shell` is one, with no framework.
+[SHELLS.md](SHELLS.md)); `web/examples/minimal-shell` is one, with no framework. `packages/site` is
+the showcase website, the default shell without a server ([The website](reference/website.md)).
 
 In `packages/client/src/`:
 

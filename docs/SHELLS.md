@@ -345,6 +345,9 @@ To open a session at once, without the picker, put it in `sessionStorage` first,
 `webde.tab` = `{"attached": ["demo"], "active": "demo", "server": "…"}`.
 
 There are no apps to show, so the windows are the shell's own: `session.openWeb` ([web apps in the
-shell](APPS.md#web-apps-in-the-shell)), with their content in the default shell's
-`components/WebApps.tsx`. Settings, buttons and menus that need a server stay where they are; take out
-those you don't want.
+shell](APPS.md#web-apps-in-the-shell)). In the default shell, add their content to `moreWebApps`
+(`components/WebApps.tsx`) and their names and icons to `SHELL_APPS` (`components/bar/apps.tsx`).
+Settings, buttons and menus that need a server stay where they are; take out those you don't want.
+
+[WebDE's website](reference/website.md) does all of this: `web/packages/site/src/server.ts` has
+the answers.

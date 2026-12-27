@@ -64,8 +64,9 @@ let
       ../web/packages/shell/public
       ../web/packages/shell/index.html
       ../web/packages/shell/vite.config.ts
-      # Listed in the workspaces; only its package.json is needed.
+      # Listed in the workspaces; only their package.json is needed.
       ../web/examples/minimal-shell/package.json
+      ../web/packages/site/package.json
     ];
   };
 
@@ -73,7 +74,7 @@ let
     pname = "webde-web";
     inherit version;
     src = "${src}/web";
-    npmDepsHash = "sha256-UaMwlPCzTHLny0IpXAaLI1CfORGt8aIJCludkb80qjc=";
+    npmDepsHash = "sha256-fz3gpTGOBM/hg95N3iMSnSADaHYhSTom3eaKAp0e6eU=";
     installPhase = ''
       runHook preInstall
       cp -r packages/shell/dist $out

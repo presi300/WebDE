@@ -16,7 +16,7 @@ const NOTICES = { 'AMD FidelityFX Super Resolution 1': '@webde/client/enlarge.js
 
 /** Writes `licences.txt`: the licences of the packages in the page. WebDE adds
  * it to those of its own libraries (`webde --licences`, Settings → About). */
-function licences(): Plugin {
+export function licences(): Plugin {
   return {
     name: 'licences',
     generateBundle(_, bundle) {

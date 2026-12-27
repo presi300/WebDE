@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WebDE: your Linux desktop in any browser</title>
+  <meta name="description" content="WebDE runs your Linux apps on your own machine and shows them as a full desktop in any browser. Close the tab and open it on another device: everything is where you left it.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="WebDE: your Linux desktop in any browser">
+  <meta property="og:description" content="Your apps run on your own machine. Any browser opens the desktop they’re on, just as you left it.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1d1d26">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <!-- With JavaScript the page is a desktop, and its plain version is out of sight (plain.css). -->
+  <script>document.documentElement.dataset.desktop = '';</script>
+</head>
+<body>
+  <!-- The plain version: src/plain.tsx, put in as the page is built. -->
+  <main id="plain"></main>
+  <div id="root"></div>
+  <textarea id="keysink" aria-hidden="true" tabindex="-1" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+  <script type="module" src="/src/start.ts"></script>
+</body>
+</html>

@@ -41,6 +41,7 @@
 - [Building a shell](SHELLS.md)
 - [Making apps fit in](APPS.md)
 - [Development](reference/development.md)
+- [The website](reference/website.md)
 - [CI and releases](RELEASING.md)
 - [Architecture](ARCHITECTURE.md)
 - [Conventions](CONVENTIONS.md)

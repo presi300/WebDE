@@ -1,0 +1,58 @@
+@font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url('/fonts/onest-600-latin.woff2') format('woff2'); }
+
+/* The site's pages in their windows. Sizes follow the window (.web-content is a size container). */
+.site { position: absolute; inset: 0; overflow-y: auto; color: var(--text); font-size: max(16px, var(--text-lg)); line-height: 1.5; }
+.site :is(h1, h2, h3, p, ul) { margin: 0; }
+.site p { max-width: 36em; text-wrap: pretty; }
+.site h1, .site h2 { font-family: Onest, var(--font, system-ui), sans-serif; font-weight: 600; letter-spacing: -.035em; line-height: 1.04; text-wrap: balance; }
+.site h2 { font-size: clamp(28px, 6cqw, 40px); }
+.site h3 { font-size: 18px; font-weight: 600; }
+.site img { display: block; max-width: 100%; height: auto; }
+.site a { color: var(--accent-text); text-underline-offset: .2em; }
+.site.text, .site .text { padding: clamp(20px, 5cqw, 36px); }
+.site h2 + p { margin-top: 14px; }
+
+/* One half for each place, the same in either theme. */
+.welcome { display: grid; grid-template: 1fr auto auto / minmax(0, 1fr) minmax(0, 1fr); }
+.welcome h1 { display: contents; }
+.welcome h1 span { font-size: clamp(34px, 6.7cqw, 84px); padding: 0 clamp(18px, 4.4cqw, 56px); display: flex; align-items: end; white-space: nowrap; }
+.welcome > p { padding: 16px clamp(18px, 4.4cqw, 56px) clamp(28px, 14cqh, 120px); font-size: max(17px, var(--text-lg)); max-width: none; }
+.welcome .here { background: #16161d; color: #ececf1; }
+.welcome .there { background: #e6e6ec; color: #1b1b21; }
+.welcome > p.here { color: #b4b4c0; }
+.welcome > p.there { color: #4a4a55; }
+.welcome footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px clamp(18px, 4.4cqw, 56px); background: var(--surface-solid); }
+.welcome footer p { flex: 1 1 260px; font-size: 15px; color: var(--text-weak); }
+.welcome footer .k-btn { min-height: 40px; padding-inline: 18px; font-size: 15px; }
+
+.games img { width: 100%; }
+
+.phone { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr); gap: 36px; align-items: center; }
+.phone img { border: 8px solid #08080b; border-radius: 16px; margin-top: 24px; }
+.phone .upright { margin: 0; }
+.phone p + p, .phone img + p { margin-top: 16px; font-size: 15px; }
+
+.devices > img { margin: 28px 0; border: 10px solid #08080b; border-radius: 20px; width: 100%; }
+.lists { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 36px; }
+.lists ul { list-style: none; padding: 0; margin-top: 10px; }
+.lists li { padding: 10px 0; border-top: 1px solid var(--border); }
+
+.site.install > * + * { margin-top: 18px; }
+.install .k-tabs { max-width: 100%; overflow-x: auto; }
+.install .k-tab { min-height: 36px; font-size: 15px; white-space: nowrap; }
+.code { position: relative; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--radius); }
+.code pre code { background: none; padding: 0; font: inherit; }
+.code pre { margin: 0; overflow-x: auto; padding: 18px 110px 18px 18px; font: 14px/1.65 var(--font-mono); }
+.code .k-btn { position: absolute; top: 12px; right: 12px; background-color: var(--surface-solid); }
+
+@container (max-width: 600px) {
+  .welcome { grid-template: 1fr auto 1fr auto auto / minmax(0, 1fr); }
+  .welcome h1 span { font-size: 12.6cqw; }
+  .welcome > p { padding-bottom: 32px; }
+  .welcome > p.here { order: 0; }
+  .welcome h1 .here { order: -2; } .welcome > p.here { order: -1; }
+  .phone { grid-template-columns: minmax(0, 1fr); }
+  .phone .upright { width: 200px; margin: 0 auto; order: 2; }
+  .lists { grid-template-columns: minmax(0, 1fr); }
+  .code pre { padding: 56px 16px 16px; font-size: 13px; }
+}

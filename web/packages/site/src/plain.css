@@ -1,0 +1,22 @@
+/* The plain version of the site (plain.tsx): one page to read, for a browser without JavaScript.
+   With it, <html> has data-desktop, and the desktop is there instead. */
+[data-desktop] #plain { display: none; }
+/* (The shell's page never scrolls, nor lets its text be selected.) */
+html:not([data-desktop]), html:not([data-desktop]) body { height: auto; touch-action: auto; overscroll-behavior: auto; user-select: text; -webkit-user-select: text; }
+html:not([data-desktop]) { overflow: auto; }
+html:not([data-desktop]) body { overflow: visible; position: static; background: var(--surface-solid); }
+html:not([data-desktop]) :is(#root, #keysink) { display: none; }
+
+#plain { max-width: 820px; margin: 0 auto; padding: clamp(24px, 6vw, 72px) clamp(20px, 5vw, 36px); container-type: inline-size; }
+#plain .site { position: static; overflow: visible; }
+#plain .site.text, #plain .site .text { padding-inline: 0; }
+#plain .site.phone { padding-block: 0; }
+#plain > * + * { margin-top: clamp(48px, 10vw, 88px); }
+#plain h1 { font-size: clamp(36px, 9cqw, 76px); }
+#plain h1 + p { margin-top: 20px; font-size: 19px; }
+#plain nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 24px; }
+#plain nav a { padding: 6px 0; }
+#plain .install h3 { margin-top: 36px; }
+#plain .install h3 + p { margin-top: 6px; }
+#plain .install .code { margin: 14px 0; }
+#plain .code pre { padding: 18px; }

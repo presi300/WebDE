@@ -8,8 +8,9 @@ done).
 ## The web client, with hot reload
 
 The web client is npm workspaces in `web/`: the client library (`packages/client`), the
-components (`packages/kit`), the default shell (`packages/shell`) and the example shell (`web/examples/minimal-shell`; building a shell of
-your own: [SHELLS.md](../SHELLS.md)). To work on the shell with hot reload, run a WebDE of your own
+components (`packages/kit`), the default shell (`packages/shell`), the
+[website](website.md) (`packages/site`) and the example shell (`web/examples/minimal-shell`; building a
+shell of your own: [SHELLS.md](../SHELLS.md)). To work on the shell with hot reload, run a WebDE of your own
 on a spare port (not the one you use) and point the dev server at it:
 
 ```sh

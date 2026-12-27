@@ -1,7 +1,7 @@
 // Shell apps shown in windows: Settings, the system monitor, the chat, and the
 // editors for screenshots and shaders (each loaded on first use).
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { chat, manager, toasts, type Session, type Win } from '@webde/client';
 import type { SavedWallpaper } from '../shell/wallpapers';
 
@@ -56,7 +56,13 @@ export function openShader(edit?: SavedWallpaper) {
   else s.openWeb('shader', edit ? `Edit ${edit.name}` : 'Add a shader', { w: 920, h: 640 }, edit && { edit }, { another: true });
 }
 
+/** Windows added by a project built on this shell, by app: what's in them
+ * (the website, web/packages/site). */
+export const moreWebApps: Record<string, ComponentType<{ s: Session; w: Win }>> = {};
+
 export function WebApp({ s, w }: { s: Session; w: Win }) {
+  const More = moreWebApps[w.web?.app ?? ''];
+  if (More) return <More s={s} w={w} />;
   switch (w.web?.app) {
     case 'settings': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Settings s={s} w={w} /></Suspense>;
     case 'monitor': return <Suspense fallback={<div className="web-loading muted">Loading…</div>}><Monitor {...w.web.props} /></Suspense>;

@@ -104,7 +104,7 @@ export interface AppGroup {
   windows: Win[];
 }
 
-const SHELL_APPS: Record<string, [string, string]> = {
+export const SHELL_APPS: Record<string, [string, string]> = {
   'web:settings': ['Settings', 'preferences-system'],
   'web:monitor': ['System monitor', 'utilities-system-monitor'],
   'web:screenshot': ['Screenshot', 'applets-screenshooter'],

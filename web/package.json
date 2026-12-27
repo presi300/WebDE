@@ -8,6 +8,7 @@
     "packages/client",
     "packages/kit",
     "packages/shell",
+    "packages/site",
     "examples/minimal-shell"
   ],
   "scripts": {

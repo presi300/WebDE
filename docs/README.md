@@ -76,6 +76,7 @@ or in a table row.
 - [SHELLS.md](SHELLS.md): building a shell of your own on the client library
 - [APPS.md](APPS.md): making apps fit in well
 - [Development](reference/development.md): hot reload, builds, checks, fuzz targets
+- [The website](reference/website.md): WebDE’s showcase website, a WebDE desktop without a server
 - [RELEASING.md](RELEASING.md): what CI does, making a release, the packages and the website
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and where things live
 - [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
