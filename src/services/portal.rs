@@ -30,7 +30,7 @@ use crate::logging::OrLog;
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 use zbus::object_server::{ObjectServer, SignalEmitter};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::server::polkit::Slot;
 use crate::services::portal_access::{Access, camera_apps};
@@ -256,24 +256,24 @@ impl Appearance {
     }
 
     /// Settings by namespace and key.
-    fn settings(&self) -> Vec<(&'static str, &'static str, Value<'static>)> {
-        let mut v: Vec<(&'static str, &'static str, Value<'static>)> = vec![
-            ("org.freedesktop.appearance", "color-scheme", Value::U32(if self.dark { 1 } else { 2 })),
-            ("org.freedesktop.appearance", "accent-color", Value::from(self.accent)),
-            ("org.freedesktop.appearance", "contrast", Value::U32(0)),
-            ("org.freedesktop.appearance", "reduced-motion", Value::U32(if self.animations { 0 } else { 1 })),
-            ("org.gnome.desktop.interface", "color-scheme", Value::from(if self.dark { "prefer-dark" } else { "default" })),
-            ("org.gnome.desktop.interface", "enable-animations", Value::Bool(self.animations)),
-            ("org.gnome.desktop.interface", "cursor-size", Value::I32(self.cursor_size)),
+    fn settings(&self) -> Vec<(&'static str, &'static str, Variant<'static>)> {
+        let mut v: Vec<(&'static str, &'static str, Variant<'static>)> = vec![
+            ("org.freedesktop.appearance", "color-scheme", Variant::U32(if self.dark { 1 } else { 2 })),
+            ("org.freedesktop.appearance", "accent-color", Variant::from(self.accent)),
+            ("org.freedesktop.appearance", "contrast", Variant::U32(0)),
+            ("org.freedesktop.appearance", "reduced-motion", Variant::U32(if self.animations { 0 } else { 1 })),
+            ("org.gnome.desktop.interface", "color-scheme", Variant::from(if self.dark { "prefer-dark" } else { "default" })),
+            ("org.gnome.desktop.interface", "enable-animations", Variant::Bool(self.animations)),
+            ("org.gnome.desktop.interface", "cursor-size", Variant::I32(self.cursor_size)),
         ];
         if !self.cursor_theme.is_empty() {
-            v.push(("org.gnome.desktop.interface", "cursor-theme", Value::from(self.cursor_theme.clone())));
+            v.push(("org.gnome.desktop.interface", "cursor-theme", Variant::from(self.cursor_theme.clone())));
         }
         if !self.icon_theme.is_empty() {
-            v.push(("org.gnome.desktop.interface", "icon-theme", Value::from(self.icon_theme.clone())));
+            v.push(("org.gnome.desktop.interface", "icon-theme", Variant::from(self.icon_theme.clone())));
         }
         if !self.font.is_empty() {
-            v.push(("org.gnome.desktop.interface", "font-name", Value::from(self.font.clone())));
+            v.push(("org.gnome.desktop.interface", "font-name", Variant::from(self.font.clone())));
         }
         v
     }
@@ -340,8 +340,8 @@ pub enum Event {
 struct Notif {
     app_id: String,
     id: String,
-    default: Option<(String, Option<OwnedValue>)>,
-    buttons: Vec<(String, Option<OwnedValue>)>,
+    default: Option<(String, Option<OwnedVariant>)>,
+    buttons: Vec<(String, Option<OwnedVariant>)>,
 }
 
 #[derive(Default)]
@@ -370,17 +370,17 @@ impl Portal {
     pub fn start(address: &str, appearance: Appearance, to_page: LoopSender<Json>, events: LoopSender<Event>) -> Option<Portal> {
         let shared = Arc::new(Mutex::new(Shared { appearance, next: 1, shortcuts: load_store(), ..Default::default() }));
         let ctx = Ctx { shared: shared.clone(), to_page: to_page.clone(), events };
-        let conn = zbus::blocking::connection::Builder::address(address)
-            .and_then(|b| b.name(NAME))
-            .and_then(|b| b.serve_at(PATH, Settings { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, FileChooser { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, Inhibit { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, Notification { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, GlobalShortcuts { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, Access { ctx: ctx.clone() }))
-            .and_then(|b| b.serve_at(PATH, ScreenCast { ctx: ctx.clone() }))
-            .and_then(|b| b.build());
-        let conn = match conn {
+        let conn = zbus::connection::Builder::address(address)
+            .name(NAME)
+            .serve_at(PATH, Settings { ctx: ctx.clone() })
+            .serve_at(PATH, FileChooser { ctx: ctx.clone() })
+            .serve_at(PATH, Inhibit { ctx: ctx.clone() })
+            .serve_at(PATH, Notification { ctx: ctx.clone() })
+            .serve_at(PATH, GlobalShortcuts { ctx: ctx.clone() })
+            .serve_at(PATH, Access { ctx: ctx.clone() })
+            .serve_at(PATH, ScreenCast { ctx: ctx.clone() })
+            .build();
+        let conn = match zbus::block_on(conn) {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!("WebDE's portal backend unavailable: {e}");
@@ -411,7 +411,7 @@ pub(super) struct Ctx {
     pub(super) events: LoopSender<Event>,
 }
 
-fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
+fn handle(conn: &zbus::Connection, ctx: &Ctx, cmd: Cmd) {
     match cmd {
         Cmd::Refresh => {
             let msgs: Vec<Json> = ctx.shared.lock().unwrap().dialogs.values().map(|(m, _)| m.clone()).collect();
@@ -435,8 +435,8 @@ fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
                 }
                 std::mem::replace(&mut g.appearance, a.clone())
             };
-            let before: HashMap<(&str, &str), Value> = old.settings().into_iter().map(|(n, k, v)| ((n, k), v)).collect();
-            let Ok(iface) = conn.object_server().interface::<_, Settings>(PATH) else { return };
+            let before: HashMap<(&str, &str), Variant> = old.settings().into_iter().map(|(n, k, v)| ((n, k), v)).collect();
+            let Ok(iface) = zbus::block_on(conn.object_server().interface::<_, Settings>(PATH)) else { return };
             for (ns, key, value) in a.settings() {
                 if before.get(&(ns, key)) != Some(&value) {
                     let _ = zbus::block_on(Settings::setting_changed(iface.signal_emitter(), ns, key, value));
@@ -452,8 +452,8 @@ fn handle(conn: &zbus::blocking::Connection, ctx: &Ctx, cmd: Cmd) {
             let Some(n) = ctx.shared.lock().unwrap().notifs.remove(&id) else { return };
             let picked = if action == "default" { n.default.clone() } else { action.strip_prefix('b').and_then(|i| i.parse::<usize>().ok()).and_then(|i| n.buttons.get(i).cloned()) };
             let Some((name, target)) = picked else { return };
-            let Ok(iface) = conn.object_server().interface::<_, Notification>(PATH) else { return };
-            let params: Vec<Value> = target.iter().map(|t| Value::from(t.try_clone().unwrap_or_else(|_| OwnedValue::from(0u8)))).collect();
+            let Ok(iface) = zbus::block_on(conn.object_server().interface::<_, Notification>(PATH)) else { return };
+            let params: Vec<Variant> = target.iter().map(|t| Variant::from(t.try_clone().unwrap_or_else(|_| OwnedVariant::from(0u8)))).collect();
             let _ = zbus::block_on(Notification::action_invoked(iface.signal_emitter(), &n.app_id, &n.id, &name, params));
         }
         Cmd::NotificationClosed { id } => {
@@ -510,29 +510,29 @@ fn ns_matches(patterns: &[String], ns: &str) -> bool {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Settings")]
 impl Settings {
-    async fn read_all(&self, namespaces: Vec<String>) -> HashMap<String, HashMap<String, OwnedValue>> {
+    async fn read_all(&self, namespaces: Vec<String>) -> HashMap<String, HashMap<String, OwnedVariant>> {
         let a = self.ctx.shared.lock().unwrap().appearance.clone();
-        let mut out: HashMap<String, HashMap<String, OwnedValue>> = HashMap::new();
+        let mut out: HashMap<String, HashMap<String, OwnedVariant>> = HashMap::new();
         for (ns, key, v) in a.settings() {
             if ns_matches(&namespaces, ns)
-                && let Ok(v) = OwnedValue::try_from(v) {
+                && let Ok(v) = OwnedVariant::try_from(v) {
                 out.entry(ns.into()).or_default().insert(key.into(), v);
             }
         }
         out
     }
 
-    async fn read(&self, namespace: String, key: String) -> zbus::fdo::Result<OwnedValue> {
+    async fn read(&self, namespace: String, key: String) -> zbus::fdo::Result<OwnedVariant> {
         let a = self.ctx.shared.lock().unwrap().appearance.clone();
         a.settings()
             .into_iter()
             .find(|(n, k, _)| *n == namespace && *k == key)
-            .and_then(|(_, _, v)| OwnedValue::try_from(v).ok())
+            .and_then(|(_, _, v)| OwnedVariant::try_from(v).ok())
             .ok_or_else(|| zbus::fdo::Error::Failed(format!("no setting {namespace} {key}")))
     }
 
     #[zbus(signal)]
-    async fn setting_changed(emitter: &SignalEmitter<'_>, namespace: &str, key: &str, value: Value<'_>) -> zbus::Result<()>;
+    async fn setting_changed(emitter: &SignalEmitter<'_>, namespace: &str, key: &str, value: Variant<'_>) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn version(&self) -> u32 {
@@ -616,7 +616,7 @@ struct Inhibit {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Inhibit")]
 impl Inhibit {
-    async fn inhibit(&self, #[zbus(object_server)] server: &ObjectServer, handle: OwnedObjectPath, app_id: String, _window: String, flags: u32, _options: HashMap<String, OwnedValue>) {
+    async fn inhibit(&self, #[zbus(object_server)] server: &ObjectServer, handle: OwnedObjectPath, app_id: String, _window: String, flags: u32, _options: HashMap<String, OwnedVariant>) {
         // 4 suspend, 8 idle: both mean the screen stays on. (Logout and
         // user switching aren't WebDE's to stop.)
         if flags & (4 | 8) == 0 {
@@ -673,15 +673,15 @@ struct Notification {
 }
 
 /// A serialized GIcon (`(sv)`): a theme name, or image bytes.
-fn icon_url(v: &OwnedValue) -> Option<String> {
-    let Value::Structure(s) = crate::services::tray::unwrap(v) else { return None };
+fn icon_url(v: &OwnedVariant) -> Option<String> {
+    let Variant::Structure(s) = crate::services::tray::unwrap(v) else { return None };
     let f = s.fields();
     let kind = crate::services::tray::as_str(f.first()?)?;
     let data = crate::services::tray::unwrap(f.get(1)?);
     match kind.as_str() {
         "themed" => {
             let names: Vec<String> = match data {
-                Value::Array(a) => a.iter().filter_map(crate::services::tray::as_str).collect(),
+                Variant::Array(a) => a.iter().filter_map(crate::services::tray::as_str).collect(),
                 v => crate::services::tray::as_str(v).into_iter().collect(),
             };
             let icon = names.iter().find_map(|n| crate::icons::by_name(n))?;
@@ -698,12 +698,12 @@ fn icon_url(v: &OwnedValue) -> Option<String> {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Notification")]
 impl Notification {
-    async fn add_notification(&self, app_id: String, id: String, notification: HashMap<String, OwnedValue>) {
+    async fn add_notification(&self, app_id: String, id: String, notification: HashMap<String, OwnedVariant>) {
         let s = |k: &str| notification.get(k).and_then(|v| crate::services::tray::as_str(v)).unwrap_or_default();
-        let target = |d: &HashMap<String, OwnedValue>| d.get("target").and_then(|t| t.try_clone().ok());
-        let mut buttons: Vec<(String, Option<OwnedValue>)> = Vec::new();
+        let target = |d: &HashMap<String, OwnedVariant>| d.get("target").and_then(|t| t.try_clone().ok());
+        let mut buttons: Vec<(String, Option<OwnedVariant>)> = Vec::new();
         let mut labels: Vec<Json> = Vec::new();
-        let list: Vec<HashMap<String, OwnedValue>> = notification.get("buttons").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::try_from(v).ok()).unwrap_or_default();
+        let list: Vec<HashMap<String, OwnedVariant>> = notification.get("buttons").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::try_from(v).ok()).unwrap_or_default();
         for (i, b) in list.iter().enumerate() {
             let get = |k: &str| b.get(k).and_then(|v| crate::services::tray::as_str(v)).unwrap_or_default();
             buttons.push((get("action"), target(b)));
@@ -754,7 +754,7 @@ impl Notification {
     }
 
     #[zbus(signal)]
-    async fn action_invoked(emitter: &SignalEmitter<'_>, app_id: &str, id: &str, action: &str, parameter: Vec<Value<'_>>) -> zbus::Result<()>;
+    async fn action_invoked(emitter: &SignalEmitter<'_>, app_id: &str, id: &str, action: &str, parameter: Vec<Variant<'_>>) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn version(&self) -> u32 {
@@ -762,7 +762,7 @@ impl Notification {
     }
 
     #[zbus(property)]
-    fn supported_options(&self) -> HashMap<String, OwnedValue> {
+    fn supported_options(&self) -> HashMap<String, OwnedVariant> {
         HashMap::new()
     }
 }

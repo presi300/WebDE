@@ -37,15 +37,32 @@ pub struct Bus {
     pub address: String,
 }
 
+/// Call a method and wait for its answer. For WebDE's own threads: inside a method WebDE serves
+/// itself, zbus panics (`block_on` would wait for the thread it runs on).
+pub(crate) fn call<B>(conn: &zbus::Connection, bus: &str, path: &str, interface: &str, method: &str, body: &B) -> zbus::Result<zbus::Message>
+where
+    B: serde::Serialize + zbus::DynamicType,
+{
+    zbus::block_on(conn.call_method(Some(bus), path, Some(interface), method, body))
+}
+
+/// The messages of a stream, for a thread to loop over. Ends when the connection does. Read it
+/// without long pauses: once its queue is full, the connection waits for it.
+pub(crate) fn messages(mut stream: zbus::MessageStream) -> impl Iterator<Item = zbus::Message> + Send {
+    // The trait as zbus passes it on to its macros, which saves a dependency for one method.
+    use zbus::export::futures_core::Stream;
+    std::iter::from_fn(move || zbus::block_on(std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx)))).flatten()
+}
+
 /// Which of `names` to forward to the host (it runs them) and which to keep
 /// from starting on the private bus.
 pub fn plan(names: &[String]) -> (Vec<String>, Vec<String>) {
-    let Ok(host) = zbus::blocking::Connection::session() else {
+    let Ok(host) = zbus::block_on(zbus::Connection::session()) else {
         // No host bus: nothing runs twice, everything may start here.
         return (Vec::new(), Vec::new());
     };
     let running = |name: &str| -> bool {
-        host.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "NameHasOwner", &(name,))
+        call(&host, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", &(name,))
             .and_then(|r| r.body().deserialize())
             .unwrap_or(false)
     };
@@ -235,24 +252,24 @@ fn forward_inner(private: &str, names: &[String]) -> zbus::Result<()> {
 fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
-    use zbus::blocking::{Connection, MessageIterator, connection};
+    use zbus::{Connection, MessageStream, connection};
     use zbus::message::{Flags, Type};
 
     const DBUS: (&str, &str, &str) = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
     // The session process still has the host's DBUS_SESSION_BUS_ADDRESS.
-    let host = Connection::session()?;
-    let ours = connection::Builder::address(private)?.build()?;
+    let host = zbus::block_on(Connection::session())?;
+    let ours = zbus::block_on(connection::Builder::address(private).build())?;
     // Listening before taking the name: no call slips through between.
-    let calls = MessageIterator::from(&ours);
-    let answers = MessageIterator::from(&host);
+    let calls = messages(MessageStream::from(&ours));
+    let answers = messages(MessageStream::from(&host));
     // RequestName by hand: zbus's own would start its object server,
     // which would answer the forwarded calls itself.
-    let r: u32 = ours.call_method(Some(DBUS.0), DBUS.1, Some(DBUS.2), "RequestName", &(name, 4u32))?.body().deserialize()?;
+    let r: u32 = call(&ours, DBUS.0, DBUS.1, DBUS.2, "RequestName", &(name, 4u32))?.body().deserialize()?;
     if r != 1 {
         return Ok(false);
     }
     let rule = format!("type='signal',sender='{name}'");
-    host.call_method(Some(DBUS.0), DBUS.1, Some(DBUS.2), "AddMatch", &(rule,))?;
+    call(&host, DBUS.0, DBUS.1, DBUS.2, "AddMatch", &(rule,))?;
     let unique = ours.unique_name().map(|u| u.to_string()).unwrap_or_default();
 
     fn copy(msg: &zbus::Message, b: zbus::message::Builder<'_>) -> zbus::Result<zbus::Message> {
@@ -262,7 +279,7 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
         let fds = data
             .fds()
             .iter()
-            .map(|f| f.as_fd().try_clone_to_owned().map(zbus::zvariant::OwnedFd::from))
+            .map(|f| f.as_fd().try_clone_to_owned().map(zbus::OwnedFd::from))
             .collect::<std::io::Result<Vec<_>>>()
             .map_err(|e| zbus::Error::InputOutput(e.into()))?;
         // SAFETY: the bytes and signature come from a valid message.
@@ -276,28 +293,28 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
     {
         let (host, pending, name) = (host.clone(), pending.clone(), name.to_string());
         std::thread::Builder::new().name("dbus-forward-in".into()).spawn(move || {
-            for msg in calls.flatten() {
+            for msg in calls {
                 let h = msg.header();
                 if msg.message_type() != Type::MethodCall || !h.destination().is_some_and(|d| d.as_str() == name || d.as_str() == unique) {
                     continue;
                 }
                 let (Some(path), Some(member)) = (h.path(), h.member()) else { continue };
                 let build = || -> zbus::Result<zbus::Message> {
-                    let mut b = zbus::Message::method_call(path.clone(), member.clone())?.destination(name.as_str())?;
+                    let mut b = zbus::Message::method_call(path.clone(), member.clone()).destination(name.as_str());
                     if let Some(i) = h.interface() {
-                        b = b.interface(i.clone())?;
+                        b = b.interface(i.clone());
                     }
-                    if h.primary().flags().contains(Flags::NoReplyExpected) {
-                        b = b.with_flags(Flags::NoReplyExpected)?;
+                    if h.primary().flags().contains(Flags::NO_REPLY_EXPECTED) {
+                        b = b.with_flags(Flags::NO_REPLY_EXPECTED);
                     }
                     copy(&msg, b)
                 };
                 match build() {
                     Ok(out) => {
-                        if !h.primary().flags().contains(Flags::NoReplyExpected) {
+                        if !h.primary().flags().contains(Flags::NO_REPLY_EXPECTED) {
                             pending.lock().unwrap().insert(out.primary_header().serial_num().get(), msg.clone());
                         }
-                        let _ = host.send(&out);
+                        let _ = zbus::block_on(host.send(&out));
                     }
                     Err(e) => tracing::debug!("forward: {e}"),
                 }
@@ -307,7 +324,7 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
     // Replies and signals from the host.
     {
         std::thread::Builder::new().name("dbus-forward-out".into()).spawn(move || {
-            for msg in answers.flatten() {
+            for msg in answers {
                 let h = msg.header();
                 let out = match msg.message_type() {
                     Type::MethodReturn | Type::Error => {
@@ -319,7 +336,7 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
                         } else {
                             Some(zbus::Message::method_return(&ch))
                         };
-                        b.and_then(|b| b.ok()).map(|b| copy(&msg, b))
+                        b.map(|b| copy(&msg, b))
                     }
                     Type::Signal => {
                         // Only the forwarded service's signals are subscribed
@@ -328,12 +345,12 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
                         if h.sender().is_some_and(|s| s.as_str() == "org.freedesktop.DBus") {
                             continue;
                         }
-                        Some(zbus::Message::signal(path.clone(), iface.clone(), member.clone()).and_then(|b| copy(&msg, b)))
+                        Some(copy(&msg, zbus::Message::signal(path.clone(), iface.clone(), member.clone())))
                     }
                     _ => None,
                 };
                 if let Some(Ok(out)) = out {
-                    let _ = ours.send(&out);
+                    let _ = zbus::block_on(ours.send(&out));
                 }
             }
         })?;

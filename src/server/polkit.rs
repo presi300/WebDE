@@ -26,7 +26,9 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
+
+use crate::services::dbus::call;
 
 /// How often the agent's registration is checked (and retried).
 const REGISTER_CHECK_EVERY: Duration = Duration::from_secs(30);
@@ -178,10 +180,10 @@ impl Auth {
     /// Register, and keep trying while another agent has the session (it
     /// may go away) or polkit isn't there.
     fn register_loop(self: Arc<Self>) {
-        let conn = match zbus::blocking::connection::Builder::system()
-            .and_then(|b| b.serve_at(AGENT_PATH, Agent { auth: self.clone() }))
-            .and_then(|b| b.build())
-        {
+        let conn = zbus::connection::Builder::system()
+            .serve_at(AGENT_PATH, Agent { auth: self.clone() })
+            .build();
+        let conn = match zbus::block_on(conn) {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!("authentication prompts unavailable (no system bus): {e}");
@@ -436,28 +438,22 @@ fn unescape(s: &str) -> String {
 }
 
 /// Register with polkit for the login session WebDE's processes count as.
-fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
+fn register(conn: &zbus::Connection) -> (bool, String) {
     let locale = std::env::var("LC_ALL").or_else(|_| std::env::var("LC_MESSAGES")).or_else(|_| std::env::var("LANG")).unwrap_or_else(|_| "C".into());
-    let (subject, what): ((&str, HashMap<&str, Value>), String) = if let Some(pid) = std::env::var("WEBDE_POLKIT_TEST_PID").ok().and_then(|p| p.parse::<u32>().ok()) {
+    let (subject, what): ((&str, HashMap<&str, Variant>), String) = if let Some(pid) = std::env::var("WEBDE_POLKIT_TEST_PID").ok().and_then(|p| p.parse::<u32>().ok()) {
         // For testing: one process's requests only.
         let start = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rsplit(')').next()?.split_whitespace().nth(19)?.parse::<u64>().ok()).unwrap_or(0);
-        (("unix-process", HashMap::from([("pid", Value::U32(pid)), ("start-time", Value::U64(start))])), format!("process {pid}"))
+        (("unix-process", HashMap::from([("pid", Variant::U32(pid)), ("start-time", Variant::U64(start))])), format!("process {pid}"))
     } else {
         match login_session(conn) {
             Some((id, own)) => (
-                ("unix-session", HashMap::from([("session-id", Value::from(id.clone()))])),
+                ("unix-session", HashMap::from([("session-id", Variant::from(id.clone()))])),
                 if own { format!("login session {id}") } else { format!("login session {id} (the server’s graphical session)") },
             ),
             None => return (false, "WebDE isn’t running in a login session, so it can’t receive password prompts. Start it in a login session, as described under Password prompts in the documentation.".into()),
         }
     };
-    let r = conn.call_method(
-        Some("org.freedesktop.PolicyKit1"),
-        "/org/freedesktop/PolicyKit1/Authority",
-        Some("org.freedesktop.PolicyKit1.Authority"),
-        "RegisterAuthenticationAgent",
-        &(subject, locale, AGENT_PATH),
-    );
+    let r = call(conn, "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority", "org.freedesktop.PolicyKit1.Authority", "RegisterAuthenticationAgent", &(subject, locale, AGENT_PATH));
     match r {
         Ok(_) => (true, format!("Password prompts for {what} appear in WebDE.")),
         Err(e) if e.to_string().contains("already exists") => (
@@ -470,20 +466,20 @@ fn register(conn: &zbus::blocking::Connection) -> (bool, String) {
 
 /// The login session polkit puts WebDE's processes in: its own, or (when
 /// it has none) the user's graphical session. `true`: its own.
-fn login_session(conn: &zbus::blocking::Connection) -> Option<(String, bool)> {
+fn login_session(conn: &zbus::Connection) -> Option<(String, bool)> {
     let pid = std::process::id();
-    if let Ok(r) = conn.call_method(Some("org.freedesktop.login1"), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "GetSessionByPID", &(pid,))
-        && let Ok(path) = r.body().deserialize::<zbus::zvariant::OwnedObjectPath>()
+    if let Ok(r) = call(conn, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "GetSessionByPID", &(pid,))
+        && let Ok(path) = r.body().deserialize::<zbus::OwnedObjectPath>()
         && let Some(id) = get_prop(conn, path.as_str(), "org.freedesktop.login1.Session", "Id").and_then(|v| String::try_from(v).ok())
     {
         return Some((id, true));
     }
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
-    let r = conn.call_method(Some("org.freedesktop.login1"), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "GetUser", &(uid,)).ok()?;
-    let user: zbus::zvariant::OwnedObjectPath = r.body().deserialize().ok()?;
+    let r = call(conn, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "GetUser", &(uid,)).ok()?;
+    let user: zbus::OwnedObjectPath = r.body().deserialize().ok()?;
     let display = get_prop(conn, user.as_str(), "org.freedesktop.login1.User", "Display")?;
-    let (id, _): (String, zbus::zvariant::OwnedObjectPath) = display.try_into().ok()?;
+    let (id, _): (String, zbus::OwnedObjectPath) = display.try_into().ok()?;
     (!id.is_empty()).then_some((id, false))
 }
 
@@ -492,14 +488,13 @@ fn login_session(conn: &zbus::blocking::Connection) -> Option<(String, bool)> {
 /// own WebDE (`WEBDE_LOGIN_SESSION`), which is meant to end with it.
 pub fn check_logout() {
     std::thread::spawn(|| {
-        let Ok(conn) = zbus::blocking::Connection::system() else { return };
+        let Ok(conn) = zbus::block_on(zbus::Connection::system()) else { return };
         let kills = get_prop(&conn, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "KillUserProcesses").and_then(|v| bool::try_from(v).ok()).unwrap_or(false);
         // SAFETY: getuid has no preconditions.
         let uid = unsafe { libc::getuid() };
-        let linger = conn
-            .call_method(Some("org.freedesktop.login1"), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "GetUser", &(uid,))
+        let linger = call(&conn, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "GetUser", &(uid,))
             .ok()
-            .and_then(|r| r.body().deserialize::<zbus::zvariant::OwnedObjectPath>().ok())
+            .and_then(|r| r.body().deserialize::<zbus::OwnedObjectPath>().ok())
             .and_then(|user| get_prop(&conn, user.as_str(), "org.freedesktop.login1.User", "Linger"))
             .and_then(|v| bool::try_from(v).ok())
             .unwrap_or(false);
@@ -539,12 +534,12 @@ fn logout_risk<'a>(kill_user_processes: bool, linger: bool, scope: Option<&'a st
     }
 }
 
-fn get_prop(conn: &zbus::blocking::Connection, path: &str, iface: &str, name: &str) -> Option<OwnedValue> {
-    let r = conn.call_method(Some("org.freedesktop.login1"), path, Some("org.freedesktop.DBus.Properties"), "Get", &(iface, name)).ok()?;
-    let v: OwnedValue = r.body().deserialize().ok()?;
+fn get_prop(conn: &zbus::Connection, path: &str, iface: &str, name: &str) -> Option<OwnedVariant> {
+    let r = call(conn, "org.freedesktop.login1", path, "org.freedesktop.DBus.Properties", "Get", &(iface, name)).ok()?;
+    let v: OwnedVariant = r.body().deserialize().ok()?;
     // Get returns a variant: unwrap it.
     match &*v {
-        Value::Value(inner) => OwnedValue::try_from(&**inner).ok(),
+        Variant::Variant(inner) => OwnedVariant::try_from(inner.as_ref()).ok(),
         _ => Some(v),
     }
 }
@@ -633,13 +628,13 @@ impl Agent {
         icon_name: String,
         details: HashMap<String, String>,
         cookie: String,
-        identities: Vec<(String, HashMap<String, OwnedValue>)>,
+        identities: Vec<(String, HashMap<String, OwnedVariant>)>,
     ) -> Result<(), PkError> {
         let mut users: Vec<String> = Vec::new();
         for (kind, d) in &identities {
             let id = |k: &str| d.get(k).and_then(|v| match &**v {
-                Value::U32(n) => Some(*n),
-                Value::I32(n) => Some(*n as u32),
+                Variant::U32(n) => Some(*n),
+                Variant::I32(n) => Some(*n as u32),
                 _ => None,
             });
             match kind.as_str() {

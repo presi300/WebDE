@@ -11,8 +11,9 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use zbus::object_server::ObjectServer;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
+use crate::services::dbus::call;
 use crate::logging::OrLog;
 use crate::server::polkit::{Slot, Wait};
 use crate::services::portal::{Ctx, ReqKind, Request};
@@ -38,8 +39,8 @@ impl Access {
         title: String,
         subtitle: String,
         body: String,
-        options: HashMap<String, OwnedValue>,
-    ) -> zbus::fdo::Result<(u32, HashMap<String, OwnedValue>)> {
+        options: HashMap<String, OwnedVariant>,
+    ) -> zbus::fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
         let text = |k: &str| opt::<String>(&options, k).unwrap_or_default();
         let choices: Vec<Choice> = opt(&options, "choices").unwrap_or_default();
         let slot = Arc::new(Slot::new());
@@ -72,7 +73,7 @@ impl Access {
             .map(|(id, _, _, default)| (id.clone(), reply["choices"][id.as_str()].as_str().unwrap_or(default).to_string()))
             .collect();
         let mut results = HashMap::new();
-        if let Ok(v) = OwnedValue::try_from(Value::from(chosen)) {
+        if let Ok(v) = OwnedVariant::try_from(Variant::from(chosen)) {
             results.insert("choices".to_string(), v);
         }
         Ok((0, results))
@@ -87,17 +88,16 @@ const CAMERA: (&str, &str) = ("devices", "camera");
 /// Tell the page which apps were allowed or refused the camera, having
 /// forgotten one first with `forget`. On a thread of its own: the store may
 /// have to be started.
-pub(super) fn camera_apps(conn: &zbus::blocking::Connection, ctx: &Ctx, forget: Option<String>) {
+pub(super) fn camera_apps(conn: &zbus::Connection, ctx: &Ctx, forget: Option<String>) {
     let (conn, ctx) = (conn.clone(), ctx.clone());
     std::thread::spawn(move || {
         if let Some(app) = forget {
-            conn.call_method(Some(STORE), STORE_PATH, Some(STORE), "DeletePermission", &(CAMERA.0, CAMERA.1, app)).or_warn("camera permissions: forgetting an app");
+            call(&conn, STORE, STORE_PATH, STORE, "DeletePermission", &(CAMERA.0, CAMERA.1, app)).or_warn("camera permissions: forgetting an app");
         }
         // (An error when nothing was ever kept.)
-        let kept: HashMap<String, Vec<String>> = conn
-            .call_method(Some(STORE), STORE_PATH, Some(STORE), "Lookup", &CAMERA)
+        let kept: HashMap<String, Vec<String>> = call(&conn, STORE, STORE_PATH, STORE, "Lookup", &CAMERA)
             .ok()
-            .and_then(|m| m.body().deserialize::<(HashMap<String, Vec<String>>, OwnedValue)>().ok())
+            .and_then(|m| m.body().deserialize::<(HashMap<String, Vec<String>>, OwnedVariant)>().ok())
             .map(|(apps, _)| apps)
             .unwrap_or_default();
         let mut apps: Vec<(String, bool)> = kept.into_iter().filter_map(|(app, p)| Some((app, p.first()? == "yes"))).collect();

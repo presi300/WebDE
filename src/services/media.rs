@@ -16,9 +16,10 @@ use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
-use zbus::blocking::{Connection, connection};
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+use zbus::{Connection, connection};
+use zbus::{ObjectPath, OwnedVariant, Variant};
 
+use crate::services::dbus::call;
 use crate::services::tray::{as_str, base64, unwrap, watch};
 
 /// Players that don't answer a call within this are skipped.
@@ -53,9 +54,9 @@ pub struct Media {
 impl Media {
     pub fn start(address: &str, out: LoopSender<Json>) -> Option<Media> {
         let conn = connection::Builder::address(address)
-            .map(|b| b.method_timeout(CALL_TIMEOUT))
-            .and_then(|b| b.build());
-        let conn = match conn {
+            .method_timeout(CALL_TIMEOUT)
+            .build();
+        let conn = match zbus::block_on(conn) {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!("media control unavailable: {e}");
@@ -111,7 +112,7 @@ struct Host {
 
 impl Host {
     fn run(mut self, rx: mpsc::Receiver<Cmd>) {
-        if let Ok(r) = self.conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &()) {
+        if let Ok(r) = call(&self.conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames", &()) {
             let names: Vec<String> = r.body().deserialize().unwrap_or_default();
             for name in names.into_iter().filter(|n| n.starts_with(PREFIX)) {
                 if let Some(owner) = self.owner_of(&name) {
@@ -162,13 +163,12 @@ impl Host {
     }
 
     fn owner_of(&self, name: &str) -> Option<String> {
-        let r = self.conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(name,)).ok()?;
+        let r = call(&self.conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner", &(name,)).ok()?;
         r.body().deserialize::<String>().ok()
     }
 
-    fn get_all(&self, bus: &str, iface: &str) -> HashMap<String, OwnedValue> {
-        self.conn
-            .call_method(Some(bus), PATH, Some(PROPS), "GetAll", &(iface,))
+    fn get_all(&self, bus: &str, iface: &str) -> HashMap<String, OwnedVariant> {
+        call(&self.conn, bus, PATH, PROPS, "GetAll", &(iface,))
             .and_then(|r| r.body().deserialize())
             .unwrap_or_default()
     }
@@ -191,27 +191,27 @@ impl Host {
         let props = self.get_all(&self.players[i].name.clone(), PLAYER);
         let get = |k: &str| props.get(k).map(|v| unwrap(v));
         let s = |k: &str| get(k).and_then(as_str).unwrap_or_default();
-        let b = |k: &str| matches!(get(k), Some(Value::Bool(true)));
-        let md: HashMap<String, OwnedValue> = props
+        let b = |k: &str| matches!(get(k), Some(Variant::Bool(true)));
+        let md: HashMap<String, OwnedVariant> = props
             .get("Metadata")
             .and_then(|v| v.try_clone().ok())
-            .and_then(|v| HashMap::<String, OwnedValue>::try_from(v).ok())
+            .and_then(|v| HashMap::<String, OwnedVariant>::try_from(v).ok())
             .unwrap_or_default();
         let ms = |k: &str| md.get(k).and_then(|v| as_str(v)).unwrap_or_default();
         let strings = |k: &str| -> Vec<String> {
             match md.get(k).map(|v| unwrap(v)) {
-                Some(Value::Array(a)) => a.iter().filter_map(as_str).collect(),
+                Some(Variant::Array(a)) => a.iter().filter_map(as_str).collect(),
                 Some(v) => as_str(v).into_iter().collect(),
                 None => Vec::new(),
             }
         };
-        let num = |v: Option<&Value>| -> Option<f64> {
+        let num = |v: Option<&Variant>| -> Option<f64> {
             match v.map(unwrap)? {
-                Value::I64(n) => Some(*n as f64),
-                Value::U64(n) => Some(*n as f64),
-                Value::I32(n) => Some(*n as f64),
-                Value::U32(n) => Some(*n as f64),
-                Value::F64(n) => Some(*n),
+                Variant::I64(n) => Some(*n as f64),
+                Variant::U64(n) => Some(*n as f64),
+                Variant::I32(n) => Some(*n as f64),
+                Variant::U32(n) => Some(*n as f64),
+                Variant::F64(n) => Some(*n),
                 _ => None,
             }
         };
@@ -276,9 +276,9 @@ impl Host {
             let r = if method == "SetPosition" {
                 let Some(pos) = position else { return };
                 let Ok(track) = ObjectPath::try_from(track.as_str()) else { return };
-                conn.call_method(Some(bus.as_str()), PATH, Some(PLAYER), method, &(track, (pos * 1e6) as i64))
+                call(&conn, bus.as_str(), PATH, PLAYER, method, &(track, (pos * 1e6) as i64))
             } else {
-                conn.call_method(Some(bus.as_str()), PATH, Some(PLAYER), method, &())
+                call(&conn, bus.as_str(), PATH, PLAYER, method, &())
             };
             if let Err(e) = r {
                 tracing::debug!("media {method} on {bus}: {e}");

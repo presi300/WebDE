@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use zbus::object_server::{ObjectServer, SignalEmitter};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Structure, Variant};
 
 use crate::logging::OrLog;
 use crate::server::polkit::{Slot, Wait};
@@ -34,7 +34,7 @@ const WHILE_IT_RUNS: u32 = 1;
 const RESTORE_VENDOR: &str = "WebDE";
 const RESTORE_VERSION: u32 = 1;
 
-type Results = HashMap<String, OwnedValue>;
+type Results = HashMap<String, OwnedVariant>;
 
 /// An app's wish to share the screen.
 #[derive(Default)]
@@ -61,7 +61,7 @@ impl ScreenCast {
         _handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         _app_id: String,
-        _options: HashMap<String, OwnedValue>,
+        _options: HashMap<String, OwnedVariant>,
     ) -> (u32, Results) {
         self.ctx.shared.lock().unwrap().screens.insert(session_handle.clone(), ScreenSession::default());
         let _ = server.at(&session_handle, CastSession { ctx: self.ctx.clone() }).await;
@@ -70,7 +70,7 @@ impl ScreenCast {
 
     /// What the app would like. Only the cursor is ours to follow: the
     /// browser's own dialog offers what it offers.
-    async fn select_sources(&self, _handle: OwnedObjectPath, session_handle: OwnedObjectPath, _app_id: String, options: HashMap<String, OwnedValue>) -> (u32, Results) {
+    async fn select_sources(&self, _handle: OwnedObjectPath, session_handle: OwnedObjectPath, _app_id: String, options: HashMap<String, OwnedVariant>) -> (u32, Results) {
         let mut g = self.ctx.shared.lock().unwrap();
         let Some(s) = g.screens.get_mut(&session_handle) else { return (FAILED, Results::new()) };
         s.hide_cursor = opt::<u32>(&options, "cursor_mode") == Some(CURSOR_HIDDEN);
@@ -86,7 +86,7 @@ impl ScreenCast {
         session_handle: OwnedObjectPath,
         app_id: String,
         _parent_window: String,
-        _options: HashMap<String, OwnedValue>,
+        _options: HashMap<String, OwnedVariant>,
     ) -> (u32, Results) {
         let again = self.ctx.shared.lock().unwrap().screens.get(&session_handle).and_then(|s| s.again);
         if let Some(id) = again {
@@ -148,14 +148,14 @@ impl ScreenCast {
             persist = s.persist;
         }
         let kind = if reply["screen"].as_bool() == Some(true) { MONITOR } else { WINDOW };
-        let props: HashMap<&str, Value> = HashMap::from([("source_type", Value::U32(kind)), ("size", Value::from((w as i32, h as i32)))]);
+        let props: HashMap<&str, Variant> = HashMap::from([("source_type", Variant::U32(kind)), ("size", Variant::from((w as i32, h as i32)))]);
         let mut results = Results::new();
-        if let Ok(v) = OwnedValue::try_from(Value::from(vec![(node, props)])) {
+        if let Ok(v) = OwnedVariant::try_from(Variant::from(vec![(node, props)])) {
             results.insert("streams".into(), v);
         }
         // For as long as the app runs at most: `ScreenAgain` says whether
         // there's anything left to come back to.
-        if persist && let Ok(v) = OwnedValue::try_from(Value::from((RESTORE_VENDOR, RESTORE_VERSION, Value::U32(id)))) {
+        if persist && let Ok(v) = OwnedVariant::try_from(Variant::from((RESTORE_VENDOR, RESTORE_VERSION, Variant::U32(id)))) {
             results.insert("restore_data".into(), v);
             results.insert("persist_mode".into(), WHILE_IT_RUNS.into());
         }
@@ -166,8 +166,8 @@ impl ScreenCast {
 /// The share in restore data of ours.
 fn restored(data: &Structure) -> Option<u32> {
     match data.fields() {
-        [Value::Str(vendor), Value::U32(RESTORE_VERSION), Value::Value(id)] if vendor.as_str() == RESTORE_VENDOR => match **id {
-            Value::U32(id) => Some(id),
+        [Variant::Str(vendor), Variant::U32(RESTORE_VERSION), Variant::Variant(id)] if vendor.as_str() == RESTORE_VENDOR => match **id {
+            Variant::U32(id) => Some(id),
             _ => None,
         },
         _ => None,
@@ -175,17 +175,17 @@ fn restored(data: &Structure) -> Option<u32> {
 }
 
 /// The user stopped sharing: tell the app.
-pub(super) fn stopped(conn: &zbus::blocking::Connection, ctx: &Ctx, share: u32) {
+pub(super) fn stopped(conn: &zbus::Connection, ctx: &Ctx, share: u32) {
     let handle = {
         let mut g = ctx.shared.lock().unwrap();
         let Some(h) = g.screens.iter().find(|(_, s)| s.share == Some(share)).map(|(h, _)| h.clone()) else { return };
         g.screens.remove(&h);
         h
     };
-    if let Ok(iface) = conn.object_server().interface::<_, CastSession>(&handle) {
+    if let Ok(iface) = zbus::block_on(conn.object_server().interface::<_, CastSession>(&handle)) {
         zbus::block_on(CastSession::closed(iface.signal_emitter())).or_warn("screen sharing: telling the app it ended");
     }
-    let _ = conn.object_server().remove::<CastSession, _>(&handle);
+    let _ = zbus::block_on(conn.object_server().remove::<CastSession, _>(&handle));
 }
 
 /// An app's session; closing it (or the app going) ends the sharing.

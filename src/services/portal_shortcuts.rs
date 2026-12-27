@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use zbus::object_server::{ObjectServer, SignalEmitter};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::logging::OrLog;
 use crate::server::polkit::{Slot, Wait};
@@ -70,7 +70,7 @@ pub(super) struct ShortcutSession {
     pub(super) ids: Vec<String>,
 }
 
-type ShortcutList = Vec<(String, HashMap<String, Value<'static>>)>;
+type ShortcutList = Vec<(String, HashMap<String, Variant<'static>>)>;
 
 /// A session's shortcuts as the portal gives them: id, description, and
 /// how the keys read.
@@ -80,9 +80,9 @@ fn session_list(store: &Store, ss: &ShortcutSession) -> ShortcutList {
         .iter()
         .map(|id| {
             let k = app.and_then(|a| kept(a, id)).cloned().unwrap_or_default();
-            let mut m: HashMap<String, Value<'static>> = HashMap::new();
-            m.insert("description".into(), Value::from(k.description));
-            m.insert("trigger_description".into(), Value::from(k.label));
+            let mut m: HashMap<String, Variant<'static>> = HashMap::new();
+            m.insert("description".into(), Variant::from(k.description));
+            m.insert("trigger_description".into(), Variant::from(k.label));
             (id.clone(), m)
         })
         .collect()
@@ -113,7 +113,7 @@ fn send_list(ctx: &Ctx) {
 
 /// Change the kept shortcuts (and save them, with `save`); tell the apps
 /// whose keys changed, and the page.
-pub(super) fn change_shortcuts(conn: &zbus::blocking::Connection, ctx: &Ctx, f: impl FnOnce(&mut Store), save: bool) {
+pub(super) fn change_shortcuts(conn: &zbus::Connection, ctx: &Ctx, f: impl FnOnce(&mut Store), save: bool) {
     let changed: Vec<(OwnedObjectPath, ShortcutList)> = {
         let mut g = ctx.shared.lock().unwrap();
         let before: HashMap<OwnedObjectPath, ShortcutList> = g.shortcut_sessions.iter().map(|(h, ss)| (h.clone(), session_list(&g.shortcuts, ss))).collect();
@@ -128,7 +128,7 @@ pub(super) fn change_shortcuts(conn: &zbus::blocking::Connection, ctx: &Ctx, f: 
             .collect()
     };
     if !changed.is_empty()
-        && let Ok(iface) = conn.object_server().interface::<_, GlobalShortcuts>(PATH) {
+        && let Ok(iface) = zbus::block_on(conn.object_server().interface::<_, GlobalShortcuts>(PATH)) {
         for (handle, list) in changed {
             let _ = zbus::block_on(GlobalShortcuts::shortcuts_changed(iface.signal_emitter(), handle.as_ref(), list));
         }
@@ -137,7 +137,7 @@ pub(super) fn change_shortcuts(conn: &zbus::blocking::Connection, ctx: &Ctx, f: 
 }
 
 /// Tell the app's sessions that bound it that a shortcut went down or up.
-pub(super) fn shortcut_signal(conn: &zbus::blocking::Connection, ctx: &Ctx, app: &str, id: &str, pressed: bool) {
+pub(super) fn shortcut_signal(conn: &zbus::Connection, ctx: &Ctx, app: &str, id: &str, pressed: bool) {
     let handles: Vec<OwnedObjectPath> = {
         let g = ctx.shared.lock().unwrap();
         let bound = g.shortcuts.get(app).and_then(|a| kept(a, id)).is_some_and(|k| !k.keys.is_empty());
@@ -146,10 +146,10 @@ pub(super) fn shortcut_signal(conn: &zbus::blocking::Connection, ctx: &Ctx, app:
         }
         g.shortcut_sessions.iter().filter(|(_, ss)| ss.app == app && ss.ids.iter().any(|i| i == id)).map(|(h, _)| h.clone()).collect()
     };
-    let Ok(iface) = conn.object_server().interface::<_, GlobalShortcuts>(PATH) else { return };
+    let Ok(iface) = zbus::block_on(conn.object_server().interface::<_, GlobalShortcuts>(PATH)) else { return };
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
     for h in handles {
-        let options: HashMap<&str, Value> = HashMap::new();
+        let options: HashMap<&str, Variant> = HashMap::new();
         let r = if pressed {
             zbus::block_on(GlobalShortcuts::activated(iface.signal_emitter(), h.as_ref(), id, ms, options))
         } else {
@@ -171,8 +171,8 @@ impl GlobalShortcuts {
         _handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
         app_id: String,
-        _options: HashMap<String, OwnedValue>,
-    ) -> (u32, HashMap<String, OwnedValue>) {
+        _options: HashMap<String, OwnedVariant>,
+    ) -> (u32, HashMap<String, OwnedVariant>) {
         {
             self.ctx.shared.lock().unwrap().shortcut_sessions.insert(session_handle.clone(), ShortcutSession { app: app_id, ids: Vec::new() });
         }
@@ -187,10 +187,10 @@ impl GlobalShortcuts {
         #[zbus(object_server)] server: &ObjectServer,
         handle: OwnedObjectPath,
         session_handle: OwnedObjectPath,
-        shortcuts: Vec<(String, HashMap<String, OwnedValue>)>,
+        shortcuts: Vec<(String, HashMap<String, OwnedVariant>)>,
         _parent_window: String,
-        _options: HashMap<String, OwnedValue>,
-    ) -> (u32, HashMap<String, OwnedValue>) {
+        _options: HashMap<String, OwnedVariant>,
+    ) -> (u32, HashMap<String, OwnedVariant>) {
         let asked: Vec<(String, String, String)> = shortcuts
             .iter()
             .take(MAX_SHORTCUTS)
@@ -265,31 +265,31 @@ impl GlobalShortcuts {
             session_list(&g.shortcuts, ss)
         };
         send_list(&self.ctx);
-        let mut results: HashMap<String, OwnedValue> = HashMap::new();
-        if let Ok(v) = OwnedValue::try_from(Value::from(list)) {
+        let mut results: HashMap<String, OwnedVariant> = HashMap::new();
+        if let Ok(v) = OwnedVariant::try_from(Variant::from(list)) {
             results.insert("shortcuts".into(), v);
         }
         (0, results)
     }
 
-    async fn list_shortcuts(&self, _handle: OwnedObjectPath, session_handle: OwnedObjectPath) -> (u32, HashMap<String, OwnedValue>) {
+    async fn list_shortcuts(&self, _handle: OwnedObjectPath, session_handle: OwnedObjectPath) -> (u32, HashMap<String, OwnedVariant>) {
         let list = {
             let g = self.ctx.shared.lock().unwrap();
             let Some(ss) = g.shortcut_sessions.get(&session_handle) else { return (2, HashMap::new()) };
             session_list(&g.shortcuts, ss)
         };
-        let mut results: HashMap<String, OwnedValue> = HashMap::new();
-        if let Ok(v) = OwnedValue::try_from(Value::from(list)) {
+        let mut results: HashMap<String, OwnedVariant> = HashMap::new();
+        if let Ok(v) = OwnedVariant::try_from(Variant::from(list)) {
             results.insert("shortcuts".into(), v);
         }
         (0, results)
     }
 
     #[zbus(signal)]
-    async fn activated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    async fn activated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
 
     #[zbus(signal)]
-    async fn deactivated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    async fn deactivated(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcut_id: &str, timestamp: u64, options: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn shortcuts_changed(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, shortcuts: ShortcutList) -> zbus::Result<()>;
