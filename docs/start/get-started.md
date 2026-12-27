@@ -148,5 +148,4 @@ the address is your server's, and then continue.
 - **The page doesn't open on the other device:** try the next address in the list. Both devices need
   to be on the same network.
 - **The link has expired:** links work once, for 10 minutes. Create a new one.
-- **Something else:** look at the [known limitations](../guide/limitations.md), or
-  [find the logs](../guide/logs.md).
+- **Something else:** [fix a problem](problems.md).

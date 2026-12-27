@@ -182,7 +182,8 @@ docker rm -f webde      # ends the sessions in it; the volume stays
 
 Then start it again as described above.
 
-With Docker Compose, run `docker compose pull && docker compose up -d`, which ends the sessions too.
+With Docker Compose, change the version in the `image` line of `compose.yaml`, if it has one, and run
+`docker compose pull && docker compose up -d`. This ends the sessions too.
 
 ## What's different
 

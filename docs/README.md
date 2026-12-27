@@ -35,6 +35,12 @@ or in a table row.
 
 - [Get started](start/get-started.md): install WebDE, open it, and add your other devices
 - [Find your way around the desktop](start/desktop.md): the bar, windows, and coming back later
+- [Use WebDE on all your devices](start/devices.md): away from home, as an app, moving files, a lost device
+- [Use WebDE on a phone](start/phone.md): the layout for phones, and getting around in it
+- [Play games](start/games.md): full screen, controllers, and settings while you play
+- [Keep several desktops](start/sessions.md): switching, continuing elsewhere, and after a crash
+- [Keep WebDE running and up to date](start/upkeep.md): starting with the computer, updating, removing
+- [Fix a problem](start/problems.md): no picture, no sound, no login, and what to send us
 
 ## Guide: everything about each part
 

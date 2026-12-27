@@ -8,6 +8,12 @@
 
 - [Get started](start/get-started.md)
 - [Find your way around the desktop](start/desktop.md)
+- [Use WebDE on all your devices](start/devices.md)
+- [Use WebDE on a phone](start/phone.md)
+- [Play games](start/games.md)
+- [Keep several desktops](start/sessions.md)
+- [Keep WebDE running and up to date](start/upkeep.md)
+- [Fix a problem](start/problems.md)
 
 # Guide: everything about each part
 

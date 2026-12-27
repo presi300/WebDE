@@ -118,3 +118,44 @@ test('add-device', async ({ desktop }) => {
   const name = (await settings.window.locator('.set-add').boundingBox())!, box = (await link.boundingBox())!;
   await save(page, 'add-device', { x: box.x - 16, y: name.y - 12, width: box.width + 32, height: box.y + box.height - name.y + 12 });
 });
+
+test('sessions', async ({ desktop }) => {
+  const { page, bar } = desktop;
+  await atWork(desktop);
+  await page.evaluate(async () => {
+    const m = webde.manager, here = m.activeId!;
+    await m.rename(here, 'Work');
+    const other = await m.create('Games');
+    m.detach(other!.id);
+    m.activate(here);
+  });
+  await bar.locator('.sessions-btn').click();
+  const list = page.locator('.session-list');
+  await expect(list).toContainText('Running in the background');
+  await save(page, 'sessions', { x: 640, y: 400, width: 640, height: 400 });
+});
+
+test('game-settings', async ({ desktop }) => {
+  const { page } = desktop;
+  await dark(page);
+  const game = await desktop.newWindow(() => desktop.spawn('kpat --gametype Klondike'));
+  await page.evaluate((id) => { const s = webde.manager.active!; s.setFullscreen(s.wins.get(id)!, true); }, game.id);
+  await expect.poll(() => page.evaluate(() => webde.manager.active!.fullscreenShown)).toBe(true);
+  await page.getByRole('button', { name: 'Don’t ask again' }).click();
+  await page.waitForTimeout(6000); // (the cards are dealt, and the message is gone)
+  await page.keyboard.press('Meta+KeyG');
+  await expect(page.getByRole('dialog', { name: 'Game settings' }).locator('.game-figures')).toContainText('fps');
+  await save(page, 'game-settings');
+});
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  test('phone', async ({ desktop }) => {
+    const { page } = desktop;
+    await dark(page);
+    await page.evaluate(() => webde.manager.create(undefined, true));
+    await expect(page.locator('.shell.mobile .m-nav')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await save(page, 'phone');
+  });
+});

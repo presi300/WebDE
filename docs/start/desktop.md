@@ -26,7 +26,8 @@ move it, or drag with the right mouse button to resize it.
 Close the browser tab whenever you like. Your apps keep running on the server. Open WebDE again,
 on any of your devices, and pick up where you left off.
 
-To close the apps too, end the session: click **Sessions** in the bar.
+To close the apps too, end the session: click **Sessions** in the bar, then the three dots next to
+it, and **End session…**.
 
 ## Useful keys
 
@@ -50,5 +51,5 @@ search finds any option by name.
 
 - [Windows](../guide/windows.md): full screen, several desktops, a window in its own browser tab
 - [Keyboard and shortcuts](../guide/shortcuts.md): every shortcut, and making your own
-- [Sessions](../guide/sessions.md): several desktops at once, and using WebDE on a phone
+- [Keep several desktops](sessions.md), [use a phone](phone.md) or [play games](games.md)
 - [The desktop in detail](../guide/desktop.md): every part of the bar, wallpapers, widgets

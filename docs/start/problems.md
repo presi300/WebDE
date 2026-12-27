@@ -1,0 +1,79 @@
+# Fix a problem
+
+Find what you see, and try the steps in order.
+
+## WebDE doesn't open on another device
+
+1. Check that the address begins with `https://` and ends with `:8080`.
+2. Check that both devices are on the same network. Guest Wi-Fi is often kept apart.
+3. On the server, go to **Settings → Remote access**, and check that your network is turned on under
+   **Serve WebDE on**.
+4. Let WebDE through the server's firewall:
+
+<details>
+<summary>Debian or Ubuntu</summary>
+
+If you use `ufw`, run:
+
+```sh
+sudo ufw allow 8080/tcp
+```
+
+</details>
+
+<details>
+<summary>NixOS</summary>
+
+Add this to your configuration and rebuild:
+
+```nix
+services.webde.openFirewall = true;
+```
+
+</details>
+
+## I can't log in
+
+- **The device asks for a password you forgot:** set a new one on the server with
+  `webde --set-password`. In Docker, change `WEBDE_PASSWORD` in `.env` and run
+  `docker compose up -d`, which closes all apps in WebDE.
+- **The device wants a link or a code:** create one on a device that's logged in, under **Settings →
+  Devices & login → Add a device**.
+- **No device is logged in any more:** on the server, run
+  `webde --login-link --device "My laptop"`. In Docker, put `docker compose exec webde` in front.
+
+## The picture stutters or is blurry
+
+1. Move closer to the router, or use a cable.
+2. Open quick settings in the bar, and choose a lower **Streaming quality** if it stutters, or a
+   higher one if it's blurry.
+3. Still slow? In **Settings → Streaming**, lower **Resolution**. At 50 %, WebDE sends about a
+   quarter of the data.
+
+**Performance**, at the top of that page, says what's slowing WebDE down.
+
+## There's no sound
+
+1. Click anywhere in the page.
+2. Open quick settings in the bar. Check that **Sound** is on and the volume is up.
+3. Check that the browser hasn't muted the tab.
+
+## A key does something else
+
+Your own computer or browser took it. Turn on **Full screen** in quick settings: Chrome and Edge
+then pass nearly all keys to WebDE. In **Settings → Displays & input**, the **Key test** shows which
+keys arrive.
+
+## An app is stuck
+
+Open the **System monitor** from the Apps menu, choose the app, and click **End task**. If that
+doesn't help, right-click it and choose **Force quit**. Its unsaved work is lost, but other apps
+aren't affected.
+
+## Nothing helps
+
+Go to **Settings → About**, and click **Bug report** under **Logs and bug reports**. It makes a text file with what's needed to find
+the cause. Read it before you share it, because it contains file names and window titles. Then
+[tell us what happened](https://github.com/presi300/WebDE/issues).
+
+What isn't meant to work yet is in the [known limitations](../guide/limitations.md).

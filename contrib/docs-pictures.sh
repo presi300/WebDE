@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 ./tests/build.sh
 
 shares= bins=
-for package in kdePackages.dolphin kdePackages.kate kdePackages.kcalc kdePackages.gwenview kdePackages.okular kdePackages.breeze-icons kdePackages.breeze hicolor-icon-theme qrencode; do
+for package in kdePackages.dolphin kdePackages.kate kdePackages.kcalc kdePackages.gwenview kdePackages.okular kdePackages.breeze-icons kdePackages.breeze kdePackages.kpat hicolor-icon-theme qrencode; do
     for path in $(nix build --inputs-from . --no-link --print-out-paths "nixpkgs#$package"); do
         shares="$shares${shares:+:}$path/share"
         bins="$bins$path/bin:"
