@@ -98,6 +98,8 @@ test('the widget asks, and shows the answer', async ({ desktop, webde: server })
   await small.getByLabel('Message to the assistant').fill('say It is **done**.');
   await small.getByRole('button', { name: 'Send' }).click();
   await expect(large.locator('.k-prose strong')).toHaveText('done');
+  // (The answer is there a moment before it's done: until then, nothing more can be sent.)
+  await expect(large.getByRole('status')).toHaveText('Ready');
   await large.getByLabel('Message to the assistant').fill('run');
   await page.keyboard.press('Enter');
   await large.getByRole('button', { name: 'Allow once' }).click();
