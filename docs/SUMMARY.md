@@ -44,5 +44,6 @@
 - [CI and releases](RELEASING.md)
 - [Architecture](ARCHITECTURE.md)
 - [Conventions](CONVENTIONS.md)
+- [What WebDE is for](PRODUCT.md)
 - [Design](DESIGN.md)
 - [Components](COMPONENTS.md)

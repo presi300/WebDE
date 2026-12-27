@@ -13,3 +13,8 @@ tests/browser/node_modules/
 tests/browser/test-results/
 # Packages (contrib/debian/Dockerfile).
 /dist/
+# Impeccable (a design tool for coding agents): the tool, and what it writes while it runs. Its
+# project files, docs/PRODUCT.md and .impeccable/config.json, are in git.
+.claude/
+.impeccable/*
+!.impeccable/config.json

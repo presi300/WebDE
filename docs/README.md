@@ -79,5 +79,6 @@ or in a table row.
 - [RELEASING.md](RELEASING.md): what CI does, making a release, the packages and the website
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and where things live
 - [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
+- [PRODUCT.md](PRODUCT.md): what WebDE is and who it's for, for designing its UI
 - [DESIGN.md](DESIGN.md): how the default shell looks, behaves and reads
 - [COMPONENTS.md](COMPONENTS.md): the default shell's component kit
