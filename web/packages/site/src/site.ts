@@ -3,7 +3,7 @@ import icons from 'virtual:icons';
 
 export interface SiteApp { id: string; name: string; about: string; icon: keyof typeof icons; colour: string; size: { w: number; h: number }; link?: string; category: string }
 
-export const REPO = 'https://github.com/presi300/WebDE', DOCS = 'https://presi300.github.io/WebDE/';
+export const REPO = 'https://github.com/presi300/WebDE', DOCS = 'https://presi300.github.io/WebDE/docs/';
 export const APPS: SiteApp[] = [
   { id: 'welcome', name: 'Welcome', about: 'What WebDE is', icon: 'house', colour: '#8ca0ff', size: { w: 820, h: 440 }, category: 'Utility' },
   { id: 'install', name: 'Install', about: 'NixOS, Debian, Ubuntu, Docker or Nix', icon: 'download', colour: '#4fd1a5', size: { w: 720, h: 630 }, category: 'System' },

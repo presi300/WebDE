@@ -46,10 +46,10 @@ Once a release is published, leave its tag alone and make a new version: people 
 | **Audit** (`audit.yml`) | every week; a change to a lock file; by hand | looks for known security holes in the dependencies (`tests/audit.sh`) |
 | **Release** (`release.yml`) | a tag `v…` | Checks and Packages, packs the web client's parts (`web/pack.sh`), then the draft release |
 | **Docker image** (`image.yml`) | a release is published | makes the image from the release's `.deb`, puts it on `ghcr.io` |
-| **Docs** (`docs.yml`) | a push to `master` or `main` that changes `docs/` | builds [the website](#the-documentations-website), puts it on GitHub Pages |
+| **Website** (`docs.yml`) | a push to `master` or `main` that changes `docs/` or `web/`; by hand | builds [the website and the documentation](#the-website-and-the-documentation), puts them on GitHub Pages |
 | **Mirror to Codeberg** (`mirror.yml`) | each push to `master` or `main`; a release is published | copies the branch, or the release's tag, to Codeberg |
 
-Any of the first two and Docs can be started by hand: Actions → the workflow → Run workflow.
+Any of the first two and Website can be started by hand: Actions → the workflow → Run workflow.
 
 ### What CI can't check
 
@@ -63,7 +63,7 @@ NVIDIA, the kiosk on a real screen, or the login screen of Debian and Ubuntu: af
 
 Once, in the repository on GitHub. None of it is needed for a release.
 
-1. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Docs workflow once.
+1. **The website:** Settings → Pages → Source: **GitHub Actions**. Then run the Website workflow once.
 2. **The Nix cache,** so people with Nix download WebDE instead of compiling it:
    - make a cache on [cachix.org](https://www.cachix.org) (free for open source, 5 GB), and in it a
      token that can write;
@@ -100,11 +100,20 @@ The packages need Docker, nothing else.
 | try it out | `contrib/docker/check.sh webde` |
 | pack the shell, its components and the client library, into `target/web-packages/` | `nix develop -c ./web/pack.sh` |
 | try them out | `nix develop -c ./tests/packages.sh` |
-| read the website while writing | `nix develop -c mdbook serve` |
+| read the documentation while writing | `nix develop -c mdbook serve` |
+| put together all of GitHub Pages, in `target/pages/` | `nix develop -c ./contrib/pages.sh` |
 
-## The documentation's website
+## The website and the documentation
 
-[mdBook](https://rust-lang.github.io/mdBook/) makes it from `docs/`, set up in `book.toml`.
+GitHub Pages has both, at <https://presi300.github.io/WebDE/>: [the website](reference/website.md), and
+the documentation in `docs/` there. `contrib/pages.sh` puts them together. The documentation was at the
+top before, so each of its pages has a redirect there.
+
+To have them somewhere else, give the script the address, and put `target/pages/` there:
+`nix develop -c ./contrib/pages.sh https://webde.example.org/`. A domain of your own also works with
+GitHub Pages (Settings → Pages → Custom domain); the workflow then uses it by itself.
+
+[mdBook](https://rust-lang.github.io/mdBook/) makes the documentation from `docs/`, set up in `book.toml`.
 
 - A new page needs a line in `docs/SUMMARY.md` (the website's table of contents) as well as in
   [the index](README.md). `tests/docs.py` says so if one is missing.

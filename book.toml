@@ -14,6 +14,6 @@ create-missing = false
 command = "python3 contrib/book-links.py"
 
 [output.html]
-# On GitHub, .github/workflows/docs.yml sets these two to the repository's own.
+# On GitHub, .github/workflows/docs.yml and contrib/pages.sh set these two to the repository's own.
 git-repository-url = "https://github.com/presi300/WebDE"
-site-url = "/WebDE/"
+site-url = "/WebDE/docs/"

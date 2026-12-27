@@ -1,8 +1,8 @@
 # The website
 
 `web/packages/site` is WebDE's showcase website. It's a WebDE desktop itself: the default shell, from
-its own source, with the site's pages as windows. It needs no server, only a place for its files. It
-isn't online anywhere yet.
+its own source, with the site's pages as windows. It needs no server, only a place for its files:
+GitHub Pages, with the documentation ([RELEASING.md](../RELEASING.md#the-website-and-the-documentation)).
 
 ```sh
 nix develop -c sh -c 'cd web && npm run dev -w @webde/site'     # with hot reload
@@ -10,8 +10,8 @@ nix develop -c sh -c 'cd web && npm run build -w @webde/site'   # into web/packa
 nix develop -c ./tests/browser.sh --project site                # its tests
 ```
 
-For the real thing, build it with `WEBDE_SITE_URL=https://…/` (where it will be, with the `/` at the
-end): link previews need the full address of their picture.
+`contrib/pages.sh` builds the real thing, with `WEBDE_SITE_URL=https://…/` (where it will be): link
+previews need the full address of their picture.
 
 | File (in `web/packages/site/src/`, if not said) | What it does |
 |---|---|
