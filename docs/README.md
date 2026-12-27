@@ -1,10 +1,12 @@
 # WebDE's documentation
 
 WebDE is a Linux desktop used from a web browser: the apps run on one machine, the windows and the
-desktop around them are drawn by a web page. What it offers and how to start:
-[the project's README](../README.md).
+desktop around them are drawn by a web page.
 
-Each page covers one topic and begins by saying which. To find something, search these files for the
+**New here?** [Get started](start/get-started.md), and then [find your way around the
+desktop](start/desktop.md). What WebDE offers is in [the project's README](../README.md).
+
+The other pages are for looking things up. Each page covers one topic and begins by saying which. To find something, search these files for the
 name of the option, message or feature: each is described in one place, under a heading of its own
 or in a table row.
 
@@ -29,7 +31,12 @@ or in a table row.
 | a message between the page and a session | [Wire protocol](reference/wire-protocol.md) |
 | where something is in the code | [ARCHITECTURE.md](ARCHITECTURE.md#where-things-live) |
 
-## Guide: setting up and using WebDE
+## Start here
+
+- [Get started](start/get-started.md): install WebDE, open it, and add your other devices
+- [Find your way around the desktop](start/desktop.md): the bar, windows, and coming back later
+
+## Guide: everything about each part
 
 - [Installing WebDE](guide/install.md): with Nix, Debian and Ubuntu, the kiosk, from source
 - [WebDE on NixOS](guide/nixos.md): step by step, the login screen, servers, Stylix, the module's options
@@ -80,6 +87,7 @@ or in a table row.
 - [RELEASING.md](RELEASING.md): what CI does, making a release, the packages and the website
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts fit, and where things live
 - [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
+- [WRITING.md](WRITING.md): how to write documentation that people want to read
 - [PRODUCT.md](PRODUCT.md): what WebDE is and who it's for, for designing its UI
 - [DESIGN.md](DESIGN.md): how the default shell looks, behaves and reads
 - [COMPONENTS.md](COMPONENTS.md): the components the default shell is made of

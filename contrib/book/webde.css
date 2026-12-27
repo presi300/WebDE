@@ -1,0 +1,76 @@
+/* The documentation's look (book.toml): mdBook's light and navy themes in WebDE's colours, which are
+   the website's too, and room to read. The other themes keep their own colours. */
+
+:root {
+  --content-max-width: 720px;
+  --mono-font: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+html.light {
+  --bg: #fafafc; --fg: #1b1b21;
+  --sidebar-bg: #eeeef3; --sidebar-fg: #3d3d48; --sidebar-non-existant: #8a8a96;
+  --sidebar-active: #3a4fc4; --sidebar-spacer: #dcdce4; --scrollbar: #a9a9b6;
+  --icons: #5c5c69; --icons-hover: #1b1b21;
+  --links: #3a4fc4; --inline-code-color: #1b1b21; --code-bg: #ececf2;
+  --theme-popup-bg: #fff; --theme-popup-border: #d5d5de; --theme-hover: #e6e6ee;
+  --quote-bg: #f0f0f6; --quote-border: #dcdce6;
+  --table-border-color: #dedee6; --table-header-bg: transparent; --table-alternate-bg: transparent;
+  --searchbar-border-color: #c9c9d4; --searchbar-bg: #fff; --searchbar-fg: #1b1b21;
+  --search-mark-bg: #ccd4ff;
+  --line: #dedee6;
+}
+
+html.navy {
+  --bg: #121218; --fg: #d9d9e1;
+  --sidebar-bg: #1a1a22; --sidebar-fg: #b9b9c6; --sidebar-non-existant: #6d6d7a;
+  --sidebar-active: #a3b3ff; --sidebar-spacer: #2a2a35; --scrollbar: #4a4a58;
+  --icons: #9a9aa8; --icons-hover: #ececf1;
+  --links: #a3b3ff; --inline-code-color: #ececf1; --code-bg: #23232d;
+  --theme-popup-bg: #1d1d26; --theme-popup-border: #33333f; --theme-hover: #272732;
+  --quote-bg: #1a1a22; --quote-border: #2a2a35;
+  --table-border-color: #2c2c37; --table-header-bg: transparent; --table-alternate-bg: transparent;
+  --searchbar-border-color: #3a3a47; --searchbar-bg: #1d1d26; --searchbar-fg: #ececf1;
+  --search-mark-bg: #3d4a8c;
+  --line: #2c2c37;
+}
+
+/* Reading */
+html { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif; }
+.content main { line-height: 1.65; }
+.content h1, .content h2, .content h3, .content h4, .menu-title {
+  font-family: Onest, system-ui, sans-serif; font-weight: 600; letter-spacing: -.02em;
+}
+.content :is(h1, h2, h3, h4) { line-height: 1.2; text-wrap: balance; }
+.content h1 { font-size: 3.6rem; margin-block: 1.5rem 2rem; }
+.content h2 { font-size: 2.4rem; margin-block: 4.5rem 1.2rem; }
+.content h3 { font-size: 1.9rem; margin-block: 3rem .8rem; }
+.content li { margin-block: .5rem; }
+.content a:not(.header) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.content a:not(.header):hover { text-decoration-thickness: 2px; }
+
+.content main img { display: block; box-sizing: border-box; max-width: 100%; height: auto; margin-block: 2.4rem; border: 1px solid var(--line, transparent); border-radius: 8px; }
+
+/* Tables: lines between the rows, from edge to edge */
+.content .table-wrapper { overflow-x: auto; }
+.content table { width: 100%; margin: 0; }
+.content table :is(td, th) { padding: .9rem 1.6rem .9rem 0; border: 0; border-bottom: 1px solid var(--table-border-color); text-align: start; vertical-align: top; }
+.content table thead tr { border: 0; }
+
+/* Code */
+.light :not(pre) > code, .navy :not(pre) > code { background: var(--code-bg); padding: .15em .4em; border-radius: 5px; }
+.content pre > code { border-radius: 8px; padding: 1.4rem 1.6rem; }
+.light pre > code.hljs, .navy pre > code.hljs { background: var(--code-bg); }
+
+/* Boxes */
+.content blockquote { border: 1px solid var(--quote-border); border-radius: 8px; padding: 1.4rem 2rem; margin: 2.4rem 0; }
+.content blockquote > :first-child { margin-block-start: 0; }
+.content blockquote > :last-child { margin-block-end: 0; }
+.content .blockquote-tag { border-inline-start-width: 1px; }
+
+.content details { margin-block: 1.6rem; padding: 1rem 1.6rem; border: 1px solid var(--line, currentColor); border-radius: 8px; }
+.content summary { cursor: pointer; font-weight: 600; }
+
+@media (max-width: 600px) {
+  .content h1 { font-size: 2.9rem; }
+  .content h2 { font-size: 2.2rem; margin-block-start: 3.5rem; }
+}

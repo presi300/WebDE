@@ -510,7 +510,8 @@ something from a later one declares it `abstract`, so tsc checks it's provided.
 - `nix/`: package, NixOS module (what it takes from Stylix in `stylix.nix`; its tests: two in virtual machines, one evaluated), login-screen session
 - `contrib/`: for everyone without Nix: the login screen's session (Nix uses it too), a systemd unit, the controllers' udev rule, the `.deb`
   (`debian/`) and the Docker image (`docker/`, with a Compose file), each with a script that tries it out. Also
-  `book-links.py`, for the documentation's website (`book.toml`); `pages.sh`, for all of GitHub Pages
+  `book-links.py` and `book/` (its look), for the documentation's website (`book.toml`); `docs-pictures.sh`, which takes
+  its pictures (`tests/browser/pictures/`); `pages.sh`, for all of GitHub Pages
 - `.github/workflows/`: CI; [RELEASING.md](RELEASING.md) says what each does
 - `tests/`: every check in one command (`tests/all.sh`; where nobody is logged in, through
   `tests/as-login.sh`), the tests without a browser

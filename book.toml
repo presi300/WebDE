@@ -14,6 +14,12 @@ create-missing = false
 command = "python3 contrib/book-links.py"
 
 [output.html]
+# WebDE's look: the headings' font, and mdBook's light and dark (navy) themes in WebDE's colours.
+theme = "contrib/book"
+additional-css = ["contrib/book/webde.css"]
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
 # On GitHub, .github/workflows/docs.yml and contrib/pages.sh set these two to the repository's own.
 git-repository-url = "https://github.com/presi300/WebDE"
 site-url = "/WebDE/docs/"

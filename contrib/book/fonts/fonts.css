@@ -1,0 +1,3 @@
+/* The documentation's headings are in Onest, as the website's are (Open Font License: OFL.txt). The
+   text is in the reader's own system font. */
+@font-face { font-family: Onest; font-weight: 600; font-display: swap; src: url('{{ resource "fonts/onest-600-latin.woff2" }}') format('woff2'); }

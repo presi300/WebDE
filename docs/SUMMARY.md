@@ -4,7 +4,12 @@
 
 [WebDE's documentation](README.md)
 
-# Guide: setting up and using WebDE
+# Start here
+
+- [Get started](start/get-started.md)
+- [Find your way around the desktop](start/desktop.md)
+
+# Guide: everything about each part
 
 - [Installing WebDE](guide/install.md)
 - [WebDE on NixOS](guide/nixos.md)
@@ -13,7 +18,7 @@
 - [Using WebDE from other devices](guide/other-devices.md)
 - [Tailscale and other VPNs](guide/vpn.md)
 - [Logging in](guide/logging-in.md)
-- [The desktop](guide/desktop.md)
+- [The desktop in detail](guide/desktop.md)
 - [Windows](guide/windows.md)
 - [Keyboard, mouse and shortcuts](guide/shortcuts.md)
 - [Screenshots](guide/screenshots.md)
@@ -46,6 +51,7 @@
 - [CI and releases](RELEASING.md)
 - [Architecture](ARCHITECTURE.md)
 - [Conventions](CONVENTIONS.md)
+- [Writing documentation](WRITING.md)
 - [What WebDE is for](PRODUCT.md)
 - [Design](DESIGN.md)
 - [Components](COMPONENTS.md)

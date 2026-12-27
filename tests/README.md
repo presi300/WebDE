@@ -124,6 +124,7 @@ tests/browser/
   support/shortcuts.ts  the Keyboard shortcuts page
   default-shell/        a file per part of the shell
   example-shell/        web/examples/minimal-shell
+  pictures/             not tests: takes the documentation's pictures (contrib/docs-pictures.sh)
 ```
 
 **When one fails**, Playwright shows the line and what it found instead. It also keeps a

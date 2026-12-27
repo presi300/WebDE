@@ -178,7 +178,11 @@ How to run and write them: [tests/README.md](../tests/README.md).
 
 ## Writing docs
 
-- **One topic per page,** in one of three places: `docs/guide/` for setting up and using WebDE,
+[WRITING.md](WRITING.md) says how to write a page that people want to read. Read it before you write
+or change one. The rules for files and links:
+
+- **One topic per page,** in one of four places: `docs/start/` for the first steps, short and with
+  pictures, `docs/guide/` for everything about using WebDE,
   `docs/reference/` for how it behaves in detail, `docs/` itself for changing it or building on
   it. A new page gets a line in [the index](README.md) and in `docs/SUMMARY.md`, the website's table of contents.
 - **Say it once,** in the page it belongs to, and link there from elsewhere.
