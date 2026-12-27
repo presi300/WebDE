@@ -278,7 +278,7 @@ type.
 ### Colour schemes
 
 You can choose WebDE's own dark and light schemes, Nord, Gruvbox dark or Catppuccin Latte. If the
-system provides a scheme, such as [Stylix](install.md#stylix), it's listed too. To add your own,
+system provides a scheme, such as [Stylix](nixos.md#stylix), it's listed too. To add your own,
 choose **Add a scheme…** and open a [base16](https://github.com/tinted-theming/schemes) file or
 paste its text.
 

@@ -19,4 +19,4 @@ html:not([data-desktop]) :is(#root, #keysink) { display: none; }
 #plain .install h3 { margin-top: 36px; }
 #plain .install h3 + p { margin-top: 6px; }
 #plain .install .code { margin: 14px 0; }
-#plain .code pre { padding: 18px; }
+#plain .install p + p { margin-top: 10px; }

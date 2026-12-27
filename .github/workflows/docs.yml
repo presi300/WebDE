@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [master, main]
-    paths: [docs/**, web/**, book.toml, Cargo.toml, contrib/book-links.py, contrib/pages.sh, flake.lock, .github/workflows/docs.yml]
+    paths: [docs/**, web/**, book.toml, contrib/docker/compose.yaml, contrib/book-links.py, contrib/pages.sh, flake.lock, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:

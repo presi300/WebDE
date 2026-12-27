@@ -7,6 +7,7 @@
 # Guide: setting up and using WebDE
 
 - [Installing WebDE](guide/install.md)
+- [WebDE on NixOS](guide/nixos.md)
 - [WebDE in Docker](guide/docker.md)
 - [Options](guide/options.md)
 - [Using WebDE from other devices](guide/other-devices.md)

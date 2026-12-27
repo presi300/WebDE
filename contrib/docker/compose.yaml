@@ -24,7 +24,7 @@ services:
     devices:
       - /dev/dri
     group_add:
-      - "${RENDER_GID:?put it in .env, as the top of compose.yaml says}"
+      - "${RENDER_GID:?put it in .env, as WebDE in Docker in the documentation says}"
     # For Flatpaks. This takes away part of what separates the container from this machine, and `sudo`
     # stays off with it: read "Flatpaks" in the guide first.
     # security_opt:

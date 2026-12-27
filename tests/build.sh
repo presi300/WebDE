@@ -26,7 +26,7 @@ fi
 if [ "$1" = example ] && older $example/dist/index.html $library $(find $example -maxdepth 1 -type f) $example/src; then
     (cd web && npm run build --silent -w @webde/minimal-shell >/dev/null)
 fi
-if [ "$1" = example ] && older $site/dist/index.html $library Cargo.toml web/packages/kit/src $shell/src $shell/vite.config.ts $(find $site -maxdepth 1 -type f) $site/src $site/public; then
+if [ "$1" = example ] && older $site/dist/index.html $library contrib/docker/compose.yaml web/packages/kit/src $shell/src $shell/vite.config.ts $(find $site -maxdepth 1 -type f) $site/src $site/public; then
     (cd web && npm run build --silent -w @webde/site >/dev/null)
 fi
 cargo build --release --quiet

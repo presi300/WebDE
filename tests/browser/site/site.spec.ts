@@ -2,7 +2,7 @@
 // its plain version.
 
 import { expect, test as base, type Page } from '@playwright/test';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -43,7 +43,12 @@ test('is a desktop whose windows are its pages', async ({ page, site }) => {
   await expect(page.locator('#plain')).toBeHidden();
   await page.getByRole('button', { name: 'Install WebDE' }).click();
   await page.getByRole('tab', { name: 'Docker' }).click();
-  await expect(page.locator('#root .install .code')).toContainText(/ghcr\.io\/presi300\/webde:\d/);
+  const compose = page.locator('#root .install .code').filter({ hasText: 'compose.yaml' });
+  await expect(compose).toContainText(/image: ghcr\.io\/presi300\/webde/);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await compose.getByRole('button', { name: 'Copy' }).click();
+  await expect(compose.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^services:\n[^#]*name: webde-home$/);
   for (const [app, text] of [['devices', 'Close the tab. Nothing closes.'], ['phone', 'On a phone, it acts like one.'], ['games', 'Big games, small laptop.']]) {
     await open(page, app);
     await expect(page.locator('#root').getByRole('heading', { name: text })).toBeVisible();
@@ -63,6 +68,18 @@ test('every section of its settings opens, and a choice stays', async ({ page, s
   await page.reload();
   await expect(page.locator('.bar')).toBeVisible();
   expect(await background()).toBe(light);
+});
+
+test('its links into the documentation lead to headings that exist', async ({ page, site }) => {
+  await page.goto(site);
+  // (The plain version has all of them.)
+  const links = await page.locator('#plain a[href*="/WebDE/docs/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!));
+  expect(links.length).toBeGreaterThan(4);
+  for (const link of links) {
+    const [, name, heading] = /\/docs\/(?:(.+)\.html(?:#(.+))?)?$/.exec(link)!;
+    const text = readFileSync(`${ROOT}/docs/${name ?? 'README'}.md`, 'utf8');
+    if (heading) expect(text.match(/^#+ .+$/gm)!.map((h) => h.replace(/^#+ /, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/ /g, '-')), link).toContain(heading);
+  }
 });
 
 test('is a phone’s on a phone', async ({ page, site }) => {

@@ -63,7 +63,7 @@ Add WebDE to your flake and enable it:
 After you rebuild, **WebDE appears on your login screen** (SDDM, GDM, ly and others). Log in with it to
 use WebDE in full screen on that machine. Other devices can connect at the same time. To start WebDE at
 boot without anyone logging in, or on a machine without a screen, see
-[the NixOS options](docs/guide/install.md#options-of-the-nixos-module).
+[the NixOS options](docs/guide/nixos.md#options-of-the-nixos-module).
 
 ### Debian 13 and Ubuntu 26.04
 

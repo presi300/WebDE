@@ -2,7 +2,7 @@
 
 This page lists every setting of the server and its sessions by topic, with its launch option,
 environment variable, name in `config.toml` and default. It also explains where settings come from.
-For the options of the NixOS module, see [Installing WebDE](install.md#options-of-the-nixos-module).
+For the options of the NixOS module, see [WebDE on NixOS](nixos.md#options-of-the-nixos-module).
 
 ## Where settings come from
 

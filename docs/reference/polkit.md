@@ -29,7 +29,7 @@ sudo systemctl enable --now webde@$USER      # edit ExecStart to where webde is
 The `.deb` brings this service: only the second command is needed. On NixOS it's `mode = "session"`.
 
 At the machine itself, "WebDE" on the login screen does better: it runs in your own login (see
-[Installing WebDE](../guide/install.md#webde-on-the-login-screen)).
+[WebDE on NixOS](../guide/nixos.md#webde-on-the-login-screen)).
 
 ## Without a desktop on the machine
 

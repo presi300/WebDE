@@ -69,7 +69,7 @@ Once, in the repository on GitHub. None of it is needed for a release.
      token that can write;
    - in Settings → Secrets and variables → Actions, add the variable `CACHIX_CACHE` (the cache's
      name) and the secret `CACHIX_AUTH_TOKEN`;
-   - tell people about it in [the installation guide](guide/install.md#downloading-instead-of-compiling):
+   - tell people about it in [the installation guide](guide/nixos.md#1-add-the-download-cache):
      its name and public key.
 3. **Codeberg:**
    - make an empty repository there, and a token that can write to repositories (Settings →
@@ -81,7 +81,7 @@ Once, in the repository on GitHub. None of it is needed for a release.
 4. **The Docker image** is private after the first release: on its page (your profile → Packages →
    webde → Package settings), change the visibility to public.
 
-If the repository moves, its address is in `README.md`, `book.toml`, `docs/guide/install.md`,
+If the repository moves, its address is in `README.md`, `book.toml`, `docs/guide/install.md`, `docs/guide/nixos.md`,
 `docs/guide/docker.md` (`ghcr.io/…`, in small letters) and Settings → About (`SOURCE` in
 `web/packages/shell/src/components/settings/system.tsx`).
 

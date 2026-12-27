@@ -16,7 +16,7 @@ previews need the full address of their picture.
 | File (in `web/packages/site/src/`, if not said) | What it does |
 |---|---|
 | `site.ts` | the site's apps: names, icons, window sizes, links |
-| `pages.tsx`, `pages.css` | the pages in the windows: all of the site's text, and the ways to install |
+| `pages.tsx`, `pages.css` | the pages in the windows: all of the site's text, and the ways to install (the compose file is `contrib/docker/compose.yaml`, without its comments) |
 | `open.ts` | opens them, and those there at the start; `#install` in the address opens that page |
 | `server.ts` | answers for the server and the session, in the page ([Without a server](../SHELLS.md#without-a-server)) |
 | `start.ts` | the first lines: `server.ts`, then the shell |

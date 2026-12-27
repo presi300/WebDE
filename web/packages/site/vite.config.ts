@@ -15,7 +15,9 @@ import { licences } from '../shell/vite.config';
 
 const here = (path: string) => new URL(path, import.meta.url).pathname;
 const SHELL = '/web/packages/shell/src/', CLIENT = '/web/packages/client/src/';
-const define = { WEBDE_VERSION: JSON.stringify(/^version = "(.+)"/m.exec(readFileSync(here('../../../Cargo.toml'), 'utf8'))![1]) };
+/** The project's own compose.yaml, without its comments: the site says what matters, the guide the rest. */
+const compose = readFileSync(here('../../../contrib/docker/compose.yaml'), 'utf8').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n').trim();
+const define = { WEBDE_COMPOSE: JSON.stringify(compose) };
 
 /** By file: what's replaced, and with what. */
 const swaps: Record<string, [string, string][]> = {

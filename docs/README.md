@@ -13,7 +13,7 @@ or in a table row.
 | You want | Read |
 |---|---|
 | an option, its variable or its default | [Options](guide/options.md) |
-| an option of the NixOS module | [Installing WebDE](guide/install.md#options-of-the-nixos-module) |
+| an option of the NixOS module | [WebDE on NixOS](guide/nixos.md#options-of-the-nixos-module) |
 | to reach WebDE from outside your home | [Tailscale and other VPNs](guide/vpn.md) |
 | a browser to get in, or to stay out | [Logging in](guide/logging-in.md) |
 | what a key does | [Keyboard, mouse and shortcuts](guide/shortcuts.md) |
@@ -31,8 +31,8 @@ or in a table row.
 
 ## Guide: setting up and using WebDE
 
-- [Installing WebDE](guide/install.md): NixOS, the Nix flake, Debian and Ubuntu, the login screen and
-  the kiosk, from source
+- [Installing WebDE](guide/install.md): with Nix, Debian and Ubuntu, the kiosk, from source
+- [WebDE on NixOS](guide/nixos.md): step by step, the login screen, servers, Stylix, the module's options
 - [WebDE in Docker](guide/docker.md): a desktop in a container, and adding apps to it
 - [Options](guide/options.md): every setting, launch option and environment variable
 - [Using WebDE from other devices](guide/other-devices.md): HTTPS and certificates, installing WebDE

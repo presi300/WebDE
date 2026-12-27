@@ -1,7 +1,7 @@
 // The site as one page to read: for search engines, and browsers without JavaScript. Drawn as the
 // site is built (vite.config.ts), from the same pages as the windows. Not part of the script.
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Devices, Games, NEEDS, Phone, Rough, WAYS } from './pages';
+import { Devices, Games, Guide, NEEDS, Phone, Rough, WAYS } from './pages';
 import { DOCS, REPO } from './site';
 
 const drawn = () => renderToStaticMarkup(
@@ -21,8 +21,9 @@ const drawn = () => renderToStaticMarkup(
         <div key={w.label}>
           <h3>{w.label}</h3>
           <p>{w.before}</p>
-          <div className="code"><pre><code>{w.code}</code></pre></div>
-          <p>{w.after}</p>
+          <Guide guide={w.guide} />
+          {w.blocks.map((b) => <div className="code" key={b.name}><div className="name">{b.name}</div><pre><code>{b.code}</code></pre></div>)}
+          {w.after}
         </div>
       ))}
       <Rough />
