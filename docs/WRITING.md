@@ -13,7 +13,7 @@ for files and links, and [DESIGN.md](DESIGN.md#words) the words WebDE uses.
 | The reader | wants to do something, now, and has never seen the code | looks up one fact |
 | They read | from top to bottom, once | one heading or one table row |
 | It has | the usual way to do it | every option, exception and limit |
-| Length | 300 to 500 words | as long as the facts need |
+| Length | 300 to 500 words, without what's folded | as long as the facts need |
 | Pictures | one or two, more if they replace text | seldom |
 
 When a page tries to be both, people give up on it. Put the usual way in `docs/start/`, the rest in
@@ -39,6 +39,10 @@ Answer these in a few words each. If you can't, the page isn't ready to be writt
 - **Give one way.** If there are three, choose the best one and link to the others.
 - **Use the words on the screen,** in bold, exactly as they're written there: **Create link**.
 - **Say what they'll see** after a step that could go wrong, so that they know it worked.
+- **Keep the reader on the page.** Never send them to another page to come back later ("do this
+  there, then go to step 3"): they lose their place. Put the steps here. If they differ by system or
+  only some readers need them, [fold them](#pictures-boxes-and-tables). Links are for reading more,
+  not for finishing the task. Send someone away only if the page would be unreadable otherwise.
 - **Leave out how it works.** Protocols, file names, environment variables and limits belong in the
   guide or the reference.
 - **Leave out the rare case.** If it matters to one reader in twenty, link to it.
@@ -73,7 +77,9 @@ in](guide/logging-in.md#one-time-links-and-pairing-codes), for whoever looks for
 - **Boxes** are for what the reader mustn't miss. `> [!WARNING]` is for losing data or safety,
   `> [!TIP]` for something that saves trouble. Two to a page at most, because more of them get
   skipped.
-- **Folding** (`<details>`) is for something long that few need, such as a full configuration file.
+- **Folding** (`<details>`) is for what only some readers need: the steps for one system, or a long
+  configuration file. The line that stays visible says whom it's for ("If WebDE runs in Docker").
+  Leave a blank line after it, or the Markdown inside isn't read as such.
 - **Tables** are for looking something up or choosing. Steps are a numbered list.
 
 ### Taking the pictures
@@ -91,6 +97,7 @@ Don't take them by hand, or they can't be repeated when WebDE's look changes.
 - Read only the title, the headings and the bold words. Do they tell the story?
 - Follow the steps in a WebDE of your own, exactly as written.
 - Take out a quarter of the words. What did the reader lose? Usually nothing.
-- Is it more than 500 words? Then it's two pages, or part of it belongs in the guide.
+- Can they finish without leaving the page?
+- Does one reader see more than 500 words, with only their own folds open? Then it's two pages, or part of it belongs in the guide.
 - Look at the page itself with `nix develop -c mdbook serve`, also as narrow as a phone.
 - Run `nix develop -c ./tests/all.sh docs book`.
