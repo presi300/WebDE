@@ -64,6 +64,8 @@ pub(super) struct Agent {
     asked: AtomicU64,
     last_words: Mutex<VecDeque<String>>,
     ended: AtomicBool,
+    /// Ended, and all of its last words are in `last_words`.
+    heard_out: AtomicBool,
     group: i32,
 }
 
@@ -105,6 +107,7 @@ impl Agent {
             asked: AtomicU64::new(1),
             last_words: Mutex::default(),
             ended: AtomicBool::new(false),
+            heard_out: AtomicBool::new(false),
             group: child.id() as i32,
         });
         tracing::info!("chat: started {command:?} ({})", child.id());
@@ -136,7 +139,11 @@ impl Agent {
             Err(e) => {
                 agent.stop();
                 return Err(match e {
-                    Failed::Ended => agent.why_ended(),
+                    Failed::Ended => {
+                        // (Known as soon as it can't be written to: maybe before it was read.)
+                        wait_for(2 * ENDS, &|| agent.heard_out.load(Ordering::Acquire));
+                        agent.why_ended()
+                    }
                     Failed::TookTooLong => "It started, but doesn’t respond over the Agent Client Protocol.".into(),
                     Failed::NotLoggedIn => "It isn’t logged in.".into(),
                     Failed::Said(s) => s,
@@ -250,14 +257,8 @@ impl Agent {
     /// It closed its stdout: end what's left of it, and whoever waits.
     fn end(self: &Arc<Agent>, mut child: Child, errors: thread::JoinHandle<()>) {
         self.stop();
-        let done = |within: Duration, is_done: &dyn Fn() -> bool| {
-            let until = std::time::Instant::now() + within;
-            while !is_done() && std::time::Instant::now() < until {
-                thread::sleep(Duration::from_millis(20));
-            }
-        };
         // (Looked at without reaping it: until then its group's number is its.)
-        done(ENDS, &|| {
+        wait_for(ENDS, &|| {
             // SAFETY: waitid writes into a siginfo of ours; zeroed is valid.
             unsafe {
                 let mut info: libc::siginfo_t = std::mem::zeroed();
@@ -269,7 +270,8 @@ impl Agent {
         let status = child.wait();
         // Its last words are in there. (Something that left its group may
         // hold that open.)
-        done(ENDS, &|| errors.is_finished());
+        wait_for(ENDS, &|| errors.is_finished());
+        self.heard_out.store(true, Ordering::Release);
         tracing::info!("chat: {:?} ended ({})", self.command, status.map_or_else(|e| e.to_string(), |s| s.to_string()));
         self.waiting.lock().unwrap().clear();
     }
@@ -307,6 +309,13 @@ fn failed(error: &Value) -> Failed {
         Some(d) if !message.contains(d) => format!("{message}: {d}"),
         _ => message.into(),
     })
+}
+
+fn wait_for(within: Duration, is_done: &dyn Fn() -> bool) {
+    let until = std::time::Instant::now() + within;
+    while !is_done() && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[cfg(test)]

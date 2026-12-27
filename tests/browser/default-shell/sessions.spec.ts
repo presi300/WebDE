@@ -199,14 +199,15 @@ test('a single-instance app moves here, even straight after starting it elsewher
   // Its report comes in; moving it follows it there until it has ended.
   await page.unrouteAll({ behavior: 'wait' });
   await expect.poll(() => page.evaluate(async () => { await webde.manager.refresh(); return webde.manager.list.some((x) => x.apps?.includes('webde-probe')); }), { timeout: 10_000 }).toBe(true);
-  await dialog.getByRole('button', { name: 'Move it here' }).click();
-  // Everything it says from here on.
+  // Everything it says from here on, besides the question (set up before the click: “Closing” can
+  // be gone again soon after it).
   await page.evaluate(() => {
     const said: string[] = (window as any).said = [];
     new MutationObserver(() => {
-      for (const e of document.querySelectorAll('.k-toast, [role=dialog]')) if (!said.includes(e.textContent!)) said.push(e.textContent!);
+      for (const e of document.querySelectorAll('.k-toast, [role=dialog]')) if (!said.includes(e.textContent!) && !e.textContent!.includes('is open in')) said.push(e.textContent!);
     }).observe(document.body, { childList: true, subtree: true });
   });
+  await dialog.getByRole('button', { name: 'Move it here' }).click();
   await desktop.window('single');
   expect(await page.evaluate(() => webde.manager.active?.name)).toBe('Other');
   // Closed there for the move, it ended with an error code: nothing to
