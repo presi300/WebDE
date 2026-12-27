@@ -18,6 +18,7 @@
 //! be started on the private bus (a service file that fails at once, in a
 //! service directory that takes precedence).
 
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use crate::logging::OrLog;
 
-/// How long the bus daemon has to create its socket.
+/// How long the bus daemon has to answer.
 const START_TIMEOUT: Duration = Duration::from_secs(3);
 const START_POLL: Duration = Duration::from_millis(10);
 
@@ -161,7 +162,9 @@ impl Bus {
             }
         };
         let deadline = Instant::now() + START_TIMEOUT;
-        while !path.exists() {
+        // Connecting, not only looking for the socket: its file is there a moment before the bus
+        // listens, and a connection refused then left the session without tray and portal.
+        while UnixStream::connect(&path).is_err() {
             if Instant::now() > deadline || matches!(child.try_wait(), Ok(Some(_))) {
                 tracing::warn!("dbus-daemon didn't start; apps share the host's session bus");
                 let _ = child.kill();

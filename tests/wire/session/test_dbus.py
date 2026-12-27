@@ -1,7 +1,10 @@
 """What a session does on its own D-Bus bus: notifications, the tray, media
 players."""
 
-from harness.apps import LogOnly, Probe, Protocols
+import os
+import shutil
+
+from harness.apps import TEST_APPS, LogOnly, Probe, Protocols
 from harness.page import message
 
 
@@ -10,6 +13,18 @@ def test_apps_get_the_sessions_own_bus(page, webde):
     assert f"{webde.folder}/run" in page.output_of('echo "$DBUS_SESSION_BUS_ADDRESS"')
     assert page.hello["tray"]
     assert page.hello["app_shortcuts_problem"] is None, "apps can ask for shortcuts"
+
+
+def test_a_bus_thats_slow_to_start_is_waited_for(new_webde, tmp_path):
+    """Its socket can't be connected to yet when it appears."""
+    os.symlink(f"{TEST_APPS}/slow_bus.py", tmp_path / "dbus-daemon")
+    webde = new_webde(PATH=f"{tmp_path}:{os.environ['PATH']}", REAL_DBUS_DAEMON=shutil.which("dbus-daemon"))
+    webde.set_up()
+    page = webde.new_session("slow bus").connect()
+    assert page.hello["tray"]
+    LogOnly(page, "tray_item.py")
+    page.expect(lambda m: m["t"] == "tray" and m["items"], 15, "a tray icon")
+    page.close()
 
 
 def test_a_notifications_action_reaches_the_app(page):
