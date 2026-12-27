@@ -64,6 +64,19 @@ Your own computer or browser took it. Turn on **Full screen** in quick settings:
 then pass nearly all keys to WebDE. In **Settings → Displays & input**, the **Key test** shows which
 keys arrive.
 
+If letters are in the wrong places, set **Keyboard layout for apps** on the same page to your
+keyboard's layout, such as `de`, and start a new session.
+
+## An app opens on the server's own screen
+
+It's already running there, and can only run once. Browsers, VS Code and Steam do this. Start the app
+from **Apps** in WebDE: it offers to close the other one and open it here.
+
+## Password prompts appear on the server's own screen
+
+This happens when you start WebDE from a desktop on the server. Log out there, and choose **WebDE** on
+the login screen, or [start WebDE with the computer](upkeep.md#start-webde-with-the-computer).
+
 ## An app is stuck
 
 Open the **System monitor** from the Apps menu, choose the app, and click **End task**. If that
