@@ -16,10 +16,10 @@ const CURSOR_SIZES: Options<string> = [['16', 'Small (16)'], ['24', 'Normal (24)
 /** Points, as other desktops give apps' text. */
 const APP_FONT_SIZES: Options<string> = ['8', '9', '10', '11', '12', '13', '14', '16', '18'].map((n) => [n, `${n} pt`] as const);
 
-/** What's installed on the server, of what `/api/<what>` lists. */
+/** What's installed on the server, of what `/api/<what>` lists (nothing, if it can't say: an error isn't a list). */
 function useInstalled(what: 'cursor-themes' | 'icon-themes' | 'fonts') {
   const [names, setNames] = useState<string[]>([]);
-  useEffect(() => { fetch(`/api/${what}`).then((r) => r.json()).then(setNames, () => {}); }, [what]);
+  useEffect(() => { fetch(`/api/${what}`).then((r) => (r.ok ? r.json() : [])).then(setNames, () => {}); }, [what]);
   return names;
 }
 

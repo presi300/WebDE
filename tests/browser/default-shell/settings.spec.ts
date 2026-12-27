@@ -211,3 +211,18 @@ test('About says which build this is, and where its source is', async ({ desktop
   await expect(build).toHaveText(/^([0-9a-f]{7,}|unknown)( with uncommitted changes)?, built .*\d:\d\d/);
   await expect(settings.body.getByRole('link', { name: 'github.com/presi300/WebDE' })).toHaveAttribute('href', 'https://github.com/presi300/WebDE');
 });
+
+test.describe("a list the server can't give", () => {
+  test.use({ expectedErrors: [/500/] });
+
+  test('leaves the page of fonts and cursors working', async ({ page, desktop }) => {
+    for (const what of ['cursor-themes', 'icon-themes', 'fonts']) {
+      await page.route(`**/api/${what}`, (route) => route.fulfill({ status: 500, json: { error: 'no' } }));
+    }
+    const answered = page.waitForResponse('**/api/cursor-themes');
+    await page.evaluate(() => webde.openSettings('fonts'));
+    await answered;
+    await expect(page.getByRole('combobox', { name: 'Cursor theme' })).toBeVisible();
+    await expect(desktop.bar).toBeVisible();
+  });
+});
