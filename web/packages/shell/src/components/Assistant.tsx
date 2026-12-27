@@ -6,7 +6,7 @@
 import { Bot, MousePointer2, Pause, Play, Square } from 'lucide-react';
 import type { AssistantState, Session, Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Dialog, Icon, Popover, usePopover } from '../kit';
+import { Button, cls, Dialog, Icon, Popover, usePopover } from '@webde/kit';
 import { timeFormat, useShell } from '../shell/config';
 import { useNow } from './bar/Clock';
 

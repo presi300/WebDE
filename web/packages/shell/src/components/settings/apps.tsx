@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { MonitorUp, Pin, X } from 'lucide-react';
-import { Button, EmptyState, IconButton, List, ListItem, ReorderList, SearchField } from '../../kit';
+import { Button, EmptyState, IconButton, List, ListItem, ReorderList, SearchField } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { addToDesktop, launcherOf, loadApps, pin } from '../bar';
 import { AppIcon } from '../ui';

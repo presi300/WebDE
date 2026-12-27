@@ -7,7 +7,7 @@ import { useRef } from 'react';
 import { Plus, SlidersHorizontal, X } from 'lucide-react';
 import type { Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, IconButton, Stats, Toggle, useDismiss, useOverlayFocus } from '../../kit';
+import { Button, cls, IconButton, Stats, Toggle, useDismiss, useOverlayFocus } from '@webde/kit';
 import { shell, uid, useShell } from '../../shell/config';
 import { SlowNotice } from '../Slowdown';
 import { openSettings } from '../WebApps';

@@ -2,9 +2,12 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Check, type LucideIcon } from 'lucide-react';
-import { isMac } from '@webde/client';
 
 export type { LucideIcon };
+
+/** (As the client library's: neither needs the other for this.) */
+const isMac = /mac/i.test((navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || '')
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints === 0);
 
 /** Joins class names, skipping empty ones. */
 export const cls = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');

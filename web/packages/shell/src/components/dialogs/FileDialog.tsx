@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { type FileDialogReq, returnFocusToApp, type Session, TITLEBAR_H, toasts, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, PathField, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '../../kit';
+import { Button, cls, EmptyState, Highlight, Icon, IconButton, NavList, PathField, scrollToShow, SearchField, Select, SidebarLayout, TextField, Toggle, Toolbar } from '@webde/kit';
 import { ask, confirmDialog } from '../ui';
 import { onWindow } from '../windows/Windows';
 

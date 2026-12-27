@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { KioskPointer, KioskSettings } from '@webde/client';
-import { Button, IconButton, Panel, Select, Slider, TextField, Toggle } from '../../kit';
+import { Button, IconButton, Panel, Select, Slider, TextField, Toggle } from '@webde/kit';
 import { useLabel } from './controls';
 import type { Env, SettingDef } from './model';
 import { useKiosk } from './state';

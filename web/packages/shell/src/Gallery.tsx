@@ -9,9 +9,10 @@ import { BUILT_IN, wallpaperCss, without } from './shell/wallpapers';
 import { colours } from './components/saver/glsl';
 import './gallery.css';
 import {
-  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Coachmark, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Fold, Graph, Icon, IconButton, Kbd, KeyField, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
+  accentColors, ActionBar, applyTheme, AreaSelect, Badge, Button, Calendar, Chip, cls, Coachmark, CodeField, Combobox, ContextMenu, contrast, DataTable, Dialog, DropTarget, EmptyState, Fold, Graph, Icon, IconButton, Kbd, List, ListGroup, ListItem, Menu, MessageCard, Meter, Miniature, NotificationCard, NavList, Notice, OptionCards, Panel, parseHex, PathField, Progress, ReorderList,
   Popover, Prose, SearchField, Section, Select, SettingRow, SidebarLayout, Slider, SliderRow, Stats, StatusDot, Swatches, Tabs, TextArea, TextField, Tile, Toast, Toggle, ToggleTile, Toolbar, Tooltip, TitleBar, usePopover, WindowCard, type Area, type MenuItem,
-} from './kit';
+} from '@webde/kit';
+import { KeyField } from './components/KeyField';
 
 const DEFAULT_THEME = DEFAULT_CONFIG.theme;
 

@@ -29,7 +29,7 @@ function ownKeyPrefs(): Partial<KeyPrefs> {
   try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
 }
 
-export const keyPrefs = new (class extends Emitter {
+class KeyPrefsStore extends Emitter {
   get value(): KeyPrefs {
     const server = serverSettings()?.browser.command_key;
     const fallback: CmdKey = server && server !== 'auto' ? server : isMac ? 'ctrl' : 'super';
@@ -39,7 +39,8 @@ export const keyPrefs = new (class extends Emitter {
     localStorage.setItem(KEY, JSON.stringify({ ...ownKeyPrefs(), ...p }));
     this.changed();
   }
-})();
+}
+export const keyPrefs = new KeyPrefsStore();
 
 /** Command acts as Ctrl (and the other macOS shortcuts apply). */
 export const macShortcuts = () => isMac && keyPrefs.value.cmd === 'ctrl';

@@ -4,7 +4,7 @@
 import { Activity, ClipboardPaste, Gauge, Settings as SettingsIcon } from 'lucide-react';
 import { LOST_AFTER, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { cls, Icon, Popover, Stats, StatusDot, usePopover, type LucideIcon } from '../../kit';
+import { cls, Icon, Popover, Stats, StatusDot, usePopover, type LucideIcon } from '@webde/kit';
 import { openMonitor, openSettings } from '../WebApps';
 import { bits } from '../monitor/data';
 import { SlowNotice, slowNow, slowTitle } from '../Slowdown';

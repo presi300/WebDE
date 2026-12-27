@@ -55,6 +55,9 @@ let
       ../web/packages/client/package.json
       ../web/packages/client/tsconfig.json
       ../web/packages/client/src
+      ../web/packages/kit/package.json
+      ../web/packages/kit/tsconfig.json
+      ../web/packages/kit/src
       ../web/packages/shell/package.json
       ../web/packages/shell/tsconfig.json
       ../web/packages/shell/src
@@ -70,7 +73,7 @@ let
     pname = "webde-web";
     inherit version;
     src = "${src}/web";
-    npmDepsHash = "sha256-NsfAiSt7wPm465SZBTXX4V0o/uJjZoKG1vCd2QyEhFQ=";
+    npmDepsHash = "sha256-UaMwlPCzTHLny0IpXAaLI1CfORGt8aIJCludkb80qjc=";
     installPhase = ''
       runHook preInstall
       cp -r packages/shell/dist $out

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { type MediaPlayer, type Session, playerPosition } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Music, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import { Icon, Popover, usePopover } from '../../kit';
+import { Icon, Popover, usePopover } from '@webde/kit';
 import { AppIcon } from '../ui';
 
 const ICON = {

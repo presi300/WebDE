@@ -7,7 +7,7 @@ import { relayName } from '../Slowdown';
 import { Copy, KeyRound, Link, LogIn, Plus, RotateCw } from 'lucide-react';
 import { api, Emitter, PasswordError, type DeviceInfo, type DeviceLink, type LoginOption, type LoginService, type Me, type PasswordSource, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, MessageCard, Panel, Select, TextField } from '../../kit';
+import { Badge, Button, MessageCard, Panel, Select, TextField } from '@webde/kit';
 import { confirmDialog } from '../ui';
 
 const KIND: Record<DeviceInfo['kind'], string> = {

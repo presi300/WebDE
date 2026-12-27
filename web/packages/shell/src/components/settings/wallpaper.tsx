@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CodeXml, FolderOpen, Image as ImageIcon, Link, TriangleAlert } from 'lucide-react';
 import { api, toasts, wallpaperUrl, type FileDialogReq } from '@webde/client';
-import { Button, Dialog, EmptyState, OptionCards, TextField, type CardOption } from '../../kit';
+import { Button, Dialog, EmptyState, OptionCards, TextField, type CardOption } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { BUILT_IN, ownFile, ownShader, shaderOf, speedOf, wallpaperCss, wallpaperName, without, type SavedWallpaper } from '../../shell/wallpapers';
 import { FileDialog } from '../dialogs/FileDialog';

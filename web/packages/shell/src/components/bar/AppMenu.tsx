@@ -7,7 +7,7 @@ import {
   Terminal, type LucideIcon,
 } from 'lucide-react';
 import { type App, chat, manager, type Session, launch as launchApp } from '@webde/client';
-import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, Tile, type Anchor } from '../../kit';
+import { anchorOf, Button, cls, Highlight, Icon, Popover, scrollToShow, SearchField, Tile, type Anchor } from '@webde/kit';
 import { logOut } from '../../shell/logout';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { askAssistant, openChat, openMonitor, openSettings } from '../WebApps';

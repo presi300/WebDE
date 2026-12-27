@@ -26,7 +26,7 @@ export interface ToastAction { label: string; run: () => void }
 
 /** Short messages at the bottom of the screen. `tone` 'critical' is for
  * what went wrong. */
-export const toasts = new (class extends Emitter {
+class Toasts extends Emitter {
   items: { id: number; text: string; tone: ToastTone; action?: ToastAction }[] = [];
   private next = 1;
   show(text: string, ms = 2500, tone: ToastTone = 'neutral', action?: ToastAction) {
@@ -42,4 +42,5 @@ export const toasts = new (class extends Emitter {
     this.items = this.items.filter((t) => t.id !== id);
     this.changed();
   }
-})();
+}
+export const toasts = new Toasts();

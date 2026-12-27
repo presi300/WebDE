@@ -5,7 +5,7 @@
 import { useLayoutEffect } from 'react';
 import { Emitter, manager, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { applyTheme } from '../kit';
+import { applyTheme } from '@webde/kit';
 import { KeepsUp } from '../components/saver/motion';
 import { shell, type Theme } from './config';
 

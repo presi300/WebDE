@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, type Session, type Slow, type SlowCause } from '@webde/client';
-import { Notice } from '../kit';
+import { Notice } from '@webde/kit';
 
 /** It still counts as happening this long after (s): shown for a moment,
  * nobody could read it. */

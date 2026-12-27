@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, ExternalLink, FileUp, KeyRound, ShieldCheck } from 'lucide-react';
 import { api, getPath, toasts, type NetworkInfo, type Networks, type TailscaleStatus, type VpnInfo } from '@webde/client';
-import { Badge, Button, cls, Icon, Notice, Toggle } from '../../kit';
+import { Badge, Button, cls, Icon, Notice, Toggle } from '@webde/kit';
 import { confirmDialog } from '../ui';
 import { openSettings } from '../WebApps';
 import { serverLines, serverToggle, useLabel } from './controls';

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { isFullscreen, manager, streamPrefs, toggleFullscreen, type Quality, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, IconButton, Popover, SliderRow, Tabs, ToggleTile, usePopover, type LucideIcon } from '../../kit';
+import { Button, cls, IconButton, Popover, SliderRow, Tabs, ToggleTile, usePopover, type LucideIcon } from '@webde/kit';
 import { logOut } from '../../shell/logout';
 import { SessionList } from './Sessions';
 import { RunningApps } from './Tray';

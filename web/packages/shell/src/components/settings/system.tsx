@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { MonitorDown, RotateCcw } from 'lucide-react';
 import { api, describeBuild, isMac, kiosk, manager, toasts, type Logs } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Kbd, Panel, TextField } from '../../kit';
+import { Button, Kbd, Panel, TextField } from '@webde/kit';
 import { shell } from '../../shell/config';
 import { installed } from '../../shell/installed';
 import { auth } from '../dialogs/Auth';

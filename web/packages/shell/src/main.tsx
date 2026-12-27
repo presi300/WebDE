@@ -5,7 +5,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shell } from './shell/config';
-import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
+import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, returnFocusToApp, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { watchTimers } from './components/widgets/timers';
@@ -25,7 +25,8 @@ import { isSharePage, SharePage } from './components/share/Share';
 import { keepStills } from './components/windows/stills';
 import '@webde/client/base.css';
 import { colorsOf, isDark } from './shell/schemes';
-import './kit';
+import { onOverlayClosed } from '@webde/kit';
+import '@webde/kit/base.css';
 import './styles.css';
 
 installErrorReporting();
@@ -39,6 +40,7 @@ for (const type of ['mousedown', 'mouseup', 'pointerup', 'auxclick'] as const) {
 // What this shell supplies to the library: its dialogs, and its look for
 // apps (from its theme settings).
 setPrompts({ choose });
+onOverlayClosed(returnFocusToApp);
 const followTheme = () => {
   const t = shell.get().theme;
   look.set({ dark: isDark(t), accent: t.accent, animations: t.animations !== false, cursorTheme: t.cursorTheme || '', cursorSize: t.cursorSize || 24, iconTheme: t.iconTheme, font: t.appFont && `${t.appFont} ${t.appFontSize}`, colors: colorsOf(t), terminals: t.terminals, apps: t.apps });

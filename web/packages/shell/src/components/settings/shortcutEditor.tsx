@@ -6,7 +6,8 @@
 import { useState, type ReactNode } from 'react';
 import { keyNames, shortcuts, type App, type Binding, type Session, type Step } from '@webde/client';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { Button, Dialog, IconButton, KeyField, Kbd, Select, TextField } from '../../kit';
+import { Button, Dialog, IconButton, Kbd, Select, TextField } from '@webde/kit';
+import { KeyField } from '../KeyField';
 import { appLabel, appOf, windowKey } from '../bar/apps';
 import { keysLabel, keysNote } from '../dialogs/AppShortcuts';
 import { kindOf, KEPT_BY_BROWSER, MAX_WAIT_MS, STEP_ACTIONS, type Kind } from '../../shell/shortcuts';

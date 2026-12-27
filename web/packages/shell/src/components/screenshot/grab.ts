@@ -5,7 +5,7 @@
 // tab.
 
 import { api, type Session, type Win } from '@webde/client';
-import type { Area } from '../../kit';
+import type { Area } from '@webde/kit';
 import { paint } from './paint';
 import type { Shot } from './state';
 

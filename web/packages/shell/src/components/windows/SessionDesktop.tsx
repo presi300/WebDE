@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, type ReactNode } from 'react';
 import { CircleStop, FileText, MonitorSmartphone, RotateCcw, TriangleAlert, WifiOff } from 'lucide-react';
 import { type Session, manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Icon, MessageCard } from '../../kit';
+import { Button, Icon, MessageCard } from '@webde/kit';
 import { LayerSurface, onWindow, Override, WindowFrame } from './Windows';
 import { DropToDevice } from '../dialogs/DropToDevice';
 import { AssistantButton, AssistantQuestion } from '../Assistant';

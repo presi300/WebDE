@@ -9,7 +9,7 @@ import { gamePanel } from '../games/state';
 import { WidgetPicker } from '../widgets/Board';
 import { iconUrl, kiosk, manager, toasts, toggleFullscreen, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, IconButton, MessageCard } from '../../kit';
+import { Button, cls, Icon, IconButton, MessageCard } from '@webde/kit';
 import { shell, useShell } from '../../shell/config';
 import { useTheme } from '../../shell/panels';
 import { AuthHost } from '../dialogs/Auth';

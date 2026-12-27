@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Download, LogIn } from 'lucide-react';
 import { api, Emitter, getPath, launch, manager, toasts, type ChatPrograms as Programs, type ProgramOffer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, Icon, Progress, Select, TextField } from '../../kit';
+import { Badge, Button, Icon, Progress, Select, TextField } from '@webde/kit';
 import { PasswordConfirm } from '../login/Devices';
 import { confirmDialog } from '../ui';
 import { useLoaded } from './state';

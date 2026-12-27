@@ -27,7 +27,7 @@ header gets a new file.
 | something both the server and the sessions use | `src/`, next to `main.rs` (nothing else goes there) |
 | how the page talks to WebDE, or anything another shell would need too | `web/packages/client/src/` |
 | a part of the default shell's screen | its folder in `web/packages/shell/src/components/` |
-| a button, field, menu… that says nothing about WebDE | `web/packages/shell/src/kit/` (see [COMPONENTS.md](COMPONENTS.md)) |
+| a button, field, menu… that says nothing about WebDE | `web/packages/kit/src/` (see [COMPONENTS.md](COMPONENTS.md)) |
 | a setting's row | its section's file in `web/packages/shell/src/components/settings/` |
 | a unit test | with the code: `#[cfg(test)]` in Rust (`<module>/tests.rs` when it's long), `name.test.ts` next to `name.ts` |
 | a test of what apps or a browser see | `tests/wire/` or `tests/browser/` (see [tests/README.md](../tests/README.md)) |
@@ -58,7 +58,10 @@ header gets a new file.
 - **The client library and the shell** (`web/packages/client`, `web/packages/shell`): the
   library never imports the shell or React (React hooks go in its `react.ts`). What it
   needs from the shell is supplied to it (`setPrompts`, `look`). The shell imports it only
-  as `@webde/client` (its `index.ts`); export what a shell needs there.
+  as `@webde/client` (its `index.ts`); export what a shell needs there. An exported object's
+  class has a name (`class Look`, not `new (class …)`): the package's types need it.
+- **The kit** (`web/packages/kit`) imports neither the library nor the shell, so that it works in
+  other projects. What it needs from WebDE is handed to it (`onOverlayClosed`).
 - **Session layers** (`web/packages/client/src/session/`): a feature goes in the layer it belongs to
   (connection → windows → move → pointer → keyboard → Session). Something needed from a
   later layer is declared `abstract` in the earlier one, so tsc checks that it's provided.
@@ -139,12 +142,12 @@ header gets a new file.
   (`t: 'new_toplevel'`), and their fields are short.
 - **Text people read** (UI, errors shown in the page, docs) is plain and short. It says what
   happens, not how it's built.
-- **The default shell's UI** is built from its component kit (`web/packages/shell/src/kit/`,
+- **The default shell's UI** is built from its component kit (`web/packages/kit`, `@webde/kit`,
   shown at `#gallery` on the page):
-  - Sizes, colours and corners come from the tokens in `kit/tokens.css` (`--space-*`,
+  - Sizes, colours and corners come from the tokens in the kit's `tokens.css` (`--space-*`,
     `--text-*`, `--radius*`, `--surface*`, `--text*`, `--accent*`): no raw pixel sizes or
     colours in new CSS. Text on the accent uses `--on-accent`; the accent as text uses
-    `--accent-text` (both worked out for contrast in `kit/theme.ts`).
+    `--accent-text` (both worked out for contrast in its `theme.ts`).
   - Every control (buttons, fields, chips, tabs) has the same corners, `--radius-control`;
     panels and windows `--radius`; only switches, badges and swatches are round.
   - Icons are Lucide (`lucide-react`) through the kit's `Icon`, never emoji.

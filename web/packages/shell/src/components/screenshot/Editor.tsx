@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Crop, Download, EyeOff, Highlighter, MousePointer2, MoveUpRight, Pencil, Redo2, Square, Type, Undo2 } from 'lucide-react';
 import { api, toasts, type Session, type Win } from '@webde/client';
-import { AreaSelect, Button, IconButton, Slider, Swatches, type Area, type LucideIcon } from '../../kit';
+import { AreaSelect, Button, IconButton, Slider, Swatches, type Area, type LucideIcon } from '@webde/kit';
 import { inkOn, measureText, png, render } from './draw';
 import { bounds, boxOf, changed, cropTo, markAt, moved, redone, textSize, undone, type Doc, type History, type Mark, type MarkType, type Point } from './marks';
 import { screenshot, type Shot } from './state';

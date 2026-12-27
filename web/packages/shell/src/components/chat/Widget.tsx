@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { chat, type ChatItem, type Conversation } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, IconButton, Prose } from '../../kit';
+import { Button, IconButton, Prose } from '@webde/kit';
 import type { WidgetProps } from '../widgets/model';
 import { openChat, openSettings } from '../WebApps';
 import { Compose, doing, openQuestion, Question } from './parts';

@@ -52,7 +52,7 @@ export interface Conversation {
   over: boolean;
 }
 
-export const chat = new (class extends Emitter {
+class Chat extends Emitter {
   /** The chat is on: there's a program to talk to. */
   on = false;
   connected = false;
@@ -175,4 +175,5 @@ export const chat = new (class extends Emitter {
     }
     this.changed();
   }
-})();
+}
+export const chat = new Chat();

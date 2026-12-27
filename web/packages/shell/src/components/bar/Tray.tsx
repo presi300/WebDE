@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { AppWindow, CircleStop as CircleStopIcon, MoreHorizontal, TriangleAlert as TriangleAlertIcon, X as XIcon } from 'lucide-react';
 import { type RunningApp, type Session, type TrayItem, type TrayMenuItem } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, IconButton, Popover, usePopover } from '../../kit';
+import { Button, cls, Icon, IconButton, Popover, usePopover } from '@webde/kit';
 import { AppIcon, confirmDialog, openMenu, type MenuItem } from '../ui';
 import { kib } from '../monitor/data';
 import type { ModuleProps } from './modules';

@@ -4,7 +4,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { MapPin, RefreshCw, WifiOff } from 'lucide-react';
 import { toasts } from '@webde/client';
-import { Button, Chip, cls, Combobox, Icon, Tabs } from '../../kit';
+import { Button, Chip, cls, Combobox, Icon, Tabs } from '@webde/kit';
 import { shell, timeFormat, useShell } from '../../shell/config';
 import { findPlaces, look, rainNews, RETRY_MIN, sampleForecast, useForecast, type WeatherPlace } from './forecast';
 import type { WidgetProps } from './model';

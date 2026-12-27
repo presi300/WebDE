@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { api, describeBuild, isPhone, manager, previewUrl, type SessionInfo, type SessionUsage, type SessionViewer } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '../../kit';
+import { Button, cls, EmptyState, Icon, IconButton, Popover, usePopover } from '@webde/kit';
 import { ask, confirmDialog, openMenu, type MenuItem } from '../ui';
 import { dur, kib } from '../monitor/data';
 import { relayName } from '../Slowdown';

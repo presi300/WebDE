@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pin as PinIcon, PinOff as PinOffIcon, Plus as PlusIcon, SquareArrowOutUpRight, X } from 'lucide-react';
 import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { anchorOf, cls, Icon, Popover, WindowCard, type Anchor } from '../../kit';
+import { anchorOf, cls, Icon, Popover, WindowCard, type Anchor } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { WindowIcon, WindowStill } from '../windows/thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';

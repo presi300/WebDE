@@ -9,7 +9,7 @@ import {
   type Prefer, type Resize, type Sound, type StreamSettings, type VideoEncoder,
 } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '../../kit';
+import { Button, OptionCards, Slider, Stats, Tabs, TextField, type LucideIcon } from '@webde/kit';
 import { bits } from '../monitor/data';
 import { SlowLine, uneven } from '../Slowdown';
 import { serverNumber, serverSelect, serverToggle, useLabel, type Options } from './controls';

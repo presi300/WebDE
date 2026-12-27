@@ -5,7 +5,7 @@
 
 import { Download } from 'lucide-react';
 import { describeFiles, downloadFiles, type Session } from '@webde/client';
-import { DropTarget } from '../../kit';
+import { DropTarget } from '@webde/kit';
 
 export function DropToDevice({ files }: { files: NonNullable<Session['draggedFiles']> }) {
   const top = files.y > window.innerHeight / 2;

@@ -5,7 +5,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Activity, ArrowDownUp, Cpu, Gpu, HardDrive, MemoryStick } from 'lucide-react';
 import type { MonitorDisk, MonitorStats, Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Chip, cls, Graph, Icon, StatusDot, Tabs, type LucideIcon } from '../../kit';
+import { Button, Chip, cls, Graph, Icon, StatusDot, Tabs, type LucideIcon } from '@webde/kit';
 import { appLook, bytes, HISTORY, kib, pct, rate, useInstalledApps, useMonitor, type History } from '../monitor/data';
 import { slowNow, slowShort } from '../Slowdown';
 import { AppIcon } from '../ui';

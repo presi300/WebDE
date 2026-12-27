@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, PasswordError, returnFocusToApp, type Me } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, TextField } from '../../kit';
+import { Button, cls, TextField } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { useTheme } from '../../shell/panels';
 import { wallpaperCss } from '../../shell/wallpapers';

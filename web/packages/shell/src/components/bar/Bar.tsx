@@ -4,7 +4,7 @@ import './bar.css';
 import { Pencil as PencilIcon, Plus as PlusIcon } from 'lucide-react';
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { cls } from '../../kit';
+import { cls } from '@webde/kit';
 import { shell, uid, useShell, type Bar as BarT, type BarWidget } from '../../shell/config';
 import { AssistantButton } from '../Assistant';
 import { openMenu } from '../ui';

@@ -6,7 +6,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight, CircleStop, Layers, SearchX, TriangleAlert } from 'lucide-react';
 import { api, toasts, type App, type MonitorApp, type MonitorStats, type ProcessStat } from '@webde/client';
-import { Button, Chip, DataTable, EmptyState, Icon, SearchField, Toolbar, type Column, type MenuItem, type RowGroup } from '../../kit';
+import { Button, Chip, DataTable, EmptyState, Icon, SearchField, Toolbar, type Column, type MenuItem, type RowGroup } from '@webde/kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, kib, pct, rate } from './data';
 

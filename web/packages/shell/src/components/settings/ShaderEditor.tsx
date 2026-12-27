@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { api, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, CodeField, Dialog, Select, Slider, TextField, type CodeFieldHandle } from '../../kit';
+import { Button, cls, CodeField, Dialog, Select, Slider, TextField, type CodeFieldHandle } from '@webde/kit';
 import { ownFile, ownShader, shaderOf, type SavedWallpaper } from '../../shell/wallpapers';
 import { baseName, beside, channelIn, CHANNELS, channelsUsed, folderOf, isPicture, named, places, withChannel } from '../saver/files';
 import { colours, hasMain, type Problem } from '../saver/glsl';

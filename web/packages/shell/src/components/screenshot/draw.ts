@@ -1,7 +1,7 @@
 // Draws a screenshot's marks: on the editor's canvas, and into the picture
 // that's copied or saved.
 
-import { contrast, parseHex } from '../../kit';
+import { contrast, parseHex } from '@webde/kit';
 import { lineWidth, textSize, type Doc, type Mark } from './marks';
 
 /** What hides a part of the picture: solid, as anything that only blurs can

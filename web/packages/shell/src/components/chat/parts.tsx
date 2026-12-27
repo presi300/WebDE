@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Send, Square } from 'lucide-react';
 import { chat, toasts, type ChatItem, type ChatQuestion, type Conversation } from '@webde/client';
-import { Button, cls, Prose, TextArea, type ButtonVariant } from '../../kit';
+import { Button, cls, Prose, TextArea, type ButtonVariant } from '@webde/kit';
 
 const TITLES: Record<string, string> = {
   webde: 'Let the assistant use apps in WebDE?',

@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { MonitorStats } from '@webde/client';
-import { Graph, Meter, Stats, type Series } from '../../kit';
+import { Graph, Meter, Stats, type Series } from '@webde/kit';
 import { bits, bytes, dur, HISTORY, kib, pct, rate, type History } from './data';
 
 interface Resource {

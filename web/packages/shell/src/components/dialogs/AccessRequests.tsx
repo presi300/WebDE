@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { type AccessRequest, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Dialog, Select } from '../../kit';
+import { Button, Dialog, Select } from '@webde/kit';
 import { DeviceChoice } from '../bar/SoundDevices';
 import { appLabel, useApps } from './AppShortcuts';
 

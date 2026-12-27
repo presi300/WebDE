@@ -6,6 +6,7 @@
   "type": "module",
   "workspaces": [
     "packages/client",
+    "packages/kit",
     "packages/shell",
     "examples/minimal-shell"
   ],

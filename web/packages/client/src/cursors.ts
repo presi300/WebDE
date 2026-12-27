@@ -9,7 +9,7 @@ interface Img { png: string; x: number; y: number }
 /** Cursors the shell's own CSS uses (as --cur-<name> variables). */
 const SHELL = ['default', 'pointer', 'text', 'crosshair', 'ew-resize', 'ns-resize', 'nwse-resize', 'nesw-resize', 'move', 'grab', 'grabbing', 'not-allowed'];
 
-export const cursors = new (class extends Emitter {
+class CursorsStore extends Emitter {
   theme = '';
   size = 24;
   private cache = new Map<string, Img | null>();
@@ -55,4 +55,5 @@ export const cursors = new (class extends Emitter {
       else root.removeProperty(`--cur-${n}`);
     }
   }
-})();
+}
+export const cursors = new CursorsStore();

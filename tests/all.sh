@@ -1,9 +1,10 @@
 #!/bin/sh
 # Every check before calling work done, in one command (docs/CONVENTIONS.md):
 # the docs' paths, the website, CI's workflows, the release build without
-# warnings, the page's size budget, clippy, the unit tests, the web client's typecheck and unit tests, then the wire tests (tests/wire) and
-# the browser tests (tests/browser), each with WebDEs of its own on spare
-# ports (tests/README.md). Run inside `nix develop`:
+# warnings, the page's size budget, clippy, the unit tests, the web client's
+# typecheck and unit tests, its packages (tests/packages.sh), then the wire
+# tests (tests/wire) and the browser tests (tests/browser), each with WebDEs of
+# its own on spare ports (tests/README.md). Run inside `nix develop`:
 #   nix develop -c ./tests/all.sh
 # It runs everything and lists what failed at the end. With names, only those
 # checks (CI runs them in groups, side by side):
@@ -63,6 +64,7 @@ run clippy cargo clippy --workspace --all-targets --quiet -- -D warnings
 run unit cargo test --workspace --quiet
 run typecheck sh -c 'cd web && npm run typecheck --silent'
 run web-unit sh -c 'cd web && npm test --silent'
+run packages ./tests/packages.sh
 run wire ./tests/wire.sh ${WIRE_JOBS:+-n "$WIRE_JOBS"}
 run browser ./tests/browser.sh --workers "${BROWSER_JOBS:-4}"
 

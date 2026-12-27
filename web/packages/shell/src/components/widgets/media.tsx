@@ -2,7 +2,7 @@
 
 import { Music } from 'lucide-react';
 import { useEmitter } from '@webde/client/react';
-import { Icon } from '../../kit';
+import { Icon } from '@webde/kit';
 import { MediaCard } from '../bar/Media';
 import type { WidgetProps } from './model';
 

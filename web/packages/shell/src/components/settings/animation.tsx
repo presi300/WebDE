@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { useEmitter } from '@webde/client/react';
-import { Button, Select, Slider, Tabs, TextField } from '../../kit';
+import { Button, Select, Slider, Tabs, TextField } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { shaderOf, SPEEDS, speedOf, withCurrent } from '../../shell/wallpapers';
 import { loginScreen } from '../login/state';

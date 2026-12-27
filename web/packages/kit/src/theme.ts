@@ -2,15 +2,32 @@
 // the colours worked out from the accent so any accent reads well: text
 // on it (--on-accent), and the accent as text, links and focus rings
 // (--accent-text, at least 4.5:1 against the panels, as WCAG asks of
-// text). A colour scheme (shell/schemes.ts) sets the palette too.
+// text). A colour scheme (scheme.ts) sets the palette too.
 
-import type { Theme } from '../shell/config';
-import { BASE, isDark, type Scheme } from '../shell/schemes';
+import { BASE, isDark, type Scheme } from './scheme';
 import { BLACK, contrast, hex, mix, parseHex, READABLE, readable, WHITE, type Rgb } from './colors';
 
 /** The panels' solid colour in each mode (tokens.css --surface-solid). */
 const SURFACE: Record<'dark' | 'light', Rgb> = { dark: [0x1d, 0x1d, 0x26], light: [0xfa, 0xfa, 0xfc] };
 const FALLBACK = '#8ca0ff';
+
+/** What `applyTheme` puts on the page. */
+export interface KitTheme {
+  /** WebDE's own colours, dark or light (a scheme is one or the other). */
+  mode: 'dark' | 'light';
+  /** `{ name: '', colors: [] }`: WebDE's own. */
+  scheme: Scheme;
+  /** As #rrggbb. */
+  accent: string;
+  /** Panels are see-through. */
+  blur: boolean;
+  animations: boolean;
+  /** '' = the system's. */
+  fontFamily: string;
+  /** Text size and corners, in px. */
+  fontSize: number;
+  radius: number;
+}
 
 export interface AccentColors {
   accent: string;
@@ -82,7 +99,7 @@ export function schemeTokens(scheme: Scheme, accent: string): Record<string, str
 
 /** A theme's colours, as tokens: for the page, or a part of it with the
  * class k-dark or k-light (Settings' pictures of the schemes). */
-export function colorTokens(t: Pick<Theme, 'mode' | 'scheme' | 'accent'>): Record<string, string> {
+export function colorTokens(t: Pick<KitTheme, 'mode' | 'scheme' | 'accent'>): Record<string, string> {
   const tokens = schemeTokens(t.scheme, t.accent);
   const c = accentColors(t.accent, isDark(t), parseHex(tokens['--surface-raised'] ?? '') ?? undefined);
   return { ...tokens, '--accent': c.accent, '--on-accent': c.onAccent, '--accent-text': c.accentText, '--accent-weak': c.accentWeak };
@@ -92,7 +109,7 @@ export function colorTokens(t: Pick<Theme, 'mode' | 'scheme' | 'accent'>): Recor
 let put: string[] = [];
 
 /** Put the theme settings on the page. */
-export function applyTheme(t: Theme) {
+export function applyTheme(t: KitTheme) {
   const root = document.documentElement;
   const dark = isDark(t);
   root.classList.toggle('light', !dark);

@@ -2,7 +2,7 @@
 // starting with "[x] ", so going from one to the other loses nothing.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Swatches, Toggle } from '../../kit';
+import { Swatches, Toggle } from '@webde/kit';
 import type { WidgetProps } from './model';
 import { Row } from './parts';
 

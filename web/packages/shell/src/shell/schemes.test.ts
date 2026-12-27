@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, parseHex } from '../kit/colors';
-import { colorTokens } from '../kit/theme';
+import { contrast, parseHex } from '@webde/kit/colors';
+import { colorTokens } from '@webde/kit/theme';
 import { BASE, BUILT_IN_SCHEMES, cleanScheme, colorsOf, isDark, parseScheme, WEBDE_SCHEME, withScheme } from './schemes';
 
 const HEX = Array.from({ length: 16 }, (_, i) => `${i.toString(16)}${i.toString(16)}`.repeat(3));

@@ -380,8 +380,10 @@ In `src/services/`:
 ### Web client
 
 `web/`, npm workspaces: a client library that a shell is built on
-(`packages/client`, `@webde/client`), and the default shell around it (`packages/shell`,
-`@webde/shell`, a Vite + React app; its build is what the binary embeds). The library talks
+(`packages/client`, `@webde/client`), the components the default shell is made of
+(`packages/kit`, `@webde/kit`, which knows nothing of WebDE), and that shell (`packages/shell`,
+`@webde/shell`, a Vite + React app; its build is what the binary embeds). `pack.sh` makes a
+package of each, for other projects. The library talks
 to the server and the sessions, draws app windows, sends them input and manages them; it
 has no React and never imports the shell, which imports it only as `@webde/client` (and
 `@webde/client/react` for the hooks, `@webde/client/base.css` for the styles its elements
@@ -420,13 +422,14 @@ In `packages/client/src/`:
 | `store.ts`, `log.ts`, `tree.ts` | change notifiers and toasts; page errors sent to the server's log; settings as JSON trees |
 | `react.ts` | React hooks for the library |
 
+`packages/kit/src/` is the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), Markdown as text (`prose.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); the shell's `Gallery.tsx` shows them all at `#gallery`. `scheme.ts` has the form of a colour scheme, and `base.css` what plain elements look like.
+
 In `packages/shell/src/`:
 
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
 | `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`), whether this browser has see-through panels (`panels.ts`) |
-| `kit/` | the component kit every screen is built from: design tokens (`tokens.css`), the theme's colours (`theme.ts`, with the sums in `colors.ts`), buttons, fields, fields with suggestions and paths, a field for code (`code.tsx`), Markdown as text (`prose.tsx`), lists to put in order, choosers (cards with pictures, colours, levels; `area.tsx`: a part of a picture or the screen), tables, meters, a calendar, lists, menus, popovers, dialogs, setting rows, the sidebar layout, title bars, window cards, tiles, notifications, the bar of pending changes and the card in the middle of the screen (`index.ts`); `Gallery.tsx` shows them all at `#gallery` |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
 
@@ -456,7 +459,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   `glsl.ts`: what's wrong with it, and its colours in the editor), how they move and with how many pixels (`motion.ts`), this
   browser's choices, and which shaders it can't draw (`prefs.ts`), and their small pictures (`ShaderPicture.tsx`)
 - `dialogs/`: where files dragged in apps are dropped to download them (`DropToDevice.tsx`), and what apps ask for: files (`FileDialog.tsx`), a password (`Auth.tsx`), global
-  shortcuts (`AppShortcuts.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
+  shortcuts (`AppShortcuts.tsx`, with the field that takes a key, `../KeyField.tsx`; their list is in Settings → Keyboard shortcuts), the camera and
   the like (`AccessRequests.tsx`), the screen (`ScreenRequests.tsx`)
 - `Assistant.tsx`: an AI assistant at work in the session: the bar's button with what it did, its mark on
   the windows, its question

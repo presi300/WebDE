@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { manager, keyNames, shortcuts, type App, type Mod, type Session, type ShortcutContext, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Kbd, WindowCard } from '../../kit';
+import { Kbd, WindowCard } from '@webde/kit';
 import { appName, loadApps } from '../bar/apps';
 import { WindowIcon, WindowStill } from './thumb';
 

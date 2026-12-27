@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Bot, Eye, MessageSquare, MessagesSquare, Plus, Trash2 } from 'lucide-react';
 import { chat, manager, type ChatItem, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, EmptyState, IconButton, NavList, Select, SidebarLayout, StatusDot, Toolbar } from '../../kit';
+import { Button, EmptyState, IconButton, NavList, Select, SidebarLayout, StatusDot, Toolbar } from '@webde/kit';
 import { appLook, useInstalledApps } from '../monitor/data';
 import { confirmDialog, openMenu } from '../ui';
 import { openSettings } from '../WebApps';

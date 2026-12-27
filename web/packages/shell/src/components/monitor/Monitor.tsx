@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { Activity, Layers, ListTree, TriangleAlert } from 'lucide-react';
-import { EmptyState, NavList, SidebarLayout, type LucideIcon } from '../../kit';
+import { EmptyState, NavList, SidebarLayout, type LucideIcon } from '@webde/kit';
 import { Processes } from './Processes';
 import { Performance } from './Performance';
 import { Sessions } from './Sessions';

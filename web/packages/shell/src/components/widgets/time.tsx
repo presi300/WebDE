@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react';
 import { Moon, Pause, Play, Plus, RotateCcw, Sun, Timer as TimerIcon, X } from 'lucide-react';
-import { Button, Calendar, Chip, Combobox, Icon, IconButton, List, ListItem, Miniature, OptionCards, TextField, Toggle } from '../../kit';
+import { Button, Calendar, Chip, Combobox, Icon, IconButton, List, ListItem, Miniature, OptionCards, TextField, Toggle } from '@webde/kit';
 import { shell, timeFormat, useShell } from '../../shell/config';
 import { useNow } from '../bar/Clock';
 import type { WidgetProps } from './model';

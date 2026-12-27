@@ -2,14 +2,20 @@
 //
 // The focus rule: an overlay takes the keyboard while it's open (keys go
 // to it, not to apps: the library's isTyping() sees [data-overlay]), and
-// gives it back to the app window that had it when it closes
-// (returnFocusToApp), unless the user has moved on to another field.
+// gives it back to what had it when it closes, unless the user has moved on
+// to another field. What to do when that's gone: onOverlayClosed.
 
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { returnFocusToApp } from '@webde/client';
 import { cls, Icon, IconButton, Kbd, type LucideIcon } from './Button';
+
+let closed: (overlay: Element | null) => void = () => {};
+
+/** What happens when an overlay closes and what had the keyboard before is
+ * gone, or was nothing on the page: WebDE's shell gives the keyboard back to
+ * the app window in front. Without it, nothing does. */
+export function onOverlayClosed(fn: (overlay: Element | null) => void) { closed = fn; }
 
 /** A screen rectangle an overlay is placed next to. */
 export interface Anchor {
@@ -96,7 +102,7 @@ export function useOverlayFocus(ref: React.RefObject<HTMLElement | null>, enable
       removals.disconnect();
       setTimeout(() => {
         const now = document.activeElement;
-        if (!from?.isConnected || (now && now !== document.body && !el?.contains(now))) returnFocusToApp(el);
+        if (!from?.isConnected || (now && now !== document.body && !el?.contains(now))) closed(el);
         else (before!.isConnected ? before! : from).focus({ preventScroll: true });
       }, 0);
     };

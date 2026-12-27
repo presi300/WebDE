@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useEmitter } from '@webde/client/react';
-import { Calendar, cls, Popover, usePopover } from '../../kit';
+import { Calendar, cls, Popover, usePopover } from '@webde/kit';
 import { NotificationList } from '../Notifications';
 import { timeFormat, useShell } from '../../shell/config';
 import type { ModuleProps } from './modules';

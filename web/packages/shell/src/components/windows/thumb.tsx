@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { AppWindow } from 'lucide-react';
 import type { Win } from '@webde/client';
-import { Icon } from '../../kit';
+import { Icon } from '@webde/kit';
 import { AppIcon } from '../ui';
 import { WEB_ICONS } from './Windows';
 

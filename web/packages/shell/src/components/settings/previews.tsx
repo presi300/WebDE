@@ -2,7 +2,7 @@
 // small size (Miniature), so they can't drift from what they show.
 
 import { Folder, LayoutGrid } from 'lucide-react';
-import { Button, cls, colorTokens, Icon, Miniature, TitleBar, Toggle, type WindowButtons } from '../../kit';
+import { Button, cls, colorTokens, Icon, Miniature, TitleBar, Toggle, type WindowButtons } from '@webde/kit';
 import type { Theme } from '../../shell/config';
 import { isDark } from '../../shell/schemes';
 import { ShaderPicture } from '../saver/ShaderPicture';

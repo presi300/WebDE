@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { RotateCw, Unplug } from 'lucide-react';
 import { api, LoginNeeded } from '@webde/client';
-import { Button, MessageCard } from '../../kit';
+import { Button, MessageCard } from '@webde/kit';
 
 /** How often it asks again: soon enough not to wait for, and no load. */
 const RETRY_MS = 3000;

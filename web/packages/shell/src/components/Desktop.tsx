@@ -9,7 +9,7 @@ import { manager, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { shell, uid, useShell, type DesktopIcon } from '../shell/config';
 import { wallpaperCss } from '../shell/wallpapers';
-import { Tile } from '../kit';
+import { Tile } from '@webde/kit';
 import { AppIcon, ask, openMenu, type MenuItem } from './ui';
 import { Elsewhere } from './bar';
 import { WidgetBoard } from './widgets/Board';

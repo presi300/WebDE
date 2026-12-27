@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { CloudSun, LayoutGrid, Clock, Activity, Music, Plus, SearchX, StickyNote } from 'lucide-react';
-import { Button, Dialog, EmptyState, Miniature, NavList, OptionCards, SearchField, Tabs } from '../../kit';
+import { Button, Dialog, EmptyState, Miniature, NavList, OptionCards, SearchField, Tabs } from '@webde/kit';
 import type { WidgetSize } from '../../shell/config';
 import { WidgetLook } from './Board';
 import { addWidget, type Category, type Place } from './model';

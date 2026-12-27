@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Mic, Video, Volume2 } from 'lucide-react';
 import { audioDevices, canPickOutput, devicePrefs, named, saveDevicePrefs, sharing, type Devices, type SharedParts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, Select, StatusDot, TextField, Toggle, type LucideIcon } from '../../kit';
+import { Button, cls, Icon, Select, StatusDot, TextField, Toggle, type LucideIcon } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { useTheme } from '../../shell/panels';
 import { Toasts } from '../ui';

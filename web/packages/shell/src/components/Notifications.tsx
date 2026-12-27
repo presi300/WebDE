@@ -5,7 +5,7 @@ import { BellOff, BellRing } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Emitter, manager, returnFocusToApp, type AppNotification, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, EmptyState, NotificationCard, Toggle } from '../kit';
+import { Button, EmptyState, NotificationCard, Toggle } from '@webde/kit';
 import { AppIcon } from './ui';
 
 const QUIET_KEY = 'webde.quiet';

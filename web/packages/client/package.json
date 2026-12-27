@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.ts",
-    "./base.css": "./src/base.css"
+    "./base.css": "./src/base.css",
+    "./enlarge.js": "./src/enlarge.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -108,7 +108,7 @@ function own(): Binding[] | null {
   } catch { return null; }
 }
 
-export const shortcuts = new (class extends Emitter {
+class Shortcuts extends Emitter {
   actions = new Map<string, ShellAction>();
   defaults: Binding[] = [];
 
@@ -183,7 +183,8 @@ export const shortcuts = new (class extends Emitter {
     grabbed = fn;
     return () => { if (grabbed === fn) grabbed = null; };
   }
-})();
+}
+export const shortcuts = new Shortcuts();
 
 let grabbed: ((e: KeyboardEvent) => void) | null = null;
 

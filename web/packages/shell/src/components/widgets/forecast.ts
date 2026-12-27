@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun } from 'lucide-react';
 import { Emitter } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import type { LucideIcon } from '../../kit';
+import type { LucideIcon } from '@webde/kit';
 
 export interface WeatherPlace { name: string; lat: number; lon: number }
 

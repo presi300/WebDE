@@ -3,7 +3,7 @@
 import { manager } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 
-import { Button, Tabs } from '../../kit';
+import { Button, Tabs } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { panels, type Translucent } from '../../shell/panels';
 import { BUILT_IN_SCHEMES } from '../../shell/schemes';

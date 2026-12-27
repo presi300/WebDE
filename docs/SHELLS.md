@@ -19,12 +19,20 @@ For apps (what WebDE runs inside a shell, and how they fit in) see [APPS.md](APP
   anything not exported there is internal and may change.
 - **The default shell** (`web/packages/shell`, `@webde/shell`): a Vite + React app built on
   the library. The full-featured reference: when unsure how something is done, look there.
+- **The components** (`web/packages/kit`, `@webde/kit`): what the default shell's screens are made of.
+  They know nothing of WebDE, and other shells can use them.
 - **The example shell** (`web/examples/minimal-shell`): the library alone, no framework.
   `tests/browser.sh` builds it and drives it in a browser, so it stays working.
 
-The library isn't published to npm yet (its API is settling); a shell lives in the `web/`
-npm workspace (add its folder to `workspaces` in `web/package.json`) and depends on
-`"@webde/client": "0.1.0"`.
+None of them is on npm yet (the library's API is settling). There are two ways to have them:
+
+- **From a release:** each has the library, the [components](COMPONENTS.md) and the default shell's
+  source as packages: `webde-client-….tgz`, `webde-kit-….tgz` and `webde-shell-….tar.gz`. Your shell
+  can then be a project of its own. Each package's README says how to use it
+  ([library](../web/packages/client/README.md), [components](../web/packages/kit/README.md),
+  [shell](../web/packages/shell/README.md)). `nix develop -c ./web/pack.sh` makes them from a checkout.
+- **In this repository:** a shell lives in the `web/` npm workspace (add its folder to `workspaces` in
+  `web/package.json`) and depends on `"@webde/client": "0.1.0"`.
 
 ## What a shell does
 
@@ -179,7 +187,7 @@ don't know. The versioning rules: [HTTP API](reference/http-api.md#versions).
 ## Beyond the example
 
 The default shell does much more, all through the library; look there for how. Its UI is
-built from a small component kit (`packages/shell/src/kit/`: buttons, fields, lists, menus,
+built from a small component kit (`web/packages/kit`, `@webde/kit`: buttons, fields, lists, menus,
 popovers, dialogs, setting rows, and the tokens they're styled with); open `#gallery` on a
 WebDE page to see them all.
 
@@ -296,3 +304,47 @@ WebDE), then open the login link WebDE printed with the dev server's address ins
 uses the example in headless Chromium (log in, open an app, move it, type into it, close it,
 settings, no page errors); copy it for your own shell. Run it with
 `nix develop -c ./tests/browser.sh minimal-shell`.
+
+## Without a server
+
+A shell can run as a plain web page, for a demo or a website, if the page itself answers what a
+server would. A shell on the client library asks in three ways. Answer them in a script that runs
+before the shell's first line:
+
+1. **Requests to `/api/…`.** Replace `window.fetch` with a function that answers those itself and
+   passes the rest on. The default shell needs `me`, `config`, `shell`, `sessions` and `apps` to start
+   ([the HTTP API](reference/http-api.md) has their answers' form); the others can answer 404.
+2. **The session's connection.** The library starts a `Worker` from `net-worker.js`, which holds the
+   WebSocket. Replace `window.Worker` for that address:
+
+   ```ts
+   class SessionWorker {
+     onmessage: ((e: { data: unknown }) => void) | null = null;
+     private say(data: unknown) { setTimeout(() => this.onmessage?.({ data })); }
+     postMessage(m: { t: string; data?: unknown }) {
+       if (m.t === 'connect') {
+         this.say({ t: 'open' });
+         this.say({ t: 'text', data: JSON.stringify({ t: 'hello', protocol: 1, socket: '', audio: false }) });
+       } else if (m.t === 'send' && typeof m.data === 'string') {
+         const said = JSON.parse(m.data);
+         if (said.t === 'spawn') openSomething(said.cmd); // an app was started
+       }
+     }
+     terminate() { this.onmessage = null; }
+   }
+   ```
+
+   The messages are [the wire protocol](reference/wire-protocol.md)'s. Most can be ignored.
+3. **Pictures** at `/api/icon/…` and `/api/wallpaper`, asked for by `<img>` and CSS. Put files there,
+   or leave them out: an app without an icon gets its first letter.
+
+`mobile: true`, in the session's entry in `sessions` and in its `hello`, gives the phone's shell.
+
+To open a session at once, without the picker, put it in `sessionStorage` first, with the same
+`server_start` as in the answer to `sessions`:
+`webde.tab` = `{"attached": ["demo"], "active": "demo", "server": "…"}`.
+
+There are no apps to show, so the windows are the shell's own: `session.openWeb` ([web apps in the
+shell](APPS.md#web-apps-in-the-shell)), with their content in the default shell's
+`components/WebApps.tsx`. Settings, buttons and menus that need a server stay where they are; take out
+those you don't want.

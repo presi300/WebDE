@@ -5,7 +5,7 @@
 import { CircleStop, ExternalLink, Power, Smartphone } from 'lucide-react';
 import { api, manager, toasts, type App, type MonitorSession, type MonitorStats } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Badge, Button, DataTable, EmptyState, Graph, Icon, IconButton, Stats, type Column, type MenuItem } from '../../kit';
+import { Badge, Button, DataTable, EmptyState, Graph, Icon, IconButton, Stats, type Column, type MenuItem } from '@webde/kit';
 import { AppIcon, confirmDialog, openMenu } from '../ui';
 import { appLook, bits, bytes, HISTORY, kib, pct, type History } from './data';
 import { viewerDetail, viewerName } from '../bar/Sessions';

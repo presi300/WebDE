@@ -1,7 +1,7 @@
 // Settings → Fonts & cursors: the shell's text, and the pointer.
 
 import { useEffect, useState } from 'react';
-import { Select } from '../../kit';
+import { Select } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { setShell, shellSelect, shellSlider, useLabel, type Options } from './controls';
 import type { SettingDef } from './model';

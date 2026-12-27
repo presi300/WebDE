@@ -1,9 +1,6 @@
-/* WebDE shell: the screens not yet rebuilt on the kit (kit/). Theme
-   values come from kit/tokens.css and kit/theme.ts. */
+/* WebDE shell: the screens not yet rebuilt on the kit (packages/kit), after
+   the kit's base.css. Theme values come from its tokens.css and theme.ts. */
 
-/* Colours, sizes and the theme's values: kit/tokens.css. */
-
-* { box-sizing: border-box; }
 /* clip, not hidden: nothing may scroll these (a scrollIntoView or focus()
    inside a window would move the whole desktop). */
 html, body, #root { margin: 0; height: 100%; overflow: clip; }
@@ -19,23 +16,9 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-button, input, select, textarea { font: inherit; color: inherit; }
-button {
-  border: 0; border-radius: 6px; padding: 5px 12px; cursor: var(--cur-default, default);
-  background: var(--hover); transition: background 0.12s;
-}
-button:hover:not(:disabled) { background: var(--hover-strong); }
-button:disabled { opacity: 0.45; }
 button.primary { background: var(--accent); color: var(--on-accent); }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #fff); }
 button.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
-input, select, textarea {
-  border: 1px solid var(--panel-border); border-radius: 6px; padding: 5px 8px;
-  background: var(--input); outline: none; user-select: text; -webkit-user-select: text;
-}
-input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-select option { background: var(--panel-solid); }
-code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(--hover); padding: 1px 5px; border-radius: 4px; user-select: text; }
 .muted { color: var(--fg-muted); }
 .pad { padding: 10px; }
 .spacer { flex: 1; }
@@ -105,7 +88,7 @@ code { font-family: ui-monospace, monospace; font-size: 0.92em; background: var(
 .bar.vertical { flex-direction: column; padding: 8px 0; }
 /* In the title bar of WebDE's own window (shell/installed.ts measures it):
    clear of the window's buttons; what's empty moves the window. Solid, as the
-   browser colours the rest of the title bar (theme-color, kit/theme.ts). */
+   browser colours the rest of the title bar (theme-color, the kit's theme.ts). */
 .bar.in-title, .title-strip { background: var(--surface-solid); }
 .bar.in-title { min-height: var(--title-height); padding-left: max(8px, var(--title-left)); padding-right: max(8px, var(--title-right)); app-region: drag; }
 .bar.in-title > :not(.spacer, .separator, .task-icons), .bar.in-title .task-icon { app-region: no-drag; }
@@ -662,3 +645,7 @@ a { cursor: var(--cur-pointer, pointer); }
 .access-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .access-choice > span:first-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .camera-apps { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* A field for keys (components/KeyField.tsx) */
+.k-keyfield { justify-content: center; min-width: 140px; cursor: var(--cur-pointer, pointer); font: inherit; color: var(--text); }
+.k-keyfield.k-listening { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }

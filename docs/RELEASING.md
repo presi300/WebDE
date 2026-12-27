@@ -19,7 +19,8 @@ done on your own machine too, [as below](#doing-it-on-your-own-machine).
    ```
 
 3. Wait for the **Release** workflow (the repository's Actions tab). It runs every check, builds and
-   tries out the packages, and leaves a **draft release** with them attached. Nobody but you sees it.
+   tries out the packages (the `.deb`s, and the shell, its components and the client library for other
+   projects), and leaves a **draft release** with them attached. Nobody but you sees it.
 4. Open the draft under Releases. Rewrite the notes (GitHub filled in the merged pull requests), and
    try a package if you like.
 5. **Publish** it. That makes the Docker image public too, a few minutes later.
@@ -43,7 +44,7 @@ Once a release is published, leave its tag alone and make a new version: people 
 | **Checks** (`checks.yml`) | each push to `master` or `main`, each pull request | all of `tests/all.sh`, in three groups side by side; the Nix packages; the NixOS module in a virtual machine |
 | **Packages** (`packages.yml`) | pushes to `master` or `main` and pull requests that change the program or the packages; each release; by hand | builds the `.deb`s, installs each in a clean container and starts WebDE; the same for the Docker image |
 | **Audit** (`audit.yml`) | every week; a change to a lock file; by hand | looks for known security holes in the dependencies (`tests/audit.sh`) |
-| **Release** (`release.yml`) | a tag `v…` | Checks and Packages, then the draft release |
+| **Release** (`release.yml`) | a tag `v…` | Checks and Packages, packs the web client's parts (`web/pack.sh`), then the draft release |
 | **Docker image** (`image.yml`) | a release is published | makes the image from the release's `.deb`, puts it on `ghcr.io` |
 | **Docs** (`docs.yml`) | a push to `master` or `main` that changes `docs/` | builds [the website](#the-documentations-website), puts it on GitHub Pages |
 | **Mirror to Codeberg** (`mirror.yml`) | each push to `master` or `main`; a release is published | copies the branch, or the release's tag, to Codeberg |
@@ -97,6 +98,8 @@ The packages need Docker, nothing else.
 | try it out | `contrib/debian/check.sh debian:trixie dist/webde-*-debian13-amd64.deb` |
 | build the Docker image, from the `.deb` in `dist/` | `docker build -f contrib/docker/Dockerfile -t webde .` |
 | try it out | `contrib/docker/check.sh webde` |
+| pack the shell, its components and the client library, into `target/web-packages/` | `nix develop -c ./web/pack.sh` |
+| try them out | `nix develop -c ./tests/packages.sh` |
 | read the website while writing | `nix develop -c mdbook serve` |
 
 ## The documentation's website

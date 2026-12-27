@@ -18,7 +18,7 @@ shell=web/packages/shell
 example=web/examples/minimal-shell
 # (Before cargo, which would build it too, but then compile twice: once more
 # for the files that appeared meanwhile.)
-if older $shell/dist/index.html $library $shell/package.json $shell/tsconfig.json $shell/vite.config.ts $shell/index.html $shell/src $shell/public; then
+if older $shell/dist/index.html $library web/packages/kit/package.json web/packages/kit/src $shell/package.json $shell/tsconfig.json $shell/vite.config.ts $shell/index.html $shell/src $shell/public; then
     [ -d web/node_modules ] || (cd web && npm ci --silent --no-audit --no-fund)
     (cd web && npm run build --silent >/dev/null)
 fi

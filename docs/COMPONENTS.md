@@ -1,7 +1,9 @@
 # The shell's components
 
-The default shell's component kit (`web/packages/shell/src/kit/`): what's there and what each part
-is for. Every screen is put together from kit parts and nothing else. `#gallery` on a WebDE page
+WebDE's component kit (`web/packages/kit`, `@webde/kit`): what's there and what each part is for.
+Every screen of the default shell is put together from kit parts and nothing else. Each release has it
+as a package of its own too, for other React projects: its
+[README](../web/packages/kit/README.md) says how to use it. `#gallery` on a WebDE page
 shows them all. Read it with
 [DESIGN.md](DESIGN.md) (how things should look and behave) and the kit rules in
 [CONVENTIONS.md](CONVENTIONS.md).
@@ -15,7 +17,7 @@ code shows a better one, but keep each component's job and its rules.
 
 - **General, not tied to one screen.** A component takes data and callbacks. It doesn't
   read the session, the server or the shell's config itself, so a module, an app or
-  another shell can use it. Wrappers that bind a component to a setting
+  another project can use it. It imports nothing from the client library or the shell. Wrappers that bind a component to a setting
   (`settings/controls.tsx`) stay outside the kit.
 - **Tokens only.** Sizes, colours, corners and motion come from `tokens.css`. Every state
   has its look: hover, pressed, focus (`--focus-ring`), selected, disabled, and invalid
@@ -113,7 +115,7 @@ Keys: arrows move and choose, Home and End.
 
 ### OptionCards
 
-In `kit/fields.tsx`. The visual chooser.
+In `fields.tsx`. The visual chooser.
 
 ```ts
 options: readonly {
@@ -145,19 +147,19 @@ makes one for a shell setting, with pictures made from the settings as they are.
 
 ### TextArea for messages
 
-In `kit/fields.tsx`. With `onEnter`, a TextArea is for writing to someone: Enter sends,
+In `fields.tsx`. With `onEnter`, a TextArea is for writing to someone: Enter sends,
 Shift+Enter starts a new line, and it's in the page's font and grows with what's in it. `onChange` hears
 every key; `onCommit`, as elsewhere, when it's left. `prose` gives one that doesn't send the same look.
 
 ### Prose
 
-In `kit/prose.tsx`. Text somebody else wrote, in Markdown: `{ text: string }`. Paragraphs,
+In `prose.tsx`. Text somebody else wrote, in Markdown: `{ text: string }`. Paragraphs,
 headings, lists, quotes, tables and code. Everything becomes React elements, never HTML, links open in a
 new tab and only to websites, and pictures aren't loaded.
 
 ### CodeField
 
-In `kit/code.tsx`. Code, with line numbers and colours. A plain textarea under it all, so
+In `code.tsx`. Code, with line numbers and colours. A plain textarea under it all, so
 typing, undo and screen readers work as in any other.
 
 ```ts
@@ -187,7 +189,7 @@ move, and the name is each swatch's label.
 
 ### AreaSelect
 
-In `kit/area.tsx`. A rectangle over a picture or the screen.
+In `area.tsx`. A rectangle over a picture or the screen.
 
 ```ts
 { value: Area | null; onChange: (a: Area | null) => void; label: string;
@@ -201,7 +203,7 @@ Shift and the arrows resize it, Ctrl makes the steps single pixels.
 
 ### Combobox
 
-In `kit/combobox.tsx`. A text field with suggestions under it.
+In `combobox.tsx`. A text field with suggestions under it.
 
 ```ts
 { value: string; onChange: (v: string) => void;
@@ -244,7 +246,7 @@ button.
 
 ### ReorderList
 
-In `kit/reorder.tsx`. Items you put in order: drag them, or use the keyboard.
+In `reorder.tsx`. Items you put in order: drag them, or use the keyboard.
 
 ```ts
 { items: readonly { id: string; label: string; icon?: LucideIcon; media?: ReactNode;
@@ -291,7 +293,7 @@ they are ("More window settings"), and the count follows it.
 
 ### NavList
 
-In `kit/layout.tsx`. The list of sections down the left of Settings,
+In `layout.tsx`. The list of sections down the left of Settings,
 the monitor and the file dialog.
 
 ```ts
@@ -365,7 +367,7 @@ title, and a line on what to do. It comes and goes with the state; something tha
 
 ### Progress
 
-In `kit/progress.tsx`. How far something is that takes a while, in
+In `progress.tsx`. How far something is that takes a while, in
 place: words, a thin bar, and room at the end for a button that cancels. With
 `value` null it only shows that it goes on.
 
@@ -394,7 +396,7 @@ place of a list that's empty.
 
 ### DataTable
 
-In `kit/table.tsx`.
+In `table.tsx`.
 
 ```ts
 interface Column<R> {
@@ -425,7 +427,7 @@ only the rows in view is for when a table needs it.
 
 ### Meter
 
-In `kit/meter.tsx`. One resource: its name, its value, a detail line and
+In `meter.tsx`. One resource: its name, its value, a detail line and
 its recent history.
 
 ```ts
@@ -438,7 +440,7 @@ It draws a Graph: beside the words ('sm', the Performance tab's list) or under t
 
 ### Calendar
 
-In `kit/data.tsx`. `{ month: Date; onMonth: (d: Date) => void; today:
+In `data.tsx`. `{ month: Date; onMonth: (d: Date) => void; today:
 Date; selected?: Date; onPick?: (d: Date) => void; weekStart?: number }`. A month grid with
 today marked, previous and next buttons, and "Back to this month" away from it. A grid:
 arrows move by a day or a week, PageUp and PageDown by a month, Home and End to the week's
@@ -471,14 +473,14 @@ since an app may ask for something meanwhile. Two or three sentences at most.
 
 ### DropTarget
 
-In `kit/layout.tsx`. A place to drop what's being dragged, shown while there is something for
+In `layout.tsx`. A place to drop what's being dragged, shown while there is something for
 it: `{ icon: LucideIcon; title: string; detail?: string; onDrop: () => void }`. The title says what
 dropping does, `detail` what's dragged. It works by pointer events: for drags the browser doesn't know
 of (an app's).
 
 ### NotificationCard
 
-In `kit/shell.tsx`. An app's notification.
+In `shell.tsx`. An app's notification.
 
 ```ts
 { app: string; icon?: ReactNode; title: string; body?: string; time: string;
@@ -492,7 +494,7 @@ button shows on hover or focus (always on touch screens).
 
 ### ActionBar
 
-In `kit/shell.tsx`. A bar along the bottom of a view while
+In `shell.tsx`. A bar along the bottom of a view while
 something is pending: `{ message: ReactNode; actions: ReactNode; tone?: 'accent' |
 'warning'; label?: string }`, with a line of its tone along its top. It's the Save bar
 for system settings ("1 setting changed. Save to apply the changes to new sessions." with Discard and
@@ -501,7 +503,7 @@ Save), and actions on a selection. It's a `status` region, and it never covers t
 
 ### MessageCard
 
-In `kit/shell.tsx`. A card in the middle
+In `shell.tsx`. A card in the middle
 of the screen, over a dimmed backdrop: `{ icon: LucideIcon; tone?: 'neutral' | 'accent' |
 'critical'; title: string; children?; actions?; soft?: boolean }`: an icon, a title, words,
 then actions. `soft` dims less (nothing went wrong). `MessageIcon` is its round icon alone,
@@ -512,7 +514,7 @@ session shown, a session in another tab, and a session that stopped.
 
 ### TitleBar
 
-In `kit/shell.tsx`. `{ title: string;
+In `shell.tsx`. `{ title: string;
 icon?: ReactNode; focused: boolean; buttons: { style: 'icons' | 'circles'; placement:
 'left' | 'right' }; maximized?: boolean; canMinimize?: boolean; align?: 'start' | 'center'; onMinimize,
 onMaximize, onClose }`, and the bar's own events (dragging, double clicks, its menu). The
@@ -523,7 +525,7 @@ leaves that button out (dialogs in their window's own tab).
 
 ### Tile
 
-In `kit/shell.tsx`. An app or a place as an icon over its name.
+In `shell.tsx`. An app or a place as an icon over its name.
 
 ```ts
 { media: ReactNode; label: string; size?: 'sm' | 'md' | 'lg'; running?: number;
@@ -541,7 +543,7 @@ ends in "…".
 
 ### WindowCard
 
-In `kit/shell.tsx`. A window's still with its icon, title and a
+In `shell.tsx`. A window's still with its icon, title and a
 close button: `{ title: string; icon?: ReactNode; still: ReactNode; active?: boolean;
 minimized?: boolean; ownTab?: boolean; option?: boolean; onOpen; onClose?; onContextMenu? }`. Minimized
 windows are dimmed and marked "Minimized", those in a browser tab of their own (`ownTab`)
@@ -553,14 +555,14 @@ clicks).
 
 ### ToggleTile
 
-In `kit/shell.tsx`. A big on/off button with a state line: `{
+In `shell.tsx`. A big on/off button with a state line: `{
 icon; label; state?: string; on?: boolean; onChange; disabled? }`. It's used in the mobile
 quick settings. `aria-pressed`, and the state line always in words ("On", "Off", "Not
 available"). Without `on` it's an action (Settings, Log out): no `aria-pressed`, no state.
 
 ### Miniature
 
-In `kit/layout.tsx`. Draws real components small, for previews.
+In `layout.tsx`. Draws real components small, for previews.
 
 ```ts
 { width: number; height: number; scale?: number; fit?: boolean; children: ReactNode; label: string }

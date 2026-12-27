@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, Copy, Plus } from 'lucide-react';
 import { api, getPath, toasts, type AssistantAddresses, type App, type AssistantInfo, type PasswordSource } from '@webde/client';
-import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '../../kit';
+import { Badge, Button, Icon, Notice, Panel, Select, Tabs, TextField } from '@webde/kit';
 import { ago, PasswordConfirm } from '../login/Devices';
 import { useInstalledApps } from '../monitor/data';
 import { ask, confirmDialog } from '../ui';

@@ -6,7 +6,7 @@ import { type MixerLevel, type MixerStream, type MixerTarget, type Session } fro
 import { useEmitter } from '@webde/client/react';
 import { Mic, MicOff, ScreenShare, Video, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Icon, Popover, SliderRow, usePopover, type LucideIcon } from '../../kit';
+import { Icon, Popover, SliderRow, usePopover, type LucideIcon } from '@webde/kit';
 import { AppIcon } from '../ui';
 import { openSettings } from '../WebApps';
 import { SoundDevices } from './SoundDevices';

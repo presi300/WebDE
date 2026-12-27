@@ -3,7 +3,7 @@
 
 import { Gauge, Gem, Scale, Sparkles, Wifi } from 'lucide-react';
 import { effectiveStreamPrefs, manager, type EncoderUsed, type GamesQuality, type Quality, type Session, type StreamSettings, type VideoCodec } from '@webde/client';
-import type { LucideIcon } from '../../kit';
+import type { LucideIcon } from '@webde/kit';
 
 /** Picture quality, from automatic to the lightest. */
 export const QUALITY: readonly { value: Quality; label: string; description: string; icon: LucideIcon }[] = [

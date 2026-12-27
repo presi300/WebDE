@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { iconUrl, look, Emitter, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, ContextMenu, Dialog, TextField, Toast, type MenuItem } from '../kit';
+import { Button, ContextMenu, Dialog, TextField, Toast, type MenuItem } from '@webde/kit';
 
 /** An app icon by theme name / app id, or a letter if there is none. */
 export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {

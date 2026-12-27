@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { canBeAppShortcut, fromXdgTrigger, keyNames, shortcuts, type App, type AppShortcutsRequest, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Dialog, KeyField } from '../../kit';
+import { Button, Dialog } from '@webde/kit';
+import { KeyField } from '../KeyField';
 import { KEPT_BY_BROWSER } from '../../shell/shortcuts';
 import { appLabel, loadApps } from '../bar/apps';
 

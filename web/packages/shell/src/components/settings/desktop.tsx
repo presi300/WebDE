@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
-import { Button, Chip, IconButton, List, ListItem, Panel, ReorderList, Select, Slider } from '../../kit';
+import { Button, Chip, IconButton, List, ListItem, Panel, ReorderList, Select, Slider } from '@webde/kit';
 import { shell, uid, useShell, type BarWidgetType, type Edge, type ShellConfig } from '../../shell/config';
 import { addBar, MODULES, option } from '../bar';
 import { removeWidget, type Place } from '../widgets/model';

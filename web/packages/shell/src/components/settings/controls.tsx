@@ -3,7 +3,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import { getPath } from '@webde/client';
-import { OptionCards, Select, Slider, TextArea, TextField, Toggle, type CardOption } from '../../kit';
+import { OptionCards, Select, Slider, TextArea, TextField, Toggle, type CardOption } from '@webde/kit';
 import { shell, useShell, type ShellConfig } from '../../shell/config';
 import { useServer } from './state';
 import type { SettingDef } from './model';

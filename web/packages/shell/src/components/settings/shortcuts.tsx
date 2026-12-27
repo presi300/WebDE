@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { addShortcuts, parseShortcuts, runsCommands, shortcuts, shortcutsFile, toasts, type App, type Binding } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { AppWindow, ArrowRightToLine, Combine, FileDown, FileUp, LayoutGrid, ListOrdered, Plus, SquareTerminal, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Button, Chip, Icon, ListGroup, Menu, Popover, SearchField, Toolbar, usePopover } from '../../kit';
+import { Button, Chip, Icon, ListGroup, Menu, Popover, SearchField, Toolbar, usePopover } from '@webde/kit';
 import { kindOf, type Kind } from '../../shell/shortcuts';
 import { keysNote, useApps } from '../dialogs/AppShortcuts';
 import { appLabel } from '../bar/apps';

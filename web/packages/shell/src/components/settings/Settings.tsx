@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronRight, Globe, Info, Keyboard, KeyRound, Layers, LayoutGrid, MonitorCog, MonitorPlay, Palette, PanelBottom, SearchX, Server as ServerIcon, Type, Volume2 } from 'lucide-react';
 import { canPickOutput, equal, getPath, isMac, keyPrefs, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { ActionBar, Badge, Button, cls, Fold, Icon, NavList, revealSection, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '../../kit';
+import { ActionBar, Badge, Button, cls, Fold, Icon, NavList, revealSection, scrollToShow, SearchField, Section, SettingRow, SidebarLayout } from '@webde/kit';
 import { appearance } from './appearance';
 import { apps } from './apps';
 import { LabelContext } from './controls';

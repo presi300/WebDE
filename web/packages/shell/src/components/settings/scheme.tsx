@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { FileText, Palette } from 'lucide-react';
-import { Button, Dialog, OptionCards, Swatches, type CardOption } from '../../kit';
+import { Button, Dialog, OptionCards, Swatches, type CardOption } from '@webde/kit';
 import { ACCENTS, DEFAULT_CONFIG, shell, useShell, type Theme } from '../../shell/config';
 import { BASE, BUILT_IN_SCHEMES, parseScheme, sameColors, schemeAccents, WEBDE_SCHEME, withScheme, type Scheme } from '../../shell/schemes';
 import { setShell, useLabel } from './controls';

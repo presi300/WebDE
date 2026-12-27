@@ -6,7 +6,7 @@ import { Emitter } from '../store';
 import { manager } from './manager';
 import { loadResolution, loadStreamPrefs, saveResolution, saveStreamPrefs, type OwnStream } from './prefs';
 
-export const streamPrefs = new (class extends Emitter {
+class StreamPrefs extends Emitter {
   /** This browser's own choices (null: the server's for everything). */
   prefs = loadStreamPrefs();
   resolution = loadResolution();
@@ -44,4 +44,5 @@ export const streamPrefs = new (class extends Emitter {
     for (const x of manager.sessions.values()) { x.sendStreamPrefs(); x.sendOutput(); }
     this.changed();
   }
-})();
+}
+export const streamPrefs = new StreamPrefs();

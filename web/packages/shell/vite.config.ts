@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -11,7 +12,7 @@ const target = (globalThis as any).process?.env?.WEBDE_DEV_TARGET || '127.0.0.1:
 
 /** What's in our own code under somebody else's licence, which is in a comment
  * there (the build takes those out). */
-const NOTICES = { 'AMD FidelityFX Super Resolution 1': '../client/src/enlarge.js' };
+const NOTICES = { 'AMD FidelityFX Super Resolution 1': '@webde/client/enlarge.js' };
 
 /** Writes `licences.txt`: the licences of the packages in the page. WebDE adds
  * it to those of its own libraries (`webde --licences`, Settings → About). */
@@ -33,7 +34,7 @@ function licences(): Plugin {
         return `${about.name} ${about.version}:\n\n${readFileSync(join(folder, file), 'utf8').trim()}\n`;
       });
       for (const [what, path] of Object.entries(NOTICES)) {
-        const file = join(import.meta.dirname, path);
+        const file = createRequire(import.meta.url).resolve(path);
         const notice = /^\/\/ +Copyright[^]*?IN THE SOFTWARE\.$/m.exec(readFileSync(file, 'utf8'));
         if (!notice) this.error(`${path} has no notice`);
         parts.push(`${what}:\n\n${notice[0].replace(/^\/\/ */gm, '')}\n`);
@@ -47,6 +48,8 @@ function licences(): Plugin {
 export default defineConfig({
   plugins: [react(), licences()],
   build: { target: 'es2022', outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1024 },
+  // (Bundled in advance, as the dev server does with packages, it couldn't find its worker.)
+  optimizeDeps: { exclude: ['@webde/client'] },
   server: {
     proxy: {
       // The browser's Host is kept: WebDE checks that changes come from

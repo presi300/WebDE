@@ -6,7 +6,7 @@ import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, type CSSP
 import { GripVertical, LayoutDashboard, Pin, Settings as SettingsIcon, X } from 'lucide-react';
 import { manager, reportError } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { anchorOf, cls, IconButton, Popover, Tabs, Toggle, type Anchor } from '../../kit';
+import { anchorOf, cls, IconButton, Popover, Tabs, Toggle, type Anchor } from '@webde/kit';
 import { useShell, type Widget } from '../../shell/config';
 import { openMenu, type MenuItem } from '../ui';
 import { drag } from './drag';

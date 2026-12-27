@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { Laptop, Mic, Video, Volume2 } from 'lucide-react';
 import { canSendCamera, manager, named, type Session, type SharedDevice, type SharedParts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, Notice, Select, type LucideIcon } from '../../kit';
+import { Button, cls, Icon, Notice, Select, type LucideIcon } from '@webde/kit';
 
 const canMic = () => !!navigator.mediaDevices && window.isSecureContext;
 

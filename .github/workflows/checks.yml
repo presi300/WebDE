@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           - name: Code
-            checks: docs book workflows build bundle clippy unit typecheck web-unit
+            checks: docs book workflows build bundle clippy unit typecheck web-unit packages
           - name: Wire tests
             checks: wire
           - name: Browser tests

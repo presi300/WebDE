@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { Plus, X } from 'lucide-react';
-import { cls, Icon, IconButton, SearchField, WindowCard } from '../../kit';
+import { cls, Icon, IconButton, SearchField, WindowCard } from '@webde/kit';
 import { deskActions, deskName } from '../windows/Desks';
 import { appName, loadApps } from '../bar/apps';
 import { WindowIcon, WindowStill } from '../windows/thumb';

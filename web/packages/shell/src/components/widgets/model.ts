@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 import type { Session } from '@webde/client';
 import { shell, uid, type ShellConfig, type Widget, type WidgetSize } from '../../shell/config';
-import type { LucideIcon } from '../../kit';
+import type { LucideIcon } from '@webde/kit';
 
 /** Where widgets are kept. */
 export type Place = 'desktop' | 'overlay';

@@ -8,7 +8,7 @@ import {
   Pencil as PencilIcon, Pin, Play as PlayIcon, Settings as SettingsIcon, SlidersHorizontal, SquareTerminal, Volume2, X as XIcon,
 } from 'lucide-react';
 import { launch, type Session } from '@webde/client';
-import { cls, Icon, type LucideIcon } from '../../kit';
+import { cls, Icon, type LucideIcon } from '@webde/kit';
 import { shell, useShell, type Bar, type BarWidgetType } from '../../shell/config';
 import { AppIcon, ask, openMenu } from '../ui';
 import { openSettings } from '../WebApps';

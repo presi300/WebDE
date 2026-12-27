@@ -12,7 +12,7 @@ import { AssistantButton } from './Assistant';
 import { gamePanel } from './games/state';
 import { type App, chat, type Session, type Win, Emitter, toasts, launch as launchApp } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, cls, Icon, SearchField, Tile, WindowCard } from '../kit';
+import { Button, cls, Icon, SearchField, Tile, WindowCard } from '@webde/kit';
 import { WEB_ICONS } from './windows/Windows';
 import { shell, timeFormat, useShell } from '../shell/config';
 import { Elsewhere, KeyboardButton, TrayWidget, addToDesktop, appActions, launcherOf, showApps, pin, useNow } from './bar';

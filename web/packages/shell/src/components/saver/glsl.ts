@@ -7,7 +7,7 @@
 // be given themselves: u_time and u_resolution in The Book of Shaders, time and
 // resolution on GLSL Sandbox.
 
-import type { CodeToken } from '../../kit';
+import type { CodeToken } from '@webde/kit';
 import { withoutComments, type Whole } from './files';
 
 export interface Problem {

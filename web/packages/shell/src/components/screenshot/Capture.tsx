@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, Camera, Monitor, Scan } from 'lucide-react';
 import { returnFocusToApp, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { AreaSelect, Button, cls, Panel, Select, Tabs, type Area } from '../../kit';
+import { AreaSelect, Button, cls, Panel, Select, Tabs, type Area } from '@webde/kit';
 import { canShareTab, grabArea, grabScreen, grabShared, grabWindow, shareTab, windowBox } from './grab';
 import { failed, screenshot, type Shot } from './state';
 import './screenshot.css';

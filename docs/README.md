@@ -81,4 +81,4 @@ or in a table row.
 - [CONVENTIONS.md](CONVENTIONS.md): the rules for new code
 - [PRODUCT.md](PRODUCT.md): what WebDE is and who it's for, for designing its UI
 - [DESIGN.md](DESIGN.md): how the default shell looks, behaves and reads
-- [COMPONENTS.md](COMPONENTS.md): the default shell's component kit
+- [COMPONENTS.md](COMPONENTS.md): the components the default shell is made of

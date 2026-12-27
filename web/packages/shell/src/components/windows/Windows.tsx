@@ -6,7 +6,7 @@ import {
   Activity as ActivityIcon, AppWindow as AppWindowIcon, Bot, CodeXml, Camera as CameraIcon, Expand as ExpandIcon, Gamepad2 as GamepadIcon, Minus as MinusIcon, PanelLeft as PanelLeftIcon,
   PanelRight as PanelRightIcon, Settings as SettingsIcon, Square as SquareIcon, SquareArrowOutUpRight as OwnTabIcon, Undo2 as BackIcon, X as XIcon,
 } from 'lucide-react';
-import { Icon, TitleBar, type LucideIcon } from '../../kit';
+import { Icon, TitleBar, type LucideIcon } from '@webde/kit';
 import { type FileDialogReq, type Session, type Win } from '@webde/client';
 import { useShell } from '../../shell/config';
 import { AppIcon, openMenu, type MenuItem } from '../ui';

@@ -3,7 +3,7 @@
 
 import { canShareScreen, type ScreenRequest, type Session } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Dialog } from '../../kit';
+import { Button, Dialog } from '@webde/kit';
 import { appLabel, useApps } from './AppShortcuts';
 
 /** Those in this session, one at a time. */

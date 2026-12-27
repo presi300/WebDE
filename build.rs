@@ -1,8 +1,8 @@
 //! Embeds the web client in the binary.
 //!
-//! The web client is two npm workspaces in `web/`: the client library
-//! (`packages/client`) and the default shell built on it (`packages/shell`,
-//! a Vite + React app). The shell's build output
+//! The web client is npm workspaces in `web/`: the client library
+//! (`packages/client`), the components (`packages/kit`) and the default shell
+//! built on them (`packages/shell`, a Vite + React app). The shell's build output
 //! (`web/packages/shell/dist`) is embedded; it's rebuilt here (with npm,
 //! from the devshell) when its sources are newer. Packagers build it
 //! separately and point `WEBDE_WEB_DIST` at the output (no npm here then).
@@ -124,6 +124,7 @@ fn main() {
     let sources = [
         "package.json", "package-lock.json", "tsconfig.base.json",
         "packages/client/package.json", "packages/client/tsconfig.json", "packages/client/src",
+        "packages/kit/package.json", "packages/kit/tsconfig.json", "packages/kit/src",
         "packages/shell/package.json", "packages/shell/tsconfig.json", "packages/shell/src", "packages/shell/public",
         "packages/shell/index.html", "packages/shell/vite.config.ts",
     ];

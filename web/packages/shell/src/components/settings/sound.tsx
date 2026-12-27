@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { audioDevices, canSendCamera, devicePrefs, kiosk, saveDevicePrefs, type DevicePrefs, type Devices } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Select, Toggle } from '../../kit';
+import { Button, Select, Toggle } from '@webde/kit';
 import { Mixer } from '../bar/Sound';
 import { appLabel, useApps } from '../dialogs/AppShortcuts';
 import { shareAddress } from '../share/Share';

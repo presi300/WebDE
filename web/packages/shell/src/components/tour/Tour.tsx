@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { kiosk } from '@webde/client';
-import { Button, Coachmark, Kbd } from '../../kit';
+import { Button, Coachmark, Kbd } from '@webde/kit';
 import { openSettings } from '../WebApps';
 import { tour, type TourKind } from './state';
 

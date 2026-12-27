@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { manager, Emitter, toasts } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Dialog, MessageIcon, Select, TextField } from '../../kit';
+import { Button, Dialog, MessageIcon, Select, TextField } from '@webde/kit';
 
 export interface AuthRequest {
   id: number;

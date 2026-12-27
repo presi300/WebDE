@@ -5,7 +5,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { clampResolution, manager, streamPrefs, type GamesStream, type StreamSettings } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, Select, Slider, Tabs, Toggle } from '../../kit';
+import { Button, Select, Slider, Tabs, Toggle } from '@webde/kit';
 import { CODEC, currentStream, FPS, GAMES_QUALITY, KBPS, kbpsLabel, nearest, QUALITY } from '../settings/streamChoices';
 
 export interface GameSetting {

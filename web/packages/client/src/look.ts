@@ -28,7 +28,7 @@ export interface Look {
   apps?: boolean;
 }
 
-export const look = new (class extends Emitter {
+class LookStore extends Emitter {
   value: Look = { dark: true, accent: '#8ca0ff', animations: true, cursorTheme: '', cursorSize: 24 };
 
   set(l: Partial<Look>) {
@@ -37,4 +37,5 @@ export const look = new (class extends Emitter {
     this.value = next;
     this.changed();
   }
-})();
+}
+export const look = new LookStore();

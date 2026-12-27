@@ -3,19 +3,13 @@
 // (window, panel, selection, comments, weak text, text, two brighter), the
 // others are red, orange, yellow, green, cyan, blue, purple and brown. A
 // scheme is dark or light by its background. WebDE's own two are drawn from
-// kit/tokens.css; their colours here are for apps.
+// the kit's tokens.css; their colours here are for apps.
 
 import type { Theme } from './config';
-import { contrast, luminance, parseHex } from '../kit/colors';
+import { contrast, parseHex } from '@webde/kit/colors';
+import { BASE, isDark, type Scheme } from '@webde/kit/scheme';
 
-export interface Scheme {
-  name: string;
-  /** Sixteen, as #rrggbb; none: WebDE's own, dark or light by the theme's `mode`. */
-  colors: string[];
-}
-
-/** One of the sixteen, by what it's for. */
-export const BASE = { window: 0, panel: 1, selection: 2, comment: 3, weak: 4, text: 5, red: 8, orange: 9, yellow: 10, green: 11, cyan: 12, blue: 13, purple: 14 } as const;
+export { BASE, isDark, type Scheme };
 const COUNT = 16;
 
 export const WEBDE_SCHEME: Scheme = { name: '', colors: [] };
@@ -44,13 +38,6 @@ export function cleanScheme(raw: unknown): Scheme {
 }
 
 export const sameColors = (a: Scheme, b: Scheme) => a.colors.length === b.colors.length && a.colors.every((c, i) => c === b.colors[i]);
-
-/** Dark or light: a scheme says so by its colours, WebDE's own by `mode`. */
-export function isDark(t: Pick<Theme, 'mode' | 'scheme'>): boolean {
-  const c = t.scheme.colors;
-  if (!c.length) return t.mode !== 'light';
-  return luminance(parseHex(c[BASE.window])!) < luminance(parseHex(c[BASE.text])!);
-}
 
 /** The sixteen in use, WebDE's own too. */
 export const colorsOf = (t: Pick<Theme, 'mode' | 'scheme'>): string[] => (t.scheme.colors.length ? t.scheme : WEBDE[isDark(t) ? 'dark' : 'light']).colors;

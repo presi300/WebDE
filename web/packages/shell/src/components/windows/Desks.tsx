@@ -4,7 +4,7 @@
 import { Monitor as MonitorIcon, MoveRight, Plus, Trash2 } from 'lucide-react';
 import { type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { cls } from '../../kit';
+import { cls } from '@webde/kit';
 import type { ModuleProps } from '../bar/modules';
 import { overview } from '../overview/state';
 import { openMenu, type MenuItem } from '../ui';
