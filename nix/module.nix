@@ -20,7 +20,11 @@ let
   environment = {
     WEBDE_LISTEN = cfg.listen;
     WEBDE_TLS = lib.boolToString cfg.tls;
-  } // lib.optionalAttrs (cfg.logLevel != null) { WEBDE_LOG = cfg.logLevel; }
+  } // chosen;
+
+  # What's only there if the configuration says so. (Every mode needs it: the
+  # login screen's session takes the two above by themselves.)
+  chosen = lib.optionalAttrs (cfg.logLevel != null) { WEBDE_LOG = cfg.logLevel; }
     // lib.optionalAttrs (cfg.settings != { }) { WEBDE_DEFAULTS = "${toml.generate "webde-defaults.toml" cfg.settings}"; }
     // lib.optionalAttrs (cfg.networks != null) {
       WEBDE_NETWORKS = if cfg.networks == [ ] then "none" else lib.concatStringsSep "," cfg.networks;
@@ -342,7 +346,8 @@ in
       services.displayManager.sessionPackages = [
         (pkgs.callPackage ./session.nix {
           webde = cfg.package;
-          inherit (cfg) headless listen tls environment extraArgs;
+          inherit (cfg) headless listen tls extraArgs;
+          environment = chosen;
           browser = cfg.kiosk.browser;
           browserArgs = cfg.kiosk.extraArgs;
         })
