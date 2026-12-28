@@ -14,6 +14,8 @@ Wants=network-online.target
 User=%i
 # Opens a logind session through PAM, as a console login would.
 PAMName=login
+# The GPU. Only who sits at the machine gets it by themselves, and after a boot nobody does.
+SupplementaryGroups=render
 # A login shell sets up the user's environment (PATH, XDG_DATA_DIRS…).
 ExecStart=/bin/sh -lc 'exec webde'
 Restart=on-failure

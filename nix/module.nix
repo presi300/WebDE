@@ -375,6 +375,8 @@ in
           User = cfg.user;
           # A logind session of its own, as a console login opens.
           PAMName = "login";
+          # The GPU. Only who sits at the machine gets it by themselves, and after a boot nobody does.
+          SupplementaryGroups = [ "render" ];
           # A login shell sets up the user's environment (PATH, XDG_DATA_DIRS…).
           ExecStart = "${pkgs.bash}/bin/bash -lc 'exec ${lib.getExe cfg.package} ${args}'";
           Restart = "on-failure";
