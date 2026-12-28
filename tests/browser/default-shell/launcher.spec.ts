@@ -85,3 +85,18 @@ test('an app’s own actions are in its menu', async ({ desktop }) => {
   await desktop.waitFile(`${desktop.webde.folder}/action-ran`);
   await expect(desktop.launcher).toBeHidden();
 });
+
+test('a window opening while you type in it leaves the keyboard alone', async ({ desktop, webde }) => {
+  const { launcher, launcherSearch: search, page } = desktop;
+  await desktop.openLauncher();
+  await page.keyboard.type('fi');
+  await desktop.newWindow(() => desktop.spawn(`foot sh -c 'read line; echo "$line" > ${webde.folder}/typed; sleep 1000'`));
+  await page.keyboard.type('les');
+  await expect(search).toHaveValue('files');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(launcher).toBeHidden();
+  await page.keyboard.type('hello');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => webde.files('.'), 'the window has the keyboard once it closes').toContain('typed');
+});

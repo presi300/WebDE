@@ -257,7 +257,7 @@ export class Session extends Keyboard {
         if (m.on) this.send({ t: 'audio', on: false });
         else this.startAudio();
         break;
-      case 'activate': if (w && !w.inOwnTab) this.focus(w.id); break;
+      case 'activate': if (w && !w.inOwnTab) this.focusUnasked(w.id); break;
       case 'new_popup': this.newPopup(m); break;
       case 'new_override': this.newOverride(m); break;
       case 'override_moved': if (w) this.onOverrideMoved(w, m); break;
@@ -296,7 +296,7 @@ export class Session extends Keyboard {
         if (w) { w.px = m.x; w.py = m.y; this.layout(w); }
         break;
       case 'cursor': this.setCursor(m.name); break;
-      case 'focused': if (!w?.inOwnTab) this.focus(m.id, false); break;
+      case 'focused': if (!w?.inOwnTab) this.focusUnasked(m.id, false); break;
       case 'move_request': if (w) this.startMove(w, true); break;
       case 'resize_request': if (w) this.startResize(w, m.edges, true); break;
       case 'maximize_request': if (w) this.maximize(w, m.on); break;

@@ -109,7 +109,7 @@ The library asks the shell for a few things; each has a default.
 - **Questions**: `setPrompts({ choose(title, message, choices) })` asks the user to pick an
   action (for example where to open an app that's open in another session), resolving to a
   choice's `value` or `null`. Default: the browser's `confirm()`.
-- **Window placement**: `setWindowPolicy({ place, maximizedArea, snapping })` (see below).
+- **Window placement**: `setWindowPolicy({ place, maximizedArea, snapping, keepsKeyboard })` (see below).
 - **Snapping**: `session.tile(w, 'left' | 'right' | 'top-left' | … | null)`, `w.tiled`,
   `tileRect(w, tile)`; while a window is dragged to an edge, `session.snapPreview` is the
   rectangle it will snap to (draw an outline there; the default shell's is `.snap-preview`).
@@ -142,6 +142,10 @@ setWindowPolicy({
   // Whether dragging a window to a screen edge snaps it (asked as each drag
   // starts; snapped halves and quarters are parts of maximizedArea).
   snapping: () => true,
+  // Whether what has the keyboard in the page keeps it when a window takes
+  // the focus by itself (an app opens one while you type in a menu). Call
+  // returnFocusToApp when the menu closes.
+  keepsKeyboard: (el) => !!el.closest('.my-menu'),
   // What a full-screen window fills, if that's more than the desktop (the
   // shell's bars hide for it). Apps are told the screen is this big.
   fullscreenSize: () => {

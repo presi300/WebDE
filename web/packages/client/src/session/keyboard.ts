@@ -10,6 +10,7 @@ import { MEDIA_KEYS } from './media';
 import { reportError } from '../log';
 import { filesOf, PASTED_FILE, Pointer } from './pointer';
 import { fillKeysink, isTyping, keysink, viewHeight } from './page';
+import { shellHasKeyboard } from './policy';
 import { editBetween, isBackspace, replacedBytes, type FieldText } from './textEdit';
 import type { MediaPlayer } from './types';
 
@@ -195,7 +196,7 @@ export abstract class Keyboard extends Pointer {
 
   onWindowFocus() {
     this.sendActive();
-    if (this.keyTarget) keysink().focus({ preventScroll: true });
+    if (this.keyTarget && !shellHasKeyboard()) keysink().focus({ preventScroll: true });
     this.syncClipboardFromBrowser(false);
   }
 

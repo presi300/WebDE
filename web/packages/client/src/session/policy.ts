@@ -38,6 +38,12 @@ export interface WindowPolicy {
    * quarter, or maximized at the top). Asked as each drag starts.
    * Default: yes. */
   snapping?(): boolean;
+  /** Whether the page's element that has the keyboard keeps it when a window
+   * takes the focus by itself: a menu's search field, or a password being
+   * typed, while an app opens a window. (A click on a window always gives it
+   * the keyboard.) The shell gives the keyboard on once that's done
+   * (`returnFocusToApp`). Default: no. */
+  keepsKeyboard?(el: Element): boolean;
 }
 
 let current: WindowPolicy = {};
@@ -48,3 +54,6 @@ export function setWindowPolicy(p: WindowPolicy) {
 }
 
 export const windowPolicy = () => current;
+
+/** Whether the shell keeps the keyboard for now (see `keepsKeyboard`). */
+export const shellHasKeyboard = () => !!document.activeElement && !!current.keepsKeyboard?.(document.activeElement);

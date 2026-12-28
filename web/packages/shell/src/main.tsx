@@ -61,6 +61,8 @@ if (!ownTab && !isSharePage) {
 // Dragging a window to a screen edge snaps it, unless turned off.
 setWindowPolicy({
   snapping: () => shell.get().theme.snap !== false,
+  // An open menu or dialog, until it closes (onOverlayClosed).
+  keepsKeyboard: (el) => !!el.closest('[data-overlay]'),
   // The bars hide for a full-screen window: it gets the whole page. (Not
   // innerWidth: that drops the fraction of a pixel a zoomed page has.)
   fullscreenSize: () => {

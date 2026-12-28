@@ -11,7 +11,7 @@ import { cursors } from '../cursors';
 import { Connection } from './connection';
 import { goToOwnTab } from './ownTab';
 import { animationsOn, keysink } from './page';
-import { windowPolicy, type DesktopInfo } from './policy';
+import { shellHasKeyboard, windowPolicy, type DesktopInfo } from './policy';
 import { TILE_EDGES, TITLEBAR_H, type FileDialogReq, type Rect, type Size, type Tile, type Win, type WinKind } from './types';
 
 /** The browser leaves full screen this long after the last window did, in ms.
@@ -348,7 +348,7 @@ export abstract class Windows extends Connection {
     // whichever came last): the host says which one has it. (One without
     // a place in the stack is an app's own, opened anew: it has only its
     // old place and size.)
-    if (!st || st.z === undefined) this.focus(w.id);
+    if (!st || st.z === undefined) this.focusUnasked(w.id);
     // Asked for before it was shown (games often start fullscreen).
     if (m.fullscreen || st?.fs) this.setFullscreen(w, true);
     else if (st ? st.max : m.maximized || (this.mobile && !w.parent)) this.maximize(w, true);
@@ -474,7 +474,7 @@ export abstract class Windows extends Connection {
       this.focusedId = null;
       const next = [...this.wins.values()].filter((x) => (x.kind === 'toplevel' || x.kind === 'web') && !x.minimized && !x.inOwnTab && this.onDesk(x))
         .sort((a, b) => b.z - a.z)[0];
-      if (next) this.focus(next.id);
+      if (next) this.focusUnasked(next.id);
       else this.send({ t: 'focus', id: null });
     }
     this.changed();
@@ -585,12 +585,19 @@ export abstract class Windows extends Connection {
     this.changed();
   }
 
-  focus(id: number | null, notify = true) {
+  /** Focus a window nobody here picked (an app opened it, or the front one
+   * closed): what's being typed in the shell isn't interrupted. */
+  protected focusUnasked(id: number | null, notify = true) { this.focus(id, notify, shellHasKeyboard()); }
+
+  /** `keepKeyboard`: it's the one in front, but the page's element that has
+   * the keyboard keeps it for now. */
+  focus(id: number | null, notify = true, keepKeyboard = false) {
     const w = id === null ? undefined : this.wins.get(id);
     if (w && w.kind !== 'toplevel' && w.kind !== 'web') return;
     if (w?.inOwnTab) { goToOwnTab(this.id, w.id); return; }
     this.keyLayer = null; // the host gives the keyboard back too (layer_click)
-    if (w && this.takesKeys(w)) keysink().focus({ preventScroll: true });
+    if (keepKeyboard) { /* the app gets it when that closes */ }
+    else if (w && this.takesKeys(w)) keysink().focus({ preventScroll: true });
     else if (!w && document.activeElement && document.activeElement !== document.body) (document.activeElement as HTMLElement).blur();
     const newId = w ? w.id : null;
     if (this.focusedId !== newId) {
