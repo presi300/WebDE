@@ -330,6 +330,14 @@ fn strip_field_codes(exec: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Whether an app is made for one desktop, not this one: GNOME's Settings, which don't start
+/// elsewhere, or the stand-in for Chromium that its snap has for Ubuntu Frame. (Those for
+/// several, such as GNOME Terminal, work here too.)
+fn for_another_desktop(only_show_in: &str) -> bool {
+    let mut desktops = only_show_in.split(';').filter(|d| !d.is_empty());
+    matches!((desktops.next(), desktops.next()), (Some(d), None) if d != "WebDE")
+}
+
 /// A desktop file's app, if it's one for a launcher (Hidden and NoDisplay
 /// ones are None, but still shadow same-named ones further down).
 fn parse_entry(id: &str, text: &str) -> Option<App> {
@@ -387,6 +395,7 @@ fn parse_entry(id: &str, text: &str) -> Option<App> {
             "X-TerminalArgExec" => app.runs_with = Some(v.into()),
             "Type" => is_app = v == "Application",
             "NoDisplay" | "Hidden" if v == "true" => hidden = true,
+            "OnlyShowIn" if for_another_desktop(v) => hidden = true,
             _ => {}
         }
     }
@@ -505,6 +514,10 @@ mod tests {
         // In the order the entry lists them; one without a section is left out.
         let names: Vec<(&str, &str)> = app.actions.iter().map(|a| (a.name.as_str(), a.exec.as_str())).collect();
         assert_eq!(names, [("New window", "browser --new-window"), ("New private window", "browser --private")]);
+        for (desktops, shown) in [("GNOME;", false), ("UbuntuFrame", false), ("GNOME;Unity;", true), ("WebDE;", true), ("", true)] {
+            let text = format!("[Desktop Entry]\nType=Application\nName=X\nExec=x\nOnlyShowIn={desktops}\n");
+            assert_eq!(parse_entry("one", &text).is_some(), shown, "{desktops}");
+        }
         assert!(parse_entry("hidden", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n").is_none());
     }
 }
