@@ -191,7 +191,6 @@ export const DEFAULT_CONFIG: ShellConfig = {
   ],
   pinned: [
     { id: 'p-foot', name: 'foot', cmd: 'foot', icon: 'foot' },
-    { id: 'p-weston', name: 'Weston terminal', cmd: 'weston-terminal', icon: 'utilities-terminal' },
   ],
   desktop: {
     showIcons: true,

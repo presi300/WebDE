@@ -21,6 +21,8 @@ Install it on the computer that has your apps and files. Choose its system:
    webde
    ```
 
+   If `apt` ends with a notice about an unsandboxed download, ignore it: WebDE is installed.
+
 3. Open the link that `webde` prints, in a browser on the same computer.
 4. Set a password. You'll need it to unlock a device that you haven't used for a while.
 
@@ -128,8 +130,8 @@ enter the pairing code there.
 
 </details>
 
-1. Go to **Settings → Remote access**. Under **Serve WebDE on**, turn on your home network, and then
-   click **Save**.
+1. Go to **Settings → Remote access** and scroll down to **Networks**. Under **Serve WebDE on**, turn
+   on your home network, and then click **Save**.
 2. Go to **Settings → Devices & login → Add a device**, enter a name, and click **Create link**.
 3. Scan the QR code with the new device, or open the link there.
 

@@ -66,7 +66,7 @@ export function SettingsState({ session, children }: { session: Session; childre
         setSaving(true);
         try {
           loaded(await api.patchConfig(changes ?? {}));
-          toasts.show('Settings saved. They apply to new sessions.');
+          toasts.show(appliesAtOnce(changes) ? 'Settings saved.' : 'Settings saved. They apply to new sessions.');
           // Streaming defaults apply at once.
           manager.loadDefaults();
           // (Whether there's a chat comes with the sessions.)
@@ -122,4 +122,13 @@ export function useKiosk(): Kiosk {
   const k = useContext(Ctx).kiosk;
   if (!k) throw new Error('kiosk settings not loaded');
   return k;
+}
+
+/** Whether changes apply once saved, not only to new sessions. */
+export const appliesAtOnce = (changes: unknown) => Object.keys(flatten(changes)).every((k) => k === 'networks');
+
+/** Dotted names of what an object of changes holds. */
+export function flatten(o: unknown, prefix = ''): Record<string, unknown> {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { [prefix]: o };
+  return Object.entries(o).reduce((acc, [k, v]) => ({ ...acc, ...flatten(v, prefix ? `${prefix}.${k}` : k) }), {});
 }

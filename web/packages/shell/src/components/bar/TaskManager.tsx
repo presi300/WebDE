@@ -9,7 +9,7 @@ import { launch, type App, type Session, type Win } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
 import { anchorOf, cls, Icon, Popover, WindowCard, type Anchor } from '@webde/kit';
 import { useShell } from '../../shell/config';
-import { WindowIcon, WindowStill } from '../windows/thumb';
+import { fallbackIcon, WindowIcon, WindowStill } from '../windows/thumb';
 import { AppIcon, openMenu, type MenuItem } from '../ui';
 import { windowMenu } from '../windows/Windows';
 import { appActions, appGroups, Elsewhere, loadApps, pin, unpin, type AppGroup } from './apps';
@@ -117,7 +117,7 @@ function TaskIcon({ s, g, vertical, active, open, onEnter, onShowWindows, onHide
       onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onHide(); start(); } }}
       onContextMenu={(e) => { onHide(); const items = menu(); if (items.length) openMenu(e, items); else e.preventDefault(); }}>
-      <AppIcon src={g.iconSrc} name={g.iconSrc ? undefined : g.iconName} label={g.name} size={24} />
+      <AppIcon src={g.iconSrc} name={g.iconSrc ? undefined : g.iconName} label={g.name} size={24} fallback={fallbackIcon(g.windows[0])} />
       {n > 0 && (
         <span className="task-marks" aria-hidden>
           {n <= 3 ? Array.from({ length: n }, (_, i) => <span key={i} className="task-mark" />) : <span className="task-count">{n}</span>}
@@ -159,7 +159,7 @@ function WindowList({ s, labels, vertical }: { s: Session | null; labels: boolea
           onClick={() => (w.id === s.focusedId && !w.minimized ? s.minimize(w, true) : s.focus(w.id))}
           onAuxClick={(e) => { if (e.button === 1) s.close(w); }}
           onContextMenu={(e) => openMenu(e, windowMenu(s, w))}>
-          <AppIcon src={w.icon} name={w.icon ? undefined : w.kind === 'web' ? 'preferences-system' : w.appId} label={w.title} size={16} />
+          <WindowIcon w={w} size={16} />
           {w.inOwnTab && <OwnTabMark />}
           {labels && <span className="task-title">{w.title}</span>}
         </button>

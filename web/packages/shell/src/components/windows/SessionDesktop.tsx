@@ -62,7 +62,7 @@ function SessionNotice({ s }: { s: Session }) {
   switch (s.status) {
     case 'replaced':
       return (
-        <MessageCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open in another tab`}
+        <MessageCard icon={MonitorSmartphone} tone="neutral" title={`“${s.name}” is open elsewhere`}
           actions={<>
             <Button onClick={() => manager.detach(s.id)}>Close in this tab</Button>
             <Button variant="primary" onClick={() => manager.attach(s.id)}>Open here</Button>

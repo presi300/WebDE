@@ -4,15 +4,17 @@
 import { useEffect, useState } from 'react';
 import { iconUrl, look, Emitter, toasts, type Choice } from '@webde/client';
 import { useEmitter } from '@webde/client/react';
-import { Button, ContextMenu, Dialog, TextField, Toast, type MenuItem } from '@webde/kit';
+import { Button, ContextMenu, Dialog, Icon, TextField, Toast, type LucideIcon, type MenuItem } from '@webde/kit';
 
-/** An app icon by theme name / app id, or a letter if there is none. */
-export function AppIcon({ name, src, label, size = 20 }: { name?: string; src?: string; label?: string; size?: number }) {
+/** An app icon by theme name / app id. If there is none: `fallback`, or a
+ * letter. */
+export function AppIcon({ name, src, label, size = 20, fallback }: { name?: string; src?: string; label?: string; size?: number; fallback?: LucideIcon }) {
   useEmitter(look); // its icon theme
   const [failed, setFailed] = useState(false);
   const url = src || (name ? iconUrl(name) : '');
   useEffect(() => setFailed(false), [url]);
   if (!url || failed) {
+    if (fallback) return <Icon icon={fallback} size={size} />;
     const letter = (label || name || '?').trim().charAt(0).toUpperCase() || '?';
     return <span className="icon-fallback" style={{ width: size, height: size, fontSize: size * 0.55 }}>{letter}</span>;
   }

@@ -57,7 +57,8 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
  *  use. Empty while it's starting (it hasn't said what runs in it yet). */
 export function sessionStats(info: SessionInfo, use?: SessionUsage): string {
   if (info.state !== 'running' || !info.app_groups) return '';
-  const apps = info.app_groups.length;
+  // (Not those without a window: most are helpers nobody opened.)
+  const apps = info.app_groups.filter((g) => g.windows).length;
   const windows = info.app_groups.reduce((n, g) => n + g.windows, 0);
   const parts = [apps ? `${count(apps, 'app')}, ${count(windows, 'window')}` : 'No apps open'];
   if (use) parts.push(kib(use.rss_kb));

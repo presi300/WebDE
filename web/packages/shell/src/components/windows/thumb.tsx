@@ -23,6 +23,9 @@ export function drawThumbnail(w: Win, c: HTMLCanvasElement, maxW: number): boole
   return true;
 }
 
+/** What stands in for a shell window's icon that the icon theme lacks. */
+export const fallbackIcon = (w?: Win) => (w?.kind === 'web' ? WEB_ICONS[w.web?.app ?? ''] : undefined);
+
 /** A window's icon: its app's, or (the shell's own windows) the page's. */
 export function WindowIcon({ w, size }: { w: Win; size: number }) {
   if (w.kind === 'web') return <Icon icon={WEB_ICONS[w.web?.app ?? ''] ?? AppWindow} size={size} />;

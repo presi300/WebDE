@@ -23,7 +23,7 @@ import { remote } from './remote';
 import { sound } from './sound';
 import { shaderOf } from '../../shell/wallpapers';
 import { useShell } from '../../shell/config';
-import { SettingsState, useLoaded, type Server } from './state';
+import { appliesAtOnce, flatten, SettingsState, useLoaded, type Server } from './state';
 import { system } from './system';
 import './settings.css';
 
@@ -216,18 +216,12 @@ function SaveBar({ server }: { server: Server }) {
   const n = Object.keys(flatten(server.changes)).length;
   return (
     <ActionBar className="settings-save" label="Unsaved changes"
-      message={<><b>{n === 1 ? '1 setting changed' : `${n} settings changed`}</b> <span className="k-weak">Save to apply the changes to new sessions.</span></>}
+      message={<><b>{n === 1 ? '1 setting changed' : `${n} settings changed`}</b> <span className="k-weak">{appliesAtOnce(server.changes) ? 'Save to apply the changes.' : 'Save to apply the changes to new sessions.'}</span></>}
       actions={<>
         <Button onClick={server.discard}>Discard</Button>
         <Button variant="primary" disabled={server.saving} onClick={server.save}>{server.saving ? 'Saving…' : 'Save'}</Button>
       </>} />
   );
-}
-
-/** Dotted names of what an object of changes holds. */
-function flatten(o: unknown, prefix = ''): Record<string, unknown> {
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return { [prefix]: o };
-  return Object.entries(o).reduce((acc, [k, v]) => ({ ...acc, ...flatten(v, prefix ? `${prefix}.${k}` : k) }), {});
 }
 
 function Results({ query, results, show }: { query: string; results: ReturnType<typeof search>; show: (d: SettingDef) => void }) {

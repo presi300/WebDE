@@ -32,7 +32,7 @@ export function connection(s: Session | null): [string, Conn] {
   const lost = lostText(s);
   if (lost) return [lost, 'down'];
   if (s.status === 'open') return ['Connected', 'up'];
-  if (s.status === 'replaced') return ['Shown in another tab', 'off'];
+  if (s.status === 'replaced') return ['Open elsewhere', 'off'];
   return [s.status === 'connecting' ? 'Connecting…' : 'Reconnecting…', 'down'];
 }
 
