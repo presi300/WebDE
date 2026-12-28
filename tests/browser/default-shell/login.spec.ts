@@ -134,3 +134,43 @@ test('an app that needs a password asks for it (polkit)', async ({ desktop }) =>
   await expect.poll(() => answer?.response).toBe('secret');
   await expect(dialog).toBeHidden();
 });
+
+test('after a wrong password, the next one can be typed (polkit)', async ({ desktop }) => {
+  const { page } = desktop;
+  // The server's answers, made up: each has a number, and a request waits for
+  // one above the number it has.
+  const answers: string[] = [];
+  let version = 1, asked = 1, error = '', prompt: string | null = 'Password: ';
+  await page.route('**/api/auth/wait/*', async (route) => {
+    const since = Number(route.request().url().split('/').pop());
+    while (version <= since && !page.isClosed()) await new Promise((later) => setTimeout(later, 20));
+    const request = {
+      id: 7, action: 'org.example.webde.test', message: 'Authentication is needed.', icon: '', command: '', users: ['root'], user: 'root', session: null,
+      prompt, asked, echo: false, error, info: '',
+    };
+    await route.fulfill({ json: { version, registered: true, status: '', requests: answers.at(-1) === 'right' ? [] : [request] } }).catch(() => {}); // the page may be gone
+  });
+  await page.route(/\/api\/auth\/\d+$/, async (route) => {
+    answers.push(route.request().postDataJSON().response);
+    [prompt, error] = [null, 'Authentication failed. Try again.'];
+    version++;
+    await route.fulfill({ json: {} });
+    // The third time, the page hears of both at once.
+    if (answers.length < 3) await new Promise((later) => setTimeout(later, 300));
+    prompt = 'Password: ';
+    asked++;
+    version++;
+  });
+  await desktop.reload();
+
+  const dialog = page.locator('.auth-dialog'), field = dialog.getByRole('textbox');
+  for (const word of ['wrong', 'again', 'still wrong', 'right']) {
+    await expect(field).toBeEnabled();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('');
+    await page.keyboard.type(word);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => answers.at(-1)).toBe(word);
+  }
+  await expect(dialog).toBeHidden();
+});

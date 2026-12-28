@@ -18,6 +18,8 @@ export interface AuthRequest {
   user: string;
   /** The WebDE session that asked, if one did. */
   session: string | null;
+  /** Counts the questions asked: the same words again are a new one. */
+  asked: number;
   /** What to type (null: wait). */
   prompt: string | null;
   echo: boolean;
@@ -27,7 +29,9 @@ export interface AuthRequest {
 
 /** The agent's state on the server. */
 export const auth = new (class extends Emitter {
-  version = 0;
+  /** The server's count of changes, as last heard. (Not `version`: that's
+   * the Emitter's own count.) */
+  private seen = 0;
   registered = false;
   status = '';
   requests: AuthRequest[] = [];
@@ -40,12 +44,12 @@ export const auth = new (class extends Emitter {
     const loop = async () => {
       for (;;) {
         try {
-          const r = await fetch(`/api/auth/wait/${this.version}`, { headers: { 'X-WebDE': '1' } });
+          const r = await fetch(`/api/auth/wait/${this.seen}`, { headers: { 'X-WebDE': '1' } });
           if (!r.ok) throw new Error(String(r.status));
           const d = await r.json();
-          // The server restarted: its count started again.
-          if (d.version < this.version) this.version = 0;
-          Object.assign(this, { version: d.version, registered: d.registered, status: d.status, requests: d.requests });
+          // (Lower than before if the server restarted.)
+          this.seen = d.version;
+          Object.assign(this, { registered: d.registered, status: d.status, requests: d.requests });
           this.changed();
         } catch {
           await new Promise((res) => setTimeout(res, 3000));
@@ -83,7 +87,10 @@ function AuthDialog({ r }: { r: AuthRequest }) {
   const input = useRef<HTMLInputElement>(null);
   const formId = useId();
   // A new question: ready for typing again.
-  useEffect(() => { setSent(false); setText(''); input.current?.focus(); }, [r.prompt, r.error]);
+  useEffect(() => { setSent(false); setText(''); }, [r.asked, r.prompt, r.error]);
+  // (Once the field is enabled: a disabled one doesn't take the focus.)
+  const ready = !!r.prompt && !sent;
+  useEffect(() => { if (ready) input.current?.focus(); }, [ready, r.asked]);
   const insecure = !window.isSecureContext;
   const session = r.session ? manager.info(r.session)?.name : null;
   const cancel = () => auth.answer(r.id, { cancel: true });
@@ -91,11 +98,11 @@ function AuthDialog({ r }: { r: AuthRequest }) {
     <Dialog title="Authentication required" size="sm" className="auth-dialog" onClose={cancel}
       actions={<>
         <Button onClick={cancel}>Cancel</Button>
-        <Button type="submit" form={formId} variant="primary" disabled={!r.prompt || sent}>Authenticate</Button>
+        <Button type="submit" form={formId} variant="primary" disabled={!ready}>Authenticate</Button>
       </>}>
       <form id={formId} className="auth-form" onSubmit={(e) => {
         e.preventDefault();
-        if (!r.prompt || sent) return;
+        if (!ready) return;
         setSent(true);
         auth.answer(r.id, { response: text });
       }}>
@@ -110,7 +117,7 @@ function AuthDialog({ r }: { r: AuthRequest }) {
             <Select label="User" value={r.user} options={r.users.map((u) => [u, u] as const)} onChange={(u) => auth.answer(r.id, { user: u })} />
           </div>
         ) : <div className="auth-row k-weak">User <b>{r.user}</b></div>}
-        <TextField ref={input} type={r.echo ? 'text' : 'password'} autoFocus data-autofocus value={text} disabled={!r.prompt || sent}
+        <TextField ref={input} type={r.echo ? 'text' : 'password'} autoFocus data-autofocus value={text} disabled={!ready}
           aria-label={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Password'} invalid={!!r.error}
           placeholder={r.prompt ? r.prompt.replace(/:\s*$/, '') : 'Waiting…'} autoComplete="current-password" onChange={setText} />
         {r.error && <p className="k-error">{r.error}</p>}

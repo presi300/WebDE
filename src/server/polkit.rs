@@ -113,6 +113,9 @@ struct Request {
     session: Option<String>,
     /// What the helper asks (PAM prompt) and whether to show the typing.
     prompt: Option<(String, bool)>,
+    /// How many prompts there were: the page may miss that there was none in
+    /// between, and the next usually has the same words.
+    asked: u32,
     error: String,
     info: String,
     /// Answers to the helper go here.
@@ -129,7 +132,7 @@ impl Request {
             "id": self.id, "action": self.action, "message": self.message, "icon": self.icon,
             "command": self.command, "users": self.users, "user": self.user, "session": self.session,
             "prompt": self.prompt.as_ref().map(|p| &p.0), "echo": self.prompt.as_ref().is_some_and(|p| p.1),
-            "error": self.error, "info": self.info,
+            "asked": self.asked, "error": self.error, "info": self.info,
         })
     }
 }
@@ -199,7 +202,8 @@ impl Auth {
                     if ok {
                         tracing::info!("authentication agent: {status}");
                     } else {
-                        tracing::warn!("authentication prompts won't come to WebDE: {status}");
+                        // (As usual where a desktop runs already. Settings says it too.)
+                        tracing::info!("authentication prompts won't come to WebDE: {status}");
                     }
                     said = status.clone();
                 }
@@ -271,7 +275,7 @@ impl Auth {
             tracing::info!("authentication asked for {action} ({}), as {user}", session.as_deref().unwrap_or("not a WebDE session"));
             g.requests.push(Request {
                 id, cookie, action, message, icon, command, users, user, session, prompt: None,
-                error: String::new(), info: String::new(), writer: None, stop: None, attempt: 0, done: done.clone(),
+                asked: 0, error: String::new(), info: String::new(), writer: None, stop: None, attempt: 0, done: done.clone(),
             });
             self.changed(&mut g);
             id
@@ -333,8 +337,10 @@ impl Auth {
                 let Some(r) = g.requests.iter_mut().find(|r| r.id == id) else { return };
                 if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_OFF ") {
                     r.prompt = Some((t.to_string(), false));
+                    r.asked += 1;
                 } else if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_ON ") {
                     r.prompt = Some((t.to_string(), true));
+                    r.asked += 1;
                 } else if let Some(t) = line.strip_prefix("PAM_ERROR_MSG ") {
                     r.error = t.to_string();
                 } else if let Some(t) = line.strip_prefix("PAM_TEXT_INFO ") {
