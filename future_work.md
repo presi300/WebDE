@@ -30,11 +30,10 @@ More will be added as I use WebDE more.
 3. What's under "Prepare for release".
 4. The extra apps, last.
 
-3, 10, 12, 30 and 31 are filler between larger items.
+10, 12 and 30 are filler between larger items.
 
 ### Items
 
-3. Session improvements, what's left: a live preview of a session no tab shows (the compositor drawing a still on its own). For now the preview is the one the last tab took, with its age.
 10. Smaller polish, still to try with the real thing: SDL3 games, which may move from X11 to Wayland; a pen in Krita; a touchpad pinch; Safari; the Tailscale setup in Settings → Remote access.
 12. More shell customization, towards something like KDE's (the rest of 12 is done, see done_work.md). What's missing is still to be listed. For later (2026-12-10).
 18. Further performance optimizations for clients not on the local network, what's left:
@@ -44,7 +43,6 @@ More will be added as I use WebDE more.
 30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours). Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. 0.7.1 (2026-12-16) has only small fixes, none of which we need. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs can go. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
-31. Look into moving Xwayland to [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) (added 2026-12-11): a separate program that runs Xwayland and shows X11 windows to the compositor as ordinary Wayland windows, so Smithay's X11 window manager (the source of 30's bug) and most of src/wayland/xwayland.rs wouldn't be needed. To find out first: whether games and Steam behave at least as well (full screen, mouse capture, menus that place themselves), what we'd lose of what src/wayland/xwayland.rs does (keyboard grabs, window icons and properties, the window's process), and whether X11 apps stay as sharp and as well told of the scale as now (was 7, see done_work.md).
 43. Video encoding on more GPUs, NVIDIA's above all (added 2026-12-24). Without VAAPI (NVIDIA's driver), video is encoded by the CPU. There's no NVIDIA card here: it's to exist for people who can try it, labelled as untested.
     - *Done 2026-12-24: each encoder is a file of its own that says what it can do (HEVC, frames straight from the GPU, another bitrate as it runs), and the rest goes by that instead of asking for VAAPI. A new one is a file, a `Kind` and its place in `candidates` (src/picture/video.rs), then the option, Settings and docs.*
     - Vulkan Video, merged 2026-12-24: the same code on every GPU, so most of it can be tried here. FFmpeg's `h264_vulkan` and `hevc_vulkan` encode on the RX 6800 XT (1080p, from memory).
