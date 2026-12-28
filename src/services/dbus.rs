@@ -17,8 +17,16 @@
 //! runs are forwarded to the host's bus (see [`forward`]); the rest can't
 //! be started on the private bus (a service file that fails at once, in a
 //! service directory that takes precedence).
+//!
+//! Snaps need two things more, given only where snap is installed. `snap run`
+//! asks the bus for systemd, to put the app in a scope of its own, and gives up
+//! without it: that one request is forwarded (see [`is_snaps_scope`]). And their
+//! AppArmor profile only lets them connect to the addresses buses usually have:
+//! the bus listens at such a one (see [`address`]).
 
-use std::os::unix::net::UnixStream;
+use std::os::fd::AsRawFd;
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::net::{SocketAddr, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -30,12 +38,58 @@ use crate::logging::OrLog;
 const START_TIMEOUT: Duration = Duration::from_secs(3);
 const START_POLL: Duration = Duration::from_millis(10);
 
+/// What starts snaps' scopes.
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+
 pub struct Bus {
     child: Child,
     path: PathBuf,
     /// Our config file and service directory.
     extra: Vec<PathBuf>,
     pub address: String,
+}
+
+/// Whether apps here may be snaps.
+fn has_snap() -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("snap").is_file()))
+}
+
+fn socket_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.bus"))
+}
+
+/// The abstract socket (one without a file) the bus has where there are snaps. AppArmor's
+/// `dbus-session-strict`, which their profiles include, allows `@/tmp/dbus-*`. Other users can
+/// reach it, but dbus-daemon only lets this one in.
+fn abstract_name(id: &str) -> String {
+    format!("/tmp/dbus-webde-{id}")
+}
+
+fn address(dir: &Path, id: &str, snaps: bool) -> String {
+    if snaps { format!("unix:abstract={}", abstract_name(id)) } else { format!("unix:path={}", socket_path(dir, id).display()) }
+}
+
+/// What the environment of a session's apps says of its bus: one of these. (Both, as snap may
+/// have been installed since the session started.)
+pub fn env_marks(dir: &Path, id: &str) -> [String; 2] {
+    [false, true].map(|snaps| format!("DBUS_SESSION_BUS_ADDRESS={}", address(dir, id, snaps)))
+}
+
+/// Whether the bus answers, and is ours: anyone could have taken an abstract name before it.
+fn answers(path: &Path, id: &str, snaps: bool) -> bool {
+    let stream = if snaps {
+        SocketAddr::from_abstract_name(abstract_name(id)).and_then(|a| UnixStream::connect_addr(&a))
+    } else {
+        UnixStream::connect(path)
+    };
+    let Ok(stream) = stream else { return false };
+    let mut peer = libc::ucred { pid: 0, uid: libc::uid_t::MAX, gid: 0 };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `peer` and `len` are ours and match what SO_PEERCRED writes; getuid can't fail.
+    unsafe {
+        libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut peer).cast(), &raw mut len) == 0
+            && peer.uid == libc::getuid()
+    }
 }
 
 /// Call a method and wait for its answer. For WebDE's own threads: inside a method WebDE serves
@@ -80,6 +134,9 @@ pub fn plan(names: &[String]) -> (Vec<String>, Vec<String>) {
             block.push(name.into());
         }
     }
+    if has_snap() && running(SYSTEMD) && !forward.iter().any(|n| n == SYSTEMD) {
+        forward.push(SYSTEMD.into());
+    }
     (forward, block)
 }
 
@@ -95,12 +152,13 @@ fn session_conf() -> Option<PathBuf> {
 }
 
 impl Bus {
-    /// Start `dbus-daemon` listening at `<dir>/<id>.bus`. `env` is the
-    /// environment activated services should get.
+    /// Start `dbus-daemon` listening at `<dir>/<id>.bus` (or see [`address`]).
+    /// `env` is the environment activated services should get.
     pub fn start(dir: &Path, id: &str, env: &[(String, String)], remove: &[&str], block: &[String]) -> Option<Bus> {
-        let path = dir.join(format!("{id}.bus"));
+        let path = socket_path(dir, id);
         let _ = std::fs::remove_file(&path);
-        let address = format!("unix:path={}", path.display());
+        let snaps = has_snap();
+        let address = address(dir, id, snaps);
         let mut cmd = Command::new("dbus-daemon");
         let mut extra = Vec::new();
         match session_conf() {
@@ -164,7 +222,7 @@ impl Bus {
         let deadline = Instant::now() + START_TIMEOUT;
         // Connecting, not only looking for the socket: its file is there a moment before the bus
         // listens, and a connection refused then left the session without tray and portal.
-        while UnixStream::connect(&path).is_err() {
+        while !answers(&path, id, snaps) {
             if Instant::now() > deadline || matches!(child.try_wait(), Ok(Some(_))) {
                 tracing::warn!("dbus-daemon didn't start; apps share the host's session bus");
                 let _ = child.kill();
@@ -249,6 +307,21 @@ fn forward_inner(private: &str, names: &[String]) -> zbus::Result<()> {
     Ok(())
 }
 
+/// Whether a call to systemd is the one that's forwarded: a scope for a snap. The user's systemd
+/// isn't the session's apps' to use otherwise: Chromium and Flatpak would move their
+/// processes out of the login session WebDE runs in.
+fn is_snaps_scope(msg: &zbus::Message) -> bool {
+    use zbus::OwnedVariant;
+    type Properties = Vec<(String, OwnedVariant)>;
+    let h = msg.header();
+    h.interface().is_some_and(|i| i.as_str() == "org.freedesktop.systemd1.Manager")
+        && h.member().is_some_and(|m| m.as_str() == "StartTransientUnit")
+        && msg
+            .body()
+            .deserialize::<(String, String, Properties, Vec<(String, Properties)>)>()
+            .is_ok_and(|(unit, ..)| unit.starts_with("snap.") && unit.ends_with(".scope"))
+}
+
 /// Forward one service, on connections of its own: callers (GDBus proxies)
 /// often address the owner's unique name rather than the service's, which
 /// then stands for this service alone.
@@ -294,7 +367,7 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
 
     // Calls from the session's apps.
     {
-        let (host, pending, name) = (host.clone(), pending.clone(), name.to_string());
+        let (host, refuse, pending, name) = (host.clone(), ours.clone(), pending.clone(), name.to_string());
         std::thread::Builder::new().name("dbus-forward-in".into()).spawn(move || {
             for msg in calls {
                 let h = msg.header();
@@ -302,6 +375,14 @@ fn forward_one(private: &str, name: &str) -> zbus::Result<bool> {
                     continue;
                 }
                 let (Some(path), Some(member)) = (h.path(), h.member()) else { continue };
+                if name == SYSTEMD && !is_snaps_scope(&msg) {
+                    let refusal = zbus::Message::error(&h, "org.freedesktop.DBus.Error.AccessDenied")
+                        .build(&("WebDE only forwards requests for snaps' scopes",));
+                    if let Ok(refusal) = refusal {
+                        let _ = zbus::block_on(refuse.send(&refusal));
+                    }
+                    continue;
+                }
                 let build = || -> zbus::Result<zbus::Message> {
                     let mut b = zbus::Message::method_call(path.clone(), member.clone()).destination(name.as_str());
                     if let Some(i) = h.interface() {

@@ -29,7 +29,7 @@ fn scan(dir: &Path, apps: &[String]) -> Vec<(i32, String)> {
     let marks: Vec<Vec<u8>> = sessions
         .iter()
         .flat_map(|s| {
-            let mut m = vec![format!("DBUS_SESSION_BUS_ADDRESS=unix:path={}", dir.join(format!("{}.bus", s.meta.id)).display()).into_bytes()];
+            let mut m: Vec<Vec<u8>> = crate::services::dbus::env_marks(dir, &s.meta.id).map(String::into_bytes).into();
             if let Some(r) = &s.run {
                 m.push(format!("WAYLAND_DISPLAY={}", r.wayland_display).into_bytes());
             }

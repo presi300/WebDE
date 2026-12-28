@@ -598,8 +598,8 @@ fn session_of(dir: &std::path::Path, mut pid: i32) -> Option<String> {
                 let var = String::from_utf8_lossy(var);
                 for s in &sessions {
                     let Some(run) = &s.run else { continue };
-                    let bus = format!("DBUS_SESSION_BUS_ADDRESS=unix:path={}", dir.join(format!("{}.bus", s.meta.id)).display());
-                    if var == format!("WAYLAND_DISPLAY={}", run.wayland_display) || var == bus {
+                    let buses = crate::services::dbus::env_marks(dir, &s.meta.id);
+                    if var == format!("WAYLAND_DISPLAY={}", run.wayland_display) || buses.iter().any(|b| *b == var) {
                         return Some(s.meta.id.clone());
                     }
                 }

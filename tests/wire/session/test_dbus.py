@@ -3,6 +3,10 @@ players."""
 
 import os
 import shutil
+import subprocess
+import sys
+
+import pytest
 
 from harness.apps import TEST_APPS, LogOnly, Probe, Protocols
 from harness.page import message
@@ -24,6 +28,50 @@ def test_a_bus_thats_slow_to_start_is_waited_for(new_webde, tmp_path):
     assert page.hello["tray"]
     LogOnly(page, "tray_item.py")
     page.expect(lambda m: m["t"] == "tray" and m["items"], 15, "a tray icon")
+    page.close()
+
+
+@pytest.fixture
+def users_bus(tmp_path):
+    """A bus to stand for the user's own, with a systemd; its address, and what that was asked."""
+    asked = tmp_path / "asked"
+    asked.touch()
+    # (Without a file, as tmp_path can be too long for a socket's.)
+    address = f"unix:abstract=webde-test-users-bus-{os.getpid()}"
+    conf = os.path.join(os.path.dirname(os.path.realpath(shutil.which("dbus-daemon"))), "../share/dbus-1/session.conf")
+    bus = subprocess.Popen(["dbus-daemon", f"--config-file={conf}", "--nofork", f"--address={address}", "--print-address"], stdout=subprocess.PIPE)
+    bus.stdout.readline()
+    systemd = subprocess.Popen([sys.executable, f"{TEST_APPS}/fake_systemd.py", asked], stdout=subprocess.PIPE, env={**os.environ, "DBUS_SESSION_BUS_ADDRESS": address})
+    assert systemd.stdout.readline() == b"ready\n"
+    yield address, asked
+    for process in (systemd, bus):
+        process.kill()
+        process.wait()
+
+
+START_UNIT = ("gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 "
+              "--method org.freedesktop.systemd1.Manager.StartTransientUnit {unit} fail '@a(sv) []' '@a(sa(sv)) []' 2>&1")
+
+
+def test_snaps_get_what_they_need_to_start(new_webde, users_bus, tmp_path):
+    """A bus address their AppArmor profile allows, and a scope from the user's systemd, which
+    nothing else gets to use."""
+    address, asked = users_bus
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "snap").write_text("")
+    webde = new_webde(PATH=f"{folder}:{os.environ['PATH']}", DBUS_SESSION_BUS_ADDRESS=address)
+    webde.set_up()
+    page = webde.new_session("snaps").connect()
+    assert page.output_of('echo "$DBUS_SESSION_BUS_ADDRESS"').startswith("unix:abstract=/tmp/dbus-")
+    assert page.hello["tray"]
+    signals = page.output_of("timeout 3 gdbus monitor --session --dest org.freedesktop.systemd1 & sleep 1; "
+                             + START_UNIT.format(unit="snap.firefox.firefox-1.scope") + "; wait")
+    assert "/org/freedesktop/systemd1/job/1" in signals
+    assert "JobRemoved" in signals and "'done'" in signals
+    assert "AccessDenied" in page.output_of(START_UNIT.format(unit="app-flatpak-other-1.scope"))
+    assert "AccessDenied" in page.output_of(START_UNIT.format(unit="snap.evil.service"))
+    assert asked.read_text().split("\n")[:-1] == ["start snap.firefox.firefox-1.scope"]
     page.close()
 
 

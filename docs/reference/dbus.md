@@ -26,6 +26,17 @@ store are forwarded the same way when the host runs them (there can only be one:
 `$XDG_RUNTIME_DIR/doc`; Flatpak apps need it). Each forwarded service gets a connection of its own,
 so calls addressed to its unique bus name (as GDBus proxies send them) reach it too.
 
+## Snaps
+
+Where `snap` is installed (Ubuntu), the bus has two things more, without which no snap starts or
+finds its portals:
+
+- **An abstract address**, `unix:abstract=/tmp/dbus-webde-<session>`. Snaps' AppArmor profiles only
+  allow the usual addresses of buses, not a socket in WebDE's folder. Like any session bus, it only
+  lets its own user in.
+- **The user's systemd** (`org.freedesktop.systemd1`), for one request: `StartTransientUnit` with a
+  unit named `snap.….scope`, which `snap run` needs to start an app. All others are refused.
+
 ## Apps that find a running copy
 
 Apps that find an already-running copy by other means than D-Bus still hand over to it: Chromium and

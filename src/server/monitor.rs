@@ -196,10 +196,8 @@ fn processes(me: u32) -> HashMap<i32, Proc> {
 /// names its Wayland socket or bus, and their descendants.
 fn session_pids(dir: &Path, s: &crate::sessions::Info, procs: &HashMap<i32, Proc>, me: u32) -> (Option<i32>, HashSet<i32>) {
     let Some(run) = &s.run else { return (None, HashSet::new()) };
-    let marks = [
-        format!("WAYLAND_DISPLAY={}", run.wayland_display).into_bytes(),
-        format!("DBUS_SESSION_BUS_ADDRESS=unix:path={}", dir.join(format!("{}.bus", s.meta.id)).display()).into_bytes(),
-    ];
+    let [bus, bus_with_snaps] = crate::services::dbus::env_marks(dir, &s.meta.id);
+    let marks = [format!("WAYLAND_DISPLAY={}", run.wayland_display), bus, bus_with_snaps].map(String::into_bytes);
     let comp = run.pid as i32;
     let mut member: HashMap<i32, bool> = HashMap::new();
     member.insert(comp, true);
