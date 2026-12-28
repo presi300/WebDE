@@ -188,15 +188,6 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let config_dir = cli.config_path().parent().map(PathBuf::from).unwrap_or_default();
     let access = crate::login::access::Access::open(&config_dir, &dir, port);
     let trust = crate::login::trust::Trust::open(&config_dir, &dir);
-    // Run from a terminal: which build this is, and a link to log in with,
-    // as the page needs one.
-    if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
-        eprintln!("webde {}", sessions::BUILD_TEXT);
-        match crate::login::access::new_link(&dir, "", crate::login::access::Kind::Local) {
-            Ok(t) => eprintln!("\nwebde: log in on the server: http://127.0.0.1:{port}/login?t={t}\n       (works once, for 10 minutes; `webde --login-link` makes another)\n"),
-            Err(e) => tracing::warn!("can't make a login link: {e}"),
-        }
-    }
     let password = crate::login::password::Password::open(&config_dir);
     let start_id = sessions::new_id();
     let server = Arc::new(Server {
@@ -276,6 +267,15 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
     {
         let server = server.clone();
         thread::spawn(move || tailscale::follow(server));
+    }
+    // Run from a terminal: which build this is, and a link to log in with,
+    // as the page needs one.
+    if std::io::IsTerminal::is_terminal(&std::io::stderr()) && login_session().is_none() {
+        eprintln!("webde {}\nLog: {}", sessions::BUILD_TEXT, crate::logging::server_log().display());
+        match crate::login::access::new_link(&server.dir, "", crate::login::access::Kind::Local) {
+            Ok(t) => eprintln!("\nOpen this link in a browser on this computer:\n\n  http://127.0.0.1:{port}/login?t={t}\n\nIt works once, for 10 minutes. `webde --login-link` makes another.\n"),
+            Err(e) => tracing::warn!("can't make a login link: {e}"),
+        }
     }
     listen::serve(&server, &listener, &AtomicBool::new(false));
     Ok(())

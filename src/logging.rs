@@ -23,8 +23,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::layer::{Layer, SubscriberExt};
 use tracing_subscriber::EnvFilter;
-use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 /// A session's own crash report this recent is the same crash: added to.
@@ -144,7 +145,13 @@ pub fn init(level: &str, role: Role) {
     let filter = std::env::var("RUST_LOG").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| filter_for(level).into());
     let env = EnvFilter::try_new(&filter).unwrap_or_else(|_| EnvFilter::new(filter_for("info")));
     let tty = std::io::stderr().is_terminal();
-    let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(tty);
+    // In a terminal the link to log in with has to be easy to find: only problems besides it.
+    // The file has the rest.
+    let quiet = tty && matches!(role, Role::Server) && filter == filter_for("info");
+    let stderr = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_ansi(tty)
+        .with_filter(if quiet { LevelFilter::WARN } else { LevelFilter::TRACE });
     let mut file_error = None;
     if matches!(role, Role::Server) {
         make_private();
