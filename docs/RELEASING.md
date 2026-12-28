@@ -10,7 +10,8 @@ done on your own machine too, [as below](#doing-it-on-your-own-machine).
 
 1. Set the new version in `Cargo.toml` (`version = "0.2.0"`), run `cargo check` so `Cargo.lock`
    follows, and commit both. For the first real release, also take the test version's tag off the
-   image in `contrib/docker/compose.yaml`.
+   image in `contrib/docker/compose.yaml`. Write the notes in
+   `.github/release-notes/`, in a file named after the version (`0.2.0.md`).
 2. Push the commit, then a tag with the same version:
 
    ```sh
@@ -21,8 +22,8 @@ done on your own machine too, [as below](#doing-it-on-your-own-machine).
 3. Wait for the **Release** workflow (the repository's Actions tab). It runs every check, builds and
    tries out the packages (the `.deb`s, and the shell, its components and the client library for other
    projects), and leaves a **draft release** with them attached. Nobody but you sees it.
-4. Open the draft under Releases. Rewrite the notes (GitHub filled in the merged pull requests), and
-   try a package if you like.
+4. Open the draft under Releases. Read the notes (without a file for them, GitHub filled in the merged
+   pull requests: rewrite those), and try a package if you like.
 5. **Publish** it. That makes the Docker image public too, a few minutes later.
 
 `v0.2.0-rc.1` (with the same version in `Cargo.toml`) makes a pre-release: the Docker tag `latest`
