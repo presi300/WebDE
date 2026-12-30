@@ -38,6 +38,20 @@ git tag v0.2.0 && git push origin v0.2.0
 
 Once a release is published, leave its tag alone and make a new version: people may have it already.
 
+## The Arch package (AUR)
+
+`contrib/arch/PKGBUILD` builds WebDE from a release's source, so its tag has to be there first. By
+hand, on an Arch system or in its container, after the release is published:
+
+1. Set `pkgver` to the new version and `pkgrel` to 1. (`pkgver` takes no hyphens: only real releases go
+   to the AUR.)
+2. Run `updpkgsums` in that folder, which fills in the checksum, then `contrib/arch/check.sh dist`.
+3. Commit it. Copy it to a clone of `ssh://aur@aur.archlinux.org/webde.git`, run
+   `makepkg --printsrcinfo > .SRCINFO` there, and commit and push both files.
+
+When Arch gets a new major version of FFmpeg, WebDE has to be built again: raise `pkgrel` and publish
+it the same way, so that people's AUR helpers rebuild it.
+
 ## What runs when
 
 | Workflow | When | What it does |
@@ -97,6 +111,7 @@ The packages need Docker, nothing else.
 | run them as CI does: its dev shell, and the sound server and D-Bus a login would have | `nix develop .#ci -c ./tests/as-login.sh ./tests/all.sh wire` |
 | build a `.deb`, into `dist/` | `docker build -f contrib/debian/Dockerfile --build-arg BASE=debian:trixie -o dist .` |
 | try it out | `contrib/debian/check.sh debian:trixie dist/webde-*-debian13-amd64.deb` |
+| build the Arch package from the last commit, into `dist/`, and try it out | `contrib/arch/check.sh dist` |
 | build the Docker image, from the `.deb` in `dist/` | `docker build -f contrib/docker/Dockerfile -t webde .` |
 | try it out | `contrib/docker/check.sh webde` |
 | pack the shell, its components and the client library, into `target/web-packages/` | `nix develop -c ./web/pack.sh` |
@@ -138,6 +153,7 @@ GitHub Pages (Settings → Pages → Custom domain); the workflow then uses it b
 - **The actions the workflows use** are pinned to exact commits, so a changed tag can't slip code
   into a release. Dependabot suggests updates each month (`.github/dependabot.yml`).
 
-**ARM** isn't built: WebDE has never been tried on it. **There's no AppImage:** it would have to
+**ARM** isn't built here. The Arch package allows it (`aarch64`, for Arch Linux ARM), but nobody has
+tried it yet. **There's no AppImage:** it would have to
 bring FFmpeg and Xwayland but use the machine's own GPU drivers, and couldn't set up the service or
 access for controllers.
