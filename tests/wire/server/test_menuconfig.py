@@ -138,3 +138,10 @@ def test_quitting_changes_nothing(menu):
 def test_it_needs_a_terminal(webde):
     refused = webde.command("--menuconfig")
     assert refused.returncode == 1 and "needs a terminal" in refused.stderr
+
+
+def test_it_ends_with_its_terminal(menu):
+    """It read on from one that was gone, with all of a processor core."""
+    os.close(menu.master)
+    menu.master = os.open("/dev/null", os.O_RDONLY)  # (closed again after the test)
+    assert menu.process.wait(5) != 0

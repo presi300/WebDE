@@ -11,6 +11,7 @@ mod menu;
 mod system;
 
 use std::io::IsTerminal;
+use std::time::Duration;
 
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
 use serde_json::{Map, Value};
@@ -41,7 +42,7 @@ pub fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
         if let Err(e) = terminal.draw(|f| draw::draw(f, &mut app)) {
             break Err(e);
         }
-        match event::read() {
+        match next_event() {
             Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => {
                 if let Some(outcome) = app.key(k) {
                     break Ok(outcome);
@@ -59,6 +60,27 @@ pub fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         }
         Outcome::Save(plan) => apply(cli, &app, *plan),
+    }
+}
+
+/// How long until a new size is noticed: it interrupts the wait for keys, but
+/// may come right before it.
+const LOOK: i32 = 500;
+
+/// The next key or new size. An error once the terminal is gone: `event::read`
+/// alone would go on reading from it, forever, as fast as it can. (The system
+/// ends programs with their terminal, but not all belong to one.)
+fn next_event() -> std::io::Result<Event> {
+    loop {
+        if event::poll(Duration::ZERO)? {
+            return event::read();
+        }
+        let mut stdin = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd of ours.
+        unsafe { libc::poll(&mut stdin, 1, LOOK) };
+        if stdin.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "the terminal is gone"));
+        }
     }
 }
 
