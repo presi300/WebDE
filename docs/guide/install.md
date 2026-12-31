@@ -169,23 +169,44 @@ use `webde --menuconfig`, and then log in again.
 
 ## On Arch Linux
 
-There are three packages in the AUR. Install one of them:
+Each release has a package for 64-bit PCs, `webde-bin`. Download it from the
+[releases](https://github.com/presi300/WebDE/releases), and then run:
 
-| Package | What it is | For |
-|---|---|---|
-| `webde-bin` | the newest release, ready to run | 64-bit PCs |
-| `webde-source` | the newest release, compiled on your computer | 64-bit PCs and [ARM](limitations.md#arm) |
-| `webde-git` | the newest source, which may have changes that aren't finished | 64-bit PCs and [ARM](limitations.md#arm) |
+```sh
+sudo pacman -U ./webde-bin-*.pkg.tar.zst
+webde                                # prints a login link; open it in a browser on this machine
+```
 
-They have the same files as the [`.deb`](#on-debian-and-ubuntu), so its setup, service and login
-screen work the same way. For the login screen, also install `sway` and `chromium`. For video encoding
-on Intel graphics, install `intel-media-driver`.
+It has the same files as the [`.deb`](#on-debian-and-ubuntu), so its setup, service and login screen
+work the same way. For the login screen, also install `sway` and `chromium`. For video encoding on
+Intel graphics, install `intel-media-driver`.
+
+WebDE isn't in the AUR yet, because the AUR doesn't accept new accounts at the moment. **Updates**
+therefore aren't automatic: install the next release's file the same way.
+
+### Compile it on Arch
+
+On [ARM](limitations.md#arm), or if you'd rather build it yourself, download one of these from the
+release instead:
+
+| File | What it builds |
+|---|---|
+| `webde-source.PKGBUILD` | that release |
+| `webde-git.PKGBUILD` | the newest source, which may have changes that aren't finished |
+
+Put it in an empty folder, and run this there. It needs the `base-devel` package:
+
+```sh
+makepkg -si -p webde-source.PKGBUILD
+```
+
+### When FFmpeg is updated
 
 WebDE only runs with the major version of FFmpeg that it was built with. When Arch gets a new one:
 
-- `pacman` refuses to update `ffmpeg` until there's a new `webde-bin`.
-- `webde-source` and `webde-git` stop working until you compile them again (`yay -S --rebuild
-  webde-source`).
+- `pacman` refuses to update `ffmpeg` until you install a `webde-bin` that was built with it. The
+  newest release gets a new file for this.
+- A WebDE that you compiled stops working until you compile it again.
 
 ## Smooth scrolling from afar
 

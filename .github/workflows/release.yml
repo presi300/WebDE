@@ -69,12 +69,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # For Arch, to build it from source without the AUR. (GitHub makes the archive of the tag.)
+          version=${GITHUB_REF_NAME#v}
+          source=$RUNNER_TEMP/webde-$version.tar.gz
+          curl -fL --no-progress-meter -o "$source" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+          for package in webde-source webde-git; do
+            contrib/arch/fill.sh "$package" "$RUNNER_TEMP/$package" "$source"
+            mv "$RUNNER_TEMP/$package/PKGBUILD" "dist/$package.PKGBUILD"
+          done
           cd dist
-          sha256sum -- *.deb *gz *.zst > SHA256SUMS
+          sha256sum -- *.deb *gz *.zst *.PKGBUILD > SHA256SUMS
           # v1.0.0-beta.1: a pre-release.
           case $GITHUB_REF_NAME in *-*) set -- --prerelease ;; *) set -- ;; esac
           # The notes written for it, else GitHub's list of what was merged.
           notes=../.github/release-notes/${GITHUB_REF_NAME#v}.md
           if [ -f "$notes" ]; then set -- "$@" --notes-file "$notes"; else set -- "$@" --generate-notes; fi
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "WebDE ${GITHUB_REF_NAME#v}" "$@" -- *.deb *gz *.zst SHA256SUMS
+            --title "WebDE ${GITHUB_REF_NAME#v}" "$@" -- *.deb *gz *.zst *.PKGBUILD SHA256SUMS

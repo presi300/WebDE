@@ -58,15 +58,17 @@ card for smooth video: AMD and Intel work best, and NVIDIA is
 <details>
 <summary><b>Arch Linux</b></summary>
 
-1. Install one of these packages from the AUR, with an AUR helper such as `yay`:
+1. Download the file that starts with `webde-bin` from the
+   [releases](https://github.com/presi300/WebDE/releases). It's for 64-bit PCs. On ARM, [compile WebDE
+   instead](docs/guide/install.md#compile-it-on-arch).
+2. In the folder you saved it in, run:
 
    ```sh
-   yay -S webde-bin       # ready to run, for 64-bit PCs
-   yay -S webde-source    # the same version, compiled on your computer (also for ARM)
+   sudo pacman -U ./webde-bin-*.pkg.tar.zst
+   webde
    ```
 
-2. Run `webde`, and open the link that it prints in a browser on the same computer.
-3. Set a password. You'll need it to unlock a device that you haven't used for a while.
+3. Open the link that `webde` prints, in a browser on the same computer, and set a password.
 
 </details>
 

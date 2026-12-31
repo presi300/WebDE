@@ -24,7 +24,7 @@ done on your own machine too, [as below](#doing-it-on-your-own-machine).
 4. Open the draft under Releases. Read the notes (without a file for them, GitHub filled in the merged
    pull requests: rewrite those), and try a package if you like.
 5. **Publish** it. That makes the Docker image public too, a few minutes later.
-6. Update [the Arch packages](#the-arch-packages).
+6. Once WebDE is in the AUR, update [the Arch packages](#the-arch-packages) there.
 
 **If something fails** before the draft exists, nothing has been published. Fix it, then move the tag:
 
@@ -54,8 +54,13 @@ and `docs/guide/docker.md`.
 
 ## The Arch packages
 
-The AUR has three: `webde-bin`, `webde-source` and `webde-git`. Their files are in `contrib/arch/`,
-without the version and the checksums. After the release is published, at its tag:
+There are three: `webde-bin`, `webde-source` and `webde-git`. Their `PKGBUILD`s are in `contrib/arch/`,
+without the version and the checksums. Each release has `webde-bin` as a package to install, and the
+filled-in `PKGBUILD`s of the other two. (The `…-arch-x86_64.tar.zst` is what `webde-bin` is made of.)
+
+**They aren't in the AUR yet:** it takes no new accounts (December 2026). Once it does, make the three
+packages there, and change what the README, `docs/start/` and `docs/guide/install.md` say about Arch.
+For each release, after it's published, at its tag:
 
 1. Run `contrib/arch/aur.sh`. It needs Docker, and leaves a folder for each package in `target/aur/`.
 2. Copy both files of each (`PKGBUILD` and `.SRCINFO`) to a clone of the package's repository, such as
@@ -65,8 +70,10 @@ without the version and the checksums. After the release is published, at its ta
 WebDE only runs with the major version of FFmpeg that it was built with. The **Arch** workflow checks each
 week that the newest release's build still runs, and fails if it doesn't. Then:
 
-1. Start that workflow by hand with the release's tag. It attaches a second build to the release.
-2. Run `PKGREL=2 contrib/arch/aur.sh` at that tag, and publish `webde-bin` as above. For a third build,
+1. Start that workflow by hand with the release's tag. It attaches a second build to the release,
+   and people can install its `webde-bin`.
+2. Once WebDE is in the AUR, run `PKGREL=2 contrib/arch/aur.sh` at that tag, and publish `webde-bin` as
+   above. For a third build,
    use 3 in both places.
 3. In `webde-source`, raise `pkgrel` too, so that AUR helpers compile it again.
 

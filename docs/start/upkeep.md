@@ -62,14 +62,19 @@ There's nothing to do. The container starts with the computer, unless you stoppe
 <details>
 <summary>Arch Linux</summary>
 
-1. Update it with your AUR helper, like your other packages. For example, run `yay -Syu`.
-2. In WebDE, go to **Settings → System** and choose **Restart WebDE**. Your apps keep running.
+1. Download the new `webde-bin` file from the [releases](https://github.com/presi300/WebDE/releases).
+2. In the folder you saved it in, run this with the new file's name:
 
-**If an update of `ffmpeg` is refused** because of `webde-bin`, there's no build of WebDE for the new
-FFmpeg yet. Wait with the update until there is, or switch to `webde-source`.
+   ```sh
+   sudo pacman -U ./webde-bin-VERSION.pkg.tar.zst
+   ```
 
-**If WebDE doesn't start after an update of `ffmpeg`**, compile it again: `yay -S --rebuild
-webde-source` (or `webde-git`).
+3. In WebDE, go to **Settings → System** and choose **Restart WebDE**. Your apps keep running.
+
+If you compiled WebDE yourself, do that again with the new release's file.
+
+**If `pacman` refuses to update `ffmpeg`** because of `webde-bin`, look for a newer file in the
+releases: WebDE only runs with the FFmpeg it was built with. If there's none yet, wait with the update.
 
 </details>
 

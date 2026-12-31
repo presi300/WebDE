@@ -4,7 +4,7 @@
 #   contrib/arch/check.sh webde-git
 #   contrib/arch/check.sh webde-bin dist
 # webde-source leaves its build in the folder given: what a release has for webde-bin, which takes it
-# from there. PKGREL=2 for the second build of a version (docs/RELEASING.md).
+# from there, and leaves its package, which people without the AUR install. PKGREL=2 for the second build of a version (docs/RELEASING.md).
 set -eu
 package=$1
 [ $# -lt 2 ] || { mkdir -p "$2"; out=$(realpath "$2"); }
@@ -36,4 +36,7 @@ esac
 cp contrib/arch/in-container.sh "$work/"
 mkdir "$work/out"
 docker run --rm -v "$work:/in:ro" -v "$work/out:/out" -e OWNER="$(id -u):$(id -g)" archlinux:latest bash /in/in-container.sh "$package" "$built"
-[ "$package" != webde-source ] || [ -z "${out:-}" ] || cp "$work/out/$built" "$out/"
+case $package in
+webde-source) [ -z "${out:-}" ] || cp "$work/out/$built" "$out/" ;;
+webde-bin) cp "$work"/out/webde-bin-*.pkg.tar.zst "$out/" ;;
+esac
