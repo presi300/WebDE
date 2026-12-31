@@ -49,7 +49,7 @@ test('one of the user’s own, from a file or pasted, stays until it’s removed
   // (Saved a moment later.)
   await expect.poll(() => page.evaluate(async () => (await (await fetch('/api/shell')).json()).user.theme?.scheme?.name)).toBe('Quiet river');
 
-  await page.reload();
+  await desktop.reload();
   await expect.poll(() => page.evaluate(token, '--window-bg')).toBe(COLORS[0]);
   await desktop.openSettings('appearance');
   await setting.getByRole('radio', { name: 'Quiet river' }).press('Delete');
