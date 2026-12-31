@@ -19,6 +19,9 @@ pub struct Req {
     pub headers: HashMap<String, String>,
     /// Length of the head in bytes, including the blank line.
     pub head_len: usize,
+    /// It's beyond doubt where the request ends (`clear_end`), so another
+    /// may follow on the same connection.
+    pub clear_end: bool,
 }
 
 impl Req {
@@ -41,7 +44,40 @@ pub fn parse_head(buf: &[u8]) -> Option<Req> {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
         .collect();
-    Some(Req { method, path: path.into(), query: query.into(), headers, head_len: end + 4 })
+    Some(Req { method, path: path.into(), query: query.into(), headers, head_len: end + 4, clear_end: clear_end(&buf[..end]) })
+}
+
+/// Whether everyone who reads this head agrees where the request ends. If a
+/// proxy in front read it otherwise, it would take part of one request for the
+/// start of the next, which may be someone else's (request smuggling). So:
+/// HTTP/1.1 written by the book, a body only by one plain length, and nothing
+/// that says the connection ends here or becomes something else.
+fn clear_end(head: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(head) else { return false };
+    let mut lines = text.split("\r\n");
+    let first: Vec<&str> = lines.next().unwrap_or("").split(' ').collect();
+    // (HEAD's answers have no body, which ours don't keep to.)
+    if !matches!(first[..], ["GET" | "POST" | "PUT" | "PATCH" | "DELETE", _, "HTTP/1.1"]) || text.replace("\r\n", "").contains(['\r', '\n', '\0']) {
+        return false;
+    }
+    let mut lengths = 0;
+    lines.all(|line| {
+        let Some((name, value)) = line.split_once(':') else { return false };
+        // (A space before the colon, or a line that goes on with the last.)
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)) {
+            return false;
+        }
+        match name.to_ascii_lowercase().as_str() {
+            "content-length" => {
+                lengths += 1;
+                let v = value.trim();
+                lengths == 1 && (1..=18).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_digit())
+            }
+            "transfer-encoding" | "upgrade" | "expect" => false,
+            "connection" => value.trim().eq_ignore_ascii_case("keep-alive"),
+            _ => true,
+        }
+    })
 }
 
 /// Whether a request's path is one: `/…`. (Not a whole address, as proxies
@@ -142,6 +178,18 @@ mod tests {
         let r = parse_head(b"GET /a?b=c HTTP/1.1\r\nHost: x\r\nX-A:  1 \r\n\r\nbody").unwrap();
         assert_eq!((r.method.as_str(), r.path.as_str(), r.query.as_str(), r.header("x-a"), r.head_len), ("GET", "/a", "b=c", Some("1"), 42));
         assert!(parse_head(b"GET / HTTP/1.1\r\n").is_none());
+        let clear = |head: &str| parse_head(format!("{head}\r\n\r\n").as_bytes()).unwrap().clear_end;
+        for good in ["GET / HTTP/1.1\r\nHost: x", "GET / HTTP/1.1\r\nConnection: Keep-Alive", "POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 12"] {
+            assert!(clear(good), "{good:?}");
+        }
+        for bad in [
+            "GET / HTTP/1.0", "HEAD / HTTP/1.1", "GET  / HTTP/1.1", "GET /", "GET / HTTP/1.1\r\nConnection: close", "GET / HTTP/1.1\r\nUpgrade: websocket",
+            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked", "POST / HTTP/1.1\r\nTransfer-Encoding : chunked", "POST / HTTP/1.1\r\nContent-Length: 3\r\nContent-Length: 4",
+            "POST / HTTP/1.1\r\nContent-Length: +3", "POST / HTTP/1.1\r\nContent-Length: 3, 3", "POST / HTTP/1.1\r\nContent-Length:", "POST / HTTP/1.1\r\nContent-Length : 3",
+            "GET / HTTP/1.1\r\nA: b\r\n Content-Length: 3", "GET / HTTP/1.1\r\nA: b\nContent-Length: 3", "GET / HTTP/1.1\r\nA: b\rc", "GET / HTTP/1.1\r\nnonsense",
+        ] {
+            assert!(!clear(bad), "{bad:?}");
+        }
         assert!(path_ok("/a") && !path_ok("http://x/a") && !path_ok("*") && !path_ok(""));
         for good in ["/", "/share", "/chat", "/s/1a2b", "/s/1a2b/"] {
             assert!(socket_path_ok(good), "{good:?}");

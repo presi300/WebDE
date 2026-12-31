@@ -80,8 +80,11 @@ export function wallpaperCss(w: string, preview = false): string {
   if (shader) return ownFile(shader) ? OWN_CSS : SHADERS[shader].css;
   if (w.startsWith(SHADER)) return WALLPAPERS.aurora; // (a newer WebDE's)
   if (/^(https?:|data:|\/)/.test(w)) {
-    const url = w.startsWith(WALLPAPER_URL) ? `${w}&size=${preview ? PREVIEW_SIZE : screenSize()}` : w;
-    return `center / cover no-repeat url("${url.replace(/"/g, '%22')}"), #111`;
+    const picture = (url: string) => `center / cover no-repeat url("${url.replace(/"/g, '%22')}")`;
+    if (!w.startsWith(WALLPAPER_URL)) return `${picture(w)}, #111`;
+    const small = picture(`${w}&size=${PREVIEW_SIZE}`);
+    // (Over a slow connection the small one is there long before the other.)
+    return preview ? `${small}, #111` : `${picture(`${w}&size=${screenSize()}`)}, ${small}, #111`;
   }
   return w || WALLPAPERS.aurora;
 }

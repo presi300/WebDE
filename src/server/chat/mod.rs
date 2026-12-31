@@ -883,7 +883,6 @@ pub(super) fn serve(server: &Server, mut stream: Conn, req: &Req, device: &crate
         return respond(&mut stream, "404 Not Found", "text/plain", b"the chat is off", &[]);
     }
     stream.set_read_timeout(Some(SILENCE))?;
-    stream.set_nodelay();
     let conn = proxy::next_conn();
     // Cut off with the device's others when it's logged out.
     server.conns.lock().unwrap().entry(device.id.clone()).or_default().push((conn, stream.try_clone()?));

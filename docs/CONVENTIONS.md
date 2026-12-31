@@ -100,7 +100,8 @@ header gets a new file.
   `src/server/parse.rs`. That file stays standard library only, so the fuzz target can
   include it. New parsing gets a case in its tests.
 - **Responses.** Response headers are written only through `respond` (`src/server/http.rs`).
-  It refuses header values with line breaks and adds the security headers.
+  It refuses header values with line breaks and adds the security headers. Give what the browser
+  may keep a `Cache-Control`: `respond` adds the `ETag` and answers 304.
 - **No inline scripts.** The Content-Security-Policy runs only the page's own script files.
   A server-made page that needs a script (like the hand-off page) uses a per-response nonce.
   Inline styles are allowed (React uses them).

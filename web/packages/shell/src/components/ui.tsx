@@ -11,7 +11,7 @@ import { Button, ContextMenu, Dialog, Icon, TextField, Toast, type LucideIcon, t
 export function AppIcon({ name, src, label, size = 20, fallback }: { name?: string; src?: string; label?: string; size?: number; fallback?: LucideIcon }) {
   useEmitter(look); // its icon theme
   const [failed, setFailed] = useState(false);
-  const url = src || (name ? iconUrl(name) : '');
+  const url = src || (name ? iconUrl(name, size) : '');
   useEffect(() => setFailed(false), [url]);
   if (!url || failed) {
     if (fallback) return <Icon icon={fallback} size={size} />;

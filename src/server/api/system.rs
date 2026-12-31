@@ -14,7 +14,11 @@ const CLIENT_LOG_WINDOW: Duration = Duration::from_secs(60);
 const APPS_CACHE: Duration = Duration::from_secs(30);
 /// The browser keeps a wallpaper this long, so previews and the desktop
 /// don't load again all the time; a file that changed shows after that.
-const WALLPAPER_CACHE: &str = "private, max-age=3600";
+/// The browser shows the one it has for a month, and past an hour looks for a
+/// newer one meanwhile, for the next time: over a slow connection what's shown
+/// at once counts for more than a file replaced lately.
+const WALLPAPER_CACHE: &str = "private, max-age=3600, stale-while-revalidate=2592000";
+const ICON_CACHE: &str = "public, max-age=3600, stale-while-revalidate=2592000";
 /// An SVG opened by itself is a page of WebDE's: it may run and load nothing.
 const WALLPAPER_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
 /// Log out and restart wait this long first, so the answer reaches the page.
@@ -460,7 +464,13 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                     .or_else(|| icons::for_app(&name))
             };
             match icon {
-                Some(i) => respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", "public, max-age=3600"), ("Content-Security-Policy", WALLPAPER_CSP)]),
+                Some(i) => {
+                    let i = match param(&req.query, "size").and_then(|s| s.parse().ok()) {
+                        Some(size) => i.at(size),
+                        None => i,
+                    };
+                    respond(stream, "200 OK", i.mime, &i.data, &[("Cache-Control", ICON_CACHE), ("Content-Security-Policy", WALLPAPER_CSP)])
+                }
                 None => respond(stream, "404 Not Found", "text/plain", b"no icon", &[("Cache-Control", "public, max-age=600")]),
             }
         }

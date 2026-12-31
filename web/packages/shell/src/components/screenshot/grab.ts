@@ -98,7 +98,8 @@ async function wallpaper(g: CanvasRenderingContext2D, el: HTMLElement, area: Are
   g.fillStyle = cs.backgroundColor;
   g.fillRect(x, y, box.width, box.height);
   if (cs.backgroundImage === 'none') return;
-  const url = /^url\("(.*)"\)$/.exec(cs.backgroundImage)?.[1];
+  // (One of the server's has a small one of itself under it.)
+  const url = /^url\("([^"]*)"\)(, url\("[^"]*"\))?$/.exec(cs.backgroundImage)?.[1];
   try {
     if (url) {
       const i = await load(url);

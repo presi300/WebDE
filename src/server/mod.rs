@@ -30,10 +30,11 @@
 //! - vpn.rs: VPN connections through NetworkManager;
 //! - api/: the JSON API, by area.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -277,7 +278,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => tracing::warn!("can't make a login link: {e}"),
         }
     }
-    listen::serve(&server, &listener, &AtomicBool::new(false));
+    listen::serve(&server, &listener, &Arc::default());
     Ok(())
 }
 
@@ -333,8 +334,9 @@ impl Drop for Slot {
     }
 }
 
-/// Plain HTTP, or TLS (a handshake starts with 0x16).
-fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::error::Error>> {
+/// Plain HTTP, or TLS (a handshake starts with 0x16). `stopped`: WebDE no
+/// longer listens where it came in.
+fn accept(server: &Arc<Server>, stream: TcpStream, stopped: &Arc<AtomicBool>) -> Result<(), Box<dyn std::error::Error>> {
     keepalive(&stream);
     let peer = stream.peer_addr().ok().map(|a| a.ip());
     // Come to a loopback address: only loopback host names (against DNS
@@ -347,9 +349,9 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
     match (&server.tls, n == 1 && first[0] == 0x16) {
         (Some(config), true) => {
             let (outer, inner) = std::os::unix::net::UnixStream::pair()?;
-            let (server2, tcp) = (server.clone(), Arc::new(stream.try_clone()?));
+            let (server2, tcp, stopped) = (server.clone(), Arc::new(stream.try_clone()?), stopped.clone());
             let handler = thread::spawn(move || {
-                if let Err(e) = handle(&server2, Conn::Tls(inner, tcp), true, peer, to_loopback) {
+                if let Err(e) = converse(&server2, Way::Tls(inner, tcp).into(), true, peer, to_loopback, &stopped) {
                     tracing::debug!("connection ended: {e}");
                 }
             });
@@ -357,7 +359,23 @@ fn accept(server: &Arc<Server>, stream: TcpStream) -> Result<(), Box<dyn std::er
             let _ = handler.join();
             r.map_err(Into::into)
         }
-        _ => handle(server, Conn::Tcp(stream), false, peer, to_loopback),
+        _ => {
+            // (Else an answer could wait for the browser to confirm the last.)
+            let _ = stream.set_nodelay(true);
+            converse(server, Way::Tcp(stream).into(), false, peer, to_loopback, stopped)
+        }
+    }
+}
+
+/// Answer a connection's requests, one after the other. Each is checked by
+/// itself, as if it had come on a connection of its own.
+fn converse(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net::IpAddr>, to_loopback: bool, stopped: &AtomicBool) -> Result<(), Box<dyn std::error::Error>> {
+    loop {
+        handle(server, &mut stream, secure, peer, to_loopback)?;
+        // (A network that's no longer served: nor on connections it still has.)
+        if !stream.next()? || stopped.load(Ordering::SeqCst) {
+            return Ok(());
+        }
     }
 }
 
@@ -373,20 +391,21 @@ fn print_session(s: &sessions::Info) {
     tracing::info!("session {} {:?}: {displays}  (log: {})", s.meta.id, s.meta.name, crate::logging::session_log(&s.meta.id).display());
 }
 
-fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net::IpAddr>, to_loopback: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn handle(server: &Server, stream: &mut Conn, secure: bool, peer: Option<std::net::IpAddr>, to_loopback: bool) -> Result<(), Box<dyn std::error::Error>> {
     // A connection that never sends a request (browsers open spare ones)
     // or stops reading its answer mustn't hold a thread for ever.
     stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
     stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
-    let req = peek_head(&stream)?;
+    let req = peek_head(stream)?;
+    stream.begin(&req);
     if !host_ok(to_loopback, &req) {
         tracing::warn!("rejected request for host {:?}", req.header("host"));
-        consume(&mut stream, req.head_len)?;
-        return respond(&mut stream, "403 Forbidden", "text/plain", b"bad host", &[]);
+        consume(stream, req.head_len)?;
+        return respond(stream, "403 Forbidden", "text/plain", b"bad host", &[]);
     }
     if !path_ok(&req.path) {
-        consume(&mut stream, req.head_len)?;
-        return respond(&mut stream, "400 Bad Request", "text/plain", b"bad path", &[]);
+        consume(stream, req.head_len)?;
+        return respond(stream, "400 Bad Request", "text/plain", b"bad path", &[]);
     }
     // Another device opening the page over plain HTTP: browsers withhold
     // video decoding, sound and the clipboard from it, so send it to HTTPS.
@@ -395,60 +414,60 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         && let Some(host) = req.header("host") {
         let query = if req.query.is_empty() { String::new() } else { format!("?{}", req.query) };
         let location = format!("https://{host}{}{query}", req.path);
-        consume(&mut stream, req.head_len)?;
-        return respond(&mut stream, "307 Temporary Redirect", "text/plain", b"use https", &[("Location", &location)]);
+        consume(stream, req.head_len)?;
+        return respond(stream, "307 Temporary Redirect", "text/plain", b"use https", &[("Location", &location)]);
     }
     // Over the tailnet, with only some of its users allowed: others don't
     // even get the login page.
     if let Some(p) = peer.filter(|p| tailscale::on_tailnet(*p)) {
         let users = lock_now(server).0.tailnet_users;
         if let Err(e) = server.tailscale.admits(p, &users) {
-            consume(&mut stream, req.head_len)?;
+            consume(stream, req.head_len)?;
             let msg = e.replace('&', "&amp;").replace('<', "&lt;");
             let page = format!(
                 "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>WebDE</title>\
                  <body style=\"font:16px system-ui;max-width:32em;margin:15vh auto;padding:0 1em\"><h2>Access denied</h2><p>{msg}.</p>\
                  <p>Only certain users of the tailnet can use WebDE on this server. They’re listed under Remote access in Settings.</p>"
             );
-            return respond(&mut stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[]);
+            return respond(stream, "403 Forbidden", "text/html; charset=utf-8", page.as_bytes(), &[]);
         }
     }
     let local = is_local(peer, &req);
     if req.path == "/login" {
-        consume(&mut stream, req.head_len)?;
-        return login(server, &mut stream, &req, peer, local, secure);
+        consume(stream, req.head_len)?;
+        return login(server, stream, &req, peer, local, secure);
     }
     // Is WebDE up? (The login session's start script asks.) Nothing else.
     if req.path == "/api/ping" {
-        consume(&mut stream, req.head_len)?;
-        return json_response(&mut stream, "200 OK", &json!({"ok": true, "protocol": web::PROTOCOL}));
+        consume(stream, req.head_len)?;
+        return json_response(stream, "200 OK", &json!({"ok": true, "protocol": web::PROTOCOL}));
     }
     // AI assistants, by their own keys.
     if req.path == "/mcp" {
-        consume(&mut stream, req.head_len)?;
-        return mcp::serve(server, &mut stream, &req, peer, secure);
+        consume(stream, req.head_len)?;
+        return mcp::serve(server, stream, &req, peer, secure);
     }
     // From a login service, server to server: checked by the pairing code
     // or the service's signature, not a cookie.
     if req.method == "POST" && (req.path == "/api/pair" || req.path == "/api/auth/drop") {
-        consume(&mut stream, req.head_len)?;
-        return from_login_service(server, &mut stream, &req);
+        consume(stream, req.head_len)?;
+        return from_login_service(server, stream, &req);
     }
     if req.path == "/handoff" {
-        consume(&mut stream, req.head_len)?;
-        return handoff(server, &mut stream, &req, local);
+        consume(stream, req.head_len)?;
+        return handoff(server, stream, &req, local);
     }
     // The page itself is public; everything it does needs a login, and
     // an unlocked device.
     let upgrade = req.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
     let api = req.path.strip_prefix("/api/").map(String::from);
     if !upgrade && api.is_none() {
-        consume(&mut stream, req.head_len)?;
-        return serve_static(&mut stream, &req, &server.shell, secure && server.hsts);
+        consume(stream, req.head_len)?;
+        return serve_static(stream, &req, &server.shell, secure && server.hsts);
     }
     if upgrade && !socket_path_ok(&req.path) {
-        consume(&mut stream, req.head_len)?;
-        return respond(&mut stream, "404 Not Found", "text/plain", b"not found", &[]);
+        consume(stream, req.head_len)?;
+        return respond(stream, "404 Not Found", "text/plain", b"not found", &[]);
     }
     let (config, status, lock) = lock_now(server);
     let found = server.access.check(req.header("cookie"), local, &lock);
@@ -457,22 +476,22 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
     }
     if upgrade {
         let Some((device, crate::login::access::State::Ok)) = found else {
-            consume(&mut stream, req.head_len)?;
-            return respond(&mut stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
+            consume(stream, req.head_len)?;
+            return respond(stream, "401 Unauthorized", "text/plain", b"log in first", &[]);
         };
         if req.path == "/share" {
-            return sharing::serve(server, stream, &req, &device);
+            return sharing::serve(server, stream.try_clone()?, &req, &device);
         }
         if req.path == "/chat" {
-            return chat::serve(server, stream, &req, &device);
+            return chat::serve(server, stream.try_clone()?, &req, &device);
         }
-        return connect_session(server, stream, &req, &device, peer);
+        return connect_session(server, stream.try_clone()?, &req, &device, peer);
     }
-    consume(&mut stream, req.head_len)?;
+    consume(stream, req.head_len)?;
     let api = api.unwrap_or_default();
     let Some((device, state)) = found else {
         let origins = handoff_origins(server, &req, local, secure, &config);
-        return json_response(&mut stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
+        return json_response(stream, "401 Unauthorized", &json!({"error": "login", "local": local, "services": login_services(server), "origins": origins}));
     };
     // Locked, or no password yet: only what it takes to unlock or set one.
     // (And, locked, how the login screen looks: the wallpapers' and shaders'
@@ -485,10 +504,10 @@ fn handle(server: &Server, mut stream: Conn, secure: bool, peer: Option<std::net
         _ => matches!(api.as_str(), "me" | "unlock" | "password"),
     };
     if !open {
-        return json_response(&mut stream, "401 Unauthorized", &json!({"error": state}));
+        return json_response(stream, "401 Unauthorized", &json!({"error": state}));
     }
     let ctx = Ctx { local, secure, peer, state, config, status, lock };
-    serve_api(server, &mut stream, &req, &api, &device, &ctx)
+    serve_api(server, stream, &req, &api, &device, &ctx)
 }
 
 impl Server {

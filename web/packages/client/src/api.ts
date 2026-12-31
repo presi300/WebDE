@@ -507,13 +507,14 @@ export class LoginNeeded extends Error {
 
 const shellPath = (id?: string) => (id ? `shell/${encodeURIComponent(id)}` : 'shell');
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return answer<T>(await fetch(`/api/${path}`, {
     method,
     // The header marks requests from our page (the server refuses changes
     // without it).
     headers: body === undefined ? { 'X-WebDE': '1' } : { 'X-WebDE': '1', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   }));
 }
 
@@ -573,7 +574,7 @@ export const api = {
   changeAssistant: (id: string, what: { name?: string; user_sessions?: boolean }) => call('POST', `assistants/${id}`, what),
   removeAssistant: (id: string) => call('DELETE', `assistants/${id}`),
   logs: () => call<Logs>('GET', 'logs'),
-  sessions: () => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[]; chat?: boolean }>('GET', 'sessions'),
+  sessions: (signal?: AbortSignal) => call<{ sessions: SessionInfo[]; restorable?: RestorableSession[]; build: string; host_apps?: string[]; single_instance_apps?: string[]; server_start?: string; shared_devices?: SharedDevice[]; chat?: boolean }>('GET', 'sessions', undefined, signal),
   /** Use a shared device's microphone, speakers and camera in a session (none: stop). */
   useSharedDevice: (id: string, session: string, parts: SharedParts) => call('POST', `shared-devices/${id}/use`, { session, ...parts }),
   /** What each session uses now, by id (it reads every process: ask only while it's shown). */
@@ -657,9 +658,20 @@ export const WALLPAPER_URL = '/api/wallpaper?path=';
  * `&size=<pixels>` for a smaller one (its longest side). */
 export const wallpaperUrl = (path: string) => WALLPAPER_URL + encodeURIComponent(path);
 
+/** The sizes the server makes big icons smaller to. */
+const ICON_SIZES = [96, 192];
+
 /** URL of an icon by theme name or app id, from the icon theme that `look`
- * has now (a component showing one listens to `look`). */
-export const iconUrl = (name: string) => `/api/icon/${encodeURIComponent(name)}${look.value.iconTheme ? `?theme=${encodeURIComponent(look.value.iconTheme)}` : ''}`;
+ * has now (a component showing one listens to `look`). `size`: how big it's
+ * shown, in CSS pixels; without, it comes as big as it is. */
+export const iconUrl = (name: string, size?: number) => {
+  const query = new URLSearchParams();
+  if (look.value.iconTheme) query.set('theme', look.value.iconTheme);
+  // (One of few sizes: the browser has it already where it's shown next.)
+  const pixels = size && ICON_SIZES.find((s) => s >= size * devicePixelRatio);
+  if (pixels) query.set('size', String(pixels));
+  return `/api/icon/${encodeURIComponent(name)}${`${query}` && `?${query}`}`;
+};
 
 /** A session's still, the one sent at `at` (so a newer one isn't cached as it). */
 export const previewUrl = (id: string, at: number) => `/api/sessions/${encodeURIComponent(id)}/preview?t=${at}`;

@@ -38,7 +38,7 @@ const swaps: Record<string, [string, string][]> = {
   ],
   // No service worker: it keeps the files of a WebDE.
   [`${SHELL}main.tsx`]: [['\nkeepShellFiles();', '']],
-  [`${CLIENT}api.ts`]: [['export const iconUrl = (name: string) => ', 'export const iconUrl = (name: string) => (globalThis as any).siteIcon(name) ?? ']],
+  [`${CLIENT}api.ts`]: [['export const iconUrl = (name: string, size?: number) => {', 'export const iconUrl = (name: string, size?: number) => {\n  return (globalThis as any).siteIcon(name);']],
 };
 
 function swapped(): Plugin {

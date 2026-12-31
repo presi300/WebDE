@@ -18,6 +18,7 @@ Standard library only; the same seed sends the same requests.
 """
 
 import random
+import re
 import socket
 import ssl
 import sys
@@ -124,6 +125,11 @@ def send(port, raw, tls, ctx, timeout):
             if not chunk:
                 break
             data += chunk
+            # (Whole, and the connection waits for another request.)
+            head, _, body = data.partition(b"\r\n\r\n")
+            length = re.search(rb"\r\nContent-Length: (\d+)", head)
+            if b"\r\nConnection: keep-alive" in head and length and len(body) >= int(length[1]):
+                break
         return data
     finally:
         s.close()

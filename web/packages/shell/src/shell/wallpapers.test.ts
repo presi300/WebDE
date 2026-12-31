@@ -54,6 +54,8 @@ test('as CSS', () => {
   expect(wallpaperCss('teal')).toBe('teal');
   expect(wallpaperCss('https://example.org/a"b.png')).toContain('url("https://example.org/a%22b.png")');
   expect(wallpaperCss(wallpaperUrl('/a b.png'), true)).toContain('url("/api/wallpaper?path=%2Fa%20b.png&size=480")');
+  // The whole one over the small one, which is there sooner.
+  expect(wallpaperCss(wallpaperUrl('/a.png')).match(/size=\d+/g)).toEqual([expect.not.stringMatching(/=480$/), 'size=480']);
 });
 
 test('how fast one moves', () => {

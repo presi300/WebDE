@@ -145,15 +145,15 @@ impl Listening {
 }
 
 /// Take connections on `listener` until it's stopped.
-pub(super) fn serve(server: &Arc<Server>, listener: &TcpListener, stopped: &AtomicBool) {
+pub(super) fn serve(server: &Arc<Server>, listener: &TcpListener, stopped: &Arc<AtomicBool>) {
     loop {
         match listener.accept() {
             Ok((stream, _)) => {
                 let Some(slot) = super::Slot::take(server, &stream) else { continue }; // dropped: closed
-                let server = server.clone();
+                let (server, stopped) = (server.clone(), stopped.clone());
                 std::thread::spawn(move || {
                     let _slot = slot;
-                    if let Err(e) = super::accept(&server, stream) {
+                    if let Err(e) = super::accept(&server, stream, &stopped) {
                         tracing::debug!("connection ended: {e}");
                     }
                 });

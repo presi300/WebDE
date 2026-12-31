@@ -4,7 +4,11 @@
 //! (`shell_dir`: any shell's build output, see docs/SHELLS.md).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use super::http::gzip;
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/assets.rs"));
@@ -60,6 +64,18 @@ impl ShellFiles {
             ShellFiles::Dir(root) => Cow::Owned(std::fs::read(inside(root, path)?).ok()?),
         };
         Some((mime(path), body))
+    }
+
+    /// `body`, the file at `path`, compressed. The built-in shell's files stay
+    /// as they are: compressed well, once.
+    pub(super) fn gzipped(&self, path: &str, body: &[u8]) -> Cow<'static, [u8]> {
+        static MADE: Mutex<BTreeMap<String, &'static [u8]>> = Mutex::new(BTreeMap::new());
+        if matches!(self, ShellFiles::Dir(_)) {
+            return Cow::Owned(gzip(body, flate2::Compression::default()));
+        }
+        let mut made = MADE.lock().unwrap();
+        // (Only files there are get here, each kept until WebDE ends.)
+        Cow::Borrowed(made.entry(path.into()).or_insert_with(|| gzip(body, flate2::Compression::best()).leak()))
     }
 }
 

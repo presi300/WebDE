@@ -2898,6 +2898,7 @@ dependencies = [
  "ash",
  "clap",
  "ffmpeg-sys-next",
+ "flate2",
  "libc",
  "naga",
  "pipewire",

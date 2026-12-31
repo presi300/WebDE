@@ -208,13 +208,13 @@ assistant asks for), which pages can't reach.
 | Request | What it does |
 |---|---|
 | `GET /api/apps` | installed apps: `id`, `name`, `exec`, `icon`, `comment`, `generic_name`, `keywords`, `categories`, `terminal`, `actions` (its own, each `name` and `exec`). Next to the list, `terminal`: what goes before a command to run it in a terminal, as the `exec` of an app with `terminal` needs, or `null` if there's none |
-| `GET /api/icon/<name or app id>?theme=<icon theme>` | an icon, from that theme if it has one (left out: from the usual ones) |
+| `GET /api/icon/<name or app id>?theme=<icon theme>&size=<pixels>` | an icon, from that theme if it has one (left out: from the usual ones). With `size`, how big it's shown, a bigger picture comes as a WebP of 96 or 192 pixels; an SVG comes as it is |
 | `GET /api/icon-themes` | the icon themes |
 | `GET /api/fonts` | the families of the fonts installed on the server |
 | `GET /api/cursor-themes` | the cursor themes |
 | `GET /api/cursor/<theme>/<size>/<css name>` | one cursor: `{png, x, y}` |
 | `GET /api/wallpapers` | the wallpapers installed on the server: `name`, `path` |
-| `GET /api/wallpaper?path=<path>&size=<pixels>` | a picture on the server, its longest side `size` at most (64 to 3840, the default): the file itself when it's small enough, SVG or AVIF, otherwise a JPEG. 404 for anything that isn't a picture |
+| `GET /api/wallpaper?path=<path>&size=<pixels>` | a picture on the server, its longest side `size` at most (64 to 3840, the default): the file itself when it's SVG or AVIF, or when a JPEG of that size wouldn't be much smaller, otherwise a JPEG. The server keeps the last ones it made. 404 for anything that isn't a picture |
 
 ## Shaders
 

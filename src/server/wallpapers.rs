@@ -33,8 +33,14 @@ const MAX_PIXELS: i64 = 90_000_000;
 /// The longest side of what's sent: at least a preview, at most 4K.
 const SIZES: std::ops::RangeInclusive<u32> = 64..=3840;
 /// A picture that's small enough already is sent as it is, up to this many
-/// bytes: photos saved as PNG are several times bigger than as JPEG.
+/// bytes. (GIF and WebP may move, which a JPEG doesn't.)
 const KEEP_BYTES: usize = 2 << 20;
+/// Others only while a JPEG wouldn't be less than half of it, as of photos
+/// saved as PNG; that's not looked at below this many bytes.
+const KEEP_ALWAYS: usize = 200 << 10;
+/// Those made are kept, up to this many bytes in all: making one from a big
+/// photo takes a few hundred milliseconds.
+const KEPT_BYTES: usize = 48 << 20;
 /// High enough that smooth skies don't show steps.
 const JPEG_QUALITY: i32 = 88;
 /// FFmpeg's flag for how a picture is scaled. Written out: its binding has
@@ -194,9 +200,48 @@ pub fn picture(path: &Path, size: u32) -> Result<(&'static str, Vec<u8>), String
     if meta.len() > MAX_FILE {
         return Err("the file is too large".into());
     }
+    let size = size.clamp(*SIZES.start(), *SIZES.end());
+    let key = Key { path: path.into(), changed: meta.modified().ok(), len: meta.len(), size };
+    static KEPT: Mutex<Kept> = Mutex::new(Kept(Vec::new()));
+    if let Some(made) = KEPT.lock().unwrap().get(&key) {
+        return Ok(made);
+    }
+    let made = make(path, size)?;
+    KEPT.lock().unwrap().keep(key, &made);
+    Ok(made)
+}
+
+/// Which picture, as the file is now, and how big.
+#[derive(PartialEq)]
+struct Key { path: PathBuf, changed: Option<std::time::SystemTime>, len: u64, size: u32 }
+
+type Made = (&'static str, Vec<u8>);
+
+/// Pictures made before, the one used last at the end.
+struct Kept(Vec<(Key, Made)>);
+
+impl Kept {
+    fn get(&mut self, key: &Key) -> Option<Made> {
+        let at = self.0.iter().position(|(k, _)| k == key)?;
+        let found = self.0.remove(at);
+        let made = found.1.clone();
+        self.0.push(found);
+        Some(made)
+    }
+
+    fn keep(&mut self, key: Key, made: &Made) {
+        self.0.retain(|(k, _)| *k != key);
+        self.0.push((key, made.clone()));
+        let mut all: usize = self.0.iter().map(|(_, (_, data))| data.len()).sum();
+        while all > KEPT_BYTES {
+            all -= self.0.remove(0).1.1.len();
+        }
+    }
+}
+
+fn make(path: &Path, size: u32) -> Result<Made, String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
     let kind = Kind::of(&data).ok_or("not a picture")?;
-    let size = size.clamp(*SIZES.start(), *SIZES.end());
     crate::picture::video::init_logging();
     let Some(decoder) = kind.decoder() else {
         return kind.mime().map(|m| (m, data)).ok_or("WebDE can't read this kind of picture".into());
@@ -206,12 +251,15 @@ pub fn picture(path: &Path, size: u32) -> Result<(&'static str, Vec<u8>), String
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let (made, whole) = scaled(decoder, &data, kind, size)?;
     match kind.mime() {
-        Some(mime) if whole && data.len() <= KEEP_BYTES => Ok((mime, data)),
-        _ => {
+        Some(mime) if whole && data.len() <= if matches!(kind, Kind::Gif | Kind::Webp) { KEEP_BYTES } else { KEEP_ALWAYS } => Ok((mime, data)),
+        mime => {
             let ti = turbojpeg::Image { pixels: &made.px[..], width: made.w, pitch: made.w * 4, height: made.h, format: turbojpeg::PixelFormat::RGBA };
             let jpeg = turbojpeg::compress(ti, JPEG_QUALITY, turbojpeg::Subsamp::Sub2x2).map_err(|e| e.to_string())?;
             let keep = if kind == Kind::Jpeg { jpeg_notes(&data) } else { Vec::new() };
-            Ok(("image/jpeg", with_notes(&jpeg, &keep)))
+            match mime {
+                Some(mime) if whole && data.len() <= KEEP_BYTES.min(jpeg.len() * 2) => Ok((mime, data)),
+                _ => Ok(("image/jpeg", with_notes(&jpeg, &keep))),
+            }
         }
     }
 }

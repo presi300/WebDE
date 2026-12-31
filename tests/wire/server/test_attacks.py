@@ -49,7 +49,8 @@ def endpoints():
 
 
 def raw(webde, request, timeout=5, source=None):
-    """Send exactly these bytes; what comes back until it closes."""
+    """Send exactly these bytes; what comes back until it closes, or until the
+    answer is whole and the connection waits for another request."""
     s = socket.create_connection(("127.0.0.1", webde.port), timeout=timeout, source_address=(source, 0) if source else None)
     with webde.tls.wrap_socket(s) as s:
         s.sendall(request)
@@ -57,6 +58,10 @@ def raw(webde, request, timeout=5, source=None):
         try:
             while chunk := s.recv(65536):
                 answer += chunk
+                head, _, body = answer.partition(b"\r\n\r\n")
+                length = re.search(rb"\r\nContent-Length: (\d+)", head)
+                if b"\r\nConnection: keep-alive" in head and length and len(body) >= int(length[1]):
+                    break
         except (TimeoutError, ConnectionResetError):
             pass
         return answer

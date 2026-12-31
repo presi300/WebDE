@@ -114,7 +114,6 @@ pub(super) fn connect_session(server: &Server, stream: Conn, req: &Req, device: 
     // and the relay (TLS) notice a tab that's gone.
     stream.set_read_timeout(None)?;
     stream.set_write_timeout(None)?;
-    stream.set_nodelay();
     let conn_id = next_conn();
     // (A shared device doesn't show the session.)
     let mut watch = None;

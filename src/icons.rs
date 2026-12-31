@@ -13,6 +13,89 @@ pub struct Icon {
     pub data: Vec<u8>,
 }
 
+/// The sizes icons are made smaller to (pixels). Few, so that a browser has
+/// most of them already wherever they're shown.
+const SIZES: [u32; 2] = [96, 192];
+
+impl Icon {
+    /// The same for showing `size` pixels wide: a big PNG (themes and apps
+    /// have them up to 512) made smaller, at the next of `SIZES`. Others stay
+    /// as they are: SVG, and what wouldn't get smaller by it.
+    pub fn at(self, size: u32) -> Icon {
+        type Made = HashMap<([u8; 32], u32), Icon>;
+        static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+        let Some(&size) = SIZES.iter().find(|s| **s >= size) else { return self };
+        if self.mime != "image/png" {
+            return self;
+        }
+        // (By what's in it: an update of the app may bring another.)
+        let hash = ring::digest::digest(&ring::digest::SHA256, &self.data);
+        let key = (hash.as_ref().try_into().unwrap(), size);
+        let made = MADE.get_or_init(Default::default);
+        if let Some(icon) = made.lock().unwrap().get(&key) {
+            return icon.clone();
+        }
+        let icon = match smaller(&self.data, size) {
+            Some(data) if data.len() < self.data.len() => Icon { mime: "image/webp", data },
+            _ => self,
+        };
+        made.lock().unwrap().insert(key, icon.clone());
+        icon
+    }
+}
+
+/// A PNG at most `size` pixels wide and high, as a lossless WebP. `None`: it
+/// is already, or can't be read.
+fn smaller(png: &[u8], size: u32) -> Option<Vec<u8>> {
+    /// Bigger pictures aren't icons (and take much memory).
+    const MOST: u32 = 2048;
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().ok()?;
+    let (w, h) = (reader.info().width, reader.info().height);
+    if w.max(h) <= size || w.max(h) > MOST {
+        return None;
+    }
+    let mut px = vec![0; reader.output_buffer_size()?];
+    let frame = reader.next_frame(&mut px).ok()?;
+    // Grey with alpha, or RGBA.
+    let channels = frame.color_type.samples();
+    if frame.width != w || frame.height != h || !matches!(channels, 2 | 4) {
+        return None;
+    }
+    let to = |v: u32| (v as u64 * size as u64 / w.max(h) as u64).max(1) as u32;
+    let (tw, th) = (to(w), to(h));
+    // Each pixel is the average of those it covers, by how much of them it
+    // does; colours count by their opacity, or edges get dark.
+    let covers = |i: u32, from: u32, to: u32| {
+        let (a, b) = (i as f32 * from as f32 / to as f32, (i + 1) as f32 * from as f32 / to as f32);
+        (a as u32..(b.ceil() as u32).min(from)).map(move |p| (p, (b.min(p as f32 + 1.0) - a.max(p as f32)).max(0.0)))
+    };
+    let mut out = Vec::with_capacity((tw * th * 4) as usize);
+    for y in 0..th {
+        for x in 0..tw {
+            let (mut sum, mut area) = ([0f32; 4], 0f32);
+            for (sy, part) in covers(y, h, th) {
+                for (sx, across) in covers(x, w, tw) {
+                    let at = sy as usize * frame.line_size + sx as usize * channels;
+                    let p = &px[at..at + channels];
+                    let (rgb, alpha) = if channels == 4 { ([p[0], p[1], p[2]], p[3]) } else { ([p[0]; 3], p[1]) };
+                    let weight = part * across;
+                    let opaque = alpha as f32 * weight;
+                    for (s, c) in sum.iter_mut().zip(rgb) {
+                        *s += c as f32 * opaque;
+                    }
+                    sum[3] += opaque;
+                    area += weight;
+                }
+            }
+            let colour = |s: f32| if sum[3] > 0.0 { (s / sum[3]).round() as u8 } else { 0 };
+            out.extend_from_slice(&[colour(sum[0]), colour(sum[1]), colour(sum[2]), (sum[3] / area.max(f32::EPSILON)).round() as u8]);
+        }
+    }
+    Some(webp::Encoder::from_rgba(&out, tw, th).encode_lossless().to_vec())
+}
+
 /// Directories that may contain `applications/`, `icons/` and wallpapers.
 pub(crate) fn data_dirs() -> &'static [PathBuf] {
     static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
@@ -473,6 +556,50 @@ fn terminal_of(apps: &[App], chose: &str, there: impl Fn(&str) -> bool) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn a_png(w: u32, h: u32, colour: png::ColorType, px: &[u8]) -> Icon {
+        let mut data = Vec::new();
+        let mut e = png::Encoder::new(&mut data, w, h);
+        e.set_color(colour);
+        e.write_header().unwrap().write_image_data(px).unwrap();
+        Icon { mime: "image/png", data }
+    }
+
+    #[test]
+    fn made_smaller_with_its_colours() {
+        // Noise (which doesn't compress), but red on the left; see-through on
+        // the right, with a green that mustn't show.
+        let px: Vec<u8> = (0..256 * 256u32).flat_map(|i| if i % 256 < 128 { [200 + (i * 7919 % 56) as u8, 0, 0, 255] } else { [0, 255, (i * 7919 % 256) as u8, 0] }).collect();
+        let icon = a_png(256, 256, png::ColorType::Rgba, &px);
+        for (asked, made) in [(20, 96), (96, 96), (97, 192)] {
+            let small = icon.clone().at(asked);
+            assert_eq!(small.mime, "image/webp");
+            let p = webp::Decoder::new(&small.data).decode().unwrap();
+            assert_eq!((p.width(), p.height()), (made, made));
+            let at = |x: u32| { let i = ((made / 2 * made + x) * 4) as usize; [p[i], p[i + 1], p[i + 2], p[i + 3]] };
+            let [r, g, b, a] = at(made / 4);
+            assert!(r > 200 && g == 0 && b == 0 && a == 255);
+            assert_eq!(at(made * 3 / 4)[3], 0);
+            // (The column at the edge isn't tinted by what can't be seen.)
+            assert_eq!(at(made / 2 - 1)[1], 0);
+        }
+        // Not square, and grey without alpha.
+        let grey: Vec<u8> = (0..400 * 200u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 11) as u8).collect();
+        let grey = a_png(400, 200, png::ColorType::Grayscale, &grey);
+        let p = webp::Decoder::new(&smaller(&grey.data, 96).unwrap()).decode().unwrap();
+        assert_eq!((p.width(), p.height()), (96, 48));
+    }
+
+    #[test]
+    fn left_as_it_is() {
+        let small = a_png(64, 64, png::ColorType::Rgba, &[9; 64 * 64 * 4]);
+        assert_eq!(small.clone().at(32).data, small.data);
+        let big = a_png(256, 256, png::ColorType::Rgba, &(0..256 * 256 * 4u32).map(|i| (i * 7919 % 251) as u8).collect::<Vec<_>>());
+        assert_eq!(big.clone().at(200).data, big.data, "bigger than any size it's made at");
+        for (mime, data) in [("image/svg+xml", b"<svg/>".to_vec()), ("image/png", b"\x89PNG\r\n\x1a\nnot really".to_vec())] {
+            assert_eq!(Icon { mime, data: data.clone() }.at(20).data, data);
+        }
+    }
 
     #[test]
     fn a_themes_folders_the_biggest_first() {

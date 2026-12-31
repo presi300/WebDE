@@ -16,18 +16,49 @@ pub(super) const MAX_BODY: usize = 4 << 20;
 const MAX_OPEN_BODY: usize = 8192;
 const OPEN_BODY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A browser connection: TCP, or (for HTTPS) the plain side of a TLS relay,
-/// with the TCP connection behind it (only to ask about: the relay uses it).
-pub(super) enum Conn {
+/// How the browser is connected: TCP, or (for HTTPS) the plain side of a TLS
+/// relay, with the TCP connection behind it (only to ask about: the relay
+/// uses it).
+pub(super) enum Way {
     Tcp(TcpStream),
     Tls(std::os::unix::net::UnixStream, Arc<TcpStream>),
 }
 
+/// A browser's connection, and the request on it being answered. The next
+/// may follow once it is: a new connection for each cost three round trips
+/// before the first byte of an icon (`keeps`).
+pub(super) struct Conn {
+    way: Way,
+    now: Now,
+}
+
+/// The request being answered.
+#[derive(Default)]
+struct Now {
+    /// The browser may send another after it.
+    keep: bool,
+    /// How much of it hasn't been read yet. What's left would be taken for
+    /// the start of the next request: then there's none.
+    unread: u64,
+    /// The answer may be compressed.
+    gzip: bool,
+    /// What the browser has of it already (`If-None-Match`).
+    has: Option<String>,
+    /// It's answered, and the connection stays open.
+    answered: bool,
+}
+
+impl From<Way> for Conn {
+    fn from(way: Way) -> Conn {
+        Conn { way, now: Now::default() }
+    }
+}
+
 impl Conn {
     pub(super) fn peek(&self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match self {
-            Conn::Tcp(s) => s.peek(buf),
-            Conn::Tls(s, _) => {
+        match &self.way {
+            Way::Tcp(s) => s.peek(buf),
+            Way::Tls(s, _) => {
                 use std::os::fd::AsRawFd;
                 // SAFETY: recv into a buffer we own; MSG_PEEK leaves the data queued.
                 let n = unsafe { libc::recv(s.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), libc::MSG_PEEK) };
@@ -36,69 +67,110 @@ impl Conn {
         }
     }
     pub(super) fn try_clone(&self) -> std::io::Result<Conn> {
-        Ok(match self {
-            Conn::Tcp(s) => Conn::Tcp(s.try_clone()?),
-            Conn::Tls(s, tcp) => Conn::Tls(s.try_clone()?, tcp.clone()),
-        })
+        Ok(match &self.way {
+            Way::Tcp(s) => Way::Tcp(s.try_clone()?),
+            Way::Tls(s, tcp) => Way::Tls(s.try_clone()?, tcp.clone()),
+        }
+        .into())
     }
     pub(super) fn shutdown(&self, how: std::net::Shutdown) -> std::io::Result<()> {
-        match self {
-            Conn::Tcp(s) => s.shutdown(how),
-            Conn::Tls(s, _) => s.shutdown(how),
+        match &self.way {
+            Way::Tcp(s) => s.shutdown(how),
+            Way::Tls(s, _) => s.shutdown(how),
         }
     }
     pub(super) fn set_read_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
-        match self {
-            Conn::Tcp(s) => s.set_read_timeout(t),
-            Conn::Tls(s, _) => s.set_read_timeout(t),
+        match &self.way {
+            Way::Tcp(s) => s.set_read_timeout(t),
+            Way::Tls(s, _) => s.set_read_timeout(t),
         }
     }
     pub(super) fn set_write_timeout(&self, t: Option<Duration>) -> std::io::Result<()> {
-        match self {
-            Conn::Tcp(s) => s.set_write_timeout(t),
-            Conn::Tls(s, _) => s.set_write_timeout(t),
+        match &self.way {
+            Way::Tcp(s) => s.set_write_timeout(t),
+            Way::Tls(s, _) => s.set_write_timeout(t),
         }
     }
     /// The TCP connection to the browser.
     pub(super) fn tcp(&self) -> &TcpStream {
-        match self {
-            Conn::Tcp(s) => s,
-            Conn::Tls(_, tcp) => tcp,
+        match &self.way {
+            Way::Tcp(s) => s,
+            Way::Tls(_, tcp) => tcp,
         }
     }
-    pub(super) fn set_nodelay(&self) {
-        if let Conn::Tcp(s) = self {
-            let _ = s.set_nodelay(true);
-        }
+
+    /// `req` is what's answered now (nothing of it read yet, its head neither).
+    pub(super) fn begin(&mut self, req: &Req) {
+        let body: u64 = req.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
+        // Someone who can make a browser ask for things, and see how long the
+        // answers are, can guess what's in a compressed one that repeats part
+        // of the question (BREACH). So of the API only what our own page asks
+        // for, by a header other sites can't send; and icons, which hold no
+        // secrets (nor can an <img> send it).
+        let public = req.path.starts_with("/api/icon/") || !(req.path.starts_with("/api/") || matches!(req.path.as_str(), "/login" | "/handoff" | "/mcp"));
+        self.now = Now {
+            keep: req.clear_end,
+            unread: (req.head_len as u64).saturating_add(body),
+            gzip: (public || req.header("x-webde").is_some()) && req.header("accept-encoding").is_some_and(takes_gzip),
+            has: req.header("if-none-match").map(String::from),
+            answered: false,
+        };
     }
+
+    /// Wait for the browser's next request, at most `KEPT`. False: there's
+    /// none, or none may follow the last.
+    pub(super) fn next(&mut self) -> std::io::Result<bool> {
+        if !self.now.answered {
+            return Ok(false);
+        }
+        self.set_read_timeout(Some(KEPT))?;
+        Ok(matches!(self.peek(&mut [0]), Ok(1)))
+    }
+
+    /// The connection can take another request after this answer.
+    fn keeps(&self) -> bool {
+        self.now.keep && self.now.unread == 0
+    }
+}
+
+/// Whether an Accept-Encoding header takes gzip (browsers just list it).
+fn takes_gzip(accepted: &str) -> bool {
+    accepted.split(',').any(|e| e.trim().eq_ignore_ascii_case("gzip"))
 }
 
 impl Read for Conn {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match self {
-            Conn::Tcp(s) => s.read(buf),
-            Conn::Tls(s, _) => s.read(buf),
-        }
+        let n = match &mut self.way {
+            Way::Tcp(s) => s.read(buf),
+            Way::Tls(s, _) => s.read(buf),
+        }?;
+        // (Read past its end: part of the next one is gone.)
+        self.now.keep &= n as u64 <= self.now.unread;
+        self.now.unread = self.now.unread.saturating_sub(n as u64);
+        Ok(n)
     }
 }
 
 impl Write for Conn {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        match self {
-            Conn::Tcp(s) => s.write(buf),
-            Conn::Tls(s, _) => s.write(buf),
+        match &mut self.way {
+            Way::Tcp(s) => s.write(buf),
+            Way::Tls(s, _) => s.write(buf),
         }
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        match self {
-            Conn::Tcp(s) => s.flush(),
-            Conn::Tls(s, _) => s.flush(),
+        match &mut self.way {
+            Way::Tcp(s) => s.flush(),
+            Way::Tls(s, _) => s.flush(),
         }
     }
 }
 
 /// How long a request may take to arrive, and each write of its answer.
 pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a connection waits for its browser's next request. The page asks
+/// for its sessions every few seconds, so one stays ready while it's open.
+const KEPT: Duration = Duration::from_secs(60);
 
 /// The most not yet sent that the system holds for a connection (bytes).
 /// Past it, what's to send waits with the session, which already sends no
@@ -187,25 +259,77 @@ const APP_CSP: &str = "default-src 'self'; script-src 'self' blob:; style-src 's
 /// away again (or another service on the same host name) recovers.
 const HSTS: &str = "max-age=15552000";
 
-/// Send a whole response and close. `extra` headers come first; a missing
+/// Shorter answers aren't worth compressing (bytes).
+const WORTH_GZIP: usize = 1000;
+/// Up to this long (bytes), an answer goes out together with its head.
+const IN_ONE: usize = 16 << 10;
+
+/// Send a whole response. `extra` headers come first; a missing
 /// Cache-Control is no-store, a missing Content-Security-Policy the web
-/// client's.
+/// client's. Text is compressed for browsers that take it. What browsers may
+/// keep gets a mark of what it is (ETag), and isn't sent to one that has it.
 pub(super) fn respond(stream: &mut Conn, status: &str, ctype: &str, body: &[u8], extra: &[(&str, &str)]) -> Result<(), Box<dyn std::error::Error>> {
-    send_head(stream, status, ctype, body.len() as u64, extra)?;
-    stream.write_all(body)?;
+    respond_packed(stream, status, ctype, body, extra, || Cow::Owned(gzip(body, flate2::Compression::default())))
+}
+
+/// The same, with the body compressed by `packed` if it's to be.
+fn respond_packed<'a>(stream: &mut Conn, status: &str, ctype: &str, body: &'a [u8], extra: &[(&str, &str)], packed: impl FnOnce() -> Cow<'a, [u8]>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut extra = extra.to_vec();
+    let mark;
+    let kept = extra.iter().find(|(k, _)| k.eq_ignore_ascii_case("cache-control")).map_or("no-store", |(_, v)| v);
+    // (What never changes isn't asked about again.)
+    if status == "200 OK" && !kept.contains("no-store") && !kept.contains("immutable") {
+        let hash = ring::digest::digest(&ring::digest::SHA256, body);
+        mark = format!("W/\"{}\"", hash.as_ref()[..12].iter().map(|b| format!("{b:02x}")).collect::<String>());
+        extra.push(("ETag", &mark));
+        if stream.now.has.as_ref().is_some_and(|has| has.split(',').any(|h| h.trim() == mark)) {
+            send_head(stream, "304 Not Modified", ctype, None, &extra, &[])?;
+            return finish(stream);
+        }
+    }
+    let mut body = Cow::Borrowed(body);
+    if body.len() >= WORTH_GZIP && compresses(ctype) {
+        extra.push(("Vary", "Accept-Encoding"));
+        if stream.now.gzip {
+            body = packed();
+            extra.push(("Content-Encoding", "gzip"));
+        }
+    }
+    let (first, rest) = if body.len() <= IN_ONE { (&body[..], &[][..]) } else { (&[][..], &body[..]) };
+    send_head(stream, status, ctype, Some(body.len() as u64), &extra, first)?;
+    stream.write_all(rest)?;
     finish(stream)
+}
+
+/// What gets smaller by it: text. (Pictures are compressed already.)
+fn compresses(ctype: &str) -> bool {
+    let kind = ctype.split(';').next().unwrap_or("");
+    kind.starts_with("text/") || matches!(kind, "application/json" | "application/manifest+json" | "image/svg+xml")
+}
+
+pub(super) fn gzip(body: &[u8], level: flate2::Compression) -> Vec<u8> {
+    let mut to = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), level);
+    // (Writing to memory doesn't fail.)
+    to.write_all(body).and_then(|()| to.finish()).unwrap()
 }
 
 /// The same with a body written as it's made. `length` is promised: when
 /// `write` fails the connection ends short of it, so the browser knows.
 pub(super) fn respond_with(stream: &mut Conn, ctype: &str, length: u64, extra: &[(&str, &str)], write: impl FnOnce(&mut Conn) -> std::io::Result<()>) -> Result<(), Box<dyn std::error::Error>> {
-    send_head(stream, "200 OK", ctype, length, extra)?;
+    // (Nor does another answer follow one whose length is only promised.)
+    stream.now.keep = false;
+    send_head(stream, "200 OK", ctype, Some(length), extra, &[])?;
     write(stream)?;
     finish(stream)
 }
 
-fn send_head(stream: &mut Conn, status: &str, ctype: &str, length: u64, extra: &[(&str, &str)]) -> Result<(), Box<dyn std::error::Error>> {
-    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {length}\r\nConnection: close\r\n");
+/// The head, and `body`, which may be the start of it or nothing. `length`:
+/// `None` for an answer that has none.
+fn send_head(stream: &mut Conn, status: &str, ctype: &str, length: Option<u64>, extra: &[(&str, &str)], body: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nConnection: {}\r\n", if stream.keeps() { "keep-alive" } else { "close" });
+    if let Some(length) = length {
+        head.push_str(&format!("Content-Length: {length}\r\n"));
+    }
     for (k, v) in extra {
         if !header_safe(v) {
             return Err(format!("refused to send a {k} header with a line break").into());
@@ -224,12 +348,17 @@ fn send_head(stream: &mut Conn, status: &str, ctype: &str, length: u64, extra: &
     // own POSTs, which the API refuses.)
     head.push_str("X-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin\r\n");
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
+    stream.write_all(&[head.as_bytes(), body].concat())?;
     Ok(())
 }
 
+/// The answer is sent: keep the connection for the next request, or close it.
 fn finish(stream: &mut Conn) -> Result<(), Box<dyn std::error::Error>> {
     stream.flush()?;
+    if stream.keeps() {
+        stream.now.answered = true;
+        return Ok(());
+    }
     // Graceful close: send FIN, then wait for the browser to close its side
     // (closing with unread data would send a RST that can destroy the
     // response before the browser reads it).
@@ -251,7 +380,7 @@ pub(super) fn serve_static(stream: &mut Conn, req: &Req, shell: &ShellFiles, hst
             if hsts {
                 extra.push(("Strict-Transport-Security", HSTS));
             }
-            respond(stream, "200 OK", ctype, &body, &extra)
+            respond_packed(stream, "200 OK", ctype, &body, &extra, || shell.gzipped(&req.path, &body))
         }
         None => respond(stream, "404 Not Found", "text/plain", b"not found", &[]),
     }
