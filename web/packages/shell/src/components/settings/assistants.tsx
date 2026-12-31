@@ -10,6 +10,7 @@ import { useInstalledApps } from '../monitor/data';
 import { ask, confirmDialog } from '../ui';
 import { ChatPrograms, ChatWith } from './chatPrograms';
 import { serverNumber, serverProse, serverText, serverToggle } from './controls';
+import { useKept } from './kept';
 import type { SettingDef } from './model';
 import { useLoaded } from './state';
 
@@ -24,8 +25,8 @@ const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { da
 interface Added { name: string; key: string; addresses: AssistantAddresses }
 
 function Assistants() {
-  const [list, setList] = useState<AssistantInfo[] | null>(null);
-  const [password, setPassword] = useState<PasswordSource>('stored');
+  const [list, setList] = useKept<AssistantInfo[] | null>('assistants', null);
+  const [password, setPassword] = useKept<PasswordSource>('password', 'stored');
   const [error, setError] = useState('');
   const [added, setAdded] = useState<Added | null>(null);
   const server = useLoaded().server;

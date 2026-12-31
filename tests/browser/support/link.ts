@@ -16,6 +16,7 @@ export interface Link {
 export const LINKS = {
   wifi: { mbit: 150, delay: 1.5, jitter: 6, nap: 100 },
   vpn: { mbit: 40, delay: 20, jitter: 3, nap: 0 },
+  far: { mbit: 10, delay: 50, jitter: 3, nap: 0 },
   mobile: { mbit: 8, delay: 40, jitter: 25, nap: 0 },
 } satisfies Record<string, Link>;
 
@@ -66,17 +67,24 @@ class Direction {
 /** Reach `url` over `link`: the address to use instead. `cut(true)` makes
  * it carry nothing, as a network that's gone does (connections stay open,
  * and new ones are taken), until `cut(false)`; what was lost meanwhile
- * stays lost. */
-export async function over(link: Link, url: string): Promise<{ url: string; stop: () => void; cut: (on: boolean) => void }> {
+ * stays lost. `used`: the connections made so far, and the bytes that came
+ * to the page. */
+export async function over(link: Link, url: string): Promise<{ url: string; stop: () => void; cut: (on: boolean) => void; used: { connections: number; bytes: number } }> {
   const { port } = new URL(url), up = new Direction(link), down = new Direction(link);
   const open = new Set<net.Socket>();
+  const used = { connections: 0, bytes: 0 };
   let cut = false;
   const proxy = net.createServer({ noDelay: true }, (page) => {
+    used.connections++;
     const host = net.connect({ port: Number(port), host: '127.0.0.1', noDelay: true });
     for (const [from, to, way] of [[page, host, up], [host, page, down]] as const) {
       const held = { bytes: 0 };
       open.add(from);
-      from.on('data', (data: Buffer) => { if (!cut) way.carry(data, from, to, held); });
+      from.on('data', (data: Buffer) => {
+        if (cut) return;
+        if (way === down) used.bytes += data.length;
+        way.carry(data, from, to, held);
+      });
       from.on('error', () => {});
       from.on('close', () => { open.delete(from); way.end(to); });
     }
@@ -87,5 +95,6 @@ export async function over(link: Link, url: string): Promise<{ url: string; stop
     url: url.replace(`:${port}`, `:${there}`),
     stop: () => { proxy.close(); for (const socket of open) socket.destroy(); },
     cut: (on) => { cut = on; },
+    used,
   };
 }

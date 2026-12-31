@@ -287,8 +287,45 @@ export abstract class Windows extends Connection {
     return p;
   }
 
+  /** The session announces all its windows again after a lost connection.
+   * Until each has drawn, what's on screen of it stays. */
+  protected lostWindows(back: boolean) {
+    this.keyLayer = null;
+    for (const w of [...this.wins.values()]) {
+      if (w.kind === 'web') continue;
+      // (Menus have closed when it's back.)
+      if (back && (w.kind === 'toplevel' || w.kind === 'layer')) w.stale = true;
+      else this.destroyWin(w.id);
+    }
+  }
+
+  /** All are announced: those that weren't closed meanwhile. */
+  protected windowsAnnounced() {
+    for (const w of [...this.wins.values()]) if (w.stale) this.destroyWin(w.id);
+  }
+
+  /** The window `id` is announced: the one there was from before the
+   * connection was lost, if it's that. */
+  private before(id: number): Win | null {
+    const old = this.wins.get(id);
+    if (old?.stale) return old;
+    if (old) this.destroyWin(id);
+    return null;
+  }
+
+  /** `w` looks like `old`, which it takes the place of, until it has drawn. */
+  private lookLike(w: Win, old: Win | null) {
+    if (!old || !old.surface || !w.surface || old.inOwnTab) return;
+    const { geo, surf, input, bw, bh, icon } = old;
+    Object.assign(w, { geo, surf, input, bw, bh, icon });
+    // (Lost again before it drew: still the one from then.)
+    const { still } = old.surface;
+    w.surface.still = still?.isConnected ? still : old.surface.canvas;
+    w.surface.clip.prepend(w.surface.still);
+  }
+
   protected newToplevel(m: any) {
-    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const old = this.before(m.id);
     const w = this.baseWin(m.id, 'toplevel');
     Object.assign(w, this.cascadePos(), { title: m.title || m.app_id || 'untitled', appId: m.app_id, ssd: m.ssd, x11: !!m.x11 });
     if (m.parent && this.wins.has(m.parent)) {
@@ -328,6 +365,7 @@ export abstract class Windows extends Connection {
       w.fitPending = true;
     }
     this.makeSurface(w);
+    this.lookLike(w, old);
     this.wins.set(w.id, w);
     if (this.isOwn(w)) {
       w.askedFull = !!m.fullscreen;
@@ -408,10 +446,11 @@ export abstract class Windows extends Connection {
 
   /** A layer surface (wlr-layer-shell): the host places it. */
   protected newLayer(m: any) {
-    if (this.wins.has(m.id)) this.destroyWin(m.id);
+    const old = this.before(m.id);
     const w = this.baseWin(m.id, 'layer');
     Object.assign(w, { ox: m.x, oy: m.y, layer: m.layer, keyboard: m.keyboard, title: m.namespace || '', ssd: false });
     this.makeSurface(w);
+    this.lookLike(w, old);
     this.wins.set(w.id, w);
     this.layout(w);
     // A launcher and the like: it has the keyboard while it's shown.

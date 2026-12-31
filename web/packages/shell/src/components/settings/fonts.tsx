@@ -1,9 +1,10 @@
 // Settings → Fonts & cursors: the shell's text, and the pointer.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Select } from '@webde/kit';
 import { useShell } from '../../shell/config';
 import { setShell, shellSelect, shellSlider, useLabel, type Options } from './controls';
+import { useKept } from './kept';
 import type { SettingDef } from './model';
 
 const FONTS: Options<string> = [
@@ -18,8 +19,8 @@ const APP_FONT_SIZES: Options<string> = ['8', '9', '10', '11', '12', '13', '14',
 
 /** What's installed on the server, of what `/api/<what>` lists (nothing, if it can't say: an error isn't a list). */
 function useInstalled(what: 'cursor-themes' | 'icon-themes' | 'fonts') {
-  const [names, setNames] = useState<string[]>([]);
-  useEffect(() => { fetch(`/api/${what}`).then((r) => (r.ok ? r.json() : [])).then(setNames, () => {}); }, [what]);
+  const [names, setNames] = useKept<string[]>(what, []);
+  useEffect(() => { fetch(`/api/${what}`).then((r) => (r.ok ? r.json() : [])).then(setNames, () => {}); }, [what, setNames]);
   return names;
 }
 

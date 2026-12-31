@@ -7,13 +7,14 @@
 // Each frame is acknowledged once it's drawn; the host uses the
 // acknowledgements for flow control and to estimate bandwidth.
 //
-// Page → worker: {t:'connect', url} {t:'close'} {t:'send', data}
+// Page → worker: {t:'connect', url, timeout} {t:'close'} {t:'check', slept} {t:'send', data}
 //   {t:'canvas', id, canvas} {t:'drop', id} {t:'drain', n}
 //   {t:'fills', id, w, h}: a full-screen window covers that many of the screen's
 //   pixels (0 × 0: it's no longer full screen)
 //   {t:'sharp', on}: whether games are enlarged sharply (Settings)
 // Worker → page: {t:'open'} {t:'close'} {t:'text', data} {t:'bin', data}
 //   {t:'size', id, w, h} {t:'stats', frames, bytes, video, hevc, shown, quiet} {t:'hevc_failed'} {t:'drained', n}
+//   {t:'slept'}: the computer or the browser stood still for a while
 //   (quiet: ms since the session last sent anything, while connected)
 
 import { AVC, HEV, decodes } from './codecs';
@@ -39,10 +40,13 @@ let heard = 0;
 // Nothing from the session for this long (ms): the network has gone
 // (a train's tunnel, Wi-Fi out of reach) without the socket noticing, as
 // TCP can take minutes to. Dropped and opened again.
-const SILENT_DROP = 10_000;
-// A connection that hasn't opened after this long (ms) is given up and
-// tried again: over a network that's gone, opening one hangs for minutes.
-const CONNECT_TIMEOUT = 10_000;
+const SILENT_DROP = 6000;
+// The same when there's reason to think so (`check`).
+const CHECK_WAIT = 2500;
+// After standing still: what came meanwhile is read at once, if it still works.
+const SLEPT_WAIT = 500;
+// Its clock's ticks this far apart (ms), not a second: it stood still.
+const STOOD_STILL = 5000;
 const wins = new Map();
 // Windows whose picture came before their canvas, so it's lost. (The page
 // makes the canvas when it hears of the window; the first frame may be
@@ -119,12 +123,14 @@ function send(data) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
 }
 
-function connect(url) {
+/** `timeout`: a connection that hasn't opened after this long (ms) is given
+ * up: over a network that's gone, opening one hangs for minutes. */
+function connect(url, timeout) {
   if (ws) { ws.onclose = null; ws.close(); }
   const sock = ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   missed.clear();
-  setTimeout(() => { if (ws === sock && sock.readyState === WebSocket.CONNECTING) drop(); }, CONNECT_TIMEOUT);
+  setTimeout(() => { if (ws === sock && sock.readyState === WebSocket.CONNECTING) drop(); }, timeout);
   ws.onopen = async () => {
     heard = performance.now();
     await sendCaps();
@@ -703,10 +709,24 @@ function drop() {
   closed();
 }
 
+/** The network may have changed, or the computer slept: is the session still
+ * there? It says something every second. */
+function check(slept) {
+  const sock = ws, since = performance.now();
+  if (sock?.readyState !== WebSocket.OPEN) return;
+  setTimeout(() => { if (ws === sock && heard < since) drop(); }, slept ? SLEPT_WAIT : CHECK_WAIT);
+}
+
+let lastTick = Date.now();
 setInterval(() => {
+  // (Date's clock goes on while the computer sleeps, performance's may not.)
+  const now = Date.now(), stood = now - lastTick > STOOD_STILL;
+  lastTick = now;
+  if (stood) post({ t: 'slept' });
   const quiet = ws?.readyState === WebSocket.OPEN ? Math.round(performance.now() - heard) : 0;
   post({ t: 'stats', ...stats, shown: shown.refreshes ? { ...shown } : null, decode_ms: decode.n ? Math.round(decode.avg * 10) / 10 : null, quiet });
-  if (quiet > SILENT_DROP) drop();
+  // (Just awake, what came meanwhile is still to be read.)
+  if (quiet > SILENT_DROP && !stood) drop();
   starts.tick();
   stats.frames = stats.bytes = stats.video = stats.hevc = 0;
   shown.drawn = shown.refreshes = shown.skipped = shown.bunched = 0;
@@ -715,7 +735,8 @@ setInterval(() => {
 self.onmessage = (e) => {
   const m = e.data;
   switch (m.t) {
-    case 'connect': connect(m.url); break;
+    case 'connect': connect(m.url, m.timeout); break;
+    case 'check': check(m.slept); break;
     case 'close': if (ws) ws.close(); break;
     case 'send': send(m.data); break;
     case 'picture': sendPicture(m.data); break;

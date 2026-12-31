@@ -43,8 +43,13 @@ A session sends data at least once a second. If nothing arrives for 5 seconds, t
 connection indicator in the bar say "Connection lost for …". This doesn't depend on the network
 connection itself reporting a failure, which can take minutes.
 
-After 10 seconds, the tab closes the connection and connects again. It gives each attempt 10
-seconds.
+After 6 seconds, the tab closes the connection and connects again: at once, then with longer pauses,
+up to 5 seconds, for as long as it takes. An attempt gets 4 to 10 seconds, and is replaced sooner if
+the server turns out to be reachable again. The tab also checks its connection when you come back to it, when the computer wakes up, and when the browser says the
+network is back.
+
+Meanwhile the windows stay as you last saw them. Each one is replaced when its new picture arrives,
+and those that were closed in the meantime disappear.
 
 ## Restarting WebDE
 

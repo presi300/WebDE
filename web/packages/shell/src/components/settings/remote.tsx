@@ -12,6 +12,7 @@ import { Badge, Button, cls, Icon, Notice, Toggle } from '@webde/kit';
 import { confirmDialog } from '../ui';
 import { openSettings } from '../WebApps';
 import { serverLines, serverToggle, useLabel } from './controls';
+import { useKept } from './kept';
 import type { SettingDef } from './model';
 import { useLoaded, useServer } from './state';
 
@@ -23,9 +24,9 @@ const KIND: Record<NetworkInfo['kind'], string> = { tailscale: 'Tailscale', wire
 const ORDER: NetworkInfo['kind'][] = ['tailscale', 'wireguard', 'network', 'virtual'];
 
 function useTailscale() {
-  const [status, setStatus] = useState<TailscaleStatus | null>(null);
+  const [status, setStatus] = useKept<TailscaleStatus | null>('tailscale', null);
   const [error, setError] = useState('');
-  const load = useCallback(() => api.tailscale().then((s) => { setStatus(s); setError(''); }, (e) => setError(String(e?.message || e))), []);
+  const load = useCallback(() => api.tailscale().then((s) => { setStatus(s); setError(''); }, (e) => setError(String(e?.message || e))), [setStatus]);
   useEffect(() => {
     load();
     const t = setInterval(load, POLL_MS);
@@ -35,13 +36,13 @@ function useTailscale() {
 }
 
 function useNetworks() {
-  const [list, setList] = useState<Networks | null>(null);
+  const [list, setList] = useKept<Networks | null>('networks', null);
   useEffect(() => {
     const load = () => api.networks().then(setList, () => {});
     load();
     const t = setInterval(load, POLL_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [setList]);
   return list;
 }
 
@@ -266,10 +267,10 @@ function VpnList() {
   // Known once the settings are in: until then, nothing is asked.
   const on = !!server && getPath(server.info.effective, 'network_manager') !== false;
   const networks = useNetworks();
-  const [data, setData] = useState<{ vpns: VpnInfo[] | null; error?: string } | null>(null);
+  const [data, setData] = useKept<{ vpns: VpnInfo[] | null; error?: string } | null>('vpns', null);
   const [busy, setBusy] = useState('');
   const file = useRef<HTMLInputElement>(null);
-  const load = useCallback(() => api.vpns().then(setData, (e) => setData({ vpns: null, error: errorText(e) })), []);
+  const load = useCallback(() => api.vpns().then(setData, (e) => setData({ vpns: null, error: errorText(e) })), [setData]);
   useEffect(() => {
     if (!on) return;
     load();

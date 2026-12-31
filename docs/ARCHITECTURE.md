@@ -194,7 +194,10 @@ Focus works the same way: the page decides and sends `focus`.
   and the signed tickets they issue.
 - `src/server/login.rs`: the HTTP side (`/login`, `/handoff`, the login service's calls).
 - `src/server/parse.rs`: everything read from a browser before it's trusted (fuzzed).
-- `src/server/http.rs` (`respond`): adds the security headers to every answer.
+- `src/server/http.rs` (`respond`): adds the security headers to every answer. A connection carries
+  more than one request only while it's beyond doubt where each ends (`Req.clear_end`); otherwise
+  it's closed after the answer. An answer from the API is compressed only for the page's own
+  requests, so that another site can't learn about its contents from its size.
 
 How it behaves: [Logging in](guide/logging-in.md).
 
@@ -252,7 +255,7 @@ In `src/server/`:
 | File | What it does |
 |---|---|
 | `mod.rs` | start-up, accepting connections, routing, connection limits, locking |
-| `http.rs` | connections, request heads and bodies, responses and their headers |
+| `http.rs` | connections, with several requests each, request heads and bodies, responses, their headers and compression, and what the browser has already (`ETag`) |
 | `link.rs` | how TCP fares on each tab's connection (what's sent again, round trips), for the log |
 | `listen.rs` | where it listens: `listen`, and the network interfaces chosen in `networks`, followed as they come and go |
 | `tls.rs` | HTTPS: the certificates, chosen by the name the browser asks for, and the TLS relay |
@@ -270,7 +273,7 @@ In `src/server/`:
 | `monitor.rs` | the system monitor's numbers, and ending a process from it |
 | `cursors.rs` | cursor themes, served to the page as images |
 | `fonts.rs` | the fonts installed on the server, to choose apps' font from |
-| `wallpapers.rs` | the wallpapers installed on the server, and any picture scaled down for the page |
+| `wallpapers.rs` | the wallpapers installed on the server, and any picture scaled down for the page, the last ones kept |
 | `zip.rs` | several files or a folder as one zip, written as it's sent |
 | `shaders.rs` | the user's own animated wallpapers: shaders, with the files and pictures they're made of |
 | `hostapps.rs` | single-instance apps running outside WebDE (closing them on the host) |
@@ -442,7 +445,7 @@ In `packages/shell/src/`:
 | Path | What it does |
 |---|---|
 | `main.tsx`, `App.tsx` | the shell's entry point (login or lock screen, or the desktop) and layout |
-| `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`), whether this browser has see-through panels (`panels.ts`) |
+| `shell/` | the shell's saved layout and look (`config.ts`), its colour schemes (`schemes.ts`), its wallpapers (`wallpapers.ts`), logging out (`logout.ts`), what is loaded before it is wanted (`ahead.ts`), its shortcuts' actions and default keys (`shortcuts.ts`), WebDE as an installed app (`installed.ts`), whether this browser has see-through panels (`panels.ts`) |
 | `components/` | the shell's React components (below) |
 | `../public/` | served as they are, at fixed names: the app manifest, its icons, and the service worker that keeps the shell's files (`sw.js`) |
 
@@ -489,7 +492,7 @@ The components (`web/packages/shell/src/components/`), a folder per part of the 
   the networks served), the kiosk's
   (`Kiosk.tsx`), the quality levels (`streamChoices.ts`), how heavy an animated wallpaper is, in words (`speed.ts`), controls bound to a setting (`controls.tsx`), the pictures of choices
   (`previews.tsx`), the search, and the window (`Settings.tsx`) with the Save bar for
-  system settings (`state.tsx`)
+  system settings (`state.tsx`), and lists from the server as they last were (`kept.ts`)
 - `monitor/`: the system monitor (`Monitor.tsx`: its pages; `data.ts`: polling and history, one
   feed for it and the widgets; `Processes.tsx`, `Performance.tsx`, `Sessions.tsx`)
 - `widgets/`: widgets, for the desktop and over games alike: every kind of them (`registry.tsx`), adding,

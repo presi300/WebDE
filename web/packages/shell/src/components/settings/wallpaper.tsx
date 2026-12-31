@@ -13,6 +13,7 @@ import { FileDialog } from '../dialogs/FileDialog';
 import { openShader } from '../WebApps';
 import { ShaderPicture } from '../saver/ShaderPicture';
 import { setShell, useLabel } from './controls';
+import { useKept } from './kept';
 import { useSession } from './state';
 
 const PICTURES = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg', 'gif', 'bmp', 'tif', 'tiff', 'jxl'].map((e) => `*.${e}`);
@@ -60,7 +61,7 @@ export function Wallpaper() {
 /** The wallpapers installed on the server, and the built-in ones and the
  * user's shaders that aren't in the list. */
 function FromServer({ saved, onClose, onBrowse }: { saved: SavedWallpaper[]; onClose: () => void; onBrowse: () => void }) {
-  const [installed, setInstalled] = useState<SavedWallpaper[] | null>(null);
+  const [installed, setInstalled] = useKept<SavedWallpaper[] | null>('wallpapers', null);
   const [error, setError] = useState('');
   const [chosen, setChosen] = useState('');
   useEffect(() => {
@@ -68,7 +69,7 @@ function FromServer({ saved, onClose, onBrowse }: { saved: SavedWallpaper[]; onC
       ...shaders.map((s) => ({ name: s.name, value: ownShader(s.file) })),
       ...pictures.map((w) => ({ name: w.name, value: wallpaperUrl(w.path) })),
     ]), (e) => { setError(String(e?.message || e)); setInstalled([]); });
-  }, []);
+  }, [setInstalled]);
   const there = (w: SavedWallpaper) => saved.some((s) => s.value === w.value);
   const all = installed && [...BUILT_IN, ...installed].filter((w) => !there(w));
   const options: CardOption<string>[] = (all ?? []).map((w) => ({

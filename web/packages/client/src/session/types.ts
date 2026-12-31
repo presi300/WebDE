@@ -18,6 +18,9 @@ export interface Surface {
   /** How many of the screen's pixels the worker was told it covers (full
    * screen; otherwise 0 × 0). */
   fills?: { w: number; h: number };
+  /** The window's last picture from before the connection was lost, under the
+   * canvas until that has one. */
+  still?: HTMLCanvasElement;
 }
 
 export type WinKind = 'toplevel' | 'popup' | 'override' | 'layer' | 'web';
@@ -99,6 +102,9 @@ export interface Win {
   oy?: number;
   x11?: boolean;
   surface?: Surface;
+  /** From before the connection was lost: the session hasn't said yet that
+   * it's still there. */
+  stale?: boolean;
   /** Web window: which shell app it shows. */
   web?: { app: string; props?: Record<string, unknown> };
   /** A shell window with unsaved work: asked before it's closed. False: not

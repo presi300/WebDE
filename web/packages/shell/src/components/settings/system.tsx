@@ -13,6 +13,7 @@ import { tour } from '../tour/state';
 import { AddDevicePanel, DeviceList, LoginServicesPanel, PasswordPanel } from '../login/Devices';
 import { confirmDialog } from '../ui';
 import { serverNumber, serverSelect, serverText, serverToggle, useLabel } from './controls';
+import { useKept } from './kept';
 import type { SettingDef } from './model';
 import { useLoaded, useServer } from './state';
 
@@ -85,8 +86,8 @@ function ConfigFiles() {
 }
 
 function LogLinks() {
-  const [logs, setLogs] = useState<Logs | null>(null);
-  useEffect(() => { api.logs().then(setLogs, () => {}); }, []);
+  const [logs, setLogs] = useKept<Logs | null>('logs', null);
+  useEffect(() => { api.logs().then(setLogs, () => {}); }, [setLogs]);
   const s = manager.active;
   const link = (path: string, label: string) => <a href={`/api/${path}`} target="_blank" rel="noreferrer">{label}</a>;
   const has = (name: string) => !!logs?.logs.some((l) => l.name === name);

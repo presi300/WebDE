@@ -12,10 +12,28 @@ import { Camera } from './camera';
 import { effectiveStreamPrefs } from './prefs';
 import type { NetStats, Status, Win } from './types';
 
-/** Reconnecting waits RETRY_FIRST, doubling with each failure up to
- * RETRY_MAX: quick after a blip, gentle on a server that's down. */
+/** A lost connection is made again at once. If that fails, it waits
+ * RETRY_FIRST, doubling with each failure up to RETRY_MAX: quick after a
+ * blip, gentle on a server that's down. */
 const RETRY_FIRST = 500;
 const RETRY_MAX = 5000;
+/** How long (ms) an attempt may take, by how many failed before it (then the
+ * last; the loss itself doesn't count). One made while the network is away can hang on after it's back: the
+ * system asks again only after 1, 2, 4 s… The first ones are short for that;
+ * the last leaves time for a very slow network. */
+const ATTEMPTS = [4000, 6000, 10_000];
+/** While an attempt hangs, the server is asked this often (ms) whether it can
+ * be reached, and each answer may take PROBE_WAIT. One that comes says that
+ * the network is back, and that the attempt, begun before, is stuck. */
+const PROBE_EVERY = 1000;
+const PROBE_WAIT = 2500;
+/** A connection that lasted this long (ms) worked: the next failure is the
+ * first again. (One that's closed right away isn't made again at once.) */
+const STEADY = 5000;
+/** The network may be back, and an attempt began less than this long (ms)
+ * ago: it may well succeed (and the browser says it in several ways at once),
+ * so it has this long again before another takes its place. */
+const JUST_TRIED = 1500;
 /** Nothing from the session for this long (ms; it sends something every
  * second): the connection counts as lost, and says so. Shorter, a blip. */
 export const LOST_AFTER = 5000;
@@ -62,6 +80,15 @@ export abstract class Connection extends Emitter {
   protected connected = false;
   protected destroyed = false;
   private failures = 0;
+  /** When this connection opened, and when the attempt at one began
+   * (performance.now()); 0: there's none. */
+  private openedAt = 0;
+  private triedAt = 0;
+  private askingWhetherGone = false;
+  private probing = 0;
+  /** This attempt took the place of one that was stuck: it isn't replaced
+   * itself, or one that's only slow would never get there. */
+  private second = false;
   protected retryTimer = 0;
   protected visible = true;
   protected isActive = false;
@@ -86,18 +113,51 @@ export abstract class Connection extends Emitter {
   protected abstract onDragIcon(buf: ArrayBuffer): void;
   protected abstract layout(w: Win): void;
   protected abstract destroyWin(id: number): void;
+  /** The connection to the apps' windows is lost; `back`: it's being made
+   * again. */
+  protected abstract lostWindows(back: boolean): void;
   protected abstract sendOutput(): void;
 
   // ------------------------------------------------------------ connection
 
   connect() {
     clearTimeout(this.retryTimer);
-    this.status = this.status === 'open' ? 'open' : 'connecting';
+    // (While a lost one is made again it stays “offline”: a shell says so.)
+    if (this.status !== 'open' && this.lostSince === null) this.status = 'connecting';
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    this.worker.postMessage({ t: 'connect', url: `${proto}://${location.host}/s/${this.id}${this.ownWindow === null ? '' : `?window=${this.ownWindow}`}` });
+    this.triedAt = performance.now();
+    this.worker.postMessage({
+      t: 'connect', url: `${proto}://${location.host}/s/${this.id}${this.ownWindow === null ? '' : `?window=${this.ownWindow}`}`,
+      timeout: ATTEMPTS[Math.min(Math.max(0, this.failures - 1), ATTEMPTS.length - 1)],
+    });
+    clearInterval(this.probing);
+    if (this.lostSince !== null && !this.second) this.probing = window.setInterval(() => this.probe(), PROBE_EVERY);
     this.changed();
   }
 
+  /** Is the network back while the attempt hangs? Then make a new one. */
+  private async probe() {
+    const attempt = this.triedAt;
+    if (!attempt || this.destroyed) { clearInterval(this.probing); return; }
+    try { await fetch('/api/ping', { cache: 'no-store', signal: AbortSignal.timeout(PROBE_WAIT) }); } catch { return; }
+    if (this.triedAt !== attempt || this.destroyed) return;
+    this.second = true;
+    this.connect();
+  }
+
+  /** The tab is looked at again, the computer woke up, or the network came
+   * back: don't wait to find out whether the connection still works, nor for
+   * the next attempt's turn. `slept`: the computer or the browser stood still,
+   * so the connection is probably gone. */
+  wake(slept = false) {
+    if (this.destroyed || this.status === 'ended' || this.status === 'replaced') return;
+    if (this.connected) { this.worker.postMessage({ t: 'check', slept }); return; }
+    this.failures = 0;
+    if (this.triedAt && performance.now() - this.triedAt < JUST_TRIED) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = window.setTimeout(() => this.connect(), JUST_TRIED);
+    } else this.connect();
+  }
 
   /** Take the session back from the tab it moved to. */
   takeOver() {
@@ -140,7 +200,10 @@ export abstract class Connection extends Emitter {
         this.lostSince = null;
         if (lost >= PICKER_AFTER && this.onLongLoss) { this.onLongLoss(); return; }
         this.connected = true;
-        this.failures = 0;
+        clearTimeout(this.retryTimer);
+        this.openedAt = performance.now();
+        this.triedAt = 0;
+        this.second = false;
         this.status = 'open';
         this.sendStreamPrefs();
         this.sendOutput();
@@ -150,34 +213,28 @@ export abstract class Connection extends Emitter {
         break;
       }
       case 'error': reportError('network worker', m.msg, m.stack); break;
-      case 'close':
+      case 'slept': this.wake(true); break;
+      case 'close': {
         this.connected = false;
-        for (const w of [...this.wins.values()]) if (w.kind !== 'web') this.destroyWin(w.id);
         this.focusedId = null;
+        this.triedAt = 0;
+        this.second = false;
+        if (this.openedAt && performance.now() - this.openedAt > STEADY) this.failures = 0;
+        this.openedAt = 0;
+        // (Replaced: another tab took the session; don't fight it.)
+        const over = this.destroyed || this.status === 'replaced' || this.status === 'ended';
+        this.lostWindows(!over);
         if (this.destroyed) return;
-        if (this.status === 'replaced') {
-          // Another tab took the session; don't fight it.
-        } else {
-          this.status = this.status === 'ended' ? 'ended' : 'offline';
+        if (!over) {
+          this.status = 'offline';
           this.lostSince ??= Date.now();
           this.failures++;
-          if (this.failures >= 2) {
-            // Gone for good (ended elsewhere)? Then stop retrying.
-            const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no answer')), ASK_TIMEOUT));
-            Promise.race([api.sessions(), late]).then((r) => {
-              if (!r.sessions.some((s) => s.id === this.id)) {
-                this.status = 'ended';
-                this.changed();
-                api.logs().then((l) => {
-                  const c = l.crashes.find((x) => x.session === this.id);
-                  if (c) { this.crash = { name: c.name, reason: c.reason }; this.changed(); }
-                }, () => {});
-              } else this.retry();
-            }, (e) => (e instanceof LoginNeeded ? location.reload() : this.retry()));
-          } else this.retry();
+          if (this.failures >= 2) this.askWhetherGone();
+          this.retry();
         }
         this.changed();
         break;
+      }
       case 'text': this.onMessage(JSON.parse(m.data)); break;
       case 'bin': {
         const kind = new Uint8Array(m.data, 0, 1)[0];
@@ -193,7 +250,12 @@ export abstract class Connection extends Emitter {
         // applied together.
         const w = this.wins.get(m.id);
         if (!w) break;
-        if (m.size) { w.bw = m.size.w; w.bh = m.size.h; }
+        if (m.size) {
+          w.bw = m.size.w; w.bh = m.size.h;
+          // (What was just drawn is on screen with the next refresh or the one after.)
+          const still = w.surface?.still;
+          if (still) requestAnimationFrame(() => requestAnimationFrame(() => still.remove()));
+        }
         if (m.geometry) this.onMessage(JSON.parse(m.geometry));
         else this.layout(w);
         break;
@@ -236,8 +298,31 @@ export abstract class Connection extends Emitter {
   }
 
   private retry() {
-    if (this.destroyed || this.status === 'ended') return;
-    this.retryTimer = window.setTimeout(() => this.connect(), Math.min(RETRY_MAX, RETRY_FIRST * 2 ** this.failures));
+    const wait = this.failures < 2 ? 0 : Math.min(RETRY_MAX, RETRY_FIRST * 2 ** (this.failures - 2));
+    clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => this.connect(), wait);
+  }
+
+  /** Has the session ended (elsewhere)? Then stop trying. Asked while trying
+   * goes on, as the answer may be long in coming. */
+  private async askWhetherGone() {
+    if (this.askingWhetherGone) return;
+    this.askingWhetherGone = true;
+    try {
+      const { sessions } = await api.sessions(AbortSignal.timeout(ASK_TIMEOUT));
+      if (this.destroyed || this.connected || this.status === 'replaced' || sessions.some((s) => s.id === this.id)) return;
+      this.status = 'ended';
+      clearTimeout(this.retryTimer);
+      this.worker.postMessage({ t: 'close' });
+      this.lostWindows(false);
+      this.changed();
+      const c = (await api.logs()).crashes.find((x) => x.session === this.id);
+      if (c) { this.crash = { name: c.name, reason: c.reason }; this.changed(); }
+    } catch (e) {
+      if (e instanceof LoginNeeded) location.reload();
+    } finally {
+      this.askingWhetherGone = false;
+    }
   }
 
   sendStreamPrefs() {

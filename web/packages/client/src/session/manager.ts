@@ -6,7 +6,7 @@
 // here (the other tab can bring it back). Detaching leaves it running.
 
 import { Emitter, toasts } from '../store';
-import { api, LoginNeeded, type RestorableSession, type SessionInfo } from '../api';
+import { api, LoginNeeded, type ConfigInfo, type RestorableSession, type SessionInfo } from '../api';
 import { chat } from '../chat';
 import type { SharedDevice } from '../sharing';
 import { coverAll, Session } from './Session';
@@ -18,6 +18,10 @@ import { checkProtocol } from '../protocol';
  * tab starts or ends one (the server has caught up by then). */
 const REFRESH_EVERY = 5000;
 const REFRESH_SOON = 500;
+/** An answer to that is given up after this long (ms): a connection that died
+ * unnoticed would hold it for minutes, and with a few of them every other
+ * request. */
+const REFRESH_TIMEOUT = 10_000;
 
 const TAB_KEY = 'webde.tab';
 
@@ -44,6 +48,8 @@ class Manager extends Emitter {
   serverStart = '';
   /** WebDE is this login's desktop: it can log out. */
   canLogout = false;
+  /** The server's settings, as last read; null before that. */
+  config: ConfigInfo | null = null;
   private pollTimer = 0;
   /** Called with the session shown in this tab just before it stops being
    *  shown (another is shown, or it's closed here), while its windows are
@@ -81,7 +87,18 @@ class Manager extends Emitter {
   private ready() {
     this.loaded = true;
     this.changed();
-    this.pollTimer = window.setInterval(() => this.refresh(), REFRESH_EVERY);
+    let waiting = false;
+    this.pollTimer = window.setInterval(async () => {
+      if (waiting) return;
+      waiting = true;
+      await this.refresh();
+      waiting = false;
+    }, REFRESH_EVERY);
+    // The network may have gone or come back while nobody looked.
+    const wake = () => { for (const s of this.sessions.values()) s.wake(); };
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   }
 
   /** The server's settings: the defaults for this browser's own
@@ -89,6 +106,7 @@ class Manager extends Emitter {
   async loadDefaults() {
     try {
       const info = await api.config();
+      this.config = info;
       setServerSettings(info.effective);
       this.canLogout = !!info.logout;
       this.changed();
@@ -98,7 +116,7 @@ class Manager extends Emitter {
 
   async refresh() {
     try {
-      const r = await api.sessions();
+      const r = await api.sessions(AbortSignal.timeout(REFRESH_TIMEOUT));
       const restarted = !!this.serverStart && !!r.server_start && r.server_start !== this.serverStart;
       this.serverStart = r.server_start || '';
       this.list = r.sessions;

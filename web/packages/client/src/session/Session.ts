@@ -345,7 +345,8 @@ export class Session extends Keyboard {
       case 'dnd': this.setDnd(m.on); break;
       case 'dnd_files': this.onDraggedFiles(m); break;
       case 'ime': this.setIme(m); break;
-      case 'net': this.net = m; this.changed(); break;
+      // (Every second. After a new connection the windows come first.)
+      case 'net': this.net = m; this.windowsAnnounced(); this.changed(); break;
     }
   }
 

@@ -443,4 +443,20 @@ Finished points, moved out of future_work.md with the record of what was done. B
 48. Documentation that people want to read (asked 2026-12-27). *Done 2026-12-27; the user judged the first two pages:* eight short pages in docs/start/, with pictures that `contrib/docs-pictures.sh` takes, the website's look for all pages (`contrib/book/`), and docs/WRITING.md, which tells agents how to write such pages. The older pages are what one looks things up in.
 49. A setup menu in the terminal, `webde --menuconfig` (asked 2026-12-31). *Done 2026-12-31; the user tried it on Arch Linux ARM:* how WebDE starts (by hand or from the login screen, alongside the desktop, as a service), its password, networks and the firewall, Tailscale, and every other setting. It shows what changes before saving, then runs the commands, with `sudo` where they need it. On NixOS it says which option to set instead. New: `contrib/webde.service` starts WebDE alongside the desktop, and `kiosk.browser` and `kiosk.headless` are settings, not only variables.
 50. Packages for ARM, three for Arch, and one way to number versions (asked 2026-12-31). *Done 2026-12-31; the ARM ones are built by GitHub and tested there without a GPU:* the `.deb`s, the Docker image and the Nix package for x86 and ARM; `webde-bin` (x86), `webde-source` and `webde-git` (the user's choice of three), attached to releases; for the AUR later (`contrib/arch/aur.sh`), as it takes no new accounts now; versions from 1.0.0-beta.1 on, said only in Cargo.toml (docs/RELEASING.md). On Apple's M3 the video encoder's driver holds pictures back: the software encoder there, no workaround in WebDE (the user's decision).
+51. WebDE's page over slow connections (asked 2026-12-31: icons, wallpapers, Settings and reconnecting were slow, even where streaming was fine). *Done 2026-12-31; not yet tried by the user.* Measured with a made-up line in a network namespace, 100 ms and 10 Mbit/s, then 250 ms and 4 Mbit/s, in seconds:
+
+    | | before | now | before | now |
+    |---|---|---|---|---|
+    | The page, first time | 3.1 | 1.9 | 8.1 | 3.6 |
+    | The page, again | 2.2 | 1.0 | 5.2 | 2.1 |
+    | The launcher with 73 icons | 5.3 | 1.6 | 13.2 | 3.8 |
+    | Settings | 1.4 | 0.2 | 3.5 | 0.8 |
+    | Connected again, once the network is back after 25 s | 3.0 | 1.1 | 4.0 | 1.9 |
+    | The same after the browser stood still for 60 s | 1.4 | 0.8 | 2.0 | 1.3 |
+
+    - *The cause of most of it: every request had a connection of its own, and nothing was compressed. Now connections stay open, text is compressed, and icons come at about the size they're shown.*
+    - *Settings shows what the page knows and then what's new; its code is loaded ahead. The kiosk's settings still wait for the server: they're saved as a whole, so old values could undo a change made elsewhere.*
+    - *Windows keep their last picture while the connection is made again.*
+    - *As before: a loss of 2 to 4 s takes up to 3 s more, until TCP sends again.*
+    - *Found on the way: `webde --menuconfig` kept a CPU core busy for good when its terminal was closed.*
 - Dropped (the user's decision, 2026-12-28): 31, moving Xwayland to xwayland-satellite; and the rest of 3, a live preview of sessions that no tab shows.

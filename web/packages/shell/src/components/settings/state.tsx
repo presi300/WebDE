@@ -41,12 +41,24 @@ function setAt(o: any, key: string, value: unknown) {
 }
 
 export function SettingsState({ session, children }: { session: Session; children: ReactNode }) {
-  const [info, setInfo] = useState<ConfigInfo | null>(null);
-  const [draft, setDraft] = useState<ServerConfig | null>(null);
+  // (As the page last heard: what's new follows.)
+  const [info, setInfo] = useState<ConfigInfo | null>(manager.config);
+  const [draft, setDraft] = useState<ServerConfig | null>(() => structuredClone(manager.config?.effective ?? null));
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
-  const loaded = (i: ConfigInfo) => { setInfo(i); setDraft(structuredClone(i.effective)); };
-  useEffect(() => { api.config().then(loaded, (e) => setServerError(String(e?.message || e))); }, []);
+  const saved = useRef(false);
+  const loaded = (i: ConfigInfo) => { saved.current = true; manager.config = i; setInfo(i); setDraft(structuredClone(i.effective)); };
+  useEffect(() => {
+    const before = manager.config;
+    api.config().then((i) => {
+      // (Saved meanwhile: this may be from before that.)
+      if (saved.current) return;
+      manager.config = i;
+      // (What was changed meanwhile stays changed.)
+      setDraft((d) => merge(structuredClone(i.effective), (before && d && diff(d, before.effective)) ?? {}));
+      setInfo(i);
+    }, (e) => setServerError(String(e?.message || e)));
+  }, []);
 
   const [kioskInfo, setKioskInfo] = useState<KioskInfo | null>(null);
   const [kioskSettings, setKioskSettings] = useState<KioskSettings | null>(null);

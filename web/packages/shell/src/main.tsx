@@ -4,6 +4,7 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { loadAhead } from './shell/ahead';
 import { shell } from './shell/config';
 import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, returnFocusToApp, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
@@ -152,6 +153,7 @@ function start() {
   if (!ownTab) {
     keepStills();
     saver.watch();
+    loadAhead();
   }
   show(ownTab ? <OwnTab /> : <App />);
 }

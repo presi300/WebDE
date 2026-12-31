@@ -61,7 +61,8 @@ In order, as the example's `start()` does them:
    - `toplevel`: an app window. Put a frame at `w.x, w.y` (stacked by `w.z`), with a title
      bar when `session.hasTitlebar(w)` (`TITLEBAR_H` tall), and inside it a box of
      `session.contentSize(w)` holding `w.surface.clip`, the library's element (canvas and
-     input area). Hide it when `w.minimized`. A full-screen window can be smaller than its
+     input area). While a lost connection is made again (`session.status` is `offline`) the
+     windows stay in `session.wins` with their last picture. Hide it when `w.minimized`. A full-screen window can be smaller than its
      box: `session.fullscreenInset(w)` says how much is left on each side, to show it in the
      middle on black (the default shell gives the box a black border that wide). It's 0, 0 for
      every other window.
@@ -103,7 +104,8 @@ closes, `returnFocusToApp(element)` gives the keyboard back to the app window th
 The library asks the shell for a few things; each has a default.
 
 - **Its look, for apps**: `look.set({ dark, accent, animations, cursorTheme, cursorSize,
-  iconTheme, font, colors, terminals, apps })`. `iconUrl()` gives icons of the `iconTheme`. Apps follow it (the Settings portal, `XCURSOR_*`), and terminals get the
+  iconTheme, font, colors, terminals, apps })`. `iconUrl(name, size)` gives icons of the `iconTheme`; say how big you show one, or it comes
+  as big as it is. Apps follow it (the Settings portal, `XCURSOR_*`), and terminals get the
   sixteen `colors` (base16's order) while `terminals` is on, GTK and KDE apps
   while `apps` is (left out, nothing of theirs is touched). Default: dark, a blue accent.
 - **Questions**: `setPrompts({ choose(title, message, choices) })` asks the user to pick an
