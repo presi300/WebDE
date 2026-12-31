@@ -50,6 +50,7 @@ snippet and reloads sway.
 
 Other ways to run it:
 - by hand (`webde`, or `cargo run --release`)
+- as a service of the user's, next to their desktop (`contrib/webde.service`)
 - as a system login session of its own (`contrib/webde@.service`)
 - through the NixOS module (`nix/module.nix`), which sets up the user service and the
   login-screen session
@@ -232,6 +233,17 @@ In `src/`:
 | `web.rs` | the session's socket: accepting browser connections |
 | `icons.rs` | app icons (the session's window icons, the server's app list) |
 | `logging.rs` | log files, levels, crash reports, bug reports |
+
+### The setup menu
+
+`webde --menuconfig`, in `src/setup/`:
+
+| File | What it does |
+|---|---|
+| `mod.rs` | opening the menu; saving: the settings, the password, then the commands |
+| `menu.rs` | what's in the menu, what the keys do, and what saving would change |
+| `draw.rs` | how it looks (with ratatui) |
+| `system.rs` | what's on this computer (services, firewall, Tailscale…), and the commands that change it |
 
 ### Server
 

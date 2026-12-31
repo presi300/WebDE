@@ -1,6 +1,7 @@
 //! WebDE's one binary, in one of its roles: the front server (default),
 //! a session's compositor (`--session-id`, started by the server), or a
-//! command-line tool (login links, pairing, passwords, reports: below).
+//! command-line tool (login links, pairing, passwords, reports: below; the
+//! set-up menu: setup/).
 //! docs/ARCHITECTURE.md says how the parts fit and where things live.
 
 mod config;
@@ -17,6 +18,7 @@ mod services;
 mod session;
 mod sessions;
 mod settings;
+mod setup;
 mod sound;
 mod wayland;
 mod web;
@@ -40,6 +42,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(id) = &cli.session_id
         && !sessions::valid_id(id) {
         return Err(format!("invalid session id {id:?}").into());
+    }
+    if cli.menuconfig {
+        return setup::run(&cli);
     }
     // Said once logging is set up (the server's log, or the terminal):
     // (a warning?, text).

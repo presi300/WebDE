@@ -22,6 +22,7 @@ libc = "0.2"
 pipewire = { version = "0.10.1", features = ["v0_3_34"] }
 png = "0.18.1"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 ring = "0.17"
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }

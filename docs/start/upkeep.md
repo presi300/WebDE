@@ -14,6 +14,8 @@ If WebDE is running in a terminal, stop it there with Ctrl+C. Your sessions stay
 sudo systemctl enable --now webde@$USER
 ```
 
+To start it only when you log in to your own desktop, run `webde --menuconfig` instead.
+
 </details>
 
 <details>

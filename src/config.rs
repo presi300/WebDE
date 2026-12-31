@@ -144,6 +144,13 @@ pub struct Kiosk {
     /// Screens by connector name (HDMI-A-1…); the rest use their preferred mode.
     pub outputs: Vec<KioskOutput>,
     pub shortcuts: Vec<KioskShortcut>,
+    /// The browser that shows it, a program's name (Chromium-based). Empty:
+    /// the first one found. `WEBDE_KIOSK_BROWSER` overrides it. Read, like
+    /// the next, by contrib/webde-session at each login.
+    pub browser: String,
+    /// The login runs WebDE for other devices only, and shows nothing here.
+    /// `WEBDE_HEADLESS` overrides it.
+    pub headless: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -206,6 +213,8 @@ impl Default for Kiosk {
             keyboard: KioskKeyboard::default(),
             outputs: Vec::new(),
             shortcuts: vec![KioskShortcut { keys: "Ctrl+Alt+BackSpace".into(), action: "logout".into(), command: String::new() }],
+            browser: String::new(),
+            headless: false,
         }
     }
 }
@@ -681,6 +690,11 @@ pub struct Cli {
     /// Asks for the new password. Paired devices stay paired, but need the new password to unlock.
     #[arg(long, help_heading = heading::COMMANDS)]
     pub set_password: bool,
+    /// Set WebDE up in a menu, in this terminal
+    ///
+    /// Covers the password, the network, Tailscale, how WebDE starts and the other settings. Nothing changes until you save.
+    #[arg(long, help_heading = heading::COMMANDS)]
+    pub menuconfig: bool,
     /// Print a hash of a password, for --password-hash
     ///
     /// Asks for the password and prints an Argon2id hash. The WebDE password doesn’t change.

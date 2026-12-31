@@ -26,6 +26,8 @@ Install it on the computer that has your apps and files. Choose its system:
 3. Open the link that `webde` prints, in a browser on the same computer.
 4. Set a password. You'll need it to unlock a device that you haven't used for a while.
 
+To set up WebDE in the terminal instead, for example over SSH, run `webde --menuconfig`.
+
 </details>
 
 <details>

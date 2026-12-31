@@ -172,7 +172,8 @@ For details, see [Streaming](../reference/streaming.md).
 ## The kiosk
 
 These settings are for [WebDE on the server's own
-screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They apply immediately.
+screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They apply immediately, unless the
+table says otherwise.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -187,8 +188,8 @@ screen](install.md#the-kiosk-webde-on-the-servers-own-screen). They apply immedi
 | `kiosk.keyboard.repeat_delay`, `kiosk.keyboard.repeat_rate` | `400`, `30` | How many milliseconds a key is held before it repeats, and how many times a second it then repeats. |
 | `[[kiosk.outputs]]` | none | One entry for each screen that shouldn't use its preferred mode: `name` (`HDMI-A-1`), `mode` (`1920x1080@60Hz`), `scale`, `adaptive_sync` and `enabled`. |
 | `[[kiosk.shortcuts]]` | Ctrl+Alt+BackSpace logs out | One entry for each shortcut: `keys` (in sway's format), `action` (`logout`, `screen_off` or `command`) and `command`. |
-| `WEBDE_KIOSK_BROWSER` | the first Chromium-based browser found | The browser that shows the kiosk. |
-| `WEBDE_HEADLESS` |  | Set to `1` to run the login screen's session without showing WebDE. |
+| `kiosk.browser`<br>`WEBDE_KIOSK_BROWSER` | the first Chromium-based browser found | The browser that shows the kiosk, by its program's name. Applies at the next login. |
+| `kiosk.headless`<br>`WEBDE_HEADLESS` (`1` means `true`) | `false` | Runs the login screen's session without showing WebDE. Applies at the next login. |
 
 ## Logs
 
@@ -205,6 +206,7 @@ Each of these does one thing and then exits.
 |---|---|
 | `webde --login-link` | Prints a one-time login link for a browser on the server. With `--device NAME`, prints a link and a pairing code for another device. See [Logging in](logging-in.md). |
 | `webde --pair` | Prints a code for pairing a login service. See [Login services](logging-in.md#login-services). |
+| `webde --menuconfig` | Opens [the setup menu](install.md#the-setup-menu) in the terminal, for these settings and for how WebDE starts. |
 | `webde --set-password` | Asks for a new WebDE password and sets it. |
 | `webde --hash-password` | Asks for a password and prints its hash, for `password_hash`. |
 | `webde --print-config` | Prints the settings in effect, in the format of `config.toml`. |

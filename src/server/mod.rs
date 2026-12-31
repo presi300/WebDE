@@ -65,7 +65,7 @@ pub mod cursors;
 pub mod fonts;
 pub mod hostapps;
 mod http;
-mod link;
+pub mod link;
 pub mod kiosk;
 pub mod listen;
 mod mcp;

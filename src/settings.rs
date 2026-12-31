@@ -221,7 +221,7 @@ fn unknown(layer: &Value, builtin: &Value, prefix: &str, out: &mut Vec<String>) 
 
 /// A value as written in an environment variable or `--set`: TOML
 /// (`30`, `true`, `["a", "b"]`, `"text"`), or else the text as it is.
-fn parse_value(raw: &str) -> Value {
+pub fn parse_value(raw: &str) -> Value {
     toml::from_str::<toml::Table>(&format!("v = {raw}"))
         .ok()
         .and_then(|mut t| t.remove("v"))

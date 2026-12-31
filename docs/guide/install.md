@@ -62,6 +62,25 @@ in the kiosk.
 
 ## Without NixOS
 
+### The setup menu
+
+`webde --menuconfig` opens a menu in the terminal, for what the module's options do on NixOS. Run it
+as your own user, not as root:
+
+- **How WebDE starts:** by hand or from the login screen, alongside your desktop when you log in, or
+  as a service when the computer starts.
+- **Password, Network and Tailscale:** including the firewall (`ufw` or `firewalld`) and logging this
+  computer in to Tailscale.
+- **Everything else:** apps, streaming, hardware, and every other [setting](options.md) by its name.
+
+Nothing changes while you're in the menu. Press **S** to see every setting and command first, and
+then **Enter** to save. Commands that need root use `sudo` or `doas`, which asks for your password.
+The settings go to your `config.toml`, the same file that Settings uses. If WebDE runs as a service,
+the menu restarts it. Your apps keep running.
+
+On NixOS, you can change settings in the menu, but not the system: a rebuild would undo it. For
+those, it names the module's option.
+
 ### The login screen
 
 On Debian and Ubuntu, the [`.deb`](#on-debian-and-ubuntu) adds WebDE to the login screen. On other
@@ -97,7 +116,13 @@ sudo apt install ./webde-0.1.0-debian13-amd64.deb
 webde                                # prints a login link; open it in a browser on this machine
 ```
 
-To start WebDE at boot for the user `you`, without anyone logging in:
+To choose how WebDE starts, who can reach it and more, use [the setup menu](#the-setup-menu):
+
+```sh
+webde --menuconfig
+```
+
+To start WebDE at boot for the user `you` without the menu:
 
 ```sh
 sudo systemctl enable --now webde@you
@@ -131,17 +156,8 @@ WebDE is shown by a Chromium-based browser on `sway`, which `apt` installs toget
 Ubuntu, the browser is the Chromium snap. If you have several browsers, WebDE uses the first one it
 finds of Chromium, Chrome, Brave, Edge and Vivaldi.
 
-To use another browser, or to let other devices connect, add these variables to
-`~/.config/environment.d/webde.conf`. GDM reads that file. For other login screens, use
-`/etc/environment`. Then log in again.
-
-```ini
-WEBDE_KIOSK_BROWSER=brave-browser
-WEBDE_LISTEN=0.0.0.0:8080
-```
-
-To run WebDE without showing it on that machine, for use from other devices only, set
-`WEBDE_HEADLESS=1`.
+To use another browser, let other devices connect, or run WebDE without showing it on that machine,
+use `webde --menuconfig`, and then log in again.
 
 - **If you return to the login screen immediately**, run `journalctl -b | grep webde-session` to see
   what was missing.

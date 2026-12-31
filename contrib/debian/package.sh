@@ -21,6 +21,7 @@ root=$work/root
 install -Dm755 "$binary" "$root/usr/bin/webde"
 strip --strip-unneeded "$root/usr/bin/webde"
 install -Dm644 contrib/webde@.service "$root/usr/lib/systemd/system/webde@.service"
+install -Dm644 contrib/webde.service "$root/usr/lib/systemd/user/webde.service"
 install -Dm755 contrib/webde-session "$root/usr/bin/webde-session"
 sed -i '1s|.*|#!/bin/bash|' "$root/usr/bin/webde-session"
 install -Dm644 contrib/webde.desktop "$root/usr/share/wayland-sessions/webde.desktop"

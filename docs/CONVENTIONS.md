@@ -29,6 +29,7 @@ header gets a new file.
 | a part of the default shell's screen | its folder in `web/packages/shell/src/components/` |
 | a button, field, menu… that says nothing about WebDE | `web/packages/kit/src/` (see [COMPONENTS.md](COMPONENTS.md)) |
 | a setting's row | its section's file in `web/packages/shell/src/components/settings/` |
+| something `webde --menuconfig` sets up | `src/setup/` (a setting: a row in its `menu.rs`, if people will change it there) |
 | a unit test | with the code: `#[cfg(test)]` in Rust (`<module>/tests.rs` when it's long), `name.test.ts` next to `name.ts` |
 | a test of what apps or a browser see | `tests/wire/` or `tests/browser/` (see [tests/README.md](../tests/README.md)) |
 | a small app for tests | `tests/apps/` |

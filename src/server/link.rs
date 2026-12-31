@@ -69,7 +69,7 @@ fn look(tcp: &TcpStream) -> std::io::Result<Look> {
 
 /// Linux's setting that takes a connection back to a slow start whenever it
 /// paused for a moment (1, unless the system says otherwise).
-const SLOW_START_AFTER_IDLE: &str = "/proc/sys/net/ipv4/tcp_slow_start_after_idle";
+pub const SLOW_START_AFTER_IDLE: &str = "/proc/sys/net/ipv4/tcp_slow_start_after_idle";
 
 /// Say so once if the system slows down connections that paused. Nothing
 /// WebDE could do for its own alone: there's no such option for a socket, and

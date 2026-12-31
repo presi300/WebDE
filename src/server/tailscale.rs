@@ -398,7 +398,7 @@ pub(super) fn follow(server: Arc<Server>) {
 }
 
 /// A program's path, from PATH.
-fn find(program: &str) -> Option<PathBuf> {
+pub fn find(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(program)).find(|p| p.is_file()))
 }
 
@@ -415,7 +415,7 @@ pub fn on_tailnet(ip: IpAddr) -> bool {
     }
 }
 
-fn read_status() -> Status {
+pub fn read_status() -> Status {
     let out = match run(&["status", "--json"], RUN_TIMEOUT) {
         Ok(out) => out,
         Err(e) if e == "not installed" => return Status { state: "missing".into(), cert: "none".into(), ..Status::default() },

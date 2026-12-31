@@ -8,8 +8,9 @@
 #
 #   webde-session [WEBDE'S OPTIONS]
 #
-# WEBDE_KIOSK_BROWSER: the browser's program (without: the first one found).
-# WEBDE_HEADLESS=1: nothing on this machine's screen, for other devices only.
+# WEBDE_KIOSK_BROWSER: the browser's program (without: the setting kiosk.browser, or the first one
+# found).
+# WEBDE_HEADLESS=1 (or the setting kiosk.headless): nothing on this machine's screen, for other devices only.
 #
 # Nix (nix/session.nix) and the .deb (contrib/debian) install this same file.
 # What it says is in the journal: journalctl --user, or journalctl -t xsession.
@@ -67,7 +68,15 @@ fi
 
 # -- WebDE itself
 
+# Two of the kiosk's settings are for this script; the variables win over them.
+kiosk_setting() { # its name, then the script's own options
+  local name=$1
+  shift
+  webde "$@" --print-config | sed -n '/^\[kiosk\]$/,/^\[/s/^'"$name"' = "\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -n 1
+}
 headless=${WEBDE_HEADLESS:-}
+if [ -z "${WEBDE_HEADLESS+set}" ] && [ "$(kiosk_setting headless "$@")" = true ]; then headless=1; fi
+if [ -z "${WEBDE_KIOSK_BROWSER:-}" ]; then WEBDE_KIOSK_BROWSER=$(kiosk_setting browser "$@"); fi
 if [ -z "$headless" ]; then
   missing=""
   command -v sway >/dev/null || missing="sway"

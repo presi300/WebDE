@@ -1,0 +1,17 @@
+# WebDE next to your own desktop, as a service of your user's:
+#   systemctl --user enable --now webde
+# It starts when you log in, and stops with your last login unless your
+# services may go on without one (loginctl enable-linger). The packages bring
+# it. WebDE in a login of its own, from boot: webde@.service.
+[Unit]
+Description=WebDE
+
+[Service]
+# A login shell sets up the user's environment (PATH, XDG_DATA_DIRS…).
+ExecStart=/bin/sh -lc 'exec webde'
+Restart=on-failure
+# Sessions outlive the server.
+KillMode=process
+
+[Install]
+WantedBy=default.target

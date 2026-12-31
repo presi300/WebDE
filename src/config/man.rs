@@ -17,6 +17,7 @@ the system's defaults. The manual page explains which one takes precedence.
 Examples:
   webde                                  Start WebDE at http://127.0.0.1:8080
   webde foot                             Open the terminal foot in new sessions
+  webde --menuconfig                     Set WebDE up in a menu
   webde --login-link                     Log in with a browser on the server
   webde --login-link --device Laptop     Log in on another device
   webde --listen 0.0.0.0:8080            Serve WebDE on every network
