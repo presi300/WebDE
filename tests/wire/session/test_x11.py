@@ -222,11 +222,15 @@ def test_a_game_holding_the_mouse_at_a_scale(page, scale):
     for _ in range(10):
         page.send({"t": "rel", "dx": 12, "dy": -6})
         page.pump(0.05)
-    page.pump(0.3)
-    moves = [line.split()[1:] for line in app.lines(since) if line.startswith("moved ")]
+
+    def moved(axis):
+        return sum(int(line.split()[1 + axis]) for line in app.lines(since) if line.startswith("moved "))
+
     for axis, want in ((0, 120), (1, -60)):
-        got = sum(int(move[axis]) for move in moves)
-        assert abs(got - want * scale) <= 12, f"{moves}"
+        page.until(lambda: abs(moved(axis) - want * scale) <= 12, 5, f"it to move by {want * scale}")
+    page.pump(0.3)
+    for axis, want in ((0, 120), (1, -60)):
+        assert abs(moved(axis) - want * scale) <= 12, "and no further"
 
 
 def test_x11_follows_a_new_scale(page):
