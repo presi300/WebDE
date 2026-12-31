@@ -60,6 +60,9 @@ def test_apps_that_know_only_pipewire_use_the_sessions_devices(new_webde, pipewi
     def pactl(*args):
         return subprocess.run(["pactl", *args], env={**os.environ, **server}, capture_output=True, text=True, check=True).stdout
 
+    def default(kind, name):
+        return subprocess.run(["pactl", f"set-default-{kind}", name], env={**os.environ, **server}, capture_output=True).returncode == 0
+
     def device(kind, program):
         """Where that program's stream is now."""
         one = {"sink-inputs": "sink", "source-outputs": "source"}[kind]
@@ -68,8 +71,8 @@ def test_apps_that_know_only_pipewire_use_the_sessions_devices(new_webde, pipewi
 
     pactl("load-module", "module-null-sink", "sink_name=other")
     pactl("load-module", "module-null-sink", "media.class=Audio/Source/Virtual", "sink_name=other_mic", "channel_map=mono")
-    pactl("set-default-sink", "other")
-    pactl("set-default-source", "other_mic")
+    # (WirePlumber keeps the defaults, and may still be starting.)
+    until(lambda: default("sink", "other") and default("source", "other_mic"), 15, "the sound server to take its defaults")
     webde = new_webde(**server)
     webde.set_up()
     page = webde.new_session().connect()
