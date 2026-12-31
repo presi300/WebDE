@@ -458,6 +458,16 @@ mod tests {
     /// again: the window would stay as it is for good.
     #[test]
     fn an_encoder_that_fails_gives_way_to_the_next() {
+        // In a process of its own: without a GPU its encoders are marked as
+        // broken for the whole process, and other tests go by them.
+        const ALONE: &str = "WEBDE_TEST_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            let name = concat!(module_path!(), "::an_encoder_that_fails_gives_way_to_the_next").split_once("::").unwrap().1;
+            let ran = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", name]).env(ALONE, "1").output().unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            assert!(ran.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+            return;
+        }
         for setting in [VideoEncoder::Auto, VideoEncoder::X264] {
             let (jobs, rx) = mpsc::channel();
             let (tx, done) = smithay::reexports::calloop::channel::channel();
