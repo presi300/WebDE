@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs a .deb in a clean container of its distribution, as a user would, and starts WebDE:
-#   contrib/debian/check.sh debian:trixie dist/webde-0.1.0-debian13-amd64.deb
+#   contrib/debian/check.sh debian:trixie dist/webde-1.0.0-beta.1-debian13-amd64.deb
 set -eu
 deb=$(realpath "$2")
 docker run --rm -v "$deb:/webde.deb:ro" "$1" sh -euc '

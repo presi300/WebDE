@@ -18,16 +18,8 @@ deb_version="$(echo "$version" | sed 's/-/~/')-1~$ID$VERSION_ID"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 root=$work/root
-install -Dm755 "$binary" "$root/usr/bin/webde"
+contrib/install.sh "$binary" "$root"
 strip --strip-unneeded "$root/usr/bin/webde"
-install -Dm644 contrib/webde@.service "$root/usr/lib/systemd/system/webde@.service"
-install -Dm644 contrib/webde.service "$root/usr/lib/systemd/user/webde.service"
-install -Dm755 contrib/webde-session "$root/usr/bin/webde-session"
-sed -i '1s|.*|#!/bin/bash|' "$root/usr/bin/webde-session"
-install -Dm644 contrib/webde.desktop "$root/usr/share/wayland-sessions/webde.desktop"
-install -Dm644 contrib/60-webde-uinput.rules "$root/usr/lib/udev/rules.d/60-webde-uinput.rules"
-mkdir -p "$root/usr/share/man/man1"
-"$binary" --man | gzip -9n > "$root/usr/share/man/man1/webde.1.gz"
 doc=$root/usr/share/doc/webde
 mkdir -p "$doc"
 {

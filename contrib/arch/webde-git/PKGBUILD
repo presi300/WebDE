@@ -1,9 +1,9 @@
 # Maintainer: The WebDE project <https://github.com/presi300/WebDE>
 #
-# The Arch package, as it goes to the AUR (docs/RELEASING.md). Built from source: the program only
-# runs with the FFmpeg it was built with, and Arch's moves on. contrib/arch/check.sh tries it out.
-pkgname=webde
-pkgver=0.1.0
+# What's on WebDE's main branch now, built from source. contrib/arch/fill.sh in its repository fills
+# in what's between @ signs; docs/RELEASING.md there says how this gets to the AUR.
+pkgname=webde-git
+pkgver=@PKGVER@
 pkgrel=1
 pkgdesc='Linux desktop used from a web browser'
 # (aarch64: Arch Linux ARM. Experimental.)
@@ -13,7 +13,7 @@ license=(AGPL-3.0-or-later)
 # Libraries, then programs WebDE starts (pactl is in libpulse).
 depends=(ffmpeg libgcc glibc libglvnd libjpeg-turbo libpipewire libxkbcommon mesa
          bash curl dbus fontconfig libpulse xorg-xwayland)
-makedepends=(cargo clang nodejs npm)
+makedepends=(cargo clang git nodejs npm)
 optdepends=('pipewire-pulse: sound'
             'wireplumber: sound, cameras and screen sharing'
             'polkit: administrator password prompts'
@@ -24,10 +24,11 @@ optdepends=('pipewire-pulse: sound'
             "sway: WebDE on this computer's own screen"
             "chromium: WebDE on this computer's own screen"
             "grim: screenshots of this computer's own screen")
+provides=("webde=$pkgver")
+conflicts=(webde webde-bin webde-source)
 # ring, a library in it, doesn't link with makepkg's LTO flags.
 options=(!lto)
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# Filled in at each release (updpkgsums).
+source=("webde::git+$url.git")
 sha256sums=(SKIP)
 
 _env() {
@@ -35,33 +36,34 @@ _env() {
     export npm_config_cache="$srcdir/npm" npm_config_audit=false npm_config_fund=false
     # The page is built below, not by cargo; libjpeg-turbo is Arch's, not a copy.
     export WEBDE_WEB_DIST="$PWD/web/packages/shell/dist" TURBOJPEG_SOURCE=pkg-config TURBOJPEG_DYNAMIC=1
-    # (What `webde --version` says. Without it, the commit of a git folder around this one.)
-    export WEBDE_REV="Arch package $pkgver-$pkgrel"
+    WEBDE_REV=$(git rev-parse --short=7 HEAD)
+    export WEBDE_REV
+}
+
+# 1.0.0beta.1.r12.gabc1234: 12 commits after 1.0.0-beta.1.
+pkgver() {
+    cd webde
+    git describe --long --tags --abbrev=7 --match 'v*' | sed -E 's/^v//; s/([0-9]+-g[0-9a-f]+)$/r\1/; s/-([a-z]+\.[0-9]+-r)/\1/; s/-/./g'
 }
 
 prepare() {
-    cd "WebDE-$pkgver"
+    cd webde
     _env
     cargo fetch --locked --target "$(rustc --print host-tuple)"
     npm --prefix web ci
 }
 
 build() {
-    cd "WebDE-$pkgver"
+    cd webde
     _env
     npm --prefix web run build
     cargo build --frozen --release --bin webde
 }
 
 package() {
-    cd "WebDE-$pkgver"
-    install -Dm755 target/release/webde -t "$pkgdir/usr/bin/"
-    install -Dm755 contrib/webde-session -t "$pkgdir/usr/bin/"
-    install -Dm644 contrib/webde@.service -t "$pkgdir/usr/lib/systemd/system/"
-    install -Dm644 contrib/webde.desktop -t "$pkgdir/usr/share/wayland-sessions/"
-    install -Dm644 contrib/60-webde-uinput.rules -t "$pkgdir/usr/lib/udev/rules.d/"
-    install -d "$pkgdir/usr/share/man/man1" "$pkgdir/usr/share/licenses/$pkgname"
-    target/release/webde --man > "$pkgdir/usr/share/man/man1/webde.1"
+    cd webde
+    contrib/install.sh target/release/webde "$pkgdir"
     # Those of the libraries built in.
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
     target/release/webde --licences > "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY"
 }

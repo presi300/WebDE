@@ -1,0 +1,65 @@
+# Maintainer: The WebDE project <https://github.com/presi300/WebDE>
+#
+# The newest release, built from source. contrib/arch/fill.sh in WebDE's repository fills in what's
+# between @ signs; docs/RELEASING.md there says how this gets to the AUR.
+pkgname=webde-source
+_version=@VERSION@
+pkgver=${_version/-/}
+pkgrel=1
+pkgdesc='Linux desktop used from a web browser'
+# (aarch64: Arch Linux ARM. Experimental.)
+arch=(x86_64 aarch64)
+url='https://github.com/presi300/WebDE'
+license=(AGPL-3.0-or-later)
+# Libraries, then programs WebDE starts (pactl is in libpulse).
+depends=(ffmpeg libgcc glibc libglvnd libjpeg-turbo libpipewire libxkbcommon mesa
+         bash curl dbus fontconfig libpulse xorg-xwayland)
+makedepends=(cargo clang nodejs npm)
+optdepends=('pipewire-pulse: sound'
+            'wireplumber: sound, cameras and screen sharing'
+            'polkit: administrator password prompts'
+            'xdg-desktop-portal: file dialogs of sandboxed apps'
+            'xdg-desktop-portal-gtk: dialogs that WebDE has none of its own for'
+            'foot: a terminal'
+            'intel-media-driver: video encoding on Intel graphics'
+            "sway: WebDE on this computer's own screen"
+            "chromium: WebDE on this computer's own screen"
+            "grim: screenshots of this computer's own screen")
+provides=("webde=$pkgver")
+conflicts=(webde webde-bin webde-git)
+# ring, a library in it, doesn't link with makepkg's LTO flags.
+options=(!lto)
+source=("webde-$_version.tar.gz::$url/archive/refs/tags/v$_version.tar.gz")
+sha256sums=(@SHA256@)
+
+_env() {
+    export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target RUSTUP_TOOLCHAIN=stable
+    export npm_config_cache="$srcdir/npm" npm_config_audit=false npm_config_fund=false
+    # The page is built below, not by cargo; libjpeg-turbo is Arch's, not a copy.
+    export WEBDE_WEB_DIST="$PWD/web/packages/shell/dist" TURBOJPEG_SOURCE=pkg-config TURBOJPEG_DYNAMIC=1
+    # For `webde --version`: the commit, which Git writes at the top of such an archive.
+    WEBDE_REV=$(zcat "$srcdir/webde-$_version.tar.gz" | head -c 1024 | grep -aom1 'comment=[0-9a-f]*' | cut -c9-15)
+    export WEBDE_REV
+}
+
+prepare() {
+    cd "WebDE-$_version"
+    _env
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+    npm --prefix web ci
+}
+
+build() {
+    cd "WebDE-$_version"
+    _env
+    npm --prefix web run build
+    cargo build --frozen --release --bin webde
+}
+
+package() {
+    cd "WebDE-$_version"
+    contrib/install.sh target/release/webde "$pkgdir"
+    # Those of the libraries built in.
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    target/release/webde --licences > "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY"
+}

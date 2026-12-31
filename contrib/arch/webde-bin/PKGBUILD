@@ -1,0 +1,38 @@
+# Maintainer: The WebDE project <https://github.com/presi300/WebDE>
+#
+# The newest release, built already, on Arch (contrib/arch/check.sh in WebDE's repository).
+# contrib/arch/fill.sh there fills in what's between @ signs; docs/RELEASING.md there says how this
+# gets to the AUR.
+pkgname=webde-bin
+_version=@VERSION@
+pkgver=${_version/-/}
+pkgrel=@PKGREL@
+pkgdesc='Linux desktop used from a web browser (already built)'
+arch=(x86_64)
+url='https://github.com/presi300/WebDE'
+license=(AGPL-3.0-or-later)
+# FFmpeg's libraries by name: makepkg adds the versions it was built with, as it runs with no others.
+# Then other libraries, and programs WebDE starts (pactl is in libpulse).
+depends=(libavcodec.so libavfilter.so libavutil.so libswscale.so
+         libgcc glibc libglvnd libjpeg-turbo libpipewire libxkbcommon mesa
+         bash curl dbus fontconfig libpulse xorg-xwayland)
+optdepends=('pipewire-pulse: sound'
+            'wireplumber: sound, cameras and screen sharing'
+            'polkit: administrator password prompts'
+            'xdg-desktop-portal: file dialogs of sandboxed apps'
+            'xdg-desktop-portal-gtk: dialogs that WebDE has none of its own for'
+            'foot: a terminal'
+            'intel-media-driver: video encoding on Intel graphics'
+            "sway: WebDE on this computer's own screen"
+            "chromium: WebDE on this computer's own screen"
+            "grim: screenshots of this computer's own screen")
+provides=("webde=$pkgver")
+conflicts=(webde webde-git webde-source)
+options=(!strip !debug)
+source=("$url/releases/download/v$_version/@FILE@")
+sha256sums=(@SHA256@)
+
+package() {
+    cp -r usr "$pkgdir/"
+    mv "$pkgdir/usr/share/licenses/webde-source" "$pkgdir/usr/share/licenses/$pkgname"
+}
