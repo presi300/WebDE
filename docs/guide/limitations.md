@@ -52,6 +52,16 @@ available on the server itself. Only make it available on a network you trust, s
 - **Explicit sync** hasn't been tested with NVIDIA's driver either. Copying frames uses GBM and EGL,
   which recent NVIDIA drivers support.
 
+## ARM
+
+Support for 64-bit ARM computers is experimental. The packages are built and tested without a graphics
+card, and WebDE has only been used on one such computer, a MacBook Air (M3) with Arch Linux ARM.
+
+- **Video encoding on Apple's chips:** windows with a lot of movement can freeze or get slow, because of
+  [a bug in the driver](https://github.com/aurora-silicon/linux/issues/9287). In Settings → Streaming,
+  choose the software encoder.
+- **Steam and most games** are only made for PCs, so they don't run on ARM by themselves.
+
 ## Sound
 
 - Apps that use PipeWire directly may play on the server's own speakers for a moment, until their

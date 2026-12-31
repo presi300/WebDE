@@ -13,7 +13,7 @@ docker run -d --name webde -p 8080:8080 \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   --shm-size 1g -v webde-home:/home/webde \
   --sysctl net.ipv4.tcp_slow_start_after_idle=0 \
-  ghcr.io/presi300/webde
+  ghcr.io/presi300/webde:beta
 ```
 
 | Option | What it does |
@@ -24,7 +24,10 @@ docker run -d --name webde -p 8080:8080 \
 | `--sysctl` | Keeps [scrolling smooth from afar](install.md#smooth-scrolling-from-afar). It only affects the container. |
 | `-v webde-home:/home/webde` | Keeps the settings, the logins and the apps' files when you replace the container. |
 
-Add WebDE's own [options](options.md) after the image's name (`ghcr.io/presi300/webde --max-fps 30`)
+The tag `beta` is the newest release. To stay on one version, use its number instead, such as
+`1.0.0-beta.1`. The image works on PCs and on [64-bit ARM](limitations.md#arm).
+
+Add WebDE's own [options](options.md) after the image's name (`ghcr.io/presi300/webde:beta --max-fps 30`)
 or as environment variables (`-e WEBDE_MAX_FPS=30`).
 
 ### With Docker Compose
@@ -97,7 +100,7 @@ that, delete the file with `docker exec webde rm /home/webde/.config/webde/conta
 With many apps, or without an internet connection, build an image that already contains them:
 
 ```dockerfile
-FROM ghcr.io/presi300/webde
+FROM ghcr.io/presi300/webde:beta
 RUN apt-get update && apt-get install -y firefox-esr thunar && rm -rf /var/lib/apt/lists/*
 ```
 
@@ -176,14 +179,13 @@ docker exec -it webde passwd webde
 ## Update it
 
 ```sh
-docker pull ghcr.io/presi300/webde
+docker pull ghcr.io/presi300/webde:beta
 docker rm -f webde      # ends the sessions in it; the volume stays
 ```
 
 Then start it again as described above.
 
-With Docker Compose, change the version in the `image` line of `compose.yaml`, if it has one, and run
-`docker compose pull && docker compose up -d`. This ends the sessions too.
+With Docker Compose, run `docker compose pull && docker compose up -d`. This ends the sessions too.
 
 ## What's different
 

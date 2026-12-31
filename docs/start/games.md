@@ -37,7 +37,7 @@ Click in the page and press a button again. If WebDE says that controllers can't
 isn't allowed to create them on the server yet:
 
 <details>
-<summary>Debian or Ubuntu</summary>
+<summary>Debian, Ubuntu or Arch Linux</summary>
 
 Run this on the server, and restart that computer:
 

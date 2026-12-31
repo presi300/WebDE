@@ -33,13 +33,15 @@ or a phone, and find everything as you left it.
 
 Install WebDE on the computer that has your apps and files. You need a 64-bit PC, and a graphics
 card for smooth video: AMD and Intel work best, and NVIDIA is
-[untested](docs/guide/limitations.md#gpus). Choose your system:
+[untested](docs/guide/limitations.md#gpus). 64-bit ARM computers work too, but
+[support for them is experimental](docs/guide/limitations.md#arm). Choose your system:
 
 <details>
 <summary><b>Debian 13 or Ubuntu 26.04</b></summary>
 
 1. Download the `.deb` for your system from the
-   [releases](https://github.com/presi300/WebDE/releases).
+   [releases](https://github.com/presi300/WebDE/releases). `amd64` is for PCs, and `arm64` for
+   computers with an ARM processor.
 2. In the folder you saved it in, run:
 
    ```sh
@@ -50,6 +52,21 @@ card for smooth video: AMD and Intel work best, and NVIDIA is
 3. Open the link that `webde` prints, in a browser on the same computer, and set a password.
 
 **WebDE** is now also a choice on the login screen, to use it in full screen on that computer.
+
+</details>
+
+<details>
+<summary><b>Arch Linux</b></summary>
+
+1. Install one of these packages from the AUR, with an AUR helper such as `yay`:
+
+   ```sh
+   yay -S webde-bin       # ready to run, for 64-bit PCs
+   yay -S webde-source    # the same version, compiled on your computer (also for ARM)
+   ```
+
+2. Run `webde`, and open the link that it prints in a browser on the same computer.
+3. Set a password. You'll need it to unlock a device that you haven't used for a while.
 
 </details>
 

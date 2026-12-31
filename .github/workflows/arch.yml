@@ -1,0 +1,66 @@
+# Whether the newest release's build for Arch (webde-bin) still runs on Arch as it is today: it only
+# does with the FFmpeg it was built with. By hand, a new build of a release, attached to it
+# (docs/RELEASING.md).
+name: Arch
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to build again (v1.0.0-beta.1). Without one, it's only checked.
+      pkgrel:
+        description: Which build of that version this is
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: The newest build still runs
+    if: inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          # (Drafts aren't listed: this token can't see them.)
+          tag=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          mkdir dist
+          if [ -z "$tag" ] || ! gh release download "$tag" --pattern '*-arch-x86_64*.tar.zst' --dir dist; then
+            echo "::notice::The newest release has no build for Arch."
+            exit 0
+          fi
+          # The last one: a second build's name comes after the first's.
+          file=$(find dist -name '*.zst' | sed 's/\.tar\.zst$//' | sort -V | tail -n 1).tar.zst
+          docker run --rm -v "$PWD/$file:/webde.tar.zst:ro" archlinux:latest bash -euc '
+            pacman -Syu --noconfirm --needed ffmpeg libglvnd libjpeg-turbo libpipewire libxkbcommon mesa >/tmp/log 2>&1 || { cat /tmp/log; exit 1; }
+            bsdtar -xf /webde.tar.zst -C / usr/bin/webde
+            webde --version' || {
+            echo "::error::$file doesn't run on Arch any more. Build it again: docs/RELEASING.md, The Arch packages."
+            exit 1
+          }
+
+  build:
+    name: Build a release again
+    if: inputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      PKGREL: ${{ inputs.pkgrel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - run: contrib/arch/check.sh webde-source dist
+      - run: contrib/arch/check.sh webde-bin dist
+      # (Refused if there's a file of that name already.)
+      - run: gh release upload "$TAG" dist/*.tar.zst

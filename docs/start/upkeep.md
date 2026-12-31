@@ -6,7 +6,7 @@ So that your desktop is there when you open it from another device, even if nobo
 the server.
 
 <details>
-<summary>Debian or Ubuntu</summary>
+<summary>Debian, Ubuntu or Arch Linux</summary>
 
 If WebDE is running in a terminal, stop it there with Ctrl+C. Your sessions stay open. Then run:
 
@@ -56,6 +56,20 @@ There's nothing to do. The container starts with the computer, unless you stoppe
    ```
 
 3. In WebDE, go to **Settings → System** and choose **Restart WebDE**. Your apps keep running.
+
+</details>
+
+<details>
+<summary>Arch Linux</summary>
+
+1. Update it with your AUR helper, like your other packages. For example, run `yay -Syu`.
+2. In WebDE, go to **Settings → System** and choose **Restart WebDE**. Your apps keep running.
+
+**If an update of `ffmpeg` is refused** because of `webde-bin`, there's no build of WebDE for the new
+FFmpeg yet. Wait with the update until there is, or switch to `webde-source`.
+
+**If WebDE doesn't start after an update of `ffmpeg`**, compile it again: `yay -S --rebuild
+webde-source` (or `webde-git`).
 
 </details>
 
@@ -114,6 +128,16 @@ End your sessions first: click **Sessions** in the bar, then the three dots next
 ```sh
 sudo systemctl disable --now webde@$USER
 sudo apt remove webde
+```
+
+</details>
+
+<details>
+<summary>Arch Linux</summary>
+
+```sh
+sudo systemctl disable --now webde@$USER
+sudo pacman -Rs webde-bin      # or webde-source, webde-git
 ```
 
 </details>

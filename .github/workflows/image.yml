@@ -1,5 +1,6 @@
-# Puts the Docker image of a release on ghcr.io once the release is published, made from the .deb
-# attached to it. `latest` is the newest that isn't a pre-release.
+# Puts the Docker image of a release on ghcr.io once the release is published, made from the .debs
+# attached to it, for x86 and ARM. `beta` is the newest release, `latest` the newest that isn't a
+# pre-release.
 name: Docker image
 
 on:
@@ -10,18 +11,26 @@ permissions:
   contents: read
   packages: write
 
+env:
+  TAG: ${{ github.event.release.tag_name }}
+
 jobs:
   push:
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runs-on: ubuntu-24.04 }
+          - { arch: arm64, runs-on: ubuntu-24.04-arm }
     env:
-      TAG: ${{ github.event.release.tag_name }}
-      PRERELEASE: ${{ github.event.release.prerelease }}
+      ARCH: ${{ matrix.arch }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
-          gh release download "$TAG" --pattern 'webde-*-debian13-amd64.deb' --pattern SHA256SUMS --dir dist
+          gh release download "$TAG" --pattern "webde-*-debian13-$ARCH.deb" --pattern SHA256SUMS --dir dist
           (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
       - name: Build and try out
         run: |
@@ -30,17 +39,31 @@ jobs:
             --label "org.opencontainers.image.version=${TAG#v}" \
             --label "org.opencontainers.image.licenses=AGPL-3.0-or-later" .
           contrib/docker/check.sh webde
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
+      - uses: &login docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: &account
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Push
         run: |
+          image=$(echo "ghcr.io/$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]'):${TAG#v}-$ARCH
+          docker tag webde "$image"
+          docker push "$image"
+
+  # One name for both: Docker takes the one for its machine.
+  name:
+    name: Both under one name
+    needs: push
+    runs-on: ubuntu-24.04
+    env:
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - uses: *login
+        with: *account
+      - run: |
           image=$(echo "ghcr.io/$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          tags=${TAG#v}
+          tags="${TAG#v} beta"
           [ "$PRERELEASE" = true ] || tags="$tags latest"
           for tag in $tags; do
-            docker tag webde "$image:$tag"
-            docker push "$image:$tag"
+            docker buildx imagetools create -t "$image:$tag" "$image:${TAG#v}-amd64" "$image:${TAG#v}-arm64"
           done

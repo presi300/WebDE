@@ -1,6 +1,6 @@
 # Installing WebDE
 
-This page covers installing WebDE with Nix, on Debian and Ubuntu, and from source. It also covers the
+This page covers installing WebDE with Nix, on Debian and Ubuntu, on Arch Linux, and from source. It also covers the
 kiosk, which shows WebDE on the server's own screen. NixOS has [a page of its own](nixos.md), and so
 has [WebDE in Docker](docker.md).
 
@@ -83,7 +83,7 @@ those, it names the module's option.
 
 ### The login screen
 
-On Debian and Ubuntu, the [`.deb`](#on-debian-and-ubuntu) adds WebDE to the login screen. On other
+On Debian, Ubuntu and Arch Linux, the packages add WebDE to the login screen. On other
 systems, you can add the same session yourself:
 
 1. Put `webde` and [contrib/webde-session](../../contrib/webde-session), a single script, on the
@@ -107,12 +107,12 @@ runs without the GPU.
 
 ## On Debian and Ubuntu
 
-Each release has one `.deb` for **Debian 13** and one for **Ubuntu 26.04**, both for 64-bit PCs
-(amd64). Each only works on the distribution it's made for. Download the right one from the
+Each release has `.deb`s for **Debian 13** and **Ubuntu 26.04**, for 64-bit PCs (`amd64`) and
+[64-bit ARM](limitations.md#arm) (`arm64`). Each only works on the distribution it's made for. Download the right one from the
 release's page, and then run:
 
 ```sh
-sudo apt install ./webde-0.1.0-debian13-amd64.deb
+sudo apt install ./webde-*.deb
 webde                                # prints a login link; open it in a browser on this machine
 ```
 
@@ -166,6 +166,26 @@ use `webde --menuconfig`, and then log in again.
   turned on for the machine.
 - So far, this has only been tested in virtual machines, not with physical graphics cards and
   screens.
+
+## On Arch Linux
+
+There are three packages in the AUR. Install one of them:
+
+| Package | What it is | For |
+|---|---|---|
+| `webde-bin` | the newest release, ready to run | 64-bit PCs |
+| `webde-source` | the newest release, compiled on your computer | 64-bit PCs and [ARM](limitations.md#arm) |
+| `webde-git` | the newest source, which may have changes that aren't finished | 64-bit PCs and [ARM](limitations.md#arm) |
+
+They have the same files as the [`.deb`](#on-debian-and-ubuntu), so its setup, service and login
+screen work the same way. For the login screen, also install `sway` and `chromium`. For video encoding
+on Intel graphics, install `intel-media-driver`.
+
+WebDE only runs with the major version of FFmpeg that it was built with. When Arch gets a new one:
+
+- `pacman` refuses to update `ffmpeg` until there's a new `webde-bin`.
+- `webde-source` and `webde-git` stop working until you compile them again (`yay -S --rebuild
+  webde-source`).
 
 ## Smooth scrolling from afar
 

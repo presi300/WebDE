@@ -22,7 +22,7 @@ webde --version
 if ldd /usr/bin/webde | grep "not found"; then exit 1; fi
 # (The user service too: package lists get out of step.)
 [ -f /usr/lib/systemd/user/webde.service ]
-bsdtar -cf - --format=gnutar --uid 0 --gid 0 @"$file" --include 'usr/*' | zstd -q -19 -T0 -o "/out/$built"
+bsdtar -cf - --format=gnutar --uid 0 --gid 0 --include 'usr/*' @"$file" | zstd -q -19 -T0 -o "/out/$built"
 chown "$OWNER" "/out/$built"
 install -d -o tester -m 700 /run/tester
 su tester -c "XDG_RUNTIME_DIR=/run/tester webde" >/tmp/webde.log 2>&1 &

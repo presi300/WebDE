@@ -5,7 +5,9 @@
 #
 # Debian rather than an image made by Nix: the apps run in here too, and people add theirs with apt.
 FROM debian:trixie-slim
-COPY dist/webde-*-debian13-*.deb /tmp/
+# (amd64 or arm64: the machine's, from Docker.)
+ARG TARGETARCH
+COPY dist/webde-*-debian13-${TARGETARCH}.deb /tmp/
 # The package brings its recommendations (the GPU's drivers, sound, portals). Besides: a terminal,
 # fonts with emoji, and an init that passes signals on. The two folders are systemd's job elsewhere
 # (X11 apps don't start without the second). A container has no screen of its own: without what's
