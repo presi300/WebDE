@@ -283,3 +283,76 @@ describe('HEVC', () => {
     expect(sent.filter((m) => m.t === 'keyframe').length, 'and a keyframe each time').toBe(3);
   });
 });
+
+describe('a decoder that keeps the last pictures back', () => {
+  /** Video, then a still, then more video, with a decoder that gives a picture
+   * out only once `held` more have come, or it's flushed. `slow`: it takes
+   * that many of the worker's waits over each picture instead. */
+  async function play({ held = 0, slow = 0 }) {
+    const done: string[] = [], sent: any[] = [];
+    let flushes = 0;
+    class Socket { static OPEN = 1; readyState = 1; send(m: string) { sent.push(JSON.parse(m)); } }
+    class Decoder {
+      state = 'configured';
+      inside: number[] = [];
+      constructor(public to: any) {}
+      configure() {}
+      out() { this.to.output({ name: 'video', timestamp: this.inside.shift(), displayWidth: 64, displayHeight: 64, close() {} }); }
+      decode({ timestamp }: { timestamp: number }) {
+        this.inside.push(timestamp);
+        while (!slow && this.inside.length > held) this.out();
+      }
+      async flush() { flushes++; while (this.inside.length) this.out(); }
+    }
+    let decoder: Decoder | undefined, waits = 0;
+    const { newWin, wins, connect, onFrame } = worker({
+      performance: { now: () => 1000 }, requestAnimationFrame() {}, console: { warn() {}, error() {} },
+      // Each wait is over as soon as all else has been done.
+      setTimeout: (f: () => void, ms: number) => {
+        if (ms !== 250) return 0;
+        return setTimeout(() => { if (slow && ++waits % slow === 0 && decoder?.inside.length) decoder.out(); setTimeout(f); });
+      },
+      clearTimeout: (t: any) => clearTimeout(t),
+      WebSocket: Socket, VideoDecoder: class extends Decoder { constructor(to: any) { super(to); decoder = this; } },
+      createImageBitmap: async () => ({ name: 'still', close() {} }), Blob: class {},
+      EncodedVideoChunk: class { timestamp: number; constructor(o: { timestamp: number }) { this.timestamp = o.timestamp; } },
+    }, 'newWin', 'wins', 'connect', 'onFrame');
+    const ctx = { drawImage: (p: any) => done.push(p.name === 'video' ? `video ${p.timestamp}` : p.name), clearRect() {} };
+    const w = newWin({ width: 64, height: 64, getContext: () => ctx, addEventListener() {} });
+    wins.set(w.id = 1, w);
+    connect('');
+    const frame = (seq: number, codec: number, key: boolean) => {
+      const f = new DataView(new ArrayBuffer(40));
+      f.setUint8(0, 7);
+      [1, seq, 64, 64].forEach((v, at) => f.setUint32(1 + at * 4, v, true));
+      f.setUint8(17, codec);
+      f.setUint8(18, key ? 1 : 0);
+      onFrame(f.buffer);
+    };
+    for (let seq = 1; seq <= 3; seq++) frame(seq, 4, seq === 1);
+    frame(4, 1, true);
+    await Promise.race([w.chain, new Promise((r) => setTimeout(r, 200))]);
+    const acked = sent.some((m) => m.t === 'ack' && m.seq === 4);
+    frame(5, 4, false);
+    await Promise.race([w.chain, new Promise((r) => setTimeout(r, 200))]);
+    return { done, acked, flushes, keyframes: sent.filter((m) => m.t === 'keyframe').length };
+  }
+  const ALL = ['video 1', 'video 2', 'video 3', 'still'];
+
+  it('is made to give them out, in order, before the still that follows', async () => {
+    const { done, acked, flushes, keyframes } = await play({ held: 4 });
+    expect(done).toEqual(ALL);
+    expect(acked).toBe(true);
+    expect(flushes).toBe(1);
+    expect(keyframes, 'a flushed decoder goes on from a keyframe').toBe(1);
+  });
+  it('isn’t confused with one that gives them out at once', async () => {
+    expect(await play({})).toEqual({ done: [...ALL, 'video 5'], acked: true, flushes: 0, keyframes: 0 });
+  });
+  it('nor with one that is only slow', async () => {
+    const { done, flushes, keyframes } = await play({ slow: 1 });
+    expect(done.slice(0, 4)).toEqual(ALL);
+    expect(flushes).toBe(0);
+    expect(keyframes).toBe(0);
+  });
+});

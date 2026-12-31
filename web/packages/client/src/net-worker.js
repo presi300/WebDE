@@ -585,11 +585,43 @@ function resize(id, w, f) {
   }
 }
 
+/** Every video picture that came is drawn.
+ *
+ * A workaround, to go once the encoders are fixed: Apple's (on Linux, seen on
+ * an M3) doesn't say in its H.264 that pictures come in order, so a hardware
+ * decoder keeps the last few back until more come. None do: the host waits for
+ * the still picture that waits here, and the window froze for good.
+ * https://github.com/aurora-silicon/linux/issues/9287
+ *
+ * A decoder that gave nothing out for LONGEST_WAIT is made to. (One that is
+ * only slow gives something out meanwhile, and is left alone: once flushed, a
+ * decoder can only go on from a keyframe.) */
+async function videoDrawn(w) {
+  const last = w.lastVideo.then(() => true);
+  let before;
+  do {
+    before = w.undrawn;
+    let timer;
+    const limit = new Promise((resolve) => { timer = setTimeout(resolve, LONGEST_WAIT); });
+    const all = await Promise.race([last, limit]);
+    clearTimeout(timer);
+    if (all) return;
+  } while (w.undrawn < before);
+  const dec = w.dec;
+  if (dec?.state === 'configured') {
+    w.needKey = true;
+    // (Fails if it's closed meanwhile: that lets the pictures go as well.)
+    await dec.flush().catch(() => {});
+    drawQueued(w);
+  }
+  await last;
+}
+
 /** Draw a frame's still regions in one go. */
 async function drawStill(id, w, f, parts, decoded) {
   const bmps = await decoded;
   // After any video picture still being decoded.
-  if (w.lastVideo) { await w.lastVideo; w.lastVideo = null; }
+  if (w.lastVideo) { await videoDrawn(w); w.lastVideo = null; }
   resize(id, w, f);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
