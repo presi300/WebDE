@@ -51,7 +51,7 @@ const effective = {
   session: { gpu: true, audio: false, camera: false, single_instance_apps: [], dbus_forward: [], restore: 'ask' },
   browser: { command_key: 'auto', sound: false, echo_cancellation: true, noise_suppression: true, auto_gain: true },
 };
-const config = { path: '', defaults_file: null, user: {}, effective, defaults: effective, sources: {}, locked: [], version: '0.1.0', runtime_dir: '' };
+const config = { path: '', defaults_file: null, user: {}, effective, defaults: effective, sources: {}, locked: [], version: '1.0.0', runtime_dir: '' };
 
 const answers: Record<string, (method: string, body: any, id: string) => unknown> = {
   ping: () => ({ protocol: 1 }),

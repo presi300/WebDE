@@ -32,7 +32,7 @@ None of them is on npm yet (the library's API is settling). There are two ways t
   ([library](../web/packages/client/README.md), [components](../web/packages/kit/README.md),
   [shell](../web/packages/shell/README.md)). `nix develop -c ./web/pack.sh` makes them from a checkout.
 - **In this repository:** a shell lives in the `web/` npm workspace (add its folder to `workspaces` in
-  `web/package.json`) and depends on `"@webde/client": "0.1.0"`.
+  `web/package.json`) and depends on `"@webde/client": "*"`.
 
 ## What a shell does
 

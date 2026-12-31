@@ -92,7 +92,7 @@ Each build of WebDE records the commit it was built from and the build time. `we
 prints them:
 
 ```text
-webde 0.1.0 (e5afe79, built 2026-12-17 13:05 UTC)
+webde 1.0.0 (e5afe79, built 2026-12-17 13:05 UTC)
 ```
 
 If files tracked by git had uncommitted changes, `+changes` follows the commit. The commit comes

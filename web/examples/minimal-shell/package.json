@@ -1,7 +1,7 @@
 {
   "name": "@webde/minimal-shell",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.0.0",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "A minimal WebDE shell: the client library with no framework (see docs/SHELLS.md).",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@webde/client": "0.1.0"
+    "@webde/client": "*"
   },
   "devDependencies": {
     "typescript": "^5.8.0",

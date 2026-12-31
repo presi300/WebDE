@@ -1,7 +1,7 @@
 {
   "name": "@webde/site",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.0.0",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "WebDE's website: the default shell, without a server (see docs/reference/website.md).",
@@ -11,9 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@webde/client": "0.1.0",
-    "@webde/kit": "0.1.0",
-    "@webde/shell": "0.1.0",
+    "@webde/client": "*",
+    "@webde/kit": "*",
+    "@webde/shell": "*",
     "lucide-react": "^1.89.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
