@@ -76,27 +76,38 @@ impl Picture {
         }
     }
 
-    fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+    fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), Failure> {
         match self {
-            Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key),
+            Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key).map_err(Failure::Encoder),
             Picture::Gpu(s) if s.pixels.is_some() => {
                 let i = s.pixels.as_ref().unwrap().recv_timeout(DRAW_TIMEOUT).map_err(|_| {
                     crate::picture::gpu::fetch_failed();
-                    "the GPU didn't hand over what it drew"
+                    Failure::Handover("the GPU didn't hand over what it drew".into())
                 })?;
-                e.encode_rows(i.px(), i.w, i.h, i.w as usize * 4, i.flipped, time_ms, key)
+                e.encode_rows(i.px(), i.w, i.h, i.w as usize * 4, i.flipped, time_ms, key).map_err(Failure::Encoder)
             }
             Picture::Gpu(s) => {
                 if !from_gpu(e.kind) {
-                    return Err(format!("{:?} takes no frames from the GPU; they're fetched for it", e.kind));
+                    return Err(Failure::Handover(format!("{:?} takes no frames from the GPU; they're fetched for it", e.kind)));
                 }
                 if !s.wait(DRAW_TIMEOUT) {
-                    return Err("the GPU didn't finish drawing".into());
+                    return Err(Failure::Handover("the GPU didn't finish drawing".into()));
                 }
-                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| refused(e.kind, &s.buf))
+                e.encode_dmabuf(&s.buf, time_ms, key).inspect_err(|_| refused(e.kind, &s.buf)).map_err(Failure::Handover)
             }
         }
     }
+}
+
+/// Why a frame wasn't encoded.
+#[derive(Debug)]
+enum Failure {
+    /// It didn't get from the GPU to the encoder, which may do with one that
+    /// comes another way (`refused`, `fetch_failed`).
+    Handover(String),
+    /// The encoder had its pixels. Some open, then fail at the first frame:
+    /// Apple's only then finds that too many videos are being encoded.
+    Encoder(String),
 }
 
 /// The GPU takes a few milliseconds to draw a window, more if a game keeps
@@ -114,9 +125,9 @@ pub struct Done {
     /// Video couldn't be encoded with this setting: don't try it again for
     /// this window. (Another may work.)
     pub video_failed: Option<VideoEncoder>,
-    /// The encoder couldn't take the frame from the GPU: it's to be sent
-    /// again, read back this time.
-    pub gpu_failed: bool,
+    /// It wasn't encoded, but may be another way (read back from the GPU, or
+    /// by another encoder): it's to be sent again.
+    pub again: bool,
     /// Whether the window's video encoder takes frames from the GPU, if it
     /// has one: not always the one other windows get (`only_here`).
     pub from_gpu: Option<bool>,
@@ -280,11 +291,13 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
     let mut asked = None;
     // The video's size that this window got no HEVC at.
     let mut no_hevc_at = None;
+    // Those that opened for this window, then failed, with this setting.
+    let mut failed: Vec<video::Kind> = Vec::new();
     while let Ok(job) = jobs.recv() {
         for m in job.pre {
             let _ = job.out.send(m);
         }
-        let (mut video_failed, mut gpu_failed, mut takes, mut used) = (None, false, None, None);
+        let (mut video_failed, mut again, mut takes, mut used) = (None, false, None, None);
         let t0 = Instant::now();
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
@@ -320,11 +333,14 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                 let other_codec = |e: &video::Encoder| e.hevc != (hevc && makes_hevc(e.kind));
                 let reopen = enc.as_ref().is_none_or(|e| (e.width, e.height) != (ew, eh) || (e.src_w, e.src_h) != ((w + 1) & !1, (h + 1) & !1) || other_codec(e)) || changed.is_some() || asked != Some(encoder);
                 if reopen {
+                    if asked != Some(encoder) {
+                        failed.clear();
+                    }
                     asked = Some(encoder);
                     bitrate = Some(Bitrate::new(kbps, fps, bitrate.as_ref(), t0).with_softness(soft));
                     enc = None;
                     for &kind in video::candidates(encoder) {
-                        if broken(kind).load(Ordering::Relaxed) {
+                        if broken(kind).load(Ordering::Relaxed) || failed.contains(&kind) {
                             continue;
                         }
                         let hevc = hevc && makes_hevc(kind);
@@ -392,11 +408,22 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                         msgs
                     }
                     Some(Err(e)) => {
-                        tracing::warn!("window {}: video encoding failed: {e}", job.id);
-                        enc = None;
+                        let kind = enc.take().map(|e| e.kind);
                         vulkan::forget_device();
-                        gpu_failed = matches!(img, Picture::Gpu(_));
-                        video_failed = (!gpu_failed).then_some(encoder);
+                        again = match e {
+                            Failure::Handover(e) => {
+                                tracing::warn!("window {}: video encoding failed: {e}", job.id);
+                                true
+                            }
+                            Failure::Encoder(e) => {
+                                failed.extend(kind);
+                                let more = video::candidates(encoder).iter().any(|k| !failed.contains(k) && !broken(*k).load(Ordering::Relaxed));
+                                let then = if more { "another encoder takes over" } else { "it's sent as pictures" };
+                                tracing::warn!("window {}: {} failed ({e}); {then}", job.id, kind.map_or("the encoder".into(), |k| format!("{k:?}")));
+                                more
+                            }
+                        };
+                        video_failed = (!again).then_some(encoder);
                         Vec::new()
                     }
                     None => {
@@ -417,7 +444,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
             }
             let _ = job.out.send(Message::Binary(m.into()));
         }
-        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, gpu_failed, from_gpu: takes, encoder: used, took: t0.elapsed(), sent: Instant::now() }).is_err() {
+        if done.send(Done { id: job.id, seq: job.seq, bytes, video_failed, again, from_gpu: takes, encoder: used, took: t0.elapsed(), sent: Instant::now() }).is_err() {
             return;
         }
     }
@@ -426,6 +453,38 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One that opens, then fails, must not be asked for the same again and
+    /// again: the window would stay as it is for good.
+    #[test]
+    fn an_encoder_that_fails_gives_way_to_the_next() {
+        for setting in [VideoEncoder::Auto, VideoEncoder::X264] {
+            let (jobs, rx) = mpsc::channel();
+            let (tx, done) = smithay::reexports::calloop::channel::channel();
+            let (out, _sent) = mpsc::channel();
+            let thread = std::thread::spawn(move || encoder_thread(rx, tx));
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                assert!(tries <= video::candidates(setting).len(), "{setting:?}: it goes on trying");
+                // Too few pixels: every encoder opens, and none can encode it.
+                let img = Picture::Pixels(Image { w: 640, h: 480, px: vec![0; 4] });
+                let work = Work::Video {
+                    img, shape: None, key: true, kbps: 4000, fps: 60, encoder: setting, hevc: false, render_node: "/dev/dri/renderD128".into(),
+                    time_ms: tries as i64 * 16, half: false, soften: false, congested: false,
+                };
+                jobs.send(Job { out: out.clone(), pre: Vec::new(), id: 1, seq: tries as u32, buf_w: 640, buf_h: 480, work }).unwrap();
+                let d = done.recv().unwrap();
+                assert_eq!(d.bytes, 0);
+                assert_ne!(d.again, d.video_failed.is_some(), "one or the other");
+                if d.video_failed == Some(setting) {
+                    break;
+                }
+            }
+            drop(jobs);
+            thread.join().unwrap();
+        }
+    }
     use video::Kind;
 
     #[test]

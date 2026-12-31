@@ -456,7 +456,7 @@ pub fn frame_encoded(state: &mut State, d: crate::picture::encoder::Done) {
     }
     if let Some(w) = state.win_mut(d.id) {
         w.stream.encoded(&d);
-        if d.gpu_failed {
+        if d.again {
             // Compose all of it again, our way.
             w.canvas = Default::default();
             w.stream.need_key = true;
