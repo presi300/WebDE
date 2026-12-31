@@ -11,9 +11,14 @@ import time
 
 PAUSE = 0.5
 
-[path] = [arg.partition("unix:path=")[2] for arg in sys.argv if arg.startswith("--address=")]
-early = socket.socket(socket.AF_UNIX)
-early.bind(path)
-time.sleep(PAUSE)
-os.unlink(path)
+[address] = [arg.partition("=")[2] for arg in sys.argv if arg.startswith("--address=")]
+if address.startswith("unix:path="):
+    path = address.partition("=")[2]
+    early = socket.socket(socket.AF_UNIX)
+    early.bind(path)
+    time.sleep(PAUSE)
+    os.unlink(path)
+else:
+    # Where there's snap, it's an abstract one, which has no file to be there early.
+    time.sleep(PAUSE)
 os.execv(os.environ["REAL_DBUS_DAEMON"], sys.argv)

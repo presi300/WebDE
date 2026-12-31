@@ -14,7 +14,9 @@ from harness.page import message
 
 def test_apps_get_the_sessions_own_bus(page, webde):
     """Never the user's: two desktops would answer to the same names."""
-    assert f"{webde.folder}/run" in page.output_of('echo "$DBUS_SESSION_BUS_ADDRESS"')
+    # (Where there's snap, as on GitHub's runners, one that snaps may use.)
+    own = "unix:abstract=/tmp/dbus-webde-" if shutil.which("snap") else f"{webde.folder}/run"
+    assert own in page.output_of('echo "$DBUS_SESSION_BUS_ADDRESS"')
     assert page.hello["tray"]
     assert page.hello["app_shortcuts_problem"] is None, "apps can ask for shortcuts"
 
