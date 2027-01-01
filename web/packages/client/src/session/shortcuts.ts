@@ -52,6 +52,9 @@ export interface ShellAction {
   /** A multibind: its keys run every binding on them, and every app's own
    * shortcut on them (held while they're held), not only the first. */
   sharesKeys?: boolean;
+  /** Runs again and again while its keys are held. Others run once, however
+   * long they're held. */
+  repeats?: boolean;
   run(ctx: ShortcutContext): void | Promise<void>;
 }
 
@@ -374,6 +377,7 @@ export function installShortcuts() {
     if (appHeld && e.code === appHeld.code) { swallow(e); return; }
     if (shared(combo)) {
       swallow(e);
+      if (e.repeat) return;
       activeSession()?.releaseKeys();
       holdApps(e.code, appsOn(combo));
       runAll(combo, modsOf(combo));
@@ -389,8 +393,8 @@ export function installShortcuts() {
       return;
     }
     const [b, a, reverse] = hit;
-    e.preventDefault();
-    e.stopImmediatePropagation();
+    swallow(e);
+    if (e.repeat && !a.repeats) return;
     activeSession()?.releaseKeys();
     a.run({ reverse, held: modsOf(b.keys).filter((m) => !(reverse && m === 'Shift')), command: b.command, binding: b });
   }, true);

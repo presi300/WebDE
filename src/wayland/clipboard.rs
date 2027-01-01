@@ -144,8 +144,9 @@ impl SelectionHandler for State {
             return;
         }
         let Some(mimes) = mimes else {
-            // Cleared (e.g. the owning app quit): the browser should stop
-            // assuming apps already have its text.
+            // Cleared: the browser should stop assuming apps already have
+            // its text. (Not when a Wayland app that had it quits: Smithay
+            // doesn't say.)
             self.viewer(self.who_uses()).send(json!({"t": "clipboard_cleared"}));
             return;
         };
@@ -284,8 +285,10 @@ impl State {
     /// They're all here: on the clipboard as a file manager puts them.
     pub fn paste_end(&mut self) {
         let Some(mut up) = self.pasted.take() else { return };
-        up.end();
-        if up.files.is_empty() {
+        if let Some(failed) = up.end() {
+            self.error_to_page(failed);
+        }
+        if up.saved().next().is_none() {
             return;
         }
         let uris = up.uri_list();
@@ -295,7 +298,7 @@ impl State {
             ("x-special/gnome-copied-files".into(), format!("copy\n{}", uris.trim_end().replace("\r\n", "\n")).into_bytes()),
         ];
         // A single picture can be pasted as one, too.
-        if let [path] = &up.files[..]
+        if let (Some(path), 1) = (up.saved().next(), up.saved().count())
             && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"))
             && std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_BYTES)
             && let Ok(png) = std::fs::read(path) {
@@ -383,7 +386,12 @@ impl State {
     pub fn x11_cleared_selection(&mut self, ty: SelectionTarget) {
         if matches!(current_owner(&self.seat, ty), Some(ClipSource::X11)) {
             match ty {
-                SelectionTarget::Clipboard => clear_data_device_selection(&self.dh, &self.seat),
+                SelectionTarget::Clipboard => {
+                    clear_data_device_selection(&self.dh, &self.seat);
+                    // As for a Wayland app's (see `new_selection`, which
+                    // isn't called for this).
+                    self.viewer(self.who_uses()).send(json!({"t": "clipboard_cleared"}));
+                }
                 SelectionTarget::Primary => clear_primary_selection(&self.dh, &self.seat),
             }
         }

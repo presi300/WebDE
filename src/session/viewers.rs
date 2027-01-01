@@ -302,12 +302,23 @@ impl State {
         for id in &seen {
             self.start_over(*id);
         }
-        for w in self.windows.iter().filter(|w| w.mapped) {
-            // The desktop also hears of the windows that have a tab.
-            if seen.contains(&w.id) || (who.is_none() && w.own_tab == Some(w.id)) {
-                self.viewer(who).send(self.announce(w));
-            }
+        // The desktop also hears of the windows that have a tab.
+        let told = |w: &&Win| w.mapped && (seen.contains(&w.id) || (who.is_none() && w.own_tab == Some(w.id)));
+        let ids: Vec<u32> = self.windows.iter().filter(told).map(|w| {
+            self.viewer(who).send(self.announce(w));
+            w.id
+        }).collect();
+        for id in ids {
+            self.send_icon(id);
         }
+    }
+
+    /// Send a window's icon again, to a page that doesn't have it.
+    fn send_icon(&mut self, id: u32) {
+        if let Some(w) = self.win_mut(id) {
+            w.icon_key = None;
+        }
+        self.refresh_icon(id);
     }
 
     // ---- the desktop's tab
@@ -432,6 +443,7 @@ impl State {
         for w in back.iter().copied().filter(|w| *w != id) {
             if self.win(w).is_some_and(|w| w.mapped) {
                 self.send_new(w);
+                self.send_icon(w);
             }
         }
         for w in &back {

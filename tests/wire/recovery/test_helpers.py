@@ -36,6 +36,17 @@ def test_the_bus_dies(session, page):
     page.expect(lambda m: m["t"] == "tray" and m["items"], 15, "a tray icon on the new bus")
 
 
+def test_the_bus_dies_while_an_app_keeps_the_screen_on(session, page):
+    """It can't say any more that it's done, so it is."""
+    page.wait_for_x11()
+    page.spawn("gdbus call --session --dest org.freedesktop.impl.portal.desktop.webde --object-path /org/freedesktop/portal/desktop "
+               "--method org.freedesktop.impl.portal.Inhibit.Inhibit /org/freedesktop/portal/desktop/request/1_1/t1 test '' 8 '{}'")
+    page.expect(message("wake_lock", on=True), 15, "the screen to be kept on")
+    since = page.mark()
+    kill_helper(session, page, "dbus-daemon", "D-Bus")
+    page.expect(message("wake_lock", on=False), 10, "the screen to be let go", since)
+
+
 def test_the_sound_devices_go(page, sound):
     """As when the sound server restarts. (Only the session's own speaker is
     removed, found by its name.)"""

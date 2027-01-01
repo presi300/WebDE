@@ -83,7 +83,8 @@ pub enum In {
     /// Forget an app's shortcuts (it asks again next time).
     AppShortcutsForget { app: String },
     /// File dialog: list a directory; the places to start from.
-    FsList { req: u32, path: String, #[serde(default)] hidden: bool },
+    /// (`names`: of these only, whether or not they're hidden.)
+    FsList { req: u32, path: String, #[serde(default)] hidden: bool, #[serde(default)] names: Option<Vec<String>> },
     FsPlaces { req: u32 },
     FsMkdir { req: u32, path: String },
     FsFind { req: u32, path: String, query: String, #[serde(default)] hidden: bool },

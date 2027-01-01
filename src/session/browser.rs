@@ -22,7 +22,7 @@ use crate::session::launch::spawn_app;
 use crate::session::messages::{In, TouchKind};
 use crate::session::notifications::{notification_closed, tray};
 use crate::session::pump::release_window;
-use crate::session::{app_colors, assistant, camera, screens, shared, terminals};
+use crate::session::{app_colors, assistant, camera, files, screens, shared, terminals};
 use crate::session::state::{State, WinKind};
 use crate::session::viewers::Who;
 use crate::wayland::xdnd::Held;
@@ -57,6 +57,10 @@ pub fn handle(state: &mut State, ev: WebEvent) {
         }
         WebEvent::Connected(conn, tx, Page::Window(window)) => {
             tracing::info!("browser connected ({conn}), for window {window}");
+            let before = state.own_tabs.iter().position(|t| t.window == window && t.view.web.is_some());
+            if before.is_some() && state.who_uses() == before {
+                let_go(state);
+            }
             if state.own_tab_connected(window, conn, tx)
                 && let Some(who) = state.who(conn) {
                 let mut hello = hello(state);
@@ -70,6 +74,9 @@ pub fn handle(state: &mut State, ev: WebEvent) {
             tracing::info!("browser connected ({conn})");
             if state.audio_to.is_some_and(|c| state.desk.is(c)) {
                 stop_sound(state);
+            }
+            if state.desk.web.is_some() && state.who_uses().is_none() {
+                let_go(state);
             }
             state.desk_connected(conn, tx);
             state.slow.unwatched();
@@ -124,6 +131,7 @@ pub fn handle(state: &mut State, ev: WebEvent) {
                 // Its controllers went with it.
                 state.pads.clear();
                 state.browser_drag_cancel();
+                let_go(state);
                 end_pinch(state, true);
                 state.pen_away();
             }
@@ -207,6 +215,46 @@ fn heeded(state: &State, who: Who, msg: &In) -> bool {
         _ => return true,
     };
     state.win(id).is_none() || state.who_sees(id) == who
+}
+
+/// Work out the answer to one of a page's questions on a thread, and send it
+/// to the page that asked.
+fn answer_later(state: &State, who: Who, t: &'static str, req: u32, answer: impl FnOnce() -> Json + Send + 'static) {
+    let Some((_, tx)) = &state.viewer(who).web else { return };
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        let mut v = answer();
+        v["t"] = t.into();
+        v["req"] = req.into();
+        let _ = tx.send(crate::web::text(v.to_string()));
+    });
+}
+
+/// Let go of the pen and the mouse buttons held.
+fn release_buttons(state: &mut State) {
+    state.pen_release();
+    let held: Vec<u32> = state.pointer.buttons.drain().collect();
+    if !held.is_empty() {
+        let time = state.time();
+        state.toplevel_drag_drop();
+        let ptr = state.seat.get_pointer().unwrap();
+        for button in held {
+            ptr.button(state, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state: ButtonState::Released });
+        }
+        state.x11_drag_let_go();
+        ptr.frame(state);
+    }
+}
+
+/// The page in use is gone (closed, its network lost, or another took its
+/// place): what it held down it can't let go of any more.
+fn let_go(state: &mut State) {
+    release_buttons(state);
+    let kb = state.seat.get_keyboard().unwrap();
+    for key in kb.pressed_keys() {
+        let time = state.time();
+        kb.input::<(), _>(state, key, KeyState::Released, SERIAL_COUNTER.next_serial(), time, |_, _, _| FilterResult::Forward);
+    }
 }
 
 /// The shell's look, for apps: those running through the Settings portal,
@@ -443,47 +491,24 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                 p.send(crate::services::portal::Cmd::ShortcutsForget { app });
             }
         }
-        In::FsList { req, path, hidden } => {
-            let mut v = crate::session::files::list_dir(&path, hidden);
-            v["t"] = "fs_list".into();
-            v["req"] = req.into();
-            state.viewer(who).send(v);
-        }
-        In::FsPlaces { req } => state.viewer(who).send(json!({"t": "fs_places", "req": req, "places": crate::session::files::places()})),
-        In::FsFind { req, path, query, hidden } => {
-            // Off the main loop: a big tree takes a moment.
-            let tx = state.to_page.clone();
-            std::thread::spawn(move || {
-                let mut v = crate::session::files::find(&path, &query, hidden);
-                v["t"] = "fs_find".into();
-                v["req"] = req.into();
-                if let Some(tx) = tx {
-                    let _ = tx.send(v);
-                }
-            });
-        }
-        In::FsMkdir { req, path } => {
+        // Off the main loop: a folder can be on a disk that has to wake up, or
+        // on a server that's gone, and a search takes a moment.
+        In::FsList { req, path, hidden, names } => answer_later(state, who, "fs_list", req, move || match names {
+            Some(names) => files::named(&path, &names),
+            None => files::list_dir(&path, hidden),
+        }),
+        In::FsPlaces { req } => answer_later(state, who, "fs_places", req, || json!({"places": files::places()})),
+        In::FsFind { req, path, query, hidden } => answer_later(state, who, "fs_find", req, move || files::find(&path, &query, hidden)),
+        In::FsMkdir { req, path } => answer_later(state, who, "fs_mkdir", req, move || {
             let error = std::fs::create_dir(&path).err().map(|e| e.to_string());
-            state.viewer(who).send(json!({"t": "fs_mkdir", "req": req, "path": path, "error": error}));
-        }
+            json!({"path": path, "error": error})
+        }),
         In::Media { player, action, position } => {
             if let Some(m) = &state.media {
                 m.send(crate::services::media::Cmd::Action { player, action, position });
             }
         }
-        In::ReleaseButtons => {
-            state.pen_release();
-            let held: Vec<u32> = state.pointer.buttons.drain().collect();
-            if !held.is_empty() {
-                state.toplevel_drag_drop();
-                let ptr = state.seat.get_pointer().unwrap();
-                for button in held {
-                    ptr.button(state, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state: ButtonState::Released });
-                }
-                state.x11_drag_let_go();
-                ptr.frame(state);
-            }
-        }
+        In::ReleaseButtons => release_buttons(state),
         In::Leave => {
             state.toplevel_drag_action(DndAction::empty());
             state.pointer.focus = None;

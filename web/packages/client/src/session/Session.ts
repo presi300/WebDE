@@ -142,6 +142,8 @@ export class Session extends Keyboard {
   private notifyTimers = new Map<number, number>();
   private trayMenuWaiters = new Map<string, (items: TrayMenuItem[]) => void>();
   private wakeSentinel: WakeLockSentinel | null = null;
+  /** The browser was asked for it, and hasn't answered yet. */
+  private wakeAsked = false;
   private wakeWanted = false;
 
   /** A window's own tab: whether some page has the session's desktop. That
@@ -650,11 +652,15 @@ export class Session extends Keyboard {
   private async wakeLock(on: boolean) {
     this.wakeWanted = on;
     if (!('wakeLock' in navigator)) return;
-    if (on && !this.wakeSentinel && document.visibilityState === 'visible') {
+    if (on && !this.wakeSentinel && !this.wakeAsked && document.visibilityState === 'visible') {
+      this.wakeAsked = true;
       try {
-        this.wakeSentinel = await navigator.wakeLock.request('screen');
-        this.wakeSentinel.addEventListener('release', () => { this.wakeSentinel = null; });
-      } catch { /* not allowed right now */ }
+        const lock = await navigator.wakeLock.request('screen');
+        // (It may not be wanted any more by now.)
+        if (!this.wakeWanted) { lock.release(); return; }
+        this.wakeSentinel = lock;
+        lock.addEventListener('release', () => { if (this.wakeSentinel === lock) this.wakeSentinel = null; });
+      } catch { /* not allowed right now */ } finally { this.wakeAsked = false; }
     } else if (!on && this.wakeSentinel) {
       this.wakeSentinel.release();
       this.wakeSentinel = null;

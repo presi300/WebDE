@@ -336,6 +336,7 @@ impl State {
             wayland_display: self.socket_name.clone(),
             x_display: self.xdisplay,
             build: crate::sessions::BUILD.into(),
+            start: crate::sessions::start_of(std::process::id()).unwrap_or(0),
         });
     }
 

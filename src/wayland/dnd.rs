@@ -226,7 +226,7 @@ pub struct BrowserDrop {
 
 impl BrowserDrop {
     fn payload(&self, mime_type: &str) -> String {
-        if !self.upload.files.is_empty() {
+        if self.upload.any() {
             if mime_type == "text/uri-list" { self.upload.uri_list() } else { self.upload.paths() }
         } else if mime_type == "text/uri-list" {
             self.uris.clone().unwrap_or_default()
@@ -315,8 +315,15 @@ impl State {
     /// Everything's uploaded: drop.
     pub fn browser_drop_end(&mut self) {
         let Some(d) = self.browser_drop.as_mut() else { return };
-        d.upload.end();
+        let failed = d.upload.end();
+        let nothing = d.upload.any() && d.upload.saved().next().is_none();
         d.ready = true;
+        if let Some(failed) = failed {
+            self.error_to_page(failed);
+        }
+        if nothing {
+            return self.browser_drag_cancel();
+        }
         // Leave and re-enter the target so it gets an offer with the data,
         // give it a moment to pick an action, then drop.
         let ptr = self.seat.get_pointer().unwrap();

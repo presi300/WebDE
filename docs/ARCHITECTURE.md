@@ -58,7 +58,8 @@ Other ways to run it:
 ## A session's life
 
 1. **Start.** The server writes `<id>.json` in the runtime directory
-   (`$XDG_RUNTIME_DIR/webde`), then starts `webde --session-id <id>`. The session's
+   (`$XDG_RUNTIME_DIR/webde`), then starts `webde --session-id <id>` and notes its process in
+   `<id>.process.json`. The session's
    settings travel as TOML in `WEBDE_SESSION_CONFIG`. The session runs in a process
    session of its own (`setsid`): the server's terminal and its exit don't reach it
    (`src/sessions.rs`).

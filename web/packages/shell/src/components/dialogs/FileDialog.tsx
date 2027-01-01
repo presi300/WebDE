@@ -215,13 +215,29 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
   const full = (e: Entry) => join(dir, e.path);
   const byPath = (p: string) => shown.find((e) => e.path === p);
 
+  /** Of these names, what's in a folder: asked now, as the list shown
+   * leaves out hidden files and the end of a long one, and may not be
+   * there yet. */
+  const existing = async (folder: string, names: string[]) => {
+    const r = await s.rpc<{ entries: { name: string; dir: boolean }[] }>({ t: 'fs_list', path: folder, hidden: true, names });
+    // (A session from an older WebDE answers with the whole folder.)
+    return r.entries.filter((e) => names.includes(e.name));
+  };
+  const accepting = useRef(false);
   const accept = async () => {
+    if (accepting.current) return;
+    accepting.current = true;
+    try { await tryAccept(); } catch (e) {
+      toasts.show(`Couldn’t check whether the file already exists: ${e instanceof Error ? e.message : e}`, 5000, 'critical');
+    } finally { accepting.current = false; }
+  };
+  const tryAccept = async () => {
     if (pickDir) {
       const one = sel.length === 1 ? byPath(sel[0]) : undefined;
       const folder = one?.dir ? full(one) : dir;
       if (d.mode === 'save_files') {
-        const clash = (d.files || []).filter((f) => entries?.some((e) => e.name === f));
-        if (clash.length && folder === dir && !(await confirmDialog('Replace files?', `${clash.join(', ')} already exist${clash.length === 1 ? 's' : ''} in this folder. Replacing overwrites the contents.`, 'Replace', true))) return;
+        const clash = (await existing(folder, d.files || [])).map((e) => e.name);
+        if (clash.length && !(await confirmDialog('Replace files?', `${clash.join(', ')} already exist${clash.length === 1 ? 's' : ''} in this folder. Replacing overwrites the contents.`, 'Replace', true))) return;
         finish((d.files || []).map((f) => join(folder, f)));
       } else finish([folder]);
       return;
@@ -230,9 +246,9 @@ export function FileDialog({ s, d, onDone, quiet, onDrag }: {
       const n = name.trim();
       if (!n) { nameRef.current?.focus(); return; }
       if (n.includes('/')) { toasts.show('A name can’t contain “/”.'); return; }
-      const existing = entries?.find((e) => e.name === n);
-      if (existing?.dir) { go(join(dir, n)); return; }
-      if (existing && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name already exists in this folder. Replacing it overwrites its contents.', 'Replace', true))) return;
+      const [there] = await existing(dir, [n]);
+      if (there?.dir) { go(join(dir, n)); return; }
+      if (there && !(await confirmDialog(`Replace “${n}”?`, 'A file with this name already exists in this folder. Replacing it overwrites its contents.', 'Replace', true))) return;
       finish([join(dir, n)]);
       return;
     }

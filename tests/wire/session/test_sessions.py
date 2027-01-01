@@ -1,11 +1,14 @@
 """Connecting to sessions, and having several."""
 
+import glob
+import json
 import re
+import signal
 import subprocess
 
 import pytest
 
-from harness.apps import Probe
+from harness.apps import Probe, Protocols
 from harness.page import message
 from harness.server import client_library_protocol
 from harness.wait import until
@@ -110,3 +113,67 @@ def test_a_still_of_it_for_the_list(webde):
     other.end()
     until(lambda: not other.info(), 15, "it to end")
     assert webde.get(path, cookie=webde.owner).status == 404, "its still went with it"
+
+
+def write_files(webde, files):
+    """A session's files in the runtime directory."""
+    for name, content in files.items():
+        with open(f"{webde.folder}/run/{name}", "w") as f:
+            json.dump(content, f)
+
+
+def test_ending_a_session_that_is_still_starting(own_webde):
+    """It hasn't said yet which process it is; the server wrote it down. (A
+    stand-in for the process, as real ones start too quickly for this.)"""
+    slow = subprocess.Popen(["sleep", "60"])
+    try:
+        with open(f"/proc/{slow.pid}/stat") as f:
+            start = int(f.read().rpartition(")")[2].split()[19])
+        write_files(own_webde, {
+            "slow.json": {"id": "slow", "name": "slow", "created": 1},
+            "slow.process.json": {"pid": slow.pid, "start": start},
+        })
+        assert [s["state"] for s in own_webde.sessions()] == ["starting"], "however long it takes"
+        assert own_webde.request("DELETE", "/api/sessions/slow", cookie=own_webde.owner).status == 200
+        assert slow.wait(5) == -signal.SIGTERM
+        assert own_webde.sessions() == []
+    finally:
+        slow.kill()
+        slow.wait()
+
+
+def test_the_server_writes_down_a_sessions_process(webde, session):
+    with open(f"{webde.folder}/run/{session.id}.process.json") as f:
+        assert json.load(f)["pid"] == session.pid()
+    session.end()
+    until(lambda: not glob.glob(f"{webde.folder}/run/{session.id}.*"), 10, "its files to go")
+
+
+def test_a_process_that_took_over_a_sessions_pid(own_webde):
+    """A session that died without its files being removed: its pid is
+    another program's by now, which is left alone."""
+    other = subprocess.Popen(["sleep", "60"])
+    try:
+        write_files(own_webde, {
+            "gone.json": {"id": "gone", "name": "gone", "created": 1},
+            "gone.run.json": {"pid": other.pid, "wayland_display": "wayland-9", "x_display": None, "build": "", "start": 1},
+        })
+        assert own_webde.sessions() == []
+        own_webde.request("DELETE", "/api/sessions/gone", cookie=own_webde.owner)
+        with pytest.raises(subprocess.TimeoutExpired):
+            other.wait(1)
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_icons_are_there_after_reconnecting(session):
+    page = session.connect()
+    app = Protocols(page, "windows")
+    app.do("icon")
+    page.until(lambda: app.id in page.icons, 10, "its icon")
+    page.close()
+    again = session.connect()
+    again.until(lambda: app.id in again.icons, 10, "its icon in the new page")
+    assert again.icons[app.id] == page.icons[app.id]
+    again.close()

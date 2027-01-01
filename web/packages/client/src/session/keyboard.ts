@@ -190,7 +190,14 @@ export abstract class Keyboard extends Pointer {
   }
 
   releaseKeys() {
-    for (const code of this.pressedKeys) this.send({ t: 'key', code, pressed: false });
+    const paste = this.pendingPaste;
+    // (A paste key held back is pressed yet: let go right after, and the
+    // others, Ctrl among them, after that.)
+    if (paste) paste.released = true;
+    for (const code of this.pressedKeys) {
+      if (!paste) this.send({ t: 'key', code, pressed: false });
+      else if (code !== paste.code) paste.queue.push(code);
+    }
     this.pressedKeys.clear();
   }
 

@@ -43,6 +43,35 @@ def test_formatted_text_from_an_app(page, x11):
         assert page.output_of("wl-paste -n") == "bold word"
 
 
+def test_the_page_hears_that_the_clipboard_was_emptied(page):
+    """What an X11 app copied goes with it."""
+    page.wait_for_x11()
+    app = Probe(page, "copies", x11=True)
+    page.focus(app.id)
+    page.click(app.id, app.BODY)
+    app.wait_log(lambda line: line.startswith("button"), 10, "the click")
+    app.do("copy")
+    page.expect(message("clipboard", text="bold word"), 10, "what it copied")
+    since = page.mark()
+    app.stop()
+    page.expect(message("clipboard_cleared"), 10, "the page to hear of it", since)
+
+
+def test_files_that_cannot_be_saved(new_webde, tmp_path):
+    """The drop folder can't be made: it's said, and nothing is pasted."""
+    (tmp_path / "file").touch()
+    webde = new_webde(WEBDE_DROP_DIR=f"{tmp_path}/file/dropped")
+    webde.set_up()
+    page = webde.new_session().connect()
+    page.send({"t": "set_clipboard", "text": "from before"})
+    page.send({"t": "paste_begin", "files": [{"name": "a.txt"}]})
+    page.send(struct.pack("<BI", PASTED_FILE, 0) + b"some notes")
+    page.send({"t": "paste_end"})
+    page.expect(lambda m: m["t"] == "error" and "Couldn’t save “a.txt”" in m["msg"], 10, "the user to be told")
+    assert page.output_of("wl-paste -n") == "from before"
+    page.close()
+
+
 def test_files_pasted_in_the_page(page, webde):
     png = b"\x89PNG\r\n\x1a\n made up"
 

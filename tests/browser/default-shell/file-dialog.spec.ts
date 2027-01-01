@@ -133,3 +133,35 @@ test.describe('of a window', () => {
     expect(await desktop.waitFile(`${desktop.webde.folder}/picked`), 'the app hears it was cancelled').toContain('uint32 1');
   });
 });
+
+test.describe('saving over a file that isn’t in the list', () => {
+  /** An app saves: the portal called by hand. */
+  async function save(desktop: Desktop, call: string, options: string) {
+    const { folder } = desktop.webde;
+    root = `${folder}/files`;
+    mkdirSync(`${root}/below`, { recursive: true });
+    for (const file of ['.hidden.txt', 'below/a.txt']) writeFileSync(`${root}/${file}`, 'kept');
+    const bytes = (text: string) => `<@ay [${[...Buffer.from(text), 0].join(', ')}]>`;
+    writeFileSync(`${folder}/save.sh`, `gdbus call --session --timeout 120 --dest org.freedesktop.impl.portal.desktop.webde \
+--object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.FileChooser.${call} \
+/org/freedesktop/portal/desktop/request/1_1/t1 test '' 'Save it' "{'current_folder': ${bytes(root)}, ${options}}"\n`);
+    await desktop.spawn(`sh ${folder}/save.sh`);
+    await expect(desktop.page.locator('.fd-entry .fd-name > span')).toHaveText(['below']);
+  }
+  const accept = (desktop: Desktop, name: string) => desktop.page.locator('.file-dialog .fd-actions').getByRole('button', { name }).click();
+
+  test('asks about a hidden one', async ({ desktop }) => {
+    await save(desktop, 'SaveFile', "'current_name': <'.hidden.txt'>");
+    await accept(desktop, 'Save');
+    await expect(desktop.page.getByText('Replace “.hidden.txt”?')).toBeVisible();
+    await expect(desktop.page.locator('.file-dialog')).toBeVisible();
+  });
+
+  test('asks about one in the folder that’s chosen', async ({ desktop }) => {
+    const files = ['a.txt', 'b.txt'].map((f) => `@ay [${[...Buffer.from(f), 0].join(', ')}]`).join(', ');
+    await save(desktop, 'SaveFiles', `'files': <@aay [${files}]>`);
+    await desktop.page.locator('.fd-entry', { hasText: 'below' }).click();
+    await accept(desktop, 'Select');
+    await expect(desktop.page.getByText('a.txt already exists in this folder')).toBeVisible();
+  });
+});

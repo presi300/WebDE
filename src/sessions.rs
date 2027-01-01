@@ -8,6 +8,8 @@
 //! Each session lives in the runtime directory
 //! (`$XDG_RUNTIME_DIR/webde`, or `--runtime-dir`):
 //! - `<id>.json`: name and creation time, written by the server;
+//! - `<id>.process.json`: its process, written by the server, so that it
+//!   can be ended before it has reported in itself;
 //! - `<id>.run.json`: pid and display names, written by the session;
 //! - `<id>.sock`: where the session accepts browser connections (the server
 //!   proxies the tab's WebSocket to it);
@@ -25,6 +27,8 @@ use crate::config::Config;
 
 /// How often a stopping session's process is checked for having exited.
 const EXIT_POLL: Duration = Duration::from_millis(25);
+/// A session that didn't start is killed if it hasn't ended by then.
+const KILL_AFTER: Duration = Duration::from_secs(5);
 
 /// Set by the server for the session process: its settings, as TOML.
 pub const CONFIG_ENV: &str = "WEBDE_SESSION_CONFIG";
@@ -56,6 +60,38 @@ pub struct Run {
     /// The session's build (see `BUILD`).
     #[serde(default)]
     pub build: String,
+    /// When the process started (see `Process`); 0 from an older session.
+    #[serde(default)]
+    pub start: u64,
+}
+
+/// A process: its pid, and when it started (in the kernel's ticks since
+/// boot), as another may have the pid later.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Process {
+    pid: u32,
+    start: u64,
+}
+
+impl Process {
+    fn alive(&self) -> bool {
+        // SAFETY: signal 0 only checks that the process exists.
+        self.pid > 0 && unsafe { libc::kill(self.pid as i32, 0) } == 0 && (self.start == 0 || start_of(self.pid) == Some(self.start))
+    }
+
+    /// Send it a signal, if it's still there.
+    fn signal(&self, signal: i32) {
+        if self.alive() {
+            // SAFETY: plain syscall, to a process just checked to be ours.
+            unsafe { libc::kill(self.pid as i32, signal) };
+        }
+    }
+}
+
+/// When the process that has this pid now started.
+pub fn start_of(pid: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    crate::server::monitor::parse_stat(&stat).map(|s| s.4)
 }
 
 /// This program's build: `VERSION-COMMIT-TIME`, the commit with `+changes`
@@ -157,13 +193,17 @@ fn read_json<T: for<'a> Deserialize<'a>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-fn alive(pid: u32) -> bool {
-    // SAFETY: signal 0 only checks that the process exists.
-    pid > 0 && unsafe { libc::kill(pid as i32, 0) } == 0
+fn process_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.process.json"))
+}
+
+/// A session's process: as it reported, or as the server started it.
+fn process(dir: &Path, id: &str, run: Option<&Run>) -> Option<Process> {
+    run.map(|r| Process { pid: r.pid, start: r.start }).or_else(|| read_json(&process_path(dir, id)))
 }
 
 fn remove_files(dir: &Path, id: &str) {
-    for p in [meta_path(dir, id), run_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf")), crate::session::watchdog::alive_path(dir, id)] {
+    for p in [meta_path(dir, id), run_path(dir, id), process_path(dir, id), apps_path(dir, id), sock_path(dir, id), dir.join(format!("{id}.bus")), dir.join(format!("{id}.bus.conf")), crate::session::watchdog::alive_path(dir, id)] {
         let _ = std::fs::remove_file(p);
     }
     let _ = std::fs::remove_dir_all(dir.join(format!("{id}.services")));
@@ -179,15 +219,17 @@ pub fn list(dir: &Path) -> Vec<Info> {
     let mut out = Vec::new();
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let Some(id) = name.strip_suffix(".json").filter(|id| !id.ends_with(".run") && valid_id(id)) else { continue };
+        let Some(id) = name.strip_suffix(".json").filter(|id| valid_id(id)) else { continue };
         let Some(meta) = read_json::<Meta>(&e.path()) else { continue };
-        match read_json::<Run>(&run_path(dir, id)) {
-            Some(run) if alive(run.pid) => {
+        let run = read_json::<Run>(&run_path(dir, id));
+        let running = process(dir, id, run.as_ref()).is_some_and(|p| p.alive());
+        match run {
+            Some(run) if running => {
                 let responding = crate::session::watchdog::responding(dir, id);
                 out.push(Info { meta, state: "running", responding, run: Some(run) });
             }
             // Just created; the process hasn't reported in yet.
-            None if now().saturating_sub(meta.created) < 15 => out.push(Info { meta, state: "starting", responding: true, run: None }),
+            None if running || now().saturating_sub(meta.created) < 15 => out.push(Info { meta, state: "starting", responding: true, run: None }),
             _ => {
                 // It died without cleaning up after itself: a crash, unless
                 // the server that saw it exit already recorded it.
@@ -272,7 +314,7 @@ const RESTORE_AGAIN_AFTER: Duration = Duration::from_secs(120);
 
 /// Start `meta`'s session. (Its time of creation is now.)
 fn start(dir: &Path, meta: Meta, config: &Config, restoring: bool) -> std::io::Result<Info> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     ensure_dir(dir)?;
     let (id, mobile) = (meta.id.clone(), meta.mobile);
     let meta = Meta { name: clean_name(&meta.name), created: now(), ..meta };
@@ -316,12 +358,20 @@ fn start(dir: &Path, meta: Meta, config: &Config, restoring: bool) -> std::io::R
         }
     };
     let pid = child.id();
+    let process = Process { pid, start: start_of(pid).unwrap_or(0) };
+    if let Err(e) = write_json(&process_path(dir, &id), &process) {
+        tracing::warn!("can't write which process session {id} is: {e}");
+    }
     // Reap it if it exits while we run; an unexpected end is recorded.
     let (rid, rname, rdir, rconfig, started) = (id.clone(), meta.name.clone(), dir.to_path_buf(), config.clone(), std::time::Instant::now());
     std::thread::spawn(move || {
         let Ok(status) = child.wait() else { return };
         if status.success() {
             return;
+        }
+        // Ended (see `stop`) before it could clean up after itself.
+        if !meta_path(&rdir, &rid).exists() && matches!(status.signal(), Some(libc::SIGTERM | libc::SIGKILL)) {
+            return remove_files(&rdir, &rid);
         }
         crate::logging::session_died(&rid, &rname, Some(status));
         let again = !restoring || started.elapsed() > RESTORE_AGAIN_AFTER;
@@ -338,13 +388,18 @@ fn start(dir: &Path, meta: Meta, config: &Config, restoring: bool) -> std::io::R
             tracing::info!("session {id} ({:?}) started, pid {pid}", meta.name);
             return Ok(get(dir, &id).unwrap_or(Info { meta, state: "starting", responding: true, run: None }));
         }
-        if !alive(pid) {
+        if !process.alive() {
             break;
         }
         std::thread::sleep(EXIT_POLL);
     }
     let tail = crate::logging::tail(&log_file, 5);
     stop(dir, &id);
+    // (One that's stuck may not react to being asked.)
+    std::thread::spawn(move || {
+        std::thread::sleep(KILL_AFTER);
+        process.signal(libc::SIGKILL);
+    });
     Err(std::io::Error::other(format!("session didn't start: {tail}")))
 }
 
@@ -368,9 +423,9 @@ pub fn end(dir: &Path, id: &str) -> bool {
 
 fn stop(dir: &Path, id: &str) -> bool {
     let Some(info) = get(dir, id) else { return false };
-    if let Some(run) = &info.run {
-        // SAFETY: plain syscall. The session cleans up on SIGTERM.
-        unsafe { libc::kill(run.pid as i32, libc::SIGTERM) };
+    // The session cleans up on SIGTERM.
+    if let Some(p) = process(dir, id, info.run.as_ref()) {
+        p.signal(libc::SIGTERM);
     }
     // The session removes its own files when it exits; remove the metadata
     // now so it disappears from lists at once.

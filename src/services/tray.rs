@@ -530,18 +530,51 @@ fn mnemonic(label: &str) -> String {
     out
 }
 
+/// The tags notifications may have (and a tray's tooltip): bold, italic,
+/// underlined, links, pictures, and the line breaks some apps add.
+const TAGS: [&str; 7] = ["b", "i", "u", "a", "img", "br", "p"];
+
+/// The text without its markup. What isn't markup stays: apps that don't
+/// know about it send a plain "1 < 2".
 fn strip_markup(s: &str) -> String {
     let mut out = String::new();
-    let mut tag = false;
-    for c in s.chars() {
-        match c {
-            '<' => tag = true,
-            '>' => tag = false,
-            c if !tag => out.push(c),
-            _ => {}
-        }
+    let mut rest = s;
+    while let Some(i) = rest.find(['<', '&']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let (text, len) = tag(rest).or_else(|| entity(rest)).unwrap_or_else(|| (rest[..1].to_string(), 1));
+        out.push_str(&text);
+        rest = &rest[len..];
     }
-    out.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    out + rest
+}
+
+/// What the tag `s` starts with stands for as text, and its length.
+fn tag(s: &str) -> Option<(String, usize)> {
+    let end = s.strip_prefix('<')?.find(['<', '>']).map(|i| i + 1).filter(|i| s.as_bytes()[*i] == b'>')?;
+    let inner = s[1..end].trim_start_matches('/').trim_end_matches('/');
+    let name = inner.split(char::is_whitespace).next()?.to_ascii_lowercase();
+    TAGS.contains(&name.as_str()).then(|| (if name == "br" { "\n" } else { "" }.to_string(), end + 1))
+}
+
+/// The character the entity `s` starts with stands for, and its length.
+fn entity(s: &str) -> Option<(String, usize)> {
+    let end = s.bytes().take(10).position(|b| b == b';')?;
+    let name = &s[1..end];
+    let c = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        _ => {
+            let n = name.strip_prefix('#')?;
+            let code = n.strip_prefix(['x', 'X']).map_or_else(|| n.parse().ok(), |h| u32::from_str_radix(h, 16).ok())?;
+            char::from_u32(code).filter(|c| !c.is_control() || *c == '\n')?
+        }
+    };
+    Some((c.to_string(), end + 1))
 }
 
 fn icon_by_name(name: &str, theme_path: &str) -> Option<(&'static str, Vec<u8>)> {
@@ -603,4 +636,30 @@ pub(crate) fn base64(data: &[u8]) -> String {
         out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markup_goes_and_everything_else_stays() {
+        for (given, text) in [
+            ("<b>Bold</b> and <i>italic</i>, <u>under</u>", "Bold and italic, under"),
+            ("<a href=\"https://example.org/?a=1&amp;b=2\">a link</a>", "a link"),
+            ("one<br/>two<BR>three", "one\ntwo\nthree"),
+            ("if a < b then c", "if a < b then c"),
+            ("I <3 you", "I <3 you"),
+            ("Vec<u8> and a <- b", "Vec<u8> and a <- b"),
+            ("1 &lt; 2 &amp;&amp; x &#39;y&#x27; &quot;z&quot;", "1 < 2 && x 'y' \"z\""),
+            ("&amp;lt; stays as written", "&lt; stays as written"),
+            ("Tom & Jerry; AT&T", "Tom & Jerry; AT&T"),
+            ("é <b>ü</b> & ö", "é ü & ö"),
+            ("ends with <", "ends with <"),
+            ("ends with <b", "ends with <b"),
+            ("ends with &", "ends with &"),
+        ] {
+            assert_eq!(strip_markup(given), text);
+        }
+    }
 }

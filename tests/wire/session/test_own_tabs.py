@@ -268,3 +268,16 @@ def test_the_tab_knows_of_the_desktop(session, page, probe, tab):
     desktop = session.connect()
     tab.expect(message("desktop", on=True), 5, "the tab to hear it's back", since)
     desktop.close()
+
+
+def test_a_file_dialogs_questions_are_answered_in_the_tab(page, tab, webde):
+    """The page that asked gets the answer, whichever it is."""
+    questions = [("fs_list", {"path": webde.folder}), ("fs_places", {}), ("fs_find", {"path": webde.folder, "query": "config"}),
+                 ("fs_mkdir", {"path": f"{webde.folder}/made in a tab"})]
+    for n, (what, fields) in enumerate(questions):
+        tab.send({"t": what, "req": 100 + n, **fields})
+        tab.expect(message(what, req=100 + n), 10, f"the answer to {what}")
+    tab.send({"t": "fs_list", "req": 200, "path": webde.folder, "names": ["config", "not there"]})
+    assert [e["name"] for e in tab.expect(message("fs_list", req=200), 10, "some names")["entries"]] == ["config"]
+    page.pump(0.3)
+    assert not any(m["t"].startswith("fs_") for m in page.seen), "the desktop didn't ask"

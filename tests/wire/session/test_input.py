@@ -61,6 +61,26 @@ def test_touch(page, probe):
     probe.wait_log("touch end", 10, "its end")
 
 
+@pytest.mark.parametrize("closed", [True, False], ids=["its page closes", "another page takes over"])
+def test_what_is_held_is_let_go_when_the_page_goes(session, page, probe, closed):
+    x, y = probe.BODY
+    page.send({"t": "motion", "id": probe.id, "x": x, "y": y, "dx": 0, "dy": 0})
+    page.send({"t": "key", "code": KEYS["ctrl"], "pressed": True})
+    page.send({"t": "button", "button": LEFT, "pressed": True})
+    probe.wait_log(lambda line: line.startswith("key press Control_L"), 10, "the key")
+    probe.wait_log("button 1", 10, "the button")
+    if closed:
+        page.close()
+        page.pump = None  # (nothing more comes here)
+    probe.page = session.connect()
+    probe.wait_log(lambda line: line.startswith("key release Control_L"), 10, "the key to be let go")
+    # The button, too: a grab of it would keep the pointer on the first one.
+    other = Probe(probe.page, "other")
+    probe.page.click(other.id, other.BODY)
+    other.wait_log("button 1", 10, "a click elsewhere")
+    probe.page.close()
+
+
 def test_keys_sent_to_an_app_behind(page):
     """A shortcut can send keys to an app (send_keys): only that app gets
     them, and the one in front keeps the keyboard."""

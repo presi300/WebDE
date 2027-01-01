@@ -155,3 +155,31 @@ describe('keys pressed with what the browser calls AltGr', () => {
     expect(run).toHaveBeenCalledTimes(times);
   });
 });
+
+describe('keys held down', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('run an action once, unless it repeats', async () => {
+    vi.resetModules();
+    localStorage.clear();
+    const { shortcuts, installShortcuts } = await import('./shortcuts');
+    const once = vi.fn(), again = vi.fn(), all = vi.fn();
+    shortcuts.define([
+      { id: 'maximize', label: 'Maximize', run: once },
+      { id: 'next', label: 'Next desktop', repeats: true, run: again },
+      { id: 'multi', label: 'Multibind', sharesKeys: true, run: all },
+    ], [{ keys: 'Super+KeyM', action: 'maximize' }, { keys: 'Super+KeyN', action: 'next' }, { keys: 'Super+KeyO', action: 'multi' }]);
+    installShortcuts();
+    const hold = (code: string) => [false, true, true].map((repeat) => {
+      const e = new KeyboardEvent('keydown', { code, metaKey: true, repeat, cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(hold('KeyM'), 'apps get none of it').toEqual([true, true, true]);
+    expect(once).toHaveBeenCalledTimes(1);
+    hold('KeyN');
+    expect(again).toHaveBeenCalledTimes(3);
+    hold('KeyO');
+    expect(all).toHaveBeenCalledTimes(1);
+  });
+});

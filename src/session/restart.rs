@@ -63,6 +63,8 @@ pub fn watch(handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std::err
 fn bus_died(state: &mut State) {
     state.bus = None;
     state.portal = None;
+    // (Those who asked it to keep the screen on are gone from it, too.)
+    state.set_portal_inhibit(false);
     state.media = None;
     state.tray = None;
     state.send_json(json!({"t": "tray", "items": []}));

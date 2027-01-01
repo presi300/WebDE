@@ -225,7 +225,7 @@ Coordinates are relative to the window.
 | Message | Fields | Meaning |
 |---|---|---|
 | `file_chooser_done` | `id`, `paths`, `choices`, `filter` | a dialog's answer (no `paths`: cancelled) |
-| `fs_list` | `req`, `path`, `hidden` | list a folder |
+| `fs_list` | `req`, `path`, `hidden`, `names` | list a folder. `names`: only these entries, hidden or not. An older session ignores it and lists the whole folder |
 | `fs_places` | `req` | the places to start from |
 | `fs_mkdir` | `req`, `path` | make a folder |
 | `fs_find` | `req`, `path`, `query`, `hidden` | find names below a folder |

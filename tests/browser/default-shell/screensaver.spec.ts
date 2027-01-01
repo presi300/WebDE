@@ -130,3 +130,33 @@ test.describe('animated wallpapers', () => {
     await expect(speed, 'only for animated ones').toHaveCount(0);
   });
 });
+
+test('the screen isn’t kept on by an answer that comes too late', async ({ desktop: { page } }) => {
+  const locks = await page.evaluate(async () => {
+    const asked: (() => void)[] = [];
+    let held = 0;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+      request: () => new Promise((done) => asked.push(() => {
+        held++;
+        done(Object.assign(new EventTarget(), { release: async () => { held--; } }));
+      })),
+    } });
+    const session = webde.manager.active as any, answer = async () => { asked.shift()?.(); await new Promise((r) => setTimeout(r)); };
+    const seen: number[] = [];
+    // A video that stops before the browser has answered.
+    session.wakeLock(true);
+    session.wakeLock(false);
+    await answer();
+    seen.push(held);
+    // Two that start: one lock, which goes with them.
+    session.wakeLock(true);
+    session.wakeLock(true);
+    await answer();
+    await answer();
+    seen.push(held);
+    session.wakeLock(false);
+    seen.push(held);
+    return seen;
+  });
+  expect(locks).toEqual([0, 1, 0]);
+});

@@ -138,7 +138,7 @@ struct Proc {
 
 /// The fields of /proc/<pid>/stat after the name: (ppid, utime + stime,
 /// threads, start time).
-fn parse_stat(stat: &str) -> Option<(String, i32, u64, u64, u64)> {
+pub(crate) fn parse_stat(stat: &str) -> Option<(String, i32, u64, u64, u64)> {
     let (open, close) = (stat.find('(')?, stat.rfind(')')?);
     let f: Vec<&str> = stat.get(close + 2..)?.split(' ').collect();
     let num = |i: usize| f.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);

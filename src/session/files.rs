@@ -23,10 +23,32 @@ pub fn list_dir(path: &str, hidden: bool) -> Json {
         // Links count as what they point at.
         let md = std::fs::metadata(e.path()).or_else(|_| e.metadata());
         let Ok(md) = md else { continue };
-        let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        let mtime = seconds(&md);
         entries.push(json!({"name": name, "dir": md.is_dir(), "size": md.len(), "mtime": mtime}));
     }
     json!({"path": path, "parent": p.parent().map(|q| q.display().to_string()), "entries": entries})
+}
+
+/// Of `names`, those that are in a directory (as `list_dir` has them): it
+/// needn't be read for that, however big it is.
+pub fn named(path: &str, names: &[String]) -> Json {
+    let dir = Path::new(path);
+    let entries: Vec<Json> = names
+        .iter()
+        .filter(|n| !n.is_empty() && !n.contains('/'))
+        .filter_map(|name| {
+            let p = dir.join(name);
+            // (A link to nothing is there, too.)
+            let md = std::fs::metadata(&p).or_else(|_| std::fs::symlink_metadata(&p)).ok()?;
+            Some(json!({"name": name, "dir": md.is_dir(), "size": md.len(), "mtime": seconds(&md)}))
+        })
+        .collect();
+    json!({"path": path, "parent": dir.parent().map(|q| q.display().to_string()), "entries": entries})
+}
+
+/// When a file was last changed, in seconds since 1970.
+fn seconds(md: &std::fs::Metadata) -> u64 {
+    md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
 }
 
 /// How deep below the folder shown the file dialog's search looks.
@@ -70,7 +92,7 @@ pub fn find(root: &str, query: &str, hidden: bool) -> Json {
             }
             let md = std::fs::metadata(e.path()).or_else(|_| e.metadata());
             let Ok(md) = md else { continue };
-            let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            let mtime = seconds(&md);
             let rel = e.path().strip_prefix(root).map(|r| r.display().to_string()).unwrap_or(name.clone());
             found.push(json!({"path": rel, "name": name, "dir": md.is_dir(), "size": md.len(), "mtime": mtime}));
             if found.len() >= FIND_MAX {
@@ -165,6 +187,19 @@ mod tests {
         assert_eq!(r["entries"].as_array().unwrap().len(), 1);
         let r = find(&root.display().to_string(), "photos", true);
         assert_eq!(r["entries"].as_array().unwrap().len(), 4);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn named_ones_are_found_hidden_or_not() {
+        let root = std::env::temp_dir().join(format!("webde-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join(".hidden"), "x").unwrap();
+        std::os::unix::fs::symlink("nowhere", root.join("link")).unwrap();
+        let names = [".hidden", "link", "sub", "not there", "", "../escape"].map(String::from);
+        let v = named(root.to_str().unwrap(), &names);
+        let got: Vec<(&str, bool)> = v["entries"].as_array().unwrap().iter().map(|e| (e["name"].as_str().unwrap(), e["dir"].as_bool().unwrap())).collect();
+        assert_eq!(got, [(".hidden", false), ("link", false), ("sub", true)]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -69,3 +69,20 @@ test('the button sends formatted text too', async ({ desktop }) => {
   await page.evaluate(() => webde.manager.active!.syncClipboardFromBrowser(true));
   await expect.poll(() => pasted(desktop, 'text/html')).toContain('<u>by hand</u>');
 });
+
+test('a paste key let go of with the page is let go of in the app', async ({ desktop }) => {
+  const { page } = desktop;
+  await (await desktop.openTerminal()).waitDrawn();
+  // The keys go down and the page loses focus before the browser has said what’s pasted.
+  const keys = await page.evaluate(async () => {
+    const session = webde.manager.active as any, sent: string[] = [], { send } = session;
+    session.send = (m: any) => { if (m.t === 'key') sent.push(`${m.code} ${m.pressed ? 'down' : 'up'}`); return send.call(session, m); };
+    const press = (code: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: true, bubbles: true, cancelable: true }));
+    press('ControlLeft');
+    press('KeyV');
+    window.dispatchEvent(new Event('blur'));
+    await new Promise((done) => setTimeout(done, 1000));
+    return sent;
+  });
+  expect(keys, 'Ctrl after V').toEqual(['29 down', '47 down', '47 up', '29 up']);
+});
