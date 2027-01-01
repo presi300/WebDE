@@ -113,6 +113,8 @@ test.describe('a network that goes away', () => {
     await desktop.newSession();
     const stays = await desktop.newWindow(() => desktop.spawn('foot'));
     const goes = await desktop.newWindow(() => desktop.spawn(`foot sh -c 'until [ -e ${server.folder}/close ]; do sleep 0.2; done'`));
+    // (Opening, it grows to its size.)
+    await stays.frame.evaluate((frame) => Promise.all(frame.getAnimations().map((a) => a.finished)));
     const place = await stays.frame.boundingBox();
     await page.waitForTimeout(1000);
     way.cut(true);
