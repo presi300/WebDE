@@ -167,6 +167,15 @@ Smithay.**
 - *Checked by:* `test_xwayland_dies` in `tests/wire/recovery/test_helpers.py`, though only
   about 1 run in 50 failed without it.
 
+**12. `src/input/touch/mod.rs`: a touch can be cancelled. Ours, not from Smithay.**
+
+- *The bug:* `TouchHandle::cancel` left out every finger whose last event had been followed
+  by a `frame`, which WebDE (like any compositor) sends each time. So an app never heard that
+  the browser had taken a touch back, or that its page was gone, and kept the finger as down.
+- *The fix:* it cancels all fingers that are down.
+- *Checked by:* `test_touch` and `test_fingers_are_let_go_when_the_page_goes` in
+  `tests/wire/session/test_input.py`.
+
 ### Changing it
 
 Change Smithay only for a bug WebDE can't work around, and prefer a fix Smithay already has.
@@ -176,4 +185,4 @@ unpacked release in `RELEASE`:
     diff -ruN -x .cargo-ok RELEASE smithay > smithay.patch
 
 The copy is meant to be temporary: it should move to a git repository of its own, and go
-away once WebDE uses a Smithay with these fixes (5, 6, 10 and 11 would have to be offered to them; both in `future_work.md`, item 30).
+away once WebDE uses a Smithay with these fixes (5, 6, 10, 11 and 12 would have to be offered to them; both in `future_work.md`, item 30).

@@ -53,6 +53,22 @@ test('its keys reach it as pressed and let go', async ({ desktop: { page } }) =>
   await app.waitLog('deactivated talk');
 });
 
+test('it hears that the page is gone with the keys down', async ({ desktop }) => {
+  const { page } = desktop;
+  const address = page.url();
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('t');
+  await app.waitLog('activated talk');
+  const before = count(app, 'deactivated talk');
+  await page.goto('about:blank');
+  // (Before a page connects again.)
+  await expect.poll(() => count(app, 'deactivated talk')).toBeGreaterThan(before);
+  for (const key of ['t', 'Alt', 'Control']) await page.keyboard.up(key);
+  await page.goto(address);
+  await desktop.waitConnected();
+});
+
 test('Settings lists them under the app, and changes them', async ({ desktop }) => {
   const shortcuts = new ShortcutsPage(desktop);
   await shortcuts.keep({ keys: 'Alt+KeyM', action: 'minimize' }, { keys: 'Ctrl+Alt+KeyK', action: 'send', app: 'foot', send: 'Ctrl+KeyL' });

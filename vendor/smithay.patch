@@ -172,6 +172,22 @@ diff -ruN -x .cargo-ok RELEASE/src/backend/renderer/gles/texture.rs smithay/src/
      pub(super) size: Size<i32, BufferCoord>,
      pub(super) egl_images: Option<Vec<EGLImage>>,
      pub(super) destruction_callback_sender: Sender<CleanupResource>,
+diff -ruN -x .cargo-ok RELEASE/src/input/touch/mod.rs smithay/src/input/touch/mod.rs
+--- RELEASE/src/input/touch/mod.rs	2006-07-24 03:21:28.000000000 +0200
++++ smithay/src/input/touch/mod.rs	2027-01-01 13:29:29.594403663 +0100
+@@ -620,10 +620,9 @@
+     }
+ 
+     fn cancel(&mut self, data: &mut D, seat: &Seat<D>, seq: Serial) {
++        // (WebDE: also for points whose frame was sent, which is all that
++        // are down.)
+         for state in self.focus.values_mut() {
+-            if state.current.map(|c| c >= state.pending).unwrap_or(false) {
+-                continue;
+-            }
+             state.current = Some(seq);
+             if let Some((focus, _)) = state.focus.take() {
+                 focus.cancel(seat, data, seq);
 diff -ruN -x .cargo-ok RELEASE/src/output.rs smithay/src/output.rs
 --- RELEASE/src/output.rs	2006-07-24 03:21:28.000000000 +0200
 +++ smithay/src/output.rs	2026-12-23 15:09:20.765750378 +0100

@@ -16,7 +16,8 @@
 //! asked to choose a first one.
 //!
 //! Each change bumps an epoch; a device unlocked under an older epoch is
-//! locked. A password in the config is fingerprinted, so changing it there
+//! locked. (Which ones those are is kept in devices.json too: after a start
+//! with a damaged password.json the epoch isn't known.) A password in the config is fingerprinted, so changing it there
 //! locks every device too.
 
 use std::path::{Path, PathBuf};
@@ -144,6 +145,11 @@ impl Slot {
         self.damaged.clone().or_else(|| self.saved.lost.then(|| "password.json was damaged, and the password in it is lost: set a new one with webde --set-password".into()))
     }
 
+    /// The epoch, unless the file was damaged before it was ever read.
+    fn epoch(&self) -> Option<u64> {
+        (self.damaged.is_none() || self.saved.epoch > 0).then_some(self.saved.epoch)
+    }
+
     /// An epoch no device was unlocked under. (Of a damaged file the last
     /// one isn't known: the time is above any that was counted up to.)
     fn next_epoch(&self) -> u64 {
@@ -155,7 +161,8 @@ impl Slot {
 #[derive(Clone, Copy, Debug)]
 pub struct Status {
     pub source: Source,
-    pub epoch: u64,
+    /// None: not known (password.json is damaged).
+    pub epoch: Option<u64>,
 }
 
 pub struct Password {
@@ -246,7 +253,7 @@ impl Password {
                 self.log(Some(e));
                 let mut slot = self.saved.lock().unwrap();
                 self.reload(&mut slot);
-                return Status { source: Source::Config, epoch: slot.saved.epoch };
+                return Status { source: Source::Config, epoch: slot.epoch() };
             }
         };
         let fingerprint = match &secret {
@@ -257,9 +264,10 @@ impl Password {
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
         self.log(if secret.is_none() { slot.problem() } else { None });
-        // (Of a damaged password.json it isn't known whether the config had
-        // a password before, so without one now nothing has changed.)
-        if (secret.is_some() || slot.damaged.is_none()) && slot.saved.fingerprint != fingerprint {
+        // (Of a password.json damaged before it was read it isn't known
+        // whether the config had a password, so without one now nothing has
+        // changed.)
+        if (secret.is_some() || slot.epoch().is_some()) && slot.saved.fingerprint != fingerprint {
             // The config's password appeared, changed or went: every device
             // unlocks again.
             slot.saved.fingerprint = fingerprint;
@@ -278,7 +286,7 @@ impl Password {
         } else {
             Source::Stored
         };
-        Status { source, epoch: slot.saved.epoch }
+        Status { source, epoch: slot.epoch() }
     }
 
     /// Is it the password?
@@ -380,20 +388,20 @@ mod tests {
         assert!(!p.verify(&config, "anything"));
         assert!(p.set("short").is_err());
         let e1 = p.set("correct horse").unwrap();
-        assert!(e1 > s.epoch);
+        assert!(Some(e1) > s.epoch);
         assert_eq!(p.status(&config).source, Source::Stored);
         assert!(p.verify(&config, "correct horse"));
         assert!(!p.verify(&config, "correct horsf"));
         // Another process (webde --set-password) changing it is noticed.
         let other = Password::open(&d);
         let e2 = other.set("battery staple").unwrap();
-        assert_eq!(p.status(&config).epoch, e2);
+        assert_eq!(p.status(&config).epoch, Some(e2));
         assert!(p.verify(&config, "battery staple"));
         // One in the config wins, and changing it bumps the epoch.
         config.password_hash = hash("from config");
         let s3 = p.status(&config);
         assert_eq!(s3.source, Source::Config);
-        assert!(s3.epoch > e2);
+        assert!(s3.epoch > Some(e2));
         assert!(p.verify(&config, "from config"));
         assert!(!p.verify(&config, "battery staple"));
         assert_eq!(p.status(&config).epoch, s3.epoch);
@@ -452,6 +460,7 @@ mod tests {
         std::fs::write(d.join("password.json"), "{\"hash\": \"$arg").unwrap();
         let p = Password::open(&d);
         assert_eq!(p.status(&config).source, Source::Stored);
+        assert_eq!(p.status(&config).epoch, None, "nothing to compare devices with");
         assert!(p.problem(&config).is_some());
         assert!(!p.verify(&config, "correct horse"));
         // `webde --set-password` repairs it, and locks every device.
@@ -478,11 +487,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.join("password.json.damaged")).unwrap(), "{");
         // ...and it's whole again, for the next start.
         assert_eq!(Password::open(&d).status(&second).epoch, changed);
+        // The config's going is a change too.
+        let p = Password::open(&d);
+        p.status(&second);
+        std::fs::write(&file, "{").unwrap();
+        let gone = p.status(&Config::default()).epoch;
+        assert!(gone > changed);
+        assert_eq!(p.status(&Config::default()).epoch, gone, "once");
         // Or before it starts: what it was isn't known, so devices lock.
         std::fs::write(&file, "{").unwrap();
         let p = Password::open(&d);
         let unknown = p.status(&third).epoch;
-        assert!(unknown > before && unknown >= now());
+        assert!(unknown > before && unknown >= Some(now()));
         assert_eq!(p.status(&third).epoch, unknown);
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -531,7 +547,7 @@ mod tests {
         std::fs::remove_file(&d).unwrap();
         std::fs::create_dir(&d).unwrap();
         std::fs::write(d.join("password.json"), kept).unwrap();
-        assert_eq!(p.status(&config).epoch, epoch);
+        assert_eq!(p.status(&config).epoch, Some(epoch));
         assert!(p.verify(&config, "correct horse"));
         assert!(!p.verify(&config, "battery staple"));
         std::fs::remove_dir_all(&d).unwrap();

@@ -59,6 +59,30 @@ def test_touch(page, probe):
     page.send({"t": "touch", "kind": "up", "id": probe.id, "slot": 0})
     probe.wait_log("touch begin", 10, "a touch")
     probe.wait_log("touch end", 10, "its end")
+    # One the browser takes back (a gesture of its own, say).
+    page.send({"t": "touch", "kind": "down", "id": probe.id, "slot": 0, "x": x, "y": y})
+    page.send({"t": "touch", "kind": "cancel", "id": probe.id, "slot": 0})
+    probe.wait_log("touch cancel", 10, "a touch to be taken back")
+
+
+@pytest.mark.parametrize("closed", [True, False], ids=["its page closes", "another page takes over"])
+def test_fingers_are_let_go_when_the_page_goes(session, page, probe, closed):
+    x, y = probe.BODY
+    page.send({"t": "touch", "kind": "down", "id": probe.id, "slot": 0, "x": x, "y": y})
+    page.send({"t": "touch", "kind": "down", "id": probe.id, "slot": 1, "x": x + 20, "y": y})
+    probe.wait_log("touch begin", 10, "the touch")
+    if closed:
+        page.close()
+        page.pump = None  # (nothing more comes here)
+    probe.page = session.connect()
+    probe.wait_log("touch cancel", 10, "the touch to be taken back")
+    # Neither finger is down any more: a touch elsewhere gets there.
+    other = Probe(probe.page, "other")
+    x, y = other.BODY
+    probe.page.send({"t": "touch", "kind": "down", "id": other.id, "slot": 0, "x": x, "y": y})
+    probe.page.send({"t": "touch", "kind": "up", "id": other.id, "slot": 0})
+    other.wait_log("touch end", 10, "a touch elsewhere")
+    probe.page.close()
 
 
 @pytest.mark.parametrize("closed", [True, False], ids=["its page closes", "another page takes over"])

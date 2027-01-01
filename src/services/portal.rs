@@ -298,6 +298,8 @@ fn parse_hex(s: &str) -> Option<(f64, f64, f64)> {
 pub enum Cmd {
     /// The page (re)connected: resend open dialogs.
     Refresh,
+    /// The page is gone: apps' shortcuts held there aren't any more.
+    LetGo,
     Appearance(Appearance),
     /// A file dialog's answer (`null`: cancelled).
     FileChooserDone { id: u32, reply: Json },
@@ -411,6 +413,14 @@ pub(super) struct Ctx {
     pub(super) events: LoopSender<Event>,
 }
 
+/// The page that held shortcuts is gone: they aren't held any more.
+fn let_go(conn: &zbus::Connection, ctx: &Ctx) {
+    let held: Vec<(String, String)> = ctx.shared.lock().unwrap().held.drain().collect();
+    for (app, id) in held {
+        shortcut_signal(conn, ctx, &app, &id, false);
+    }
+}
+
 fn handle(conn: &zbus::Connection, ctx: &Ctx, cmd: Cmd) {
     match cmd {
         Cmd::Refresh => {
@@ -418,15 +428,12 @@ fn handle(conn: &zbus::Connection, ctx: &Ctx, cmd: Cmd) {
             for m in msgs {
                 let _ = ctx.to_page.send(m);
             }
-            // The page that held shortcuts is gone; another session may
-            // have changed the keys meanwhile.
-            let held: Vec<(String, String)> = ctx.shared.lock().unwrap().held.drain().collect();
-            for (app, id) in held {
-                shortcut_signal(conn, ctx, &app, &id, false);
-            }
+            let_go(conn, ctx);
+            // Another session may have changed the keys meanwhile.
             let fresh = load_store();
             change_shortcuts(conn, ctx, |s| *s = fresh, false);
         }
+        Cmd::LetGo => let_go(conn, ctx),
         Cmd::Appearance(a) => {
             let old = {
                 let mut g = ctx.shared.lock().unwrap();

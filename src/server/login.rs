@@ -259,7 +259,7 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     }
     // (An address that isn't known counts as one that isn't this machine's.)
     let from = if local { None } else { Some(peer.unwrap_or(std::net::Ipv4Addr::UNSPECIFIED.into())) };
-    match server.access.redeem(&token, from, settings.device_links, req.header("user-agent").unwrap_or(""), status.epoch) {
+    match server.access.redeem(&token, from, settings.device_links, req.header("user-agent").unwrap_or(""), status.epoch.unwrap_or(0)) {
         Ok((cookie, device)) => {
             server.access.set_origin(&device.id, &request_origin(req, secure));
             let set = server.access.set_cookie(&cookie, secure);

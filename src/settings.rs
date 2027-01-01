@@ -248,12 +248,14 @@ fn read_toml(path: &Path) -> Result<Value, String> {
     serde_json::to_value(table).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Your choices (config.toml); none if there's no file.
+/// Your choices (config.toml); none if there's no file. (One that's there
+/// but can't be reached, in a folder without permission or a link leading
+/// nowhere, is an error: its choices may be about who comes in.)
 pub fn read_user(path: &Path) -> Result<Value, String> {
-    if !path.exists() {
-        return Ok(Value::Object(Map::new()));
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Object(Map::new())),
+        _ => read_toml(path),
     }
-    read_toml(path)
 }
 
 /// Save your choices (only differences, so no nulls).

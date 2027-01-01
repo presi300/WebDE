@@ -296,7 +296,7 @@ export function savePatch(saved: Changes, changes: Changes): Changes {
 
 /** Waiting this long after a change before saving (more may follow)... */
 const SAVE_DELAY_MS = 400;
-/** ...and, when the settings couldn't be loaded, before trying again: at
+/** ...and, when the settings couldn't be loaded (or the answer was old), before trying again: at
  * first, and at most. */
 const LOAD_AGAIN_MS = 2000;
 const LOAD_AGAIN_MAX_MS = 30_000;
@@ -320,6 +320,11 @@ class ShellStore {
   /** What's saved on the server, and when that was. */
   private saved: Changes = {};
   private savedAt = '';
+  /** The last time of saving `follow` was told. */
+  private heard = '';
+  /** Counts what's asked of the server, and each save's end: an answer to
+   * something asked before the last of them is old. */
+  private turn = 0;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -332,8 +337,13 @@ class ShellStore {
    * again, and nothing is saved (this browser may not know all of them). */
   async load() {
     clearTimeout(this.loadTimer);
+    const turn = ++this.turn;
     try {
       const { defaults, user, saved } = await api.shell();
+      // This page saved something meanwhile, and the answer may be from
+      // before that: taken, it would undo it here.
+      if (turn !== this.turn) return this.loadAgain(SAVE_DELAY_MS);
+      clearTimeout(this.loadTimer);
       this.defaults = merge(structuredClone(DEFAULT_CONFIG), keepCircles(defaults));
       // (The system's own wallpaper is in the list it starts with.)
       const { theme } = this.defaults;
@@ -345,20 +355,24 @@ class ShellStore {
       this.take(user, saved, first);
     } catch (e) {
       // (Said once, not each time.)
-      if (this.loaded || this.loadWait === LOAD_AGAIN_MS) reportError('shell settings (loading)', e);
-      if (this.loaded) return;
-      this.loadTimer = window.setTimeout(() => this.load(), this.loadWait);
+      if (this.loadWait === LOAD_AGAIN_MS) reportError('shell settings (loading)', e);
+      this.loadAgain(this.loadWait);
       this.loadWait = Math.min(this.loadWait * 2, LOAD_AGAIN_MAX_MS);
     }
   }
 
+  private loadAgain(wait: number) {
+    clearTimeout(this.loadTimer);
+    this.loadTimer = window.setTimeout(() => this.load(), wait);
+  }
+
   /** The settings were saved at `savedAt`: by another page, if that isn't
-   * when this one last heard of it. */
+   * when this one last saved or loaded them. (It's told the same time again
+   * and again, also one from before its own last save.) */
   follow(savedAt: string) {
-    if (this.loaded && !this.saving && savedAt && savedAt !== this.savedAt) {
-      this.savedAt = savedAt; // (asked once, even if it fails)
-      this.load();
-    }
+    if (!this.loaded || this.saving || !savedAt || savedAt === this.heard) return;
+    this.heard = savedAt;
+    if (savedAt !== this.savedAt) this.load();
   }
 
   /** What's saved on the server is `user` now: use it, with what was changed
@@ -416,6 +430,7 @@ class ShellStore {
     const change = savePatch(this.saved, changesOf(sent, this.defaults));
     if (!Object.keys(change).length) { this.known = sent; return; }
     this.saving = true;
+    this.turn += 1;
     try {
       const { user, saved } = await api.changeShell(change);
       this.known = sent;
@@ -425,6 +440,7 @@ class ShellStore {
       toasts.show(`Couldn’t save the settings: ${e instanceof Error ? e.message : e}`, 6000, 'critical');
     } finally {
       this.saving = false;
+      this.turn += 1;
     }
   }
 

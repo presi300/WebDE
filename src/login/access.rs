@@ -136,7 +136,8 @@ pub struct Device {
     /// The password's epoch when it last unlocked (see password.rs).
     #[serde(default)]
     pub epoch: u64,
-    /// Locked until the password is entered (the kiosk at start).
+    /// Locked until the password is entered (the kiosk at start, all when
+    /// the password changed).
     #[serde(default)]
     pub locked: bool,
     /// Wrong passwords in a row, and when the last one was.
@@ -152,7 +153,9 @@ pub struct Device {
 /// What the password allows now (from the config and password.rs).
 #[derive(Clone, Copy, Debug)]
 pub struct Lock {
-    pub epoch: u64,
+    /// The password's epoch; None when it isn't known (password.json is
+    /// damaged): devices stay as they are.
+    pub epoch: Option<u64>,
     pub has_password: bool,
     /// Default lock times (seconds).
     pub device_secs: u64,
@@ -193,7 +196,7 @@ impl Device {
             return State::Setup;
         }
         let active = self.active.max(self.created);
-        if self.locked || self.epoch != lock.epoch || now > active + self.lock_secs(lock) {
+        if self.locked || lock.epoch.is_some_and(|e| e != self.epoch) || now > active + self.lock_secs(lock) {
             return State::Locked;
         }
         State::Ok
@@ -612,6 +615,21 @@ impl Access {
         }
     }
 
+    /// The password is at `epoch`: keep which devices that locks, for when
+    /// it isn't known any more. (Only older ones: another request may have
+    /// changed the password and unlocked its device since `epoch` was read.)
+    pub fn lock_older(&self, epoch: u64) {
+        let mut devices = self.devices.lock().unwrap();
+        let mut changed = false;
+        for d in devices.iter_mut().filter(|d| !d.locked && d.epoch < epoch && d.kind != Kind::Ticket) {
+            d.locked = true;
+            changed = true;
+        }
+        if changed {
+            self.save(&devices);
+        }
+    }
+
     /// The right password was entered on it.
     pub fn unlock(&self, id: &str, epoch: u64) -> bool {
         self.update(id, |d| {
@@ -771,7 +789,7 @@ mod tests {
 
     /// Another device's address.
     const AWAY: Option<IpAddr> = Some(IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 7)));
-    const LOCK: Lock = Lock { epoch: 1, has_password: true, device_secs: 86400, kiosk_secs: 600 };
+    const LOCK: Lock = Lock { epoch: Some(1), has_password: true, device_secs: 86400, kiosk_secs: 600 };
 
     #[test]
     fn a_device_link_is_a_code_that_can_be_typed() {
@@ -798,8 +816,15 @@ mod tests {
         let none = Lock { has_password: false, ..LOCK };
         assert_eq!(a.check(Some(&header), false, &none).unwrap().1, State::Setup);
         // The password changed: locked until it's entered.
-        let changed = Lock { epoch: 2, ..LOCK };
+        let changed = Lock { epoch: Some(2), ..LOCK };
         assert_eq!(a.check(Some(&header), false, &changed).unwrap().1, State::Locked);
+        // (Also when its epoch isn't known later: what's open stays open,
+        // and what's locked stays locked.)
+        let unknown = Lock { epoch: None, ..LOCK };
+        a.lock_older(1);
+        assert_eq!(a.check(Some(&header), false, &unknown).unwrap().1, State::Ok);
+        a.lock_older(2);
+        assert_eq!(Access::open(&d, &d, 4).check(Some(&header), false, &unknown).unwrap().1, State::Locked);
         a.touch(&dev.id, &changed);
         assert!(a.unlock(&dev.id, 2));
         assert_eq!(a.check(Some(&header), false, &changed).unwrap().1, State::Ok);

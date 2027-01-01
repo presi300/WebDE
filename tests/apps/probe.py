@@ -67,7 +67,7 @@ maximized, fullscreen, focused, iconified), "size W H", "notified <id>",
 window: "button <n>" (GTK's numbering: 8 and 9 are back and forward),
 "key press|release <keyval name> <modifiers held, comma-separated or ->",
 "scroll <dx> <dy>", "scroll stop" (the end of a touchpad scroll), "touch
-begin" / "touch end".
+begin" / "touch end" / "touch cancel".
 """
 
 import fcntl
@@ -155,6 +155,8 @@ def on_touch(_w, e):
         log("touch begin")
     elif e.type == Gdk.EventType.TOUCH_END:
         log("touch end")
+    elif e.type == Gdk.EventType.TOUCH_CANCEL:
+        log("touch cancel")
     return False
 
 

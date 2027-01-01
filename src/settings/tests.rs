@@ -30,6 +30,19 @@ fn the_old_lossless_reads_as_best() {
 }
 
 #[test]
+fn only_a_missing_file_is_no_choices() {
+    let d = temp_dir("unreachable");
+    assert_eq!(read_user(&d.join("config.toml")).unwrap(), json!({}));
+    assert_eq!(read_user(&d.join("no folder/config.toml")).unwrap(), json!({}));
+    // There, but leading nowhere; and behind something that's no folder.
+    std::os::unix::fs::symlink(d.join("gone"), d.join("link.toml")).unwrap();
+    assert!(read_user(&d.join("link.toml")).is_err());
+    std::fs::write(d.join("file"), "").unwrap();
+    assert!(read_user(&d.join("file/config.toml")).is_err());
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
 fn trees() {
     let mut a = json!({"a": 1, "o": {"x": 1, "y": 2}, "l": [1, 2]});
     merge(&mut a, &json!({"o": {"y": 3}, "l": [9]}));

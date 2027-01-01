@@ -42,7 +42,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             if let Err(e) = try_password(server, device, &ctx.config, args["password"].as_str().unwrap_or("")) {
                 return password_refused(server, stream, e);
             }
-            server.access.unlock(&device.id, ctx.status.epoch);
+            server.access.unlock(&device.id, ctx.status.epoch.unwrap_or(0));
             tracing::info!("{} unlocked", device.name);
             json_response(stream, "200 OK", &json!({"ok": true}))
         }
@@ -119,7 +119,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 if let Err(e) = try_password(server, device, &ctx.config, args["password"].as_str().unwrap_or("")) {
                     return password_refused(server, stream, e);
                 }
-                server.access.unlock(&device.id, ctx.status.epoch);
+                server.access.unlock(&device.id, ctx.status.epoch.unwrap_or(0));
                 return if server.access.set_lock_after(id, secs) {
                     json_response(stream, "200 OK", &json!({"ok": true}))
                 } else {

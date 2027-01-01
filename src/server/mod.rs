@@ -540,6 +540,9 @@ struct Ctx {
 fn lock_now(server: &Server) -> (Config, crate::login::password::Status, crate::login::access::Lock) {
     let config = current_config(server);
     let status = server.password.status(&config);
+    if let Some(epoch) = status.epoch {
+        server.access.lock_older(epoch);
+    }
     let lock = crate::login::access::Lock {
         epoch: status.epoch,
         has_password: status.source != crate::login::password::Source::None,

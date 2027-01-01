@@ -530,9 +530,14 @@ fn mnemonic(label: &str) -> String {
     out
 }
 
-/// The tags notifications may have (and a tray's tooltip): bold, italic,
-/// underlined, links, pictures, and the line breaks some apps add.
-const TAGS: [&str; 7] = ["b", "i", "u", "a", "img", "br", "p"];
+/// The tags that are taken for markup: those notifications may have (bold,
+/// italic, underlined, links, pictures), and others apps send, there and in
+/// tooltips, from Pango's markup and Qt's rich text.
+const TAGS: [&str; 30] = [
+    "b", "i", "u", "a", "img", "br", "p", //
+    "span", "s", "tt", "big", "small", "sub", "sup", //
+    "html", "head", "body", "meta", "qt", "font", "strong", "em", "div", "center", "code", "pre", "ul", "ol", "li", "hr",
+];
 
 /// The text without its markup. What isn't markup stays: apps that don't
 /// know about it send a plain "1 < 2".
@@ -648,6 +653,8 @@ mod tests {
             ("<b>Bold</b> and <i>italic</i>, <u>under</u>", "Bold and italic, under"),
             ("<a href=\"https://example.org/?a=1&amp;b=2\">a link</a>", "a link"),
             ("one<br/>two<BR>three", "one\ntwo\nthree"),
+            ("<span foreground=\"red\">Pango</span>, <tt>x</tt>", "Pango, x"),
+            ("<html><head/><body><font color=\"red\">Qt</font>, <strong>too</strong></body></html>", "Qt, too"),
             ("if a < b then c", "if a < b then c"),
             ("I <3 you", "I <3 you"),
             ("Vec<u8> and a <- b", "Vec<u8> and a <- b"),

@@ -230,6 +230,20 @@ fn answer_later(state: &State, who: Who, t: &'static str, req: u32, answer: impl
     });
 }
 
+/// The fingers on the screen count as never put down.
+fn cancel_touches(state: &mut State) {
+    let Some(t) = state.seat.get_touch() else { return };
+    state.drag_over_x11(None, Point::default());
+    if let Some(location) = state.x11_drag_motion(None, None, Point::default()) {
+        let (serial, time) = (SERIAL_COUNTER.next_serial(), state.time());
+        let ptr = state.seat.get_pointer().unwrap();
+        ptr.motion(state, None, &MotionEvent { location, serial, time });
+        ptr.frame(state);
+        state.x11_drag_let_go();
+    }
+    t.cancel(state);
+}
+
 /// Let go of the pen and the mouse buttons held.
 fn release_buttons(state: &mut State) {
     state.pen_release();
@@ -250,6 +264,14 @@ fn release_buttons(state: &mut State) {
 /// place): what it held down it can't let go of any more.
 fn let_go(state: &mut State) {
     release_buttons(state);
+    // (Something dropped on an X11 app that hasn't answered yet: the finger
+    // is up, and the app goes on with it.)
+    if state.seat.get_touch().is_some_and(|t| t.is_grabbed()) && !state.x11_holds_drop() {
+        cancel_touches(state);
+    }
+    if let Some(p) = &state.portal {
+        p.send(crate::services::portal::Cmd::LetGo);
+    }
     let kb = state.seat.get_keyboard().unwrap();
     for key in kb.pressed_keys() {
         let time = state.time();
@@ -682,16 +704,7 @@ pub fn handle_msg(state: &mut State, who: Who, msg: In) {
                         state.x11_drag_let_go();
                     }
                 }
-                TouchKind::Cancel => {
-                    state.drag_over_x11(None, Point::default());
-                    if let Some(location) = state.x11_drag_motion(None, None, Point::default()) {
-                        let ptr = state.seat.get_pointer().unwrap();
-                        ptr.motion(state, None, &MotionEvent { location, serial, time });
-                        ptr.frame(state);
-                        state.x11_drag_let_go();
-                    }
-                    return t.cancel(state);
-                }
+                TouchKind::Cancel => return cancel_touches(state),
             }
             t.frame(state);
         }

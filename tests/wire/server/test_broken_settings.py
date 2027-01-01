@@ -78,6 +78,28 @@ def test_logging_in_meanwhile_locks_nobody(own_webde, config):
     assert own_webde.login_state(own_webde.owner) == "ok"
 
 
+def test_a_damaged_password_json_locks_nobody_new(own_webde):
+    """After a restart too, when the server can't know what was in it."""
+    link = own_webde.login_link()
+    other = own_webde.log_in(link)
+    path = f"{own_webde.folder}/config/password.json"
+    # Changed from one device: the other one locks.
+    assert own_webde.post("/api/password", {"current": PASSWORD, "new": "another password"}, cookie=own_webde.owner).status == 200
+    with open(path) as f:
+        whole = f.read()
+    with open(path, "w") as f:
+        f.write(whole[:20])
+    own_webde.stop()
+    own_webde.start()
+    assert own_webde.login_state(own_webde.owner) == "ok", "open before, and still"
+    assert own_webde.login_state(other) == "locked", "locked before, and still"
+    assert unlock(own_webde, other, "another password").status == 503
+    with open(path, "w") as f:
+        f.write(whole)
+    assert own_webde.login_state(own_webde.owner) == "ok"
+    assert unlock(own_webde, other, "another password").status == 200
+
+
 def test_the_networks_stay_served(own_webde, config):
     config('networks = ["lo"]\n')
     until(lambda: f"listening on [::1]:{own_webde.port} too" in own_webde.output(), 8, "the network to be served")

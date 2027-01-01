@@ -396,7 +396,7 @@ impl Tailscale {
 /// Follow Tailscale for as long as the server runs.
 pub(super) fn follow(server: Arc<Server>) {
     loop {
-        // Settings unreadable: as by default.
+        // (Settings unreadable: as they last were.)
         let on = super::current_config(&server).tailscale;
         let before = server.tailscale.names(&server.listening.served());
         server.tailscale.update(on);
