@@ -483,4 +483,10 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Colours are converted for the encoder by code of our own (`src/picture/yuv.rs`), 1.35 ms on one core for a frame; swscale took about 8 ms, spread over eight threads. It still does where a window is also scaled down.*
     - *Only what changed in a window is looked at, copied and converted.*
     - *A bit of colour (video has one for each two by two pixels) is now the average of its four pixels; it was taken from one row of the two.*
+58. An idle desktop sleeps, and less CPU for full-screen video (the rest of what was measured for 57; asked 2027-01-01). *Done the same day.*
+    - *With nothing going on, the session's process and its sound recording wake up about 5 times a second; it was about 265 times. In a sound server of its own, PipeWire's own 750 wakeups a second for it went too.*
+    - *Sound: the recording is passive (`PASSIVE` in `src/sound/audio.rs`), so it sleeps while no app plays and still gets the next sound from its start. Only with PipeWire; PulseAudio records silence as before.*
+    - *The frame timer runs only while something waits for it (`pump::keep_ticking`).*
+    - *A full-screen video: the main thread needs 29 % of a core, was 46. Players put one black pixel behind the video, stretched to the full size, and each of the two million pixels was looked up in it; now it's filled.*
+    - *The page asks for its settings and sessions along with whether it's logged in. Over a mobile connection, a reload takes 0.60 s, was 0.66: less than the 0.1 to 0.2 s hoped for.*
 - Dropped (the user's decision, 2026-12-28): 31, moving Xwayland to xwayland-satellite; and the rest of 3, a live preview of sessions that no tab shows.

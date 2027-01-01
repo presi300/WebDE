@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { loadAhead } from './shell/ahead';
 import { shell } from './shell/config';
-import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, LoginNeeded, look, ownTab, returnFocusToApp, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
+import { chat, manager, launch, installGlobalInput, toasts, installErrorReporting, api, askAhead, forgetAhead, LoginNeeded, look, ownTab, returnFocusToApp, setPrompts, setWindowPolicy, sharing, type Me } from '@webde/client';
 import { choose } from './components/ui';
 import { installShortcuts } from './shell/shortcuts';
 import { watchTimers } from './components/widgets/timers';
@@ -84,17 +84,34 @@ if (!window.isSecureContext) {
 // Logged in? Otherwise the page says how, and nothing else runs. (#gallery:
 // the component gallery, which needs no login.)
 const root = createRoot(document.getElementById('root')!);
+// What the desktop starts with is asked for at the same time (but first, `me`:
+// all else waits for that), in a browser that was let in the last time.
+const LET_IN = 'webde-let-in';
+if (location.hash !== '#gallery' && !isSharePage && localStorage.getItem(LET_IN)) askAhead('me', 'sessions', 'shell', 'config');
 if (location.hash === '#gallery') import('./Gallery').then(({ Gallery }) => root.render(<Gallery />));
 else api.me().then((me) => {
-  if (me.state === 'ok') { shell.load(); open(me); }
-  else if (me.state === 'setup') root.render(<SetupScreen me={me} />);
+  if (me.state === 'ok') {
+    localStorage.setItem(LET_IN, '1');
+    shell.load();
+    open(me);
+    setTimeout(forgetAhead, 2000);
+    return;
+  }
+  notLetIn();
+  if (me.state === 'setup') root.render(<SetupScreen me={me} />);
   else logIn(me);
 }, (e) => {
+  notLetIn();
   if (e instanceof LoginNeeded) root.render(<PairingScreen local={e.local} services={e.services} origins={e.origins} />);
   // (fetch's own error: no answer at all.)
   else if (e instanceof TypeError) root.render(<Unreachable />);
   else { shell.load(); start(); }
 });
+
+function notLetIn() {
+  forgetAhead();
+  localStorage.removeItem(LET_IN);
+}
 
 /** A page with a desktop (not the one that shares this device). */
 const desktop = !ownTab && !isSharePage;

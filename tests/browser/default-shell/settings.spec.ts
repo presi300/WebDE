@@ -270,7 +270,8 @@ test.describe('the desktop’s settings in two browsers', () => {
       let refused = 0, sent = 0;
       await page.route('**/api/shell', (route) => {
         if (route.request().method() !== 'GET') { sent++; return route.continue(); }
-        return refused++ < 1 ? route.abort() : route.continue();
+        // (Asked for ahead, and then again.)
+        return refused++ < 2 ? route.abort() : route.continue();
       });
       await page.evaluate(() => localStorage.removeItem('webde.shell'));
       await desktop.reload();

@@ -137,11 +137,24 @@ test.describe('opening', () => {
     const desktop = new Desktop(page, webde);
     await desktop.newSession();
     const first = Date.now() - started;
-    const again = Date.now();
-    await page.reload();
-    await desktop.waitConnected();
+    // (The page notes the moment itself: Playwright looks only now and then.)
+    await page.addInitScript(() => {
+      const look = new MutationObserver(() => {
+        if (!document.querySelector('.quick-btn .k-dot-ok')) return;
+        look.disconnect();
+        performance.mark('connected');
+      });
+      look.observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    const reloads: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      await page.reload();
+      await desktop.waitConnected();
+      reloads.push(Math.round(await page.evaluate(() => performance.getEntriesByName('connected')[0].startTime)));
+    }
+    reloads.sort((a, b) => a - b);
     const sizes = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r as PerformanceResourceTiming).map((r) => [Math.round(r.startTime), Math.round(r.duration), Math.round(r.transferSize / 1000), new URL(r.name).pathname]));
-    console.log(`== opening over ${name}: login to desktop ${first} ms, reload ${Date.now() - again} ms\n${sizes.map((s) => `  ${s.join('\t')}`).join('\n')}`);
+    console.log(`== opening over ${name}: login to desktop ${first} ms, reload ${reloads[4]} ms (${reloads.join(' ')})\n${sizes.map((s) => `  ${s.join('\t')}`).join('\n')}`);
     way.stop();
   }
   });

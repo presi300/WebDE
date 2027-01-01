@@ -507,7 +507,30 @@ export class LoginNeeded extends Error {
 
 const shellPath = (id?: string) => (id ? `shell/${encodeURIComponent(id)}` : 'shell');
 
+/** What was asked for ahead (`askAhead`), until the first call that wants it. */
+const ahead = new Map<string, Promise<Response | null>>();
+
+/** Ask for these now (paths under /api/), so that they're there, or on their
+ * way, when they're first wanted: on a slow connection, each thing that's asked
+ * for only after another was answered adds a wait. */
+export function askAhead(...paths: string[]) {
+  for (const path of paths) ahead.set(path, fetch(`/api/${path}`, { headers: { 'X-WebDE': '1' } }).then((r) => (r.ok ? r : null), () => null));
+}
+
+/** Drop what nobody has asked for yet: it may have changed by then. */
+export function forgetAhead() {
+  ahead.clear();
+}
+
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (method === 'GET') {
+    const early = ahead.get(path);
+    ahead.delete(path);
+    const givenUp = (s: AbortSignal) => new Promise<never>((_, reject) => s.addEventListener('abort', () => reject(s.reason)));
+    // (Without an answer, it's asked again, for its error.)
+    const res = early && await (signal ? Promise.race([early, givenUp(signal)]) : early);
+    if (res) return answer<T>(res);
+  } else forgetAhead();
   return answer<T>(await fetch(`/api/${path}`, {
     method,
     // The header marks requests from our page (the server refuses changes

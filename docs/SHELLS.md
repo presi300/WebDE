@@ -47,6 +47,10 @@ In order, as the example's `start()` does them:
      reload (or go on: the default shell does after `unlock`). A locked device can't read the
      shell's settings; `api.loginScreen()` gives it the default shell's look for this screen.
    - `state` is `'ok'`: go on.
+
+   On a slow connection, `askAhead('me', 'sessions', 'shell', 'config')` before `api.me()` saves
+   a round trip: the first calls for these (`manager.init()` makes two of them) take those answers.
+   Call `forgetAhead()` if the browser isn't let in, and once the page is up.
 3. **`installGlobalInput()`**: page-wide keyboard, paste, controllers and media keys go to
    the session in front.
 4. **`await manager.init()`**: attaches this tab's sessions after a reload (not after the
