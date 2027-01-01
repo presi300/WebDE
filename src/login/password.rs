@@ -71,6 +71,10 @@ struct Saved {
     fingerprint: String,
     #[serde(default)]
     changed: u64,
+    /// The file was damaged and written anew, so there may have been a hash:
+    /// until a password is set, that isn't the same as having none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lost: bool,
 }
 
 enum Secret {
@@ -135,6 +139,11 @@ struct Slot {
 }
 
 impl Slot {
+    /// Why the stored password can't be read, if it can't.
+    fn problem(&self) -> Option<String> {
+        self.damaged.clone().or_else(|| self.saved.lost.then(|| "password.json was damaged, and the password in it is lost: set a new one with webde --set-password".into()))
+    }
+
     /// An epoch no device was unlocked under. (Of a damaged file the last
     /// one isn't known: the time is above any that was counted up to.)
     fn next_epoch(&self) -> u64 {
@@ -210,7 +219,7 @@ impl Password {
             Ok(None) => {
                 let mut slot = self.saved.lock().unwrap();
                 self.reload(&mut slot);
-                slot.damaged.clone()
+                slot.problem()
             }
         }
     }
@@ -247,7 +256,7 @@ impl Password {
         };
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
-        self.log(if secret.is_none() { slot.damaged.clone() } else { None });
+        self.log(if secret.is_none() { slot.problem() } else { None });
         // (Of a damaged password.json it isn't known whether the config had
         // a password before, so without one now nothing has changed.)
         if (secret.is_some() || slot.damaged.is_none()) && slot.saved.fingerprint != fingerprint {
@@ -256,6 +265,7 @@ impl Password {
             slot.saved.fingerprint = fingerprint;
             slot.saved.epoch = slot.next_epoch();
             slot.saved.changed = now();
+            slot.saved.lost |= slot.damaged.is_some() && slot.saved.hash.is_empty();
             if let Err(e) = self.save(&mut slot) {
                 tracing::error!("{e}");
             }
@@ -263,7 +273,7 @@ impl Password {
         }
         let source = if secret.is_some() {
             Source::Config
-        } else if slot.saved.hash.is_empty() && slot.damaged.is_none() {
+        } else if slot.saved.hash.is_empty() && slot.problem().is_none() {
             Source::None
         } else {
             Source::Stored
@@ -285,7 +295,7 @@ impl Password {
                 let stored = {
                     let mut slot = self.saved.lock().unwrap();
                     self.reload(&mut slot);
-                    if slot.damaged.is_some() {
+                    if slot.problem().is_some() {
                         return false;
                     }
                     slot.saved.hash.clone()
@@ -302,7 +312,7 @@ impl Password {
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
         let before = slot.saved.clone();
-        slot.saved = Saved { hash: h, epoch: slot.next_epoch(), changed: now(), fingerprint: before.fingerprint.clone() };
+        slot.saved = Saved { hash: h, epoch: slot.next_epoch(), changed: now(), fingerprint: before.fingerprint.clone(), lost: false };
         if let Err(e) = self.save(&mut slot) {
             // The old one still counts: on disk, and so here.
             slot.saved = before;
@@ -474,6 +484,35 @@ mod tests {
         let unknown = p.status(&third).epoch;
         assert!(unknown > before && unknown >= now());
         assert_eq!(p.status(&third).epoch, unknown);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_stored_password_lost_behind_one_in_the_config_is_not_none() {
+        let d = folder("lost");
+        let none = Config::default();
+        let config = Config { password_hash: hash("from config"), ..Config::default() };
+        Password::open(&d).set("correct horse").unwrap();
+        std::fs::write(d.join("password.json"), "{").unwrap();
+        assert_eq!(Password::open(&d).status(&config).source, Source::Config);
+        // The config's goes: nobody gets to choose a first one, after
+        // another start either.
+        for _ in 0..2 {
+            let p = Password::open(&d);
+            assert_eq!(p.status(&none).source, Source::Stored);
+            assert!(p.problem(&none).is_some());
+            assert!(!p.verify(&none, "correct horse") && !p.verify(&none, ""));
+            assert!(p.problem(&config).is_none() && p.verify(&config, "from config"));
+        }
+        let p = Password::open(&d);
+        p.set("battery staple").unwrap();
+        assert!(p.problem(&none).is_none());
+        assert!(p.verify(&none, "battery staple"));
+        // Known before it was damaged: written again as it was.
+        p.status(&none);
+        std::fs::write(d.join("password.json"), "{").unwrap();
+        p.status(&config);
+        assert!(Password::open(&d).verify(&none, "battery staple"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 
