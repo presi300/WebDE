@@ -6,6 +6,7 @@ use std::os::fd::OwnedFd;
 
 use serde_json::json;
 use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{Interest, Mode, PostAction};
 use tungstenite::Message;
 
@@ -65,6 +66,43 @@ fn settled_parts(w: &mut Win, net: &Net, gpu: Option<&mut Gpu>, now: std::time::
         tracing::trace!("window {}: sharpening {:?}", w.id, parts.iter().map(|p| p.0).collect::<Vec<_>>());
     }
     exactly(net, parts)
+}
+
+/// How often dirty windows are looked at while there are any.
+const TICK: std::time::Duration = std::time::Duration::from_millis(16);
+
+/// Called each time the main loop has handled what it woke up for: a tick
+/// follows, in which `pump_frames` sees what came of it. After a tick with
+/// nothing left to do there's none, so that an idle session sleeps.
+pub fn keep_ticking(state: &mut State) {
+    let only_ticked = std::mem::take(&mut state.ticked);
+    if state.ticking || only_ticked && !waits_for_tick(state) {
+        return;
+    }
+    let tick = state.loop_handle.insert_source(Timer::from_duration(TICK), |due, _, state| {
+        (state.ticking, state.ticked) = (false, true);
+        state.slow.pass(std::time::Instant::now(), due);
+        pump_frames(state);
+        TimeoutAction::Drop
+    });
+    match tick {
+        Ok(_) => state.ticking = true,
+        Err(e) => tracing::error!("no timer for the windows' frames: {e}"),
+    }
+}
+
+/// Whether something is to happen with time alone, without an event. (What
+/// `pump_at` was asked for does too, by itself.)
+fn waits_for_tick(state: &State) -> bool {
+    state.pump_queued
+        || state.pointer.locked.is_some()
+        || state.windows.iter().any(|w| {
+            if !w.mapped || state.viewer(state.who_sees(w.id)).out().is_none() {
+                w.dirty
+            } else {
+                !w.hidden && (w.dirty || w.stream.callback_due || w.stream.lossy.any())
+            }
+        })
 }
 
 /// Called every tick: encode and send dirty windows, and keep clients
@@ -129,10 +167,14 @@ fn pump_once(state: &mut State) {
         // second, enough to stay alive without spending the CPU (a music
         // player in the background redrew at 60 fps).
         if w.hidden {
-            if w.dirty && w.stream.last_callback.is_none_or(|t| now - t >= HIDDEN_FRAME_EVERY) {
-                let root = w.wl.clone();
-                state.release_callbacks(id, now);
-                state.content_taken(&root, None);
+            match w.stream.last_callback.map(|t| t + HIDDEN_FRAME_EVERY).filter(|t| *t > now) {
+                _ if !w.dirty => {}
+                Some(t) => wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t))),
+                None => {
+                    let root = w.wl.clone();
+                    state.release_callbacks(id, now);
+                    state.content_taken(&root, None);
+                }
             }
             continue;
         }

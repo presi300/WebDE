@@ -162,6 +162,10 @@ pub struct State {
     /// A pump is scheduled for this moment (a window waiting for its next
     /// frame slot).
     pub pump_at: Option<std::time::Instant>,
+    /// The next `pump::TICK` is set; and that was what the main loop last woke
+    /// up for.
+    pub ticking: bool,
+    pub ticked: bool,
     /// Virtual audio devices (None if there's no sound server).
     pub audio: Option<crate::sound::audio::Audio>,
     /// The connection that asked for audio (it can play it).

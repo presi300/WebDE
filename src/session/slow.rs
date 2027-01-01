@@ -234,8 +234,7 @@ pub struct Slow {
     /// The worst since the last `tick`.
     found: Option<Found>,
     last: Option<Last>,
-    /// When the main loop last came by, and the latest it was since `tick`.
-    passed: Option<Instant>,
+    /// The latest the main loop was since `tick`.
     late: Duration,
     /// When a window was last busy.
     busy: Option<Instant>,
@@ -283,11 +282,9 @@ impl Slow {
         }
     }
 
-    /// The main loop came by; it meant to `every` so often.
-    pub fn pass(&mut self, now: Instant, every: Duration) {
-        if let Some(last) = self.passed.replace(now) {
-            self.late = self.late.max((now - last).saturating_sub(every));
-        }
+    /// The main loop came by; it meant to at `due`.
+    pub fn pass(&mut self, now: Instant, due: Instant) {
+        self.late = self.late.max(now.saturating_duration_since(due));
     }
 
     /// Once a second: look into what was found. `gpu`: the render node

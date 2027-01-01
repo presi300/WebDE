@@ -17,6 +17,7 @@
 //! socket name, and those of any WebDE session whose socket is gone.
 
 use std::io::{Read, Write};
+use std::os::fd::AsFd;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -57,6 +58,18 @@ pub struct Audio {
 /// send what plays on this computer to the browser), and the microphone
 /// would play into them.
 const PINNED: [&str; 3] = ["--property=node.dont-fallback=true", "--property=node.dont-reconnect=true", "--property=node.dont-move=true"];
+
+/// PipeWire: recording a device doesn't keep it running. While no app plays,
+/// nothing wakes up for it, and sound after that still comes from its first
+/// sample on. (Started only when an app plays, the recording would miss the
+/// beginning.) What's left of a sound at its end, less than 10 ms, can stay in
+/// PipeWire until the next one. PulseAudio doesn't know it, and records the
+/// silence.
+const PASSIVE: &str = "--property=node.passive=true";
+
+/// With nothing recorded for this long, no app plays. (Chunks come every 10 ms,
+/// or a little late.)
+const STOPPED_AFTER_MS: i64 = 100;
 
 fn pactl(args: &[&str]) -> Option<String> {
     let out = Command::new("pactl").args(args).stderr(Stdio::null()).output().ok()?;
@@ -227,7 +240,7 @@ impl Audio {
                 "--channels=2",
                 "--latency-msec=10",
                 "--client-name=WebDE",
-                PINNED[0], PINNED[1], PINNED[2],
+                PINNED[0], PINNED[1], PINNED[2], PASSIVE,
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -236,19 +249,15 @@ impl Audio {
             Ok(c) => c,
             Err(e) => return tracing::warn!("audio: can't run parec: {e}"),
         };
-        let mut out = child.stdout.take().unwrap();
+        let out = child.stdout.take().unwrap();
         let tx = self.tx.clone();
         let opus_kbps = self.opus_kbps.clone();
         std::thread::spawn(move || {
-            let mut buf = vec![0u8; CHUNK];
             let mut chunks = Chunks::default();
-            while out.read_exact(&mut buf).is_ok() {
-                for msg in chunks.next(&buf, opus_kbps.load(Ordering::Relaxed)) {
-                    if tx.send(msg).is_err() {
-                        return;
-                    }
-                }
-            }
+            in_chunks(out, |pcm| {
+                let msgs = chunks.next(pcm, opus_kbps.load(Ordering::Relaxed));
+                if msgs.into_iter().any(|m| tx.send(m).is_err()) { After::Stop } else if chunks.quiet > QUIET_TAIL { After::Quiet } else { After::Sound }
+            });
         });
         tracing::debug!("audio: capture started");
         self.capture = Some(child);
@@ -339,6 +348,52 @@ impl Audio {
             drop(tx);
             let _ = c.kill();
             let _ = c.wait();
+        }
+    }
+}
+
+/// What became of a chunk.
+enum After {
+    Sound,
+    /// It and those before were silent for long enough.
+    Quiet,
+    Stop,
+}
+
+/// Recorded sound in chunks, until it ends. It may pause after any sample (see
+/// `PASSIVE`): silence follows then, until `take` says it's quiet, so nothing of
+/// the sound is left waiting for the next one.
+fn in_chunks(mut from: impl Read + AsFd, mut take: impl FnMut(&[u8]) -> After) {
+    use smithay::reexports::rustix::event::{PollFd, PollFlags, poll};
+    let mut buf = vec![0u8; CHUNK];
+    let (mut filled, mut quiet) = (0, true);
+    loop {
+        // (Whole samples only: the rest of one is about to come.)
+        if (!quiet || filled > 0) && filled % 4 == 0 {
+            let wait = smithay::reexports::rustix::time::Timespec { tv_sec: 0, tv_nsec: STOPPED_AFTER_MS * 1_000_000 };
+            if let Ok(0) = poll(&mut [PollFd::new(&from, PollFlags::IN)], Some(&wait)) {
+                while !quiet || filled > 0 {
+                    buf[filled..].fill(0);
+                    filled = 0;
+                    match take(&buf) {
+                        After::Stop => return,
+                        after => quiet = matches!(after, After::Quiet),
+                    }
+                }
+            }
+        }
+        match from.read(&mut buf[filled..]) {
+            Ok(0) => return,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return,
+        }
+        if filled == CHUNK {
+            filled = 0;
+            match take(&buf) {
+                After::Stop => return,
+                after => quiet = matches!(after, After::Quiet),
+            }
         }
     }
 }
@@ -441,6 +496,30 @@ mod tests {
             let v = (((n * CHUNK / 4 + i) as f64 / RATE as f64 * 440.0 * std::f64::consts::TAU).sin() * 8000.0) as i16;
             [v.to_le_bytes(), v.to_le_bytes()].concat()
         }).collect()
+    }
+
+    #[test]
+    fn sound_that_stops_midway_is_played_to_its_end() {
+        let (reader, mut writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let mut silent = 0;
+            in_chunks(reader, |pcm| {
+                silent = if pcm.iter().all(|b| *b == 0) { silent + 1 } else { 0 };
+                tx.send(pcm.to_vec()).unwrap();
+                if silent > QUIET_TAIL { After::Quiet } else { After::Sound }
+            });
+        });
+        // A chunk and a half, twice: each comes whole, then its silence, then nothing.
+        let sound = vec![7; CHUNK + CHUNK / 2];
+        for _ in 0..2 {
+            writer.write_all(&sound).unwrap();
+            let got: Vec<u8> = (0..2 + QUIET_TAIL + 1).flat_map(|_| rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()).collect();
+            assert!(got[..sound.len()] == sound && got[sound.len()..].iter().all(|b| *b == 0));
+            assert!(rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "quiet");
+        }
+        drop(writer);
+        thread.join().unwrap();
     }
 
     #[test]

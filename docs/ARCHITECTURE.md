@@ -77,7 +77,7 @@ Other ways to run it:
    - messages from browser connections (`web.rs` threads, over a channel)
    - finished encodes
    - audio chunks
-   - timers: the frame pump every 16 ms (`TICK`), link statistics, the running-apps report
+   - timers: the frame pump every 16 ms while there is something to do (`pump::TICK`), link statistics, the running-apps report
 4. **Tabs attach and detach.** A tab opens `/s/<id>`, and the server (`server/proxy.rs`)
    passes the WebSocket byte for byte to `<id>.sock`. One tab has the desktop: a new
    connection takes over and the old one gets `replaced`. Beside it, a window can have a tab of

@@ -33,6 +33,23 @@ def test_drawing(page):
         wait_corner(page, app.id, colour, what)
 
 
+def test_an_idle_session_sleeps(session, page):
+    """With a window open and nothing going on, its main loop wakes up for what
+    it does once a second, not for each refresh of the screen."""
+    Protocols(page, "drawing")
+
+    def woken():
+        with open(f"/proc/{session.pid()}/status") as f:
+            return sum(int(line.split()[1]) for line in f if "ctxt_switches" in line)
+
+    def asleep():
+        before = woken()
+        page.pump(2)
+        return woken() - before < 40
+
+    page.until(asleep, 20, "the session to sleep (at each refresh it's 120 times in 2 s)")
+
+
 def test_a_game_is_sent_at_the_size_it_draws(page):
     """Full screen with fewer pixels than the screen: the page enlarges it."""
     app = Protocols(page, "drawing")

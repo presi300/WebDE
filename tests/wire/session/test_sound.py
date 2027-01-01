@@ -47,6 +47,35 @@ def test_sound_reaches_the_page(page):
     wait_for(lambda m: m[0] == SOUND, "uncompressed sound when asked for")
 
 
+def test_silence_wakes_nobody(new_webde, pipewire):
+    """Nothing is recorded while no app plays, and a short sound after that
+    still arrives from its start on. (In a sound server of the test's own: on the user's,
+    something else may play.)"""
+    webde = new_webde(**sound_server(pipewire))
+    webde.set_up()
+    session = webde.new_session()
+    page = session.connect()
+    page.expect(message("mixer"), 15, "the mixer")
+    page.send({"t": "audio", "on": True})
+    ours = "webde_" + "".join(c if c.isalnum() else "_" for c in page.hello["socket"])
+
+    def woken(pid):
+        with open(f"/proc/{pid}/status") as f:
+            return sum(int(line.split()[1]) for line in f if "ctxt_switches" in line)
+
+    pid = until(lambda: next(iter(session.helpers("parec")), None), 10, "the recording")
+    page.pump(2)
+    before = woken(pid)
+    page.pump(2)
+    assert woken(pid) - before < 20, "it sleeps (recording silence, it's woken 100 times a second)"
+
+    page.sounds.clear()
+    # 105 ms. (Less than 10 ms of its end may stay in the sound server.)
+    frames = 48 * 105
+    page.spawn(f"head -c {frames * 4} /dev/zero | tr '\\0' '\\7' | pacat --raw --rate=48000 --channels=2 --format=s16le --device={ours}")
+    page.until(lambda: sum(m.count(7) for m in page.sounds if m[0] == SOUND) >= frames * 4 - 1920, 10, "a short sound, to its last 10 ms")
+
+
 def test_the_mixer_lists_an_app_that_plays(page):
     play_noise(page, "webde-mixer-test")
     page.expect(lambda m: m["t"] == "mixer" and any(app["name"] == "webde-mixer-test" for app in m["apps"]), 15, "the app in the mixer")

@@ -65,9 +65,6 @@ const NET_STATS_EVERY: Duration = Duration::from_secs(1);
 const APPS_REPORT_FIRST: Duration = Duration::from_secs(2);
 const APPS_REPORT_EVERY: Duration = Duration::from_secs(3);
 
-/// How often dirty windows are encoded and sent (upper bound ~60 fps).
-const TICK: Duration = Duration::from_millis(16);
-
 /// The compositor of one session.
 pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: still single-threaded. Apps we launch shouldn't inherit it.
@@ -242,13 +239,6 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         TimeoutAction::ToDuration(APPS_REPORT_EVERY)
     })?;
 
-    // Frame pump.
-    handle.insert_source(Timer::from_duration(TICK), |_, _, state| {
-        state.slow.pass(Instant::now(), TICK);
-        pump::pump_frames(state);
-        TimeoutAction::ToDuration(TICK)
-    })?;
-
     tracing::info!("wayland socket: {socket_name}  (run apps with WAYLAND_DISPLAY={socket_name})");
 
     let mut state = State {
@@ -256,6 +246,8 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
         loop_handle: event_loop.handle(),
         pump_queued: false,
         pump_at: None,
+        ticking: false,
+        ticked: false,
         start: Instant::now(),
         socket_name,
         compositor_state,
@@ -416,6 +408,7 @@ pub fn run(cli: config::Cli, id: String, config: config::Config) -> Result<(), B
 
     event_loop.run(None, &mut state, |state| {
         watchdog::tick();
+        pump::keep_ticking(state);
         let _ = state.dh.flush_clients();
     })?;
     state.save_app_sessions();
