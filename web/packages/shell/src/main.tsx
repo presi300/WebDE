@@ -150,6 +150,7 @@ function reportKioskInput() {
 function start() {
   if (!ownTab) tellOfAnswers();
   manager.init();
+  manager.subscribe(() => shell.follow(manager.shellSaved));
   if (!ownTab) {
     keepStills();
     saver.watch();

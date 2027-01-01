@@ -5,7 +5,8 @@ settings, notifications, the system monitor and the appearance. See also [Window
 [Keyboard shortcuts](shortcuts.md) and [Screenshots](screenshots.md).
 
 You can customize all of it in Settings, or by right-clicking the bars, the desktop, icons and title
-bars. The layout and appearance are stored on the server, so they're the same in every browser.
+bars. The layout and appearance are stored on the server, so they're the same in every browser. If WebDE
+is open in several, a change shows in the others after a few seconds.
 They're in `shell.json`, next to `config.toml`. The file only contains what differs from the
 defaults, which are either built in or set by the system (`[shell]`).
 

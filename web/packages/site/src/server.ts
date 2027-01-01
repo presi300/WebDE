@@ -1,6 +1,7 @@
 // The stand-in for WebDE's server and session. The shell asks a server three ways: requests to
 // /api, the worker that has the session's socket, and pictures (vite.config.ts sees to those).
 // All of it is answered here, in the page; nothing is sent anywhere.
+import { applyPatch } from '../../client/src/tree';
 import { APPS, picture } from './site';
 
 const small = matchMedia('(max-width: 700px)').matches;
@@ -57,7 +58,7 @@ const answers: Record<string, (method: string, body: any, id: string) => unknown
   ping: () => ({ protocol: 1 }),
   me: () => ({ device: { id: 'visitor', name: 'Visitor', kind: 'browser' }, local: false, state: 'ok', password: 'stored', retry_at: 0, min_password: 8 }),
   config: () => config,
-  shell: (method, body) => { if (method === 'PUT') localStorage.setItem(KEPT, JSON.stringify(body)); return { defaults, user: kept() }; },
+  shell: (method, body) => { if (method === 'PATCH') localStorage.setItem(KEPT, JSON.stringify(applyPatch(kept(), body))); return { defaults, user: kept(), saved: '' }; },
   apps: () => ({ terminal: null, apps: APPS.map((a) => ({ id: `site-${a.id}`, name: a.name, exec: `site-${a.id}`, icon: `site-${a.id}`, comment: a.about, generic_name: '', keywords: [], categories: [a.category], terminal: false })) }),
   sessions: (method, body, id) => {
     if (method === 'DELETE') sessions = sessions.filter((s) => s.id !== id);

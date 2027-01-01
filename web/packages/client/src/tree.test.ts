@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { atPath, diff, equal, getPath, merge } from './tree';
+import { applyPatch, atPath, diff, equal, getPath, merge, patch } from './tree';
 
 describe('merge', () => {
   test('objects merge key by key', () => {
@@ -54,4 +54,21 @@ test('atPath and getPath take dotted paths', () => {
   expect(atPath('a.b', 1)).toEqual({ a: { b: 1 } });
   expect(getPath({ a: { b: 1 } }, 'a.b')).toBe(1);
   expect(getPath({ a: 1 }, 'a.b.c')).toBeUndefined();
+});
+
+test('a patch says what differs, and makes one of the other', () => {
+  const from = { theme: { mode: 'dark', radius: 4, scheme: { name: 'A' } }, pinned: [1, 2], gone: { x: 1 }, same: { y: [1] } };
+  const to = { theme: { mode: 'light', radius: 4 }, pinned: [2], same: { y: [1] }, fresh: { z: 1 } };
+  const p = patch(from, to);
+  expect(p).toEqual({ theme: { mode: 'light', scheme: null }, pinned: [2], gone: null, fresh: { z: 1 } });
+  expect(applyPatch(from, p)).toEqual(to);
+  expect(patch(to, to)).toEqual({});
+  expect(patch({ a: undefined }, {}), 'undefined is not there').toEqual({});
+});
+
+test('two patches to the same thing both count', () => {
+  const was = { theme: { mode: 'dark', radius: 4 }, icons: [1] };
+  const one = patch(was, { theme: { mode: 'light', radius: 4 }, icons: [1] });
+  const other = patch(was, { theme: { mode: 'dark', radius: 9 }, icons: [1, 2] });
+  expect(applyPatch(applyPatch(was, one), other)).toEqual({ theme: { mode: 'light', radius: 9 }, icons: [1, 2] });
 });

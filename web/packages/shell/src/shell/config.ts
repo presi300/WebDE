@@ -6,7 +6,7 @@
 // what differs from the defaults is stored.
 
 import { useSyncExternalStore } from 'react';
-import { api, diff, equal, merge, reportError, toasts } from '@webde/client';
+import { api, applyPatch, diff, equal, merge, patch, reportError, toasts } from '@webde/client';
 import { cleanScheme, WEBDE_SCHEME, type Scheme } from './schemes';
 import { BUILT_IN, withCurrent, type SavedWallpaper } from './wallpapers';
 
@@ -268,6 +268,39 @@ export function usedBeforeTour(user: unknown, own: unknown): boolean {
   return !knows(user) && !knows(own) && (has(user) || has(own));
 }
 
+type Changes = Record<string, unknown>;
+
+/** What of `config` to save: what differs from the defaults (as JSON has
+ * it). */
+export function changesOf(config: ShellConfig, defaults: ShellConfig): Changes {
+  const changes = (diff(config, defaults) ?? {}) as { theme?: Partial<Theme> };
+  // Saved with the left, the style is saved too, even the default:
+  // keepCircles would read the left alone as circles.
+  if (changes.theme?.buttons === 'left') changes.theme.buttonStyle = config.theme.buttonStyle;
+  return JSON.parse(JSON.stringify(changes));
+}
+
+/** What to send to change what's saved into `changes`. A colour scheme goes
+ * whole: its name and colours belong together, and another page may have
+ * saved another one meanwhile. */
+export function savePatch(saved: Changes, changes: Changes): Changes {
+  const p = patch(saved, changes);
+  const theme = p.theme as Changes | null | undefined;
+  if (theme?.scheme) {
+    const scheme = (changes.theme as { scheme?: Changes } | undefined)?.scheme ?? {};
+    const whole = Object.fromEntries(Object.keys(WEBDE_SCHEME).map((k) => [k, scheme[k] ?? null]));
+    return { ...p, theme: { ...theme, scheme: whole } };
+  }
+  return p;
+}
+
+/** Waiting this long after a change before saving (more may follow)... */
+const SAVE_DELAY_MS = 400;
+/** ...and, when the settings couldn't be loaded, before trying again: at
+ * first, and at most. */
+const LOAD_AGAIN_MS = 2000;
+const LOAD_AGAIN_MAX_MS = 30_000;
+
 class ShellStore {
   /** As this browser last had it. */
   private readonly own: unknown = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
@@ -278,6 +311,15 @@ class ShellStore {
   defaults: ShellConfig = structuredClone(DEFAULT_CONFIG);
   private listeners = new Set<() => void>();
   private saveTimer = 0;
+  private saving = false;
+  private loadTimer = 0;
+  private loadWait = LOAD_AGAIN_MS;
+  /** `config` as the server last had it: what differs now was changed here,
+   * and isn't saved yet. */
+  private known: ShellConfig = this.config;
+  /** What's saved on the server, and when that was. */
+  private saved: Changes = {};
+  private savedAt = '';
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -286,25 +328,54 @@ class ShellStore {
 
   get = () => this.config;
 
+  /** Get the settings from the server; until that has worked, it's tried
+   * again, and nothing is saved (this browser may not know all of them). */
   async load() {
+    clearTimeout(this.loadTimer);
     try {
-      const { defaults, user } = await api.shell();
+      const { defaults, user, saved } = await api.shell();
       this.defaults = merge(structuredClone(DEFAULT_CONFIG), keepCircles(defaults));
       // (The system's own wallpaper is in the list it starts with.)
       const { theme } = this.defaults;
       theme.wallpapers = withCurrent(theme.wallpapers, theme.wallpaper);
       theme.scheme = cleanScheme(theme.scheme);
-      // (A copy: upgrading an old layout edits its lists in place.)
-      const config = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
-      if (usedBeforeTour(user, this.own)) config.tour = { desktop: true, phone: true };
-      // Older versions stored every setting, which would hide the
-      // system's defaults: keep only the changes.
-      const save = !equal(diff(config, this.defaults) ?? {}, user);
+      const first = !this.loaded;
       this.loaded = true;
-      this.set(config, save);
+      this.loadWait = LOAD_AGAIN_MS;
+      this.take(user, saved, first);
     } catch (e) {
-      reportError('shell settings (loading)', e);
+      // (Said once, not each time.)
+      if (this.loaded || this.loadWait === LOAD_AGAIN_MS) reportError('shell settings (loading)', e);
+      if (this.loaded) return;
+      this.loadTimer = window.setTimeout(() => this.load(), this.loadWait);
+      this.loadWait = Math.min(this.loadWait * 2, LOAD_AGAIN_MAX_MS);
     }
+  }
+
+  /** The settings were saved at `savedAt`: by another page, if that isn't
+   * when this one last heard of it. */
+  follow(savedAt: string) {
+    if (this.loaded && !this.saving && savedAt && savedAt !== this.savedAt) {
+      this.savedAt = savedAt; // (asked once, even if it fails)
+      this.load();
+    }
+  }
+
+  /** What's saved on the server is `user` now: use it, with what was changed
+   * here since on top. */
+  private take(user: Changes, savedAt: string, first: boolean) {
+    const edits = patch(this.known as unknown as Changes, this.config as unknown as Changes);
+    // (A copy: upgrading an old layout edits its lists in place.)
+    this.known = normalize(structuredClone(merge(this.defaults, keepCircles(user))));
+    if (first && usedBeforeTour(user, this.own)) this.known.tour = { desktop: true, phone: true };
+    this.saved = user;
+    this.savedAt = savedAt;
+    // Older versions stored every setting, which would hide the system's
+    // defaults: keep only the changes.
+    const outdated = first && Object.keys(patch(user, changesOf(this.known, this.defaults))).length > 0;
+    const config = applyPatch(this.known, edits);
+    const save = outdated || Object.keys(edits).length > 0;
+    if (first || save || !equal(config, this.config)) this.set(config, save);
   }
 
   /** How the login screen looks, for a device that's still locked: the
@@ -315,7 +386,7 @@ class ShellStore {
       const { accent, animations, clock, fontFamily, fontSize, mode, radius, scheme, wallpaper } = DEFAULT_CONFIG.theme;
       const builtIn = { theme: { accent, animations, clock, fontFamily, fontSize, mode, radius, scheme, wallpaper }, login: DEFAULT_CONFIG.login };
       // (Not kept: it isn't all of the settings.)
-      this.config = normalize(merge(this.config, merge(structuredClone(builtIn), await api.loginScreen())));
+      this.config = this.known = normalize(merge(this.config, merge(structuredClone(builtIn), await api.loginScreen())));
       for (const fn of [...this.listeners]) fn();
     } catch (e) {
       reportError('login screen settings', e);
@@ -326,15 +397,34 @@ class ShellStore {
     this.config = c;
     localStorage.setItem(LOCAL_KEY, JSON.stringify(c));
     for (const fn of [...this.listeners]) fn();
-    if (save) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = window.setTimeout(() => {
-        const changes = (diff(this.config, this.defaults) ?? {}) as { theme?: Partial<Theme> };
-        // Saved with the left, the style is saved too, even the default:
-        // keepCircles would read the left alone as circles.
-        if (changes.theme?.buttons === 'left') changes.theme.buttonStyle = this.config.theme.buttonStyle;
-        api.saveShell(changes).catch((e) => { reportError('shell settings', e); toasts.show(`Couldn’t save the settings: ${e.message || e}`, 6000, 'critical'); });
-      }, 400);
+    if (save) this.saveSoon();
+  }
+
+  private saveSoon() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.save(), SAVE_DELAY_MS);
+  }
+
+  /** Save what was changed here, and only that: another page may have
+   * changed something else. */
+  private async save() {
+    // (Changes made before it's loaded are saved then, by `take`.)
+    if (!this.loaded) return;
+    // One at a time: the next is what changed since.
+    if (this.saving) return this.saveSoon();
+    const sent = this.config;
+    const change = savePatch(this.saved, changesOf(sent, this.defaults));
+    if (!Object.keys(change).length) { this.known = sent; return; }
+    this.saving = true;
+    try {
+      const { user, saved } = await api.changeShell(change);
+      this.known = sent;
+      this.take(user, saved, false);
+    } catch (e) {
+      reportError('shell settings', e);
+      toasts.show(`Couldn’t save the settings: ${e instanceof Error ? e.message : e}`, 6000, 'critical');
+    } finally {
+      this.saving = false;
     }
   }
 

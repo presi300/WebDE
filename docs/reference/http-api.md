@@ -48,7 +48,7 @@ The formats of a login service's messages are in `crates/webde-ticket`
 | Request | What it does |
 |---|---|
 | `GET /api/me` | `{device, local, state, password, retry_at, min_password}`: this browser's login, and whether the request counts as local. `state`: `ok`, `locked`, `setup`; `password`: `none`, `stored`, `config` |
-| `POST /api/unlock {password}` | unlock this device |
+| `POST /api/unlock {password}` | unlock this device (503 when the server can't read its password) |
 | `POST /api/password {new, current?}` | set the first password, or change it |
 | `POST /api/active` | the kiosk had input |
 | `POST /api/logout` | end the login WebDE is the desktop of (only when started from the login screen, `webde-session`) |
@@ -135,9 +135,11 @@ another device.
 `{sessions, restorable, build, host_apps, single_instance_apps, shared_devices, server_start, chat}`:
 
 - `sessions`: each
-  `{id, name, created, state, responding, pid, wayland_display, x_display, build, attached, viewers, mobile, apps, app_groups, preview_at, assistant_name}`:
+  `{id, name, created, state, responding, pid, start, wayland_display, x_display, build, attached, viewers, mobile, apps, app_groups, preview_at, assistant_name}`:
   - `apps`: names of its running apps
   - `responding`: false while it's stuck
+  - `start`: when its process started, in the kernel's ticks since boot (0 in a session from an older
+    version)
   - `viewers`: one per open tab, `{device, name, kind, this_device, since, addr, tailnet}`.
     `this_device`: it's the asking browser's; `addr`: null from the server itself; `tailnet`:
     `{user, device, relay}` over Tailscale
@@ -151,6 +153,8 @@ another device.
   `{id, name}`, or null.
 - `server_start`: different each time the server starts.
 - `chat`: whether [the chat](wire-protocol.md#the-chat) is on.
+- `shell_saved`: `saved` of `GET /api/shell`, for a page to hear that another one changed the
+  desktop's settings.
 
 The session's desktop is the WebSocket `/s/<session id>`, proxied to the session's socket: see
 [Wire protocol](wire-protocol.md). The WebSocket `/share` is for a device that shares its microphone,
@@ -165,10 +169,11 @@ assistant asks for), which pages can't reach.
 |---|---|
 | `GET /api/config` | the server's settings (below) |
 | `PATCH /api/config` | change your choices: a JSON merge patch (only what changes, `null` back to the default); 409 for a locked setting |
-| `GET /api/shell` | `{defaults, user}`: the system's `[shell]`, and shell.json |
-| `PUT /api/shell` | save shell.json (only what differs from the defaults) |
+| `GET /api/shell` | `{defaults, user, saved}`: the system's `[shell]`, and shell.json. `saved`: different after each change to shell.json |
+| `PATCH /api/shell` | change shell.json, which only has what differs from the defaults: a JSON merge patch, so what another page changed meanwhile stays. Answers `{user, saved}`, all of it as it is now |
+| `PUT /api/shell` | replace all of shell.json |
 | `GET /api/login-screen` | how the login screen looks, also for a locked device: of the default shell's settings (the system's and shell.json together) `login`, and of `theme` the wallpaper (unless `login` has one), colours (with the scheme), font and clock format, and an animated one's speed (`wallpapers`, with only that one, unnamed). Only what's set, without the shell's built-in defaults |
-| `GET\|PUT /api/shell/<id>` | the same for another shell (`[shells.<id>]`, `shell-<id>.json`). An id is small letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise) |
+| `GET\|PATCH\|PUT /api/shell/<id>` | the same for another shell (`[shells.<id>]`, `shell-<id>.json`). An id is small letters, digits, `-` and `_`, up to 40, starting with a letter (400 otherwise) |
 | `GET /api/kiosk` | the kiosk: `{available, outputs, inputs, settings}`. `available`: it runs (otherwise without `outputs` and `inputs`); `outputs`: its screens, with their `modes`; `settings`: config.toml's `[kiosk]` |
 | `PUT /api/kiosk` | save all of the kiosk's settings (an object like `settings` above), and apply them |
 | `POST /api/restart` | restart the server |

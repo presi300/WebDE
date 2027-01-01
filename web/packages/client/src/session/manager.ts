@@ -46,6 +46,9 @@ class Manager extends Emitter {
   /** Which start of the server the list is from (it changes each time the
    * server starts). */
   serverStart = '';
+  /** When the default shell's settings were last saved, by any page: `saved`
+   * of `api.shell()`. */
+  shellSaved = '';
   /** WebDE is this login's desktop: it can log out. */
   canLogout = false;
   /** The server's settings, as last read; null before that. */
@@ -122,6 +125,7 @@ class Manager extends Emitter {
       this.list = r.sessions;
       this.restorable = r.restorable || [];
       this.build = r.build;
+      this.shellSaved = r.shell_saved ?? '';
       this.hostApps = r.host_apps || [];
       this.sharedDevices = (r.shared_devices || []).filter((d) => !d.this_device);
       if (!ownTab) chat.follow(!!r.chat);

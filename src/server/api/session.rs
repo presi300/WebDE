@@ -62,7 +62,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
                 .filter(|l| !live.contains(&l.id.as_str()))
                 .map(|l| json!({"id": l.id, "name": l.name, "saved": l.saved, "mobile": l.mobile, "apps": l.apps.iter().map(|a| &a.name).collect::<Vec<_>>()}))
                 .collect();
-            json_renewing(stream, a, &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id, "shared_devices": shared, "chat": chat::is_on(&ctx.config)}))
+            json_renewing(stream, a, &json!({"sessions": list, "restorable": restorable, "build": sessions::BUILD, "host_apps": crate::server::hostapps::running(&server.dir, single_instance), "single_instance_apps": single_instance, "server_start": server.start_id, "shared_devices": shared, "chat": chat::is_on(&ctx.config), "shell_saved": super::system::shell_saved(server)}))
         }
         // Use a shared device's microphone and speakers in a session, or stop.
         ("POST", ["shared-devices", id, "use"]) => {

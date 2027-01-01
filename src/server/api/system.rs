@@ -115,6 +115,54 @@ fn shell_path(server: &Server, id: Option<&str>) -> PathBuf {
     })
 }
 
+/// A shell's saved settings; none yet: `{}`. A file that isn't JSON is put
+/// aside (and said so), as the next change would replace it.
+fn read_shell(path: &std::path::Path) -> std::io::Result<Value> {
+    let text = match std::fs::read(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(e) => return Err(e),
+    };
+    match serde_json::from_slice::<Value>(&text) {
+        Ok(v) if v.is_object() => Ok(v),
+        r => {
+            let aside = path.with_extension("json.damaged");
+            std::fs::rename(path, &aside)?;
+            tracing::error!("{} isn't a JSON object ({}): it's now {}, and the shell starts with the defaults", path.display(), r.err().map_or("something else".into(), |e| e.to_string()), aside.display());
+            Ok(json!({}))
+        }
+    }
+}
+
+fn write_shell(path: &std::path::Path, old: &Value, new: &Value) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Once: shell.json from an older version held every setting (it has a
+    // version number; changes alone don't).
+    let bak = path.with_extension("json.bak");
+    if old.get("version").is_some() && !bak.exists() {
+        std::fs::copy(path, &bak)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(new)?)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Which writing of a file this is, for a page to tell whether it has
+/// changed since ("": there's none). Each makes a new file, so two at the
+/// same moment (for the clock) differ, too.
+fn saved_at(path: &std::path::Path) -> String {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).map(|m| format!("{}.{}-{}", m.mtime(), m.mtime_nsec(), m.ino())).unwrap_or_default()
+}
+
+/// The same for the default shell's settings (every page hears of it with
+/// the sessions).
+pub(super) fn shell_saved(server: &Server) -> String {
+    saved_at(&shell_path(server, None))
+}
+
 /// What of the default shell's settings a locked device gets, for its login
 /// screen: `login`, and these of `theme`. Nothing else: it hasn't given the
 /// password.
@@ -334,7 +382,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             }
         }
         ("GET", ["report"]) => {
-            let config = session_config(server).unwrap_or_default();
+            let config = current_config(server);
             let text = crate::logging::report(&config, &server.dir, req.header("user-agent"));
             respond(stream, "200 OK", "text/plain; charset=utf-8", text.as_bytes(), &[("Content-Disposition", "inline; filename=\"webde-report.txt\"")])
         }
@@ -376,7 +424,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         }
         ("GET", ["kiosk"]) => {
             let mut info = kiosk::info();
-            let settings = session_config(server).map(|c| c.kiosk).unwrap_or_default();
+            let settings = current_config(server).kiosk;
             info["settings"] = serde_json::to_value(settings).unwrap();
             json_response(stream, "200 OK", &info)
         }
@@ -411,40 +459,46 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
         ("GET", ["login-screen"]) => json_response(stream, "200 OK", &login_look(server)),
         // A shell's system defaults, and your changes (shell.json for the
         // default shell, shell-<id>.json for others). The page has the
-        // built-in defaults, merges the three and saves only what differs.
-        ("GET" | "PUT", ["shell", rest @ ..]) if rest.len() <= 1 => {
+        // built-in defaults, merges the three and saves only what differs:
+        // PATCH what it changed (other pages may have changed more), or PUT
+        // all of it.
+        ("GET" | "PUT" | "PATCH", ["shell", rest @ ..]) if rest.len() <= 1 => {
             let id = rest.first().copied();
             if id.is_some_and(|id| !settings::valid_shell_id(id)) {
                 return bad(stream, "a shell's id is small letters, digits, - and _ (up to 40, starting with a letter)".into());
             }
             let path = shell_path(server, id);
-            if req.method == "GET" {
-                let user: Value = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
-                let defaults = Layers::load_system(&server.cli).map(|l| l.shell_defaults(id)).unwrap_or_else(|_| json!({}));
-                return json_response(stream, "200 OK", &json!({"defaults": defaults, "user": user}));
-            }
-            if serde_json::from_slice::<Value>(body).map_or(true, |v| !v.is_object()) {
-                return bad(stream, "expected a JSON object".into());
-            }
-            let write = || -> std::io::Result<()> {
-                if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                // Once: shell.json from an older version held every setting
-                // (it has a version number; changes alone don't).
-                let bak = path.with_extension("json.bak");
-                let old = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-                if old.is_some_and(|o| o.get("version").is_some()) && !bak.exists() {
-                    std::fs::copy(&path, &bak)?;
-                }
-                let tmp = path.with_extension("json.tmp");
-                std::fs::write(&tmp, body)?;
-                std::fs::rename(&tmp, &path)
+            // One at a time: each change is made to what the last one left.
+            static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let one = CHANGING.lock().unwrap();
+            let failed = |stream: &mut Conn, e: std::io::Error| json_response(stream, "500 Internal Server Error", &json!({"error": format!("{}: {e}", path.display())}));
+            let user = match read_shell(&path) {
+                Ok(user) => user,
+                Err(e) => return failed(stream, e),
             };
-            match write() {
-                Ok(()) => json_response(stream, "200 OK", &json!({"ok": true})),
-                Err(e) => json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+            if req.method == "GET" {
+                let saved = saved_at(&path);
+                drop(one);
+                let defaults = Layers::load_system(&server.cli).map(|l| l.shell_defaults(id)).unwrap_or_else(|_| json!({}));
+                return json_response(stream, "200 OK", &json!({"defaults": defaults, "user": user, "saved": saved}));
             }
+            let Some(change) = serde_json::from_slice::<Value>(body).ok().filter(Value::is_object) else {
+                return bad(stream, "expected a JSON object".into());
+            };
+            let new = if req.method == "PUT" {
+                change
+            } else {
+                let mut new = user.clone();
+                settings::merge_patch(&mut new, &change);
+                new
+            };
+            if new != user
+                && let Err(e) = write_shell(&path, &user, &new) {
+                return failed(stream, e);
+            }
+            let saved = saved_at(&path);
+            drop(one);
+            json_response(stream, "200 OK", &json!({"ok": true, "user": new, "saved": saved}))
         }
         ("GET", ["apps"]) => json_response(stream, "200 OK", &{
             let apps = apps_cached();

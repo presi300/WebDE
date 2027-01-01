@@ -76,4 +76,4 @@ export { ownTab } from './session/ownTab';
 // Plumbing: change notifiers, toasts, errors, settings trees.
 export { Emitter, toasts, type ToastAction, type ToastTone } from './store';
 export { installErrorReporting, reportError } from './log';
-export { atPath, diff, equal, getPath, merge } from './tree';
+export { applyPatch, atPath, diff, equal, getPath, merge, patch } from './tree';

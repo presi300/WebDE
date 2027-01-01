@@ -170,11 +170,13 @@ digits, `-` and `_`):
 
 ```ts
 const { defaults, user } = await api.shell('myshell'); // the system's defaults, your changes
-await api.saveShell(changes, 'myshell');               // save your changes
+await api.changeShell(patch(user, changes), 'myshell'); // save what you changed
 ```
 
 The shell has its own built-in defaults; it merges built-in ← `defaults` ← `user` and saves
 only what differs from the first two (`diff`, `merge` and `equal` in the library help).
+`changeShell` takes a JSON merge patch (`patch(from, to)` makes one) and answers with `user` as it is
+now, so two browsers open at once don't undo each other's changes. `saveShell` replaces everything.
 They're saved in `shell-<id>.json` next to `config.toml`; an administrator sets system
 defaults under `[shells.<id>]` in the defaults file, or as `WEBDE__SHELLS__<ID>__<name>`
 variables. The default shell has no id: `shell.json` and `[shell]`.
@@ -262,7 +264,7 @@ function Timer({ s, size, props, set, sample, over }: WidgetProps) { /* … */ }
 | Apps' file dialogs | `session.fileDialogs`, `fileDialogOf(window)`, `fileDialogDone` | `components/dialogs/FileDialog.tsx` |
 | Password prompts (polkit) | the HTTP API ([`/api/auth`](reference/http-api.md#password-prompts)) | `components/dialogs/Auth.tsx` |
 | Installed apps and icons | `api.apps` (with what runs a `terminal` app), `iconUrl`, `launch(session, command)` | `components/bar/AppMenu.tsx` |
-| Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them. A binding carries what its action needs (`command`; `app` and `send`; `steps`; `notify`), and the action gets it as `binding`. An action with `sharesKeys` (a multibind) makes its keys run every binding and app's shortcut on them; `shortcuts.trigger(keys)` does the same without the keys. Defaults added to `define` later reach changed lists too. `shortcutsFile()` gives this browser's list as a file's text; `parseShortcuts(text)` reads one, for `shortcuts.set(list, offered)` or `addShortcuts(list)`; `runsCommands` tells which to warn about | `shell/shortcuts.ts`, `components/settings/shortcuts.tsx` |
+| Shell shortcuts (keys the apps don't get) | `shortcuts.define(actions, defaults)`: the library catches the keys before apps get them, keeps each browser's keys, and gives the app back keys it already had; `keyNames` to show them, the kit's `KeyField` to record them. A binding carries what its action needs (`command`; `app` and `send`; `steps`; `notify`), and the action gets it as `binding`. An action with `sharesKeys` (a multibind) makes its keys run every binding and app's shortcut on them; `shortcuts.trigger(keys)` does the same without the keys. An action runs once however long its keys are held, unless it `repeats`. Defaults added to `define` later reach changed lists too. `shortcutsFile()` gives this browser's list as a file's text; `parseShortcuts(text)` reads one, for `shortcuts.set(list, offered)` or `addShortcuts(list)`; `runsCommands` tells which to warn about | `shell/shortcuts.ts`, `components/settings/shortcuts.tsx` |
 | Keys sent to an app (global keys for apps without the portal) | `session.sendKeys(windowId, keyCodes('Ctrl+Shift+KeyM'))`: the window gets them though another has the keyboard | `shell/shortcuts.ts` (`send`), `components/bar/apps.tsx` (`windowsOf`) |
 | Phones and tablets | `session.mobile`, `setOverlay`, `appWindows` | `components/Mobile.tsx` |
 | Installing it as an app | nothing: a web app manifest, icons and a service worker are the shell's own files (`sw.js` must only touch its own) | `public/`, `shell/installed.ts` |

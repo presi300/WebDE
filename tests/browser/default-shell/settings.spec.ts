@@ -1,5 +1,6 @@
 // Settings: finding a setting, changing it, and the Appearance section.
 
+import type { Page } from '@playwright/test';
 import { expect, test } from '../support/test.ts';
 import { PASSWORD } from '../support/webde.ts';
 
@@ -234,5 +235,50 @@ test.describe("a list the server can't give", () => {
     await answered;
     await expect(page.getByRole('combobox', { name: 'Cursor theme' })).toBeVisible();
     await expect(desktop.bar).toBeVisible();
+  });
+});
+
+test.describe('the desktop’s settings in two browsers', () => {
+  const saved = (page: Page) => page.evaluate(async () => (await (await fetch('/api/shell')).json()).user);
+
+  test('each keeps what the other changed, and shows it', async ({ desktop: { page }, webde: server }) => {
+    const other = await page.context().newPage();
+    await other.goto(server.loginLink());
+    await expect.poll(() => other.evaluate(() => (webde.shell as any).loaded)).toBe(true);
+    await page.evaluate(() => webde.shell.update((c) => ({ ...c, theme: { ...c.theme, radius: 3 } })));
+    await other.evaluate(() => webde.shell.update((c) => ({ ...c, saver: { ...c.saver, minutes: 17 } })));
+    await expect.poll(() => saved(page)).toMatchObject({ theme: { radius: 3 }, saver: { minutes: 17 } });
+    // (Heard of with the sessions, every few seconds.)
+    await expect.poll(() => page.evaluate(() => webde.shell.get().saver.minutes), { timeout: 15_000 }).toBe(17);
+    await expect.poll(() => other.evaluate(() => webde.shell.get().theme.radius), { timeout: 15_000 }).toBe(3);
+    // A list changed there, then here: on top of it.
+    const add = (name: string) => webde.shell.update((c) => ({ ...c, pinned: [...c.pinned, { id: name, name, cmd: name, icon: '' }] }));
+    await page.evaluate(add, 'first');
+    await expect.poll(() => other.evaluate(() => webde.shell.get().pinned.some((p: any) => p.id === 'first')), { timeout: 15_000 }).toBe(true);
+    await other.evaluate(add, 'second');
+    await expect.poll(async () => (await saved(page)).pinned?.map((p: any) => p.id)).toEqual(['p-foot', 'first', 'second']);
+    await other.close();
+  });
+
+  test.describe('when they can’t be loaded', () => {
+    test.use({ expectedErrors: [/shell settings|Failed to load resource/] });
+
+    test('nothing is saved until they are', async ({ desktop, page }) => {
+      await page.evaluate(() => webde.shell.update((c) => ({ ...c, theme: { ...c.theme, radius: 3 } })));
+      await expect.poll(() => saved(page)).toMatchObject({ theme: { radius: 3 } });
+      // As in a browser that never had them, and a server that doesn't answer at first.
+      let refused = 0, sent = 0;
+      await page.route('**/api/shell', (route) => {
+        if (route.request().method() !== 'GET') { sent++; return route.continue(); }
+        return refused++ < 1 ? route.abort() : route.continue();
+      });
+      await page.evaluate(() => localStorage.removeItem('webde.shell'));
+      await desktop.reload();
+      await page.evaluate(() => webde.shell.update((c) => ({ ...c, saver: { ...c.saver, minutes: 17 } })));
+      await page.waitForTimeout(800);
+      expect(sent, 'before they’re loaded').toBe(0);
+      await expect.poll(() => saved(page), { timeout: 15_000 }).toMatchObject({ theme: { radius: 3 }, saver: { minutes: 17 } });
+      expect(await page.evaluate(() => webde.shell.get().theme.radius)).toBe(3);
+    });
   });
 });

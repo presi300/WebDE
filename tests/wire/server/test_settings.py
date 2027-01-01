@@ -120,3 +120,33 @@ def test_migrating_an_old_config(webde, tmp_path):
     assert printed.returncode == 0, printed.stderr
     assert read_toml(old) == {"keyboard": {"layout": "fr"}}
     assert os.path.exists(f"{old}.bak")
+
+
+def test_two_pages_change_the_shells_settings(own_webde):
+    """Each sends only what it changed, so neither undoes the other."""
+    def change(method, what):
+        reply = own_webde.request(method, "/api/shell", what, cookie=own_webde.owner)
+        assert reply.status == 200, reply
+        return reply.body
+
+    first = change("PATCH", {"theme": {"mode": "light", "radius": 4}, "pinned": [1]})
+    second = change("PATCH", {"saver": {"minutes": 9}, "theme": {"radius": None}})
+    both = {"theme": {"mode": "light"}, "pinned": [1], "saver": {"minutes": 9}}
+    assert second["user"] == both, "null goes back to the default"
+    assert first["saved"] != second["saved"], "pages can tell that it changed"
+    got = own_webde.get("/api/shell", cookie=own_webde.owner).body
+    assert (got["user"], got["saved"]) == (both, second["saved"])
+    assert own_webde.get("/api/sessions", cookie=own_webde.owner).body["shell_saved"] == second["saved"]
+    assert change("PATCH", {"saver": {"minutes": 9}})["saved"] == second["saved"], "nothing new, nothing written"
+    assert change("PUT", {"saver": {"minutes": 1}})["user"] == {"saver": {"minutes": 1}}, "PUT replaces all of it"
+    assert own_webde.request("PATCH", "/api/shell", b"[1]", cookie=own_webde.owner).status == 400
+
+
+def test_a_damaged_shell_json_is_kept(own_webde):
+    path = f"{own_webde.folder}/config/shell.json"
+    with open(path, "w") as f:
+        f.write('{"theme": {"mode"')
+    assert own_webde.get("/api/shell", cookie=own_webde.owner).body["user"] == {}
+    with open(f"{path}.damaged") as f:
+        assert f.read() == '{"theme": {"mode"'
+    assert "shell.json.damaged" in own_webde.output()
