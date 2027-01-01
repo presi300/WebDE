@@ -134,6 +134,15 @@ struct Slot {
     damaged: Option<String>,
 }
 
+impl Slot {
+    /// An epoch no device was unlocked under. (Of a damaged file the last
+    /// one isn't known: the time is above any that was counted up to.)
+    fn next_epoch(&self) -> u64 {
+        let last = self.saved.epoch;
+        1 + if self.damaged.is_some() { last.max(now()) } else { last }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Status {
     pub source: Source,
@@ -177,6 +186,15 @@ impl Password {
     /// Write what `slot` holds to password.json.
     fn save(&self, slot: &mut Slot) -> Result<(), String> {
         let data = serde_json::to_vec_pretty(&slot.saved).map_err(|e| e.to_string())?;
+        if let Some(e) = &slot.damaged {
+            let aside = self.path.with_extension("json.damaged");
+            // (A copy: without the file, and the new one not written, there
+            // would be no password.)
+            match std::fs::copy(&self.path, &aside) {
+                Ok(_) => tracing::warn!("password.json is damaged ({e}): a new one is written, and {} is a copy", aside.display()),
+                Err(no) => tracing::warn!("password.json is damaged ({e}): a new one is written, without a copy of it: {no}"),
+            }
+        }
         write_private(&self.path, &data).map_err(|e| format!("can't save {}: {e}", self.path.display()))?;
         slot.mtime = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
         slot.damaged = None;
@@ -230,11 +248,13 @@ impl Password {
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
         self.log(if secret.is_none() { slot.damaged.clone() } else { None });
-        if slot.damaged.is_none() && slot.saved.fingerprint != fingerprint {
+        // (Of a damaged password.json it isn't known whether the config had
+        // a password before, so without one now nothing has changed.)
+        if (secret.is_some() || slot.damaged.is_none()) && slot.saved.fingerprint != fingerprint {
             // The config's password appeared, changed or went: every device
             // unlocks again.
             slot.saved.fingerprint = fingerprint;
-            slot.saved.epoch += 1;
+            slot.saved.epoch = slot.next_epoch();
             slot.saved.changed = now();
             if let Err(e) = self.save(&mut slot) {
                 tracing::error!("{e}");
@@ -282,10 +302,7 @@ impl Password {
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
         let before = slot.saved.clone();
-        // (Of a damaged file the epoch isn't known: the time is above any
-        // that was counted up to.)
-        let epoch = if slot.damaged.is_some() { before.epoch.max(now()) } else { before.epoch };
-        slot.saved = Saved { hash: h, epoch: epoch + 1, changed: now(), fingerprint: before.fingerprint.clone() };
+        slot.saved = Saved { hash: h, epoch: slot.next_epoch(), changed: now(), fingerprint: before.fingerprint.clone() };
         if let Err(e) = self.save(&mut slot) {
             // The old one still counts: on disk, and so here.
             slot.saved = before;
@@ -431,6 +448,32 @@ mod tests {
         assert!(p.set("battery staple").unwrap() > 1000);
         assert!(p.problem(&config).is_none());
         assert!(p.verify(&config, "battery staple"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_change_in_the_config_locks_devices_though_password_json_is_damaged() {
+        let d = folder("damaged-config");
+        let file = d.join("password.json");
+        let with = |password: &str| Config { password_hash: hash(password), ..Config::default() };
+        let (first, second, third) = (with("first one"), with("second one"), with("third one"));
+        let p = Password::open(&d);
+        let before = p.status(&first).epoch;
+        // Damaged while the server runs...
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(p.status(&first).epoch, before, "the same password: nothing changed");
+        let changed = p.status(&second).epoch;
+        assert!(changed > before);
+        assert_eq!(p.status(&second).epoch, changed, "once");
+        assert_eq!(std::fs::read_to_string(d.join("password.json.damaged")).unwrap(), "{");
+        // ...and it's whole again, for the next start.
+        assert_eq!(Password::open(&d).status(&second).epoch, changed);
+        // Or before it starts: what it was isn't known, so devices lock.
+        std::fs::write(&file, "{").unwrap();
+        let p = Password::open(&d);
+        let unknown = p.status(&third).epoch;
+        assert!(unknown > before && unknown >= now());
+        assert_eq!(p.status(&third).epoch, unknown);
         std::fs::remove_dir_all(&d).unwrap();
     }
 
