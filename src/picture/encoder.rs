@@ -14,7 +14,7 @@ use tungstenite::Message;
 use crate::config::VideoEncoder;
 use crate::picture::bitrate::{Bitrate, softer, worth_it_free};
 use crate::picture::frame::Shot;
-use crate::picture::pixels::{Image, R, unpremultiply};
+use crate::picture::pixels::{Image, R, solid, unpremultiply};
 use crate::picture::{video, vulkan, yuv};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,7 +265,7 @@ fn frame_msg(id: u32, seq: u32, bw: u32, bh: u32, codec: Codec, key: bool, (x, y
 }
 
 pub(super) fn is_opaque(px: &[u8]) -> bool {
-    px.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
+    solid(px.as_chunks().0)
 }
 
 fn straight_alpha(img: &Image) -> Vec<u8> {

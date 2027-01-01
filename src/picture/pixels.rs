@@ -119,10 +119,21 @@ impl Paint {
     }
 }
 
+/// Whether none of them is see-through. (Looked at many at a time: one by one
+/// took longer than copying them.)
+pub fn solid(px: &[[u8; 4]]) -> bool {
+    const ALPHA: u32 = u32::from_ne_bytes([0, 0, 0, 255]);
+    px.chunks(1024).all(|part| part.iter().fold(!0, |all, p| all & u32::from_ne_bytes(*p)) & ALPHA == ALPHA)
+}
+
 /// Put a row of pixels down as is. Windows are opaque but for their edges,
 /// and subsurfaces often have big see-through parts: both go in one piece.
 fn put_row(dst: &mut [u8], src: &[u8], paint: Paint) {
     if !paint.blend && paint.alpha == 255 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    if paint.alpha == 255 && solid(src.as_chunks().0) {
         dst.copy_from_slice(src);
         return;
     }
@@ -165,6 +176,20 @@ pub(super) fn blit(dst: &mut Image, src: &Image, src_rect: (f64, f64, f64, f64),
         return;
     };
     if src.w == 0 || src.h == 0 {
+        return;
+    }
+    if (src.w, src.h) == (1, 1) {
+        // One colour: what players put behind a video, and apps behind all.
+        let colour: [u8; 4] = src.px[..4].try_into().unwrap();
+        for ty in a.y..a.y + a.h {
+            let d = ((ty as u32 * dst.w + a.x as u32) * 4) as usize;
+            let row = dst.px[d..d + a.w as usize * 4].as_chunks_mut::<4>().0;
+            if !paint.blend && paint.alpha == 255 {
+                row.fill(colour);
+            } else {
+                row.iter_mut().for_each(|p| paint.put(p, colour));
+            }
+        }
         return;
     }
     if pixel_for_pixel(src_rect, dw, dh) {

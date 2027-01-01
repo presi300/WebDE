@@ -14,7 +14,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::picture::pixels::{Image, R, extract, straight};
+use crate::picture::pixels::{Image, R, extract, solid, straight};
 
 /// A shape that changes this often in a second (a fade) isn't worth it: each
 /// is a lossless picture. Such a window is sent as stills...
@@ -85,7 +85,7 @@ impl Shape {
         let due = self.look_due(now);
         self.looked = Some(now);
         let px = img.px.as_chunks::<4>().0;
-        if px.iter().all(|p| p[3] == 255) {
+        if solid(px) {
             if self.seen.take().is_some() {
                 self.unsent = true;
             }
@@ -121,8 +121,7 @@ impl Shape {
                 let row = y * w + r.x as usize..y * w + (r.x + r.w) as usize;
                 let px = &img.px.as_chunks::<4>().0[row.clone()];
                 match &self.seen {
-                    // (Without a way out at each pixel: many go at once.)
-                    None => px.iter().fold(255, |all, p| all & p[3]) == 255,
+                    None => solid(px),
                     Some((.., seen)) => seen[row].iter().zip(px).all(|(a, p)| a.abs_diff(p[3]) <= CLOSE && (p[3] != 255 || *a == 255)),
                 }
             })
