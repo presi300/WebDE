@@ -38,6 +38,12 @@ testers.runNixOSTest {
         machine.succeed(f"grep -E 'session-[^/]+[.]scope' /proc/{first}/cgroup")
         machine.wait_until_succeeds("grep -r 'Password prompts for login session .* appear in WebDE' /home/alice/.local/state/webde/logs", timeout=30)
 
+    with subtest("pkexec is setuid root, and what apps find"):
+        machine.succeed("test -u /run/wrappers/bin/pkexec")
+        machine.succeed(f"tr '\\0' '\\n' </proc/{app}/environ | grep '^PATH=' | grep -q /run/wrappers/bin")
+        said = machine.fail("su alice -c 'pkexec --disable-internal-agent true' 2>&1")
+        assert "setuid" not in said, said
+
     with subtest("connections keep their speed over a pause"):
         assert machine.succeed("cat /proc/sys/net/ipv4/tcp_slow_start_after_idle").strip() == "0"
 

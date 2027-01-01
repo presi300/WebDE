@@ -31,6 +31,16 @@ The `.deb` brings this service: only the second command is needed. On NixOS it's
 At the machine itself, "WebDE" on the login screen does better: it runs in your own login (see
 [WebDE on NixOS](../guide/nixos.md#webde-on-the-login-screen)).
 
+## "pkexec must be setuid root"
+
+The `pkexec` that the app found can't become root, so there's no prompt at all. Since 26.11, NixOS
+only provides one that can if the configuration asks for it. WebDE's NixOS module does. Without the
+module, add this to your configuration:
+
+```nix
+security.polkit.enablePkexecWrapper = true;
+```
+
 ## Without a desktop on the machine
 
 A login session of its own also makes WebDE independent of any desktop on the machine (a headless

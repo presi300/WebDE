@@ -308,7 +308,14 @@ in
       # whole machine's setting; `= 1` in the configuration keeps Linux's own.
       boot.kernel.sysctl."net.ipv4.tcp_slow_start_after_idle" = mkDefault 0;
       # The polkit agent is WebDE's (see `mode`).
-      security.polkit.enable = mkDefault true;
+      security.polkit = {
+        enable = mkDefault true;
+      }
+      # Apps ask for it through pkexec, which NixOS 26.11 and later make setuid
+      # root only if told to (before, always).
+      // lib.optionalAttrs (options.security.polkit ? enablePkexecWrapper) {
+        enablePkexecWrapper = mkDefault true;
+      };
     }
 
     (mkIf cfg.stylix.enable {
