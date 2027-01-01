@@ -126,7 +126,9 @@ device shows the desktop as it was.
    for Vulkan, `vulkan_frames.rs`) and encodes. x264 takes pixels: the GPU copies the drawn window to
    memory (`Gpu::fetch`), and the encoder's thread reads it there (`Fetched`). The same goes for one
    window whose size the GPU doesn't encode, and for a GPU's encoder that takes our buffers neither
-   as they are nor in plain rows (linear).
+   as they are nor in plain rows (linear). Of a window composed by us, the thread gets only what changed
+   since the last frame (`Picture::Changed`): it keeps that one, and converts the colours of just those parts
+   (`yuv.rs`).
 4. The encoder thread writes the frame message (binary kind 7: window, sequence number,
    codec, rectangle) straight to the WebSocket.
 5. In the page, `web/packages/client/src/net-worker.js` owns the socket. It decodes the frame
@@ -362,6 +364,7 @@ In `src/picture/`:
 | `encoder.rs` | each window's encoder thread: PNG, WebP, JPEG, and the frame message |
 | `frame_log.rs` | what a busy window's frames cost and waited for, for the log |
 | `video.rs` | H.264 and HEVC through FFmpeg: what all encoders share, and how to add one |
+| `yuv.rs` | a composed window's colours converted for video, all of it or only the parts that changed |
 | `vaapi.rs` | the GPU's encoder on AMD and Intel, also for frames that are already on the GPU |
 | `vulkan.rs` | the GPU's encoder through Vulkan Video, where there's no VAAPI (NVIDIA) |
 | `vulkan_frames.rs`, `nv12.wgsl` | frames already on the GPU for it: taken into Vulkan, their colours converted by a shader (compiled by `build.rs`) |

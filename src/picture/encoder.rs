@@ -14,8 +14,8 @@ use tungstenite::Message;
 use crate::config::VideoEncoder;
 use crate::picture::bitrate::{Bitrate, softer, worth_it_free};
 use crate::picture::frame::Shot;
-use crate::picture::pixels::{Image, unpremultiply};
-use crate::picture::{video, vulkan};
+use crate::picture::pixels::{Image, R, unpremultiply};
+use crate::picture::{video, vulkan, yuv};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -36,6 +36,8 @@ pub struct Job {
     pub seq: u32,
     pub buf_w: u32,
     pub buf_h: u32,
+    /// The window goes as video, this or the frames after it.
+    pub video: bool,
     pub work: Work,
 }
 
@@ -64,6 +66,9 @@ pub enum Work {
 pub enum Picture {
     /// Composed by us.
     Pixels(Image),
+    /// Composed by us, and of this size: what changed since the last frame,
+    /// which was too.
+    Changed(u32, u32, Vec<(R, Image)>),
     /// Drawn on the GPU, and encoded from there or fetched meanwhile.
     Gpu(Shot),
 }
@@ -72,19 +77,46 @@ impl Picture {
     fn size(&self) -> (u32, u32) {
         match self {
             Picture::Pixels(i) => (i.w, i.h),
+            Picture::Changed(w, h, _) => (*w, *h),
             Picture::Gpu(s) => (s.w, s.h),
         }
     }
 
-    fn encode(&self, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), Failure> {
+    /// Bring `kept`, the last frame composed by us, up to date with this one.
+    /// Returns what changed in it, if that's known.
+    fn keep(&mut self, kept: &mut Option<Image>) -> Option<Vec<R>> {
+        let size = self.size();
         match self {
-            Picture::Pixels(i) => e.encode(&i.px, i.w, i.h, i.w as usize * 4, time_ms, key).map_err(Failure::Encoder),
+            Picture::Pixels(i) => {
+                *kept = Some(std::mem::replace(i, Image { w: size.0, h: size.1, px: Vec::new() }));
+                None
+            }
+            Picture::Changed(.., parts) => {
+                *kept = kept.take().filter(|k| (k.w, k.h) == size);
+                let img = kept.as_mut()?;
+                parts.iter().for_each(|(r, part)| img.put(*r, part));
+                Some(parts.iter().map(|p| p.0).collect())
+            }
+            Picture::Gpu(_) => {
+                *kept = None;
+                None
+            }
+        }
+    }
+
+    /// Encode it, after `keep`, with what that left and returned.
+    fn encode(&self, kept: Option<&Image>, changed: Option<&[R]>, e: &mut video::Encoder, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), Failure> {
+        match self {
+            Picture::Pixels(_) | Picture::Changed(..) => {
+                let Some(i) = kept else { return Err(Failure::Handover("the frame it builds on isn't there".into())) };
+                e.encode(&yuv::Frame::new(&i.px, i.w, i.h), changed, time_ms, key).map_err(Failure::Encoder)
+            }
             Picture::Gpu(s) if s.pixels.is_some() => {
                 let i = s.pixels.as_ref().unwrap().recv_timeout(DRAW_TIMEOUT).map_err(|_| {
                     crate::picture::gpu::fetch_failed();
                     Failure::Handover("the GPU didn't hand over what it drew".into())
                 })?;
-                e.encode_rows(i.px(), i.w, i.h, i.w as usize * 4, i.flipped, time_ms, key).map_err(Failure::Encoder)
+                e.encode(&yuv::Frame { flipped: i.flipped, ..yuv::Frame::new(i.px(), i.w, i.h) }, None, time_ms, key).map_err(Failure::Encoder)
             }
             Picture::Gpu(s) => {
                 if !from_gpu(e.kind) {
@@ -293,12 +325,18 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
     let mut no_hevc_at = None;
     // Those that opened for this window, then failed, with this setting.
     let mut failed: Vec<video::Kind> = Vec::new();
+    // The last frame composed by us, while the window goes as video: the next
+    // may come as what changed.
+    let mut kept: Option<Image> = None;
     while let Ok(job) = jobs.recv() {
         for m in job.pre {
             let _ = job.out.send(m);
         }
         let (mut video_failed, mut again, mut takes, mut used) = (None, false, None, None);
         let t0 = Instant::now();
+        if !job.video {
+            kept = None;
+        }
         let msgs: Vec<Vec<u8>> = match job.work {
             Work::Still(regions) => regions
                 .iter()
@@ -310,8 +348,9 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     }
                 })
                 .collect(),
-            Work::Video { img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, soften, congested } => {
+            Work::Video { mut img, shape, mut key, kbps, fps, encoder, hevc, render_node, time_ms, half, soften, congested } => {
                 let (w, h) = img.size();
+                let parts = img.keep(&mut kept);
                 // A new size needs a new encoder (and so a keyframe). So
                 // does another choice of encoder, and a new bitrate, unless the encoder can change it.
                 let changed = match (enc.as_mut(), bitrate.as_mut()) {
@@ -377,7 +416,7 @@ pub(super) fn encoder_thread(jobs: mpsc::Receiver<Job>, done: LoopSender<Done>) 
                     key = true;
                 }
                 let codec = if enc.as_ref().is_some_and(|e| e.hevc) { Codec::Hevc } else { Codec::H264 };
-                let encoded = enc.as_mut().map(|e| img.encode(e, time_ms, key));
+                let encoded = enc.as_mut().map(|e| img.encode(kept.as_ref(), parts.as_deref(), e, time_ms, key));
                 takes = enc.as_ref().map(|e| from_gpu(e.kind));
                 match encoded {
                     Some(Ok((au, is_key))) => {
@@ -483,7 +522,7 @@ mod tests {
                     img, shape: None, key: true, kbps: 4000, fps: 60, encoder: setting, hevc: false, render_node: "/dev/dri/renderD128".into(),
                     time_ms: tries as i64 * 16, half: false, soften: false, congested: false,
                 };
-                jobs.send(Job { out: out.clone(), pre: Vec::new(), id: 1, seq: tries as u32, buf_w: 640, buf_h: 480, work }).unwrap();
+                jobs.send(Job { out: out.clone(), pre: Vec::new(), id: 1, seq: tries as u32, buf_w: 640, buf_h: 480, video: true, work }).unwrap();
                 let d = done.recv().unwrap();
                 assert_eq!(d.bytes, 0);
                 assert_ne!(d.again, d.video_failed.is_some(), "one or the other");

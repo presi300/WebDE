@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use smithay::reexports::calloop::channel::Sender as LoopSender;
 
 use crate::config::{Prefer, Quality, Stream as StreamConfig, VideoCodec, VideoEncoder};
-use crate::picture::encoder::{Codec, Done, Job, encoder_thread, hardware_video, hevc_video, is_opaque, video_from_gpu};
+use crate::picture::encoder::{Codec, Done, Job, Picture, Work, encoder_thread, hardware_video, hevc_video, is_opaque, video_from_gpu};
 use crate::picture::frame_log::{FrameLog, WaitsFor};
 use crate::picture::lossy::{Limit, Lossy};
 use crate::picture::net::Net;
@@ -151,6 +151,9 @@ pub struct WinStream {
     /// When the window last left video mode: a window that was busy a
     /// moment ago goes straight back to video on its next big change.
     video_left: Option<Instant>,
+    /// The last frame sent was video composed by us: its encoder has it, and
+    /// needs only what changed.
+    pub encoder_has_it: bool,
     /// The browser's decoder needs a keyframe.
     pub need_key: bool,
     /// Its see-through parts, for video.
@@ -194,6 +197,7 @@ impl Default for WinStream {
             video_failed: None,
             encoder_takes_gpu: true,
             video_left: None,
+            encoder_has_it: false,
             need_key: true,
             shape: Shape::default(),
             lossy: Lossy::default(),
@@ -358,10 +362,17 @@ impl WinStream {
         self.sent_seq = job.seq;
         self.sent.push_back((job.seq, Instant::now(), 0));
         self.encoding += 1;
+        // (What's sharpened while it goes as video is in those frames too.)
+        self.encoder_has_it = match &job.work {
+            Work::Video { img: Picture::Gpu(_), .. } => false,
+            Work::Video { .. } => true,
+            Work::Still(_) => self.encoder_has_it && job.video,
+        };
         if tx.send(job).is_err() {
             // The thread died (it shouldn't): start over next time.
             self.tx = None;
             self.encoding = 0;
+            self.encoder_has_it = false;
         }
     }
 
@@ -578,7 +589,7 @@ impl WinStream {
         // Video for windows that keep changing a lot.
         let video_ok = self.video_ok(net) && img.w.min(img.h) >= MIN_VIDEO;
         let recently_video = self.video_left.is_some_and(|t| now - t < VIDEO_STICKY) && area / win_area >= 0.25;
-        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content, net)) && self.shape.look(img, net.caps.shape, now) {
+        if video_ok && (self.video || recently_video || self.busy(now, prefs.prefer, content, net)) && self.shape.look(img, self.encoder_has_it.then_some(rects), net.caps.shape, now) {
             if !self.video {
                 // The browser's decoder keeps its state between bursts, so
                 // no keyframe is needed (a new size gets one anyway).

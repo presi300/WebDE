@@ -328,8 +328,14 @@ fn pump_once(state: &mut State) {
                     let work = match w.stream.plan(net, img, &rects, crate::wayland::timing::content_of(&root), now) {
                         None => {
                             less.as_ref().unwrap_or(&rects).iter().for_each(|&r| w.stream.lossy.mark(r, now));
-                            let colours = w.stream.shape.colours(img);
-                            video(&mut w.stream, Picture::Pixels(colours), (img.w, img.h))
+                            // Little of it, usually; most of it isn't worth the detour.
+                            let (area, all) = (rects.iter().map(|r| r.w * r.h).sum::<i32>(), (img.w * img.h) as i32);
+                            let picture = if w.stream.encoder_has_it && area < all / 4 * 3 {
+                                Picture::Changed(img.w, img.h, w.stream.shape.colours_of(img, &rects))
+                            } else {
+                                Picture::Pixels(w.stream.shape.colours(img))
+                            };
+                            video(&mut w.stream, picture, (img.w, img.h))
                         }
                         Some(plans) => Work::Still(
                             rects
@@ -387,14 +393,14 @@ fn pump_once(state: &mut State) {
             (img.w, img.h, Work::Still(exactly(net, parts)))
         };
         let seq = w.stream.sent_seq.wrapping_add(1);
-        let job = Job { out: out.clone(), pre, id, seq, buf_w: img_w, buf_h: img_h, work };
+        let job = Job { out: out.clone(), pre, id, seq, buf_w: img_w, buf_h: img_h, video: w.stream.video, work };
         w.stream.submit(job, &enc_done);
         // While the window moves on, what has settled in it goes behind its
         // frames, if the encoder keeps up with them.
         if taken.is_some() && w.stream.encoding == 1 {
             let parts = settled_parts(w, net, state.gpu.as_mut(), now);
             if !parts.is_empty() {
-                let job = Job { out, pre: Vec::new(), id, seq: seq.wrapping_add(1), buf_w: img_w, buf_h: img_h, work: Work::Still(parts) };
+                let job = Job { out, pre: Vec::new(), id, seq: seq.wrapping_add(1), buf_w: img_w, buf_h: img_h, video: w.stream.video, work: Work::Still(parts) };
                 w.stream.submit_sharpened(job, &enc_done);
             }
         }

@@ -168,7 +168,7 @@ fn apart(parts: impl Iterator<Item = R>) -> Vec<R> {
 /// size and the device-pixel rectangle that changed (if any), or `None` if
 /// the root has no buffer (window not mapped).
 /// `exact`: find exactly which pixels changed (for still images). A window
-/// sent as video is encoded whole anyway: then the damaged area is redrawn
+/// sent as video needn't know: then the damaged area is redrawn
 /// without comparing (two passes less over a frame, the bulk of composing
 /// a big window).
 pub fn compose_window(root: &WlSurface, scale: f64, canvas: &mut Canvas, exact: bool) -> Option<(Size<i32, Logical>, Vec<Rect>)> {

@@ -21,3 +21,4 @@ pub mod video;
 pub mod vulkan;
 pub mod vulkan_frames;
 pub mod x264;
+pub mod yuv;

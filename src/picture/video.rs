@@ -22,6 +22,8 @@ use ffmpeg_sys_next as ff;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer;
 
+use super::pixels::R;
+use super::yuv::{self, Colour, Plane};
 use super::{vaapi, vulkan, x264};
 use crate::config::VideoEncoder;
 
@@ -31,7 +33,7 @@ use crate::config::VideoEncoder;
 /// were off, next to parts that are exact. BT.601 marked as such is right there,
 /// and wherever the mark is heeded.
 const MATRIX: ff::AVColorSpace = ff::AVColorSpace::AVCOL_SPC_SMPTE170M;
-/// The same by FFmpeg's other names for it: swscale's...
+/// The same by FFmpeg's other names for it: swscale's... (yuv.rs has it in numbers.)
 const MATRIX_SWS: i32 = ff::SWS_CS_SMPTE170M as i32;
 /// ...and its filters'.
 pub(super) const MATRIX_FILTER: &str = "smpte170m";
@@ -39,9 +41,13 @@ pub(super) const MATRIX_FILTER: &str = "smpte170m";
 /// A running encoder for one window size.
 pub struct Encoder {
     ctx: *mut ff::AVCodecContext,
+    /// Scales frames, and converts their colours as it does; null if their
+    /// size stays (yuv.rs is faster).
     sws: *mut ff::SwsContext,
     /// CPU-side YUV frame (`About::pixels`).
     sw: *mut ff::AVFrame,
+    /// It holds the last frame: the next needs only what changed since.
+    filled: bool,
     backend: Option<Box<dyn Backend>>,
     pkt: *mut ff::AVPacket,
     pub width: u32,
@@ -204,6 +210,43 @@ fn set_kbps(c: &mut ff::AVCodecContext, kbps: u32) {
     c.rc_buffer_size = (kbps as i32).saturating_mul(500);
 }
 
+/// What scales RGBA frames to a video's size, in its colours. (On several
+/// threads: it takes longer than the GPU's encoder does.)
+///
+/// # Safety
+/// Whoever gets it has to free it.
+unsafe fn scaler(src: (u32, u32), dst: (u32, u32), pixels: ff::AVPixelFormat) -> Result<*mut ff::SwsContext, String> {
+    // SAFETY: standard FFmpeg setup, checked; it's freed if it isn't returned.
+    unsafe {
+        let ctx = ff::sws_alloc_context();
+        if ctx.is_null() {
+            return Err("swscale".into());
+        }
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as i64;
+        for (k, v) in [
+            (c"srcw", src.0 as i64),
+            (c"srch", src.1 as i64),
+            (c"src_format", ff::AVPixelFormat::AV_PIX_FMT_RGBA as i64),
+            (c"dstw", dst.0 as i64),
+            (c"dsth", dst.1 as i64),
+            (c"dst_format", pixels as i64),
+            // SWS_FAST_BILINEAR: cheap, and smooth enough for motion.
+            (c"sws_flags", 1),
+            (c"threads", threads),
+        ] {
+            ff::av_opt_set_int(ctx as *mut std::ffi::c_void, k.as_ptr(), v, 0);
+        }
+        if ff::sws_init_context(ctx, ptr::null_mut(), ptr::null_mut()) < 0 {
+            ff::sws_freeContext(ctx);
+            return Err("swscale".into());
+        }
+        // Full-range RGB in, limited-range YUV out.
+        let coeffs = ff::sws_getCoefficients(MATRIX_SWS);
+        ff::sws_setColorspaceDetails(ctx, coeffs, 1, coeffs, 0, 0, 1 << 16, 1 << 16);
+        Ok(ctx)
+    }
+}
+
 impl Encoder {
     /// `render_node`: for those on the GPU. Sizes are rounded up to even.
     /// `src`: the frames' size; `size`: the video's (smaller when scaling
@@ -215,6 +258,7 @@ impl Encoder {
             ctx: ptr::null_mut(),
             sws: ptr::null_mut(),
             sw: ptr::null_mut(),
+            filled: false,
             backend: None,
             pkt: ptr::null_mut(),
             width,
@@ -261,35 +305,9 @@ impl Encoder {
             (*e.sw).width = width as i32;
             (*e.sw).height = height as i32;
             check(ff::av_frame_get_buffer(e.sw, 0), "frame buffer")?;
-            // Colour conversion is the costliest CPU step (more than the
-            // hardware encode itself at 1440p and up): spread it over
-            // several threads.
-            e.sws = ff::sws_alloc_context();
-            if e.sws.is_null() {
-                return Err("swscale".into());
+            if (src_w, src_h) != (width, height) {
+                e.sws = scaler((src_w, src_h), (width, height), about.pixels)?;
             }
-            let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as i64;
-            let sws = e.sws as *mut std::ffi::c_void;
-            for (k, v) in [
-                (c"srcw", src_w as i64),
-                (c"srch", src_h as i64),
-                (c"src_format", ff::AVPixelFormat::AV_PIX_FMT_RGBA as i64),
-                (c"dstw", width as i64),
-                (c"dsth", height as i64),
-                (c"dst_format", about.pixels as i64),
-                // SWS_POINT when the size stays (no scaling happens), else
-                // SWS_FAST_BILINEAR (cheap, and smooth enough for motion).
-                (c"sws_flags", if (src_w, src_h) == (width, height) { 16 } else { 1 }),
-                (c"threads", threads),
-            ] {
-                ff::av_opt_set_int(sws, k.as_ptr(), v, 0);
-            }
-            if ff::sws_init_context(e.sws, ptr::null_mut(), ptr::null_mut()) < 0 {
-                return Err("swscale".into());
-            }
-            // Full-range RGB in, limited-range YUV out.
-            let coeffs = ff::sws_getCoefficients(MATRIX_SWS);
-            ff::sws_setColorspaceDetails(e.sws, coeffs, 1, coeffs, 0, 0, 1 << 16, 1 << 16);
             e.pkt = ff::av_packet_alloc();
         }
         Ok(e)
@@ -302,61 +320,92 @@ impl Encoder {
         set_kbps(unsafe { &mut *self.ctx }, kbps);
     }
 
-    /// Encode one RGBA frame (`stride` bytes per row, at least the
-    /// encoder's size; extra rows/columns are ignored, missing ones
-    /// repeated). Returns the access unit and whether it's a
+    /// Encode one frame of the encoder's source size (extra rows and columns
+    /// are ignored, missing ones repeated). `changed`: it differs from the
+    /// last only in these parts. Returns the access unit and whether it's a
     /// keyframe.
-    pub fn encode(&mut self, rgba: &[u8], w: u32, h: u32, stride: usize, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
-        self.encode_rows(rgba, w, h, stride, false, time_ms, key)
-    }
-
-    /// `encode`, also for a frame whose first row is its lowest (`flipped`).
-    #[allow(clippy::too_many_arguments)] // (a frame's description)
-    pub fn encode_rows(&mut self, rgba: &[u8], w: u32, h: u32, stride: usize, flipped: bool, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
-        if w == 0 || h == 0 || rgba.len() < stride * (h as usize - 1) + w as usize * 4 {
+    pub fn encode(&mut self, frame: &yuv::Frame, changed: Option<&[R]>, time_ms: i64, key: bool) -> Result<(Vec<u8>, bool), String> {
+        let &yuv::Frame { rgba, w, h, stride, .. } = frame;
+        if w == 0 || h == 0 || rgba.len() < stride * (h - 1) + w * 4 {
             return Err("not a whole frame".into());
         }
-        // Window sizes can be odd; the encoder's is even. Pad by repeating
-        // the last row/column.
-        let padded;
-        let (src, stride, flipped) = if (w, h) != (self.src_w, self.src_h) {
-            let ew = self.src_w as usize;
-            let mut p = vec![0u8; ew * 4 * self.src_h as usize];
-            for y in 0..self.src_h as usize {
-                let sy = y.min(h as usize - 1);
-                let sy = if flipped { h as usize - 1 - sy } else { sy };
-                let row = &rgba[sy * stride..sy * stride + w as usize * 4];
-                let out = &mut p[y * ew * 4..(y + 1) * ew * 4];
-                out[..row.len()].copy_from_slice(row);
-                for x in w as usize..ew {
-                    out.copy_within((w as usize - 1) * 4..w as usize * 4, x * 4);
+        // Window sizes can be odd; the encoder's is even.
+        let (src_w, src_h) = (self.src_w as usize, self.src_h as usize);
+        let fits = (w.next_multiple_of(2), h.next_multiple_of(2)) == (src_w, src_h);
+        // SAFETY: the frame is ours, and allocated.
+        check(unsafe { ff::av_frame_make_writable(self.sw) }, "frame writable")?;
+        if self.sws.is_null() && fits {
+            let whole = [R::new(0, 0, w as i32, h as i32)];
+            let parts = changed.filter(|_| self.filled).unwrap_or(&whole);
+            self.convert(frame, parts);
+        } else if (w, h) == (src_w, src_h) {
+            self.scale(frame)?;
+        } else {
+            // Pad by repeating the last row and column.
+            let mut p = vec![0u8; src_w * 4 * src_h];
+            for (y, out) in p.chunks_exact_mut(src_w * 4).enumerate() {
+                let y = y.min(h - 1);
+                let y = if frame.flipped { h - 1 - y } else { y };
+                let n = w.min(src_w);
+                out[..n * 4].copy_from_slice(&rgba[y * stride..][..n * 4]);
+                for x in n..src_w {
+                    out.copy_within((n - 1) * 4..n * 4, x * 4);
                 }
             }
-            padded = p;
-            (&padded[..], ew * 4, false)
-        } else {
-            (rgba, stride, flipped)
-        };
-        // SAFETY: buffers are sized for the encoder's dimensions (checked
-        // above); FFmpeg calls follow the documented send/receive protocol.
+            let padded = yuv::Frame { rgba: &p, w: src_w, h: src_h, stride: src_w * 4, flipped: false };
+            if self.sws.is_null() {
+                self.convert(&padded, &[R::new(0, 0, src_w as i32, src_h as i32)]);
+            } else {
+                self.scale(&padded)?;
+            }
+        }
+        // (Only what was converted here can be built on.)
+        self.filled = self.sws.is_null() && fits;
+        // Keep timestamps increasing even if the clock doesn't.
+        self.pts = time_ms.max(self.pts + 1);
+        // SAFETY: a valid frame of the video's size; the one it returns is ours.
         unsafe {
-            check(ff::av_frame_make_writable(self.sw), "frame writable")?;
+            let frame = self.backend.as_mut().unwrap().frame(self.sw)?;
+            self.send(frame, key)
+        }
+    }
+
+    /// Convert `parts` of a frame of the video's size (or a pixel less) into `sw`.
+    fn convert(&mut self, frame: &yuv::Frame, parts: &[R]) {
+        // SAFETY: FFmpeg allocated each plane with its rows `linesize` apart,
+        // as many as the video has (half that for the colours); it's writable.
+        let mut to = unsafe {
+            let (sw, rows) = (&*self.sw, self.height as usize);
+            let plane = |n: usize, rows: usize| {
+                let stride = sw.linesize[n] as usize;
+                Plane { px: std::slice::from_raw_parts_mut(sw.data[n], stride * rows), stride }
+            };
+            let uv = match self.kind.about().pixels {
+                ff::AVPixelFormat::AV_PIX_FMT_NV12 => Colour::Together(plane(1, rows / 2)),
+                _ => Colour::Apart(plane(1, rows / 2), plane(2, rows / 2)),
+            };
+            yuv::Video { y: plane(0, rows), uv }
+        };
+        parts.iter().for_each(|r| yuv::convert(frame, *r, &mut to));
+    }
+
+    /// Scale a frame of the source's size into `sw`.
+    fn scale(&mut self, frame: &yuv::Frame) -> Result<(), String> {
+        // SAFETY: the frame is of the size the scaler was made for (the
+        // caller's checks); FFmpeg only reads from it.
+        unsafe {
             // sws_scale_frame is the API that uses the context's threads.
             let mut input = ff::av_frame_alloc();
             (*input).format = ff::AVPixelFormat::AV_PIX_FMT_RGBA as i32;
             (*input).width = self.src_w as i32;
             (*input).height = self.src_h as i32;
             // (Upside down: from the last row back.)
-            let first = if flipped { stride * (self.src_h as usize - 1) } else { 0 };
-            (*input).data[0] = src.as_ptr().add(first) as *mut u8;
-            (*input).linesize[0] = if flipped { -(stride as i32) } else { stride as i32 };
+            let first = if frame.flipped { frame.stride * (frame.h - 1) } else { 0 };
+            (*input).data[0] = frame.rgba.as_ptr().add(first) as *mut u8;
+            (*input).linesize[0] = if frame.flipped { -(frame.stride as i32) } else { frame.stride as i32 };
             let r = ff::sws_scale_frame(self.sws, self.sw, input);
             ff::av_frame_free(&mut input);
-            check(r, "colour conversion")?;
-            // Keep timestamps increasing even if the clock doesn't.
-            self.pts = time_ms.max(self.pts + 1);
-            let frame = self.backend.as_mut().unwrap().frame(self.sw)?;
-            self.send(frame, key)
+            check(r, "colour conversion")
         }
     }
 
@@ -474,9 +523,31 @@ mod tests {
         let encoded = |flipped: bool| {
             let mut e = Encoder::new(Kind::X264, false, (w, h), (w, h), 60, 4000, "").unwrap();
             let px: Vec<u8> = (0..h).flat_map(|y| row(if flipped { h - 1 - y } else { y })).collect();
-            e.encode_rows(&px, w, h, w as usize * 4, flipped, 0, true).unwrap().0
+            e.encode(&yuv::Frame { flipped, ..yuv::Frame::new(&px, w, h) }, None, 0, true).unwrap().0
         };
         assert!(encoded(false) == encoded(true));
+    }
+
+    #[test]
+    fn a_frame_can_come_as_what_changed() {
+        // (An odd size, and one that's scaled down: that takes all of it.)
+        for (w, h, video) in [(321u32, 241u32, (321u32, 241u32)), (320, 240, (160, 120))] {
+            let encoded = |parts: bool| {
+                let mut e = Encoder::new(Kind::X264, false, (w, h), video, 60, 4000, "").unwrap();
+                let mut px = [40, 90, 200, 255].repeat((w * h) as usize);
+                let mut out = Vec::new();
+                for n in 0..8i32 {
+                    let spot = R::new(n * 37 + 5, n * 29 + 3, 31, 27);
+                    for y in spot.y..spot.y + spot.h {
+                        px[((y as u32 * w + spot.x as u32) * 4) as usize..][..spot.w as usize * 4].fill(255 - n as u8 * 20);
+                    }
+                    // (The first needs all of it, whatever is said.)
+                    out.push(e.encode(&yuv::Frame::new(&px, w, h), parts.then_some(&[spot]), n as i64 * 16, n == 0).unwrap().0);
+                }
+                out
+            };
+            assert!(encoded(true) == encoded(false), "{w}x{h}");
+        }
     }
 
     #[test]
@@ -494,7 +565,7 @@ mod tests {
             let mut bytes = 0;
             for n in from..from + 60 {
                 let px: Vec<u8> = (0..w * h * 4).map(|_| { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 }).collect();
-                let (data, key) = e.encode(&px, w, h, w as usize * 4, n * 16, n == 0).unwrap();
+                let (data, key) = e.encode(&yuv::Frame::new(&px, w, h), None, n * 16, n == 0).unwrap();
                 assert_eq!(key, n == 0, "no keyframe but the first");
                 bytes += data.len();
             }
@@ -524,7 +595,7 @@ mod tests {
             };
             // The second keyframe is one that's asked for, and decodes by itself.
             for (n, wanted) in [true, false, true].into_iter().enumerate() {
-                let (data, key) = e.encode(&ORANGE.repeat((w * h) as usize), w, h, w as usize * 4, n as i64 * 16, wanted).unwrap();
+                let (data, key) = e.encode(&yuv::Frame::new(&ORANGE.repeat((w * h) as usize), w, h), None, n as i64 * 16, wanted).unwrap();
                 assert_eq!(key, wanted, "{kind:?}, HEVC {hevc}: frame {n}");
                 if !key {
                     continue;

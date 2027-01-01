@@ -171,7 +171,7 @@ mod tests {
     fn the_gpu_stays_open_between_encoders() {
         let encode = |(w, h): (u32, u32)| {
             let mut e = Encoder::new(Kind::Vulkan, false, (w, h), (w, h), 60, 4000, "/dev/dri/renderD128")?;
-            e.encode(&vec![90; (w * h * 4) as usize], w, h, w as usize * 4, 0, true)
+            e.encode(&crate::picture::yuv::Frame::new(&vec![90; (w * h * 4) as usize], w, h), None, 0, true)
         };
         if let Err(e) = encode((320, 240)) {
             println!("not here ({e})");

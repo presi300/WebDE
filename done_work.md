@@ -472,4 +472,15 @@ Finished points, moved out of future_work.md with the record of what was done. B
 54. On NixOS, apps that ask for root said "pkexec must be setuid root" (reported 2027-01-01). *Fixed the same day:* NixOS 26.11 makes `pkexec` setuid root only if a module asks for it, and WebDE's now does.
 55. Terminals and other apps started in `/` when WebDE runs as a system service (reported 2027-01-01). *Fixed the same day:* they were in the folder WebDE was started in, and now start in the home folder, as do those D-Bus starts.
 56. An idle xdg-desktop-portal used a whole CPU core (reported 2027-01-01). *Fixed the same day:* apps inherited what systemd tells WebDE's service about itself, the path of its memory gauge among it (`MEMORY_PRESSURE_WATCH`). When the service restarted, that file went, and GLib kept looking at it without a pause. Now apps don't get any of it. Sessions from before have to be started again.
+57. Less CPU for windows sent as video (asked 2027-01-01, after measuring: tests/README.md, "Measuring"). *Done the same day.* In percent of one core at 1920×1080, encoding with VAAPI and composing on the CPU, the session's process:
+
+    | | before | now |
+    |---|---|---|
+    | A small progress bar that moves | 45–50 | 11 |
+    | Text scrolling in a maximized terminal | 33 | 20 |
+    | A full-screen video at about 48 fps | 103 | 65 |
+
+    - *Colours are converted for the encoder by code of our own (`src/picture/yuv.rs`), 1.35 ms on one core for a frame; swscale took about 8 ms, spread over eight threads. It still does where a window is also scaled down.*
+    - *Only what changed in a window is looked at, copied and converted.*
+    - *A bit of colour (video has one for each two by two pixels) is now the average of its four pixels; it was taken from one row of the two.*
 - Dropped (the user's decision, 2026-12-28): 31, moving Xwayland to xwayland-satellite; and the rest of 3, a live preview of sessions that no tab shows.

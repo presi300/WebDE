@@ -11,6 +11,16 @@ pub struct Image {
     pub px: Vec<u8>,
 }
 
+impl Image {
+    /// Replace the part `r` by a picture of that size.
+    pub fn put(&mut self, r: R, part: &Image) {
+        let (w, row) = (self.w as usize * 4, r.w as usize * 4);
+        for (to, from) in self.px.chunks_exact_mut(w).skip(r.y as usize).zip(part.px.chunks_exact(row)) {
+            to[r.x as usize * 4..][..row].copy_from_slice(from);
+        }
+    }
+}
+
 /// Integer rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct R {

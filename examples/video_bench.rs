@@ -4,11 +4,13 @@
 #[path = "../src/config.rs"] mod config;
 #[path = "../src/picture"]
 mod picture {
+    pub mod pixels;
     pub mod vaapi;
     pub mod video;
     pub mod vulkan;
     pub mod vulkan_frames;
     pub mod x264;
+    pub mod yuv;
 }
 /// What config.rs needs from logging.rs (all of it would pull in the rest
 /// of WebDE).
@@ -38,7 +40,7 @@ fn main() {
                 img[i] = (x + f * 4) as u8; img[i + 1] = (y + f * 2) as u8; img[i + 2] = ((x ^ y) as u8).wrapping_add(f as u8); img[i + 3] = 255;
             }}
             let t = Instant::now();
-            let (au, key) = enc.encode(&img, w, h, w as usize * 4, f as i64 * 16, f == 0 || f == 60).unwrap();
+            let (au, key) = enc.encode(&picture::yuv::Frame::new(&img, w, h), None, f as i64 * 16, f == 0 || f == 60).unwrap();
             let ms = t.elapsed().as_secs_f64() * 1000.0;
             assert!(!au.is_empty(), "no output for frame {f} (encoder buffering)");
             if f == 0 || f == 60 { assert!(key, "frame {f} not key"); }
