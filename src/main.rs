@@ -27,9 +27,9 @@ use login::{access, password, trust};
 
 /// What systemd tells a service about itself (systemd.exec(5)). WebDE uses none
 /// of it, and its apps aren't the service.
-const OF_THE_SERVICE: [&str; 11] = [
+const OF_THE_SERVICE: [&str; 14] = [
     "MEMORY_PRESSURE_WATCH", "MEMORY_PRESSURE_WRITE", "NOTIFY_SOCKET", "WATCHDOG_PID", "WATCHDOG_USEC", "LISTEN_FDS", "LISTEN_PID",
-    "LISTEN_FDNAMES", "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID",
+    "LISTEN_PIDFDID", "LISTEN_FDNAMES", "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID", "MANAGERPID", "MANAGERPIDFDID",
 ];
 
 /// Take those out of the environment. Above all MEMORY_PRESSURE_WATCH: sessions

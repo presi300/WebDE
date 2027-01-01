@@ -138,6 +138,25 @@ def test_a_hidden_windows_queue_moves_on(page, timing):
     assert 1 <= int(got["discarded"]) <= 5, f"a few were taken unseen: {got}"
 
 
+def test_a_window_hidden_while_held_up_draws_on(page):
+    """Its app waited for the page to catch up when it was hidden. Nothing of it
+    is sent from then on, so it isn't to wait any longer."""
+    page.socket.answers = False
+    app = Protocols(page, "paced")
+
+    def held_up():
+        before = app.mark()
+        page.pump(1)
+        return app.mark() == before
+
+    page.until(held_up, 20, "the app to be held up")
+    since = app.mark()
+    page.send({"t": "hidden", "id": app.id, "on": True})
+    page.until(lambda: app.mark() >= since + 2, 5, "it to draw on, about once a second")
+    page.pump(2)
+    assert app.mark() - since < 10, f"slowly: {app.lines(since)}"
+
+
 @pytest.mark.parametrize("what, video", [("content-game", True), ("content-none", False)])
 def test_only_a_game_is_video_from_its_first_frame(page, what, video):
     """(content-type) One new frame a second isn't enough to be sent as video

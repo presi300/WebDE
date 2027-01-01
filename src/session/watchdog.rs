@@ -10,7 +10,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The main loop counts as stuck after this long without a pass.
 pub const HANG_AFTER: Duration = Duration::from_secs(5);
@@ -19,8 +20,11 @@ const CHECK_EVERY: Duration = Duration::from_secs(1);
 /// The heartbeat file counts as stale (the process is frozen) after this.
 pub const ALIVE_STALE: Duration = Duration::from_secs(10);
 
-/// When the main loop last ran (Unix time, ms).
+/// When the main loop last ran (ms since STARTED). Not by the clock on the
+/// wall: that jumps when the computer was suspended or its clock is set, and
+/// an idle loop, which may not run again for a while, would look stuck.
 static LAST_LOOP: AtomicU64 = AtomicU64::new(0);
+static STARTED: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
@@ -28,7 +32,12 @@ fn now_ms() -> u64 {
 
 /// A pass of the main loop.
 pub fn tick() {
-    LAST_LOOP.store(now_ms(), Ordering::Relaxed);
+    LAST_LOOP.store(STARTED.elapsed().as_millis() as u64, Ordering::Relaxed);
+}
+
+/// How long ago the main loop last ran.
+fn age() -> Duration {
+    STARTED.elapsed().saturating_sub(Duration::from_millis(LAST_LOOP.load(Ordering::Relaxed)))
 }
 
 pub fn alive_path(dir: &Path, id: &str) -> PathBuf {
@@ -42,7 +51,8 @@ pub struct Alive {
     pub main_loop: u64,
 }
 
-fn write_alive(path: &Path, last: u64) {
+fn write_alive(path: &Path, age: Duration) {
+    let last = now_ms().saturating_sub(age.as_millis() as u64);
     let tmp = path.with_extension("alive.tmp");
     if std::fs::write(&tmp, serde_json::to_vec(&Alive { main_loop: last }).unwrap_or_default()).is_ok() {
         let _ = std::fs::rename(&tmp, path);
@@ -57,14 +67,13 @@ pub fn start(dir: &Path, id: &str) {
     // SAFETY: gettid can't fail.
     let main_tid = unsafe { libc::gettid() };
     let path = alive_path(dir, id);
-    write_alive(&path, LAST_LOOP.load(Ordering::Relaxed));
+    write_alive(&path, age());
     let spawned = std::thread::Builder::new().name("watchdog".into()).spawn(move || {
         let mut stuck = Stuck::default();
         loop {
             std::thread::sleep(CHECK_EVERY);
-            let last = LAST_LOOP.load(Ordering::Relaxed);
-            write_alive(&path, last);
-            let age = Duration::from_millis(now_ms().saturating_sub(last));
+            let age = age();
+            write_alive(&path, age);
             match stuck.update(age) {
                 Some(Change::Stuck) => tracing::warn!(
                     "the session's main loop has been stuck for {}s: its thread {}",
@@ -164,6 +173,18 @@ mod tests {
         assert_eq!(s.update(HANG_AFTER * 3), None);
         assert_eq!(s.update(Duration::from_millis(5)), Some(Change::Back(HANG_AFTER * 3)));
         assert_eq!(s.update(Duration::from_millis(5)), None);
+    }
+
+    #[test]
+    fn the_server_reads_how_long_ago_the_loop_ran() {
+        let dir = std::env::temp_dir().join(format!("webde-watchdog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = alive_path(&dir, "s");
+        write_alive(&path, Duration::from_millis(300));
+        assert!(responding(&dir, "s"));
+        write_alive(&path, HANG_AFTER * 2);
+        assert!(!responding(&dir, "s"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -37,4 +37,6 @@ test('who gives up waiting isn’t kept by it', async () => {
   vi.stubGlobal('fetch', () => new Promise(() => {}));
   askAhead('sessions');
   await expect(api.sessions(AbortSignal.timeout(20))).rejects.toThrow();
+  askAhead('sessions');
+  await expect(api.sessions(AbortSignal.abort())).rejects.toThrow();
 });

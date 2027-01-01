@@ -168,7 +168,8 @@ fn pump_once(state: &mut State) {
         // player in the background redrew at 60 fps).
         if w.hidden {
             match w.stream.last_callback.map(|t| t + HIDDEN_FRAME_EVERY).filter(|t| *t > now) {
-                _ if !w.dirty => {}
+                // (Without changes too, if its app was held up when it was hidden.)
+                _ if !(w.dirty || w.stream.callbacks_pending || w.stream.callback_due) => {}
                 Some(t) => wake = Some(wake.map_or(t, |w: std::time::Instant| w.min(t))),
                 None => {
                     let root = w.wl.clone();

@@ -524,6 +524,7 @@ export function forgetAhead() {
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   if (method === 'GET') {
+    signal?.throwIfAborted();
     const early = ahead.get(path);
     ahead.delete(path);
     const givenUp = (s: AbortSignal) => new Promise<never>((_, reject) => s.addEventListener('abort', () => reject(s.reason)));

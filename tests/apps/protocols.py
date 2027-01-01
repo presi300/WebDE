@@ -24,6 +24,8 @@ to DIR/log, and follows commands written to the FIFO DIR/ctl. WHAT:
            on "start": all of it changes 30 times a second, for 1.5 s, then
            only the squares do, though the app says
            all of it did; on "stop": it draws on for 3 s, changing nothing
+  paced    a window that draws its next frame when it's told to (frame
+           callbacks), as most apps do; logs "drew N" for each
   covered  a see-through window of 1280x900 in shared memory, with GPU
            pictures all over it that change 30 times a second, as Wine's
            games on Wayland; on "half": they only cover its left half; on
@@ -305,6 +307,25 @@ def moving(c, gpu, two):
                     stopped = time.monotonic()
             except BlockingIOError:
                 pass
+
+
+def paced(c):
+    w = Window(c, f"protocols {WHAT}", 200, 100)
+    buffers = [w.buffer(colour(i)) for i in range(4)]
+    told = []
+    w.attach(buffers[0])
+    w.commit()
+    log("ready")
+    n = 0
+    while True:
+        n += 1
+        make(c, w.surface, 3, handler=lambda op, a: told.append(n))
+        w.attach(buffers[n % len(buffers)])
+        w.commit()
+        log(f"drew {n}")
+        while n not in told:
+            c.run(0.01)
+        told.clear()
 
 
 def covered(c, below=None):
@@ -634,6 +655,8 @@ try:
         drawing(client)
     elif WHAT == "yuv":
         yuv(client)
+    elif WHAT == "paced":
+        paced(client)
     elif WHAT in ("moving", "moving-gpu", "moving-two"):
         moving(client, gpu=WHAT == "moving-gpu", two=WHAT == "moving-two")
     elif WHAT == "covered":
