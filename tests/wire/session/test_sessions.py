@@ -50,6 +50,19 @@ def test_apps_start_in_the_home_folder(page, webde):
         assert f.read().strip() == home
 
 
+def test_apps_are_not_told_they_are_the_service(own_webde):
+    """What systemd tells WebDE's service about itself isn't for its apps: one
+    that watches the service's memory goes round and round once it restarts."""
+    own_webde.stop()
+    own_webde.env |= {"MEMORY_PRESSURE_WATCH": "/nowhere", "INVOCATION_ID": "1", "JOURNAL_STREAM": "1:2", "NOTIFY_SOCKET": "/nowhere"}
+    own_webde.start()
+    page = own_webde.new_session().connect()
+    told = [line.split("=")[0] for line in page.output_of("env").splitlines()]
+    assert "WAYLAND_DISPLAY" in told
+    assert not {"MEMORY_PRESSURE_WATCH", "INVOCATION_ID", "JOURNAL_STREAM", "NOTIFY_SOCKET"} & set(told)
+    page.close()
+
+
 def test_windows_are_there_after_reconnecting(session):
     """With what the page has saved about them."""
     page = session.connect()

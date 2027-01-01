@@ -25,10 +25,28 @@ mod web;
 
 use login::{access, password, trust};
 
+/// What systemd tells a service about itself (systemd.exec(5)). WebDE uses none
+/// of it, and its apps aren't the service.
+const OF_THE_SERVICE: [&str; 11] = [
+    "MEMORY_PRESSURE_WATCH", "MEMORY_PRESSURE_WRITE", "NOTIFY_SOCKET", "WATCHDOG_PID", "WATCHDOG_USEC", "LISTEN_FDS", "LISTEN_PID",
+    "LISTEN_FDNAMES", "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID",
+];
+
+/// Take those out of the environment. Above all MEMORY_PRESSURE_WATCH: sessions
+/// outlive the service, and a GLib program (xdg-desktop-portal) watching the
+/// memory of one that has stopped uses a whole CPU core from then on.
+fn forget_the_service() {
+    for var in OF_THE_SERVICE {
+        // SAFETY: called at the start of main, single-threaded.
+        unsafe { std::env::remove_var(var) };
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Before anything starts, so nothing inherits it.
     password::take_from_env();
     drivers::take_from_env();
+    forget_the_service();
     let cli = config::Cli::parse_with_sources();
     if cli.licences {
         // (Not println!, which panics when `| head` has enough.)
