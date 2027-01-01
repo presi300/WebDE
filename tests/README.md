@@ -125,6 +125,7 @@ tests/browser/
   default-shell/        a file per part of the shell
   example-shell/        web/examples/minimal-shell
   pictures/             not tests: takes the documentation's pictures (contrib/docs-pictures.sh)
+  measure/              not tests: what WebDE costs (see Measuring, below)
 ```
 
 **When one fails**, Playwright shows the line and what it found instead. It also keeps a
@@ -172,3 +173,22 @@ login. Run it after changing `contrib/webde-session` or `nix/session.nix`.
 
 `nix build .#checks.x86_64-linux.stylix` checks what the module takes from Stylix (`nix/stylix.nix`), with
 a stand-in for it (`nix/test-stylix.nix`). It only evaluates, so it's quick.
+
+## Measuring
+
+`tests/browser/measure` measures instead of testing: the CPU time and wakeups of each of WebDE's
+threads while it's idle, as someone types, and with something small moving, scrolling, a full-screen
+video or a window being moved; how long the page takes to open on a slow connection; and whether
+memory grows. It uses a WebDE of its own, like the tests. Run it with the computer otherwise idle:
+
+```sh
+cd tests/browser
+MEASURE_OUT=/tmp/measured nix develop ../.. -c sh -c \
+    'CHROMIUM=$(command -v chromium) npx playwright test -c measure/config.ts'   # -g idle: one of them
+```
+
+With `MEASURE_OUT`, that folder also gets a CPU profile of each (`perf report -i idle.perf`) and a
+trace for the Performance tab of the browser's developer tools. `MEASURE_GPU=1` lets WebDE draw on
+the GPU. The browser has no GPU here, so its own drawing says nothing.
+
+The dev shell also has `heaptrack`, for what allocates memory, and `strace` and `pidstat`.

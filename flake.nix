@@ -95,7 +95,11 @@
         checks.stylix = pkgs.callPackage ./nix/test-stylix.nix { inherit (nixpkgs.lib) nixosSystem; inherit system; module = self.nixosModules.default; };
 
         # rust-analyzer and typescript-language-server: for editors and coding agents.
-        devShells.default = shell (with pkgs; [ rustfmt rust-analyzer typescript-language-server steam ]);
+        # (The second line: for measuring, see tests/README.md.)
+        devShells.default = shell (with pkgs; [
+          rustfmt rust-analyzer typescript-language-server steam
+          perf heaptrack strace sysstat
+        ]);
         # What the build and the tests need: CI's (.github/workflows).
         # With the portal that apps ask for shortcuts through, which a desktop would have.
         devShells.ci = (shell [ ]).overrideAttrs {
