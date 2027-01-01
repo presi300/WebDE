@@ -459,4 +459,5 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *Windows keep their last picture while the connection is made again.*
     - *As before: a loss of 2 to 4 s takes up to 3 s more, until TCP sends again.*
     - *Found on the way: `webde --menuconfig` kept a CPU core busy for good when its terminal was closed.*
+52. "Translucent panels" off didn't make the panels solid (reported 2027-01-01). *Fixed the same day:* only with a colour scheme, whose own see-through colour for the panels won over the solid one, so just the blur went. The same when Automatic switched them off.
 - Dropped (the user's decision, 2026-12-28): 31, moving Xwayland to xwayland-satellite; and the rest of 3, a live preview of sessions that no tab shows.

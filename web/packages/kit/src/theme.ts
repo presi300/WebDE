@@ -118,6 +118,8 @@ export function applyTheme(t: KitTheme) {
   if (t.fontFamily) root.style.setProperty('--font-family', `${t.fontFamily}, system-ui, sans-serif`);
   else root.style.removeProperty('--font-family');
   const tokens = colorTokens(t);
+  // (A scheme's see-through one would win over tokens.css's solid one.)
+  if (!t.blur) delete tokens['--surface'];
   for (const name of put) if (!(name in tokens)) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
   put = Object.keys(tokens);

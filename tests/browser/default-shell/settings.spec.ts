@@ -203,6 +203,16 @@ test('without translucent panels nothing is see-through, nor blurred', async ({ 
   expect(await glass()).toEqual([]);
   expect(await background('.overview')).toMatch(solid);
   await page.keyboard.press('Escape');
+
+  // A colour scheme brings colours of its own for the panels: with one too,
+  // and see-through again when they're wanted.
+  await page.evaluate(() => webde.shell.update((c) => {
+    c.theme.scheme = { name: 'Test', colors: ['#1e1e2e', '#181825', '#313244', '#45475a', '#585b70', '#cdd6f4', '#f5e0dc', '#b4befe', '#f38ba8', '#fab387', '#f9e2af', '#a6e3a1', '#94e2d5', '#89b4fa', '#cba6f7', '#f2cdcd'] };
+    return c;
+  }));
+  await expect.poll(() => background('.bar')).toBe('rgb(24, 24, 37)');
+  await desktop.settings.body.locator('[data-setting="theme.blur"]').getByRole('tab', { name: 'On', exact: true }).click();
+  await expect.poll(() => background('.bar')).toMatch(/^rgba\(24, 24, 37, 0\.86\)$/);
 });
 
 test('About says which build this is, and where its source is', async ({ desktop: { settings, page } }) => {
