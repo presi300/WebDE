@@ -2,6 +2,7 @@
 
 import glob
 import json
+import os
 import re
 import signal
 import subprocess
@@ -30,6 +31,23 @@ def test_everything_says_which_build_it_is(page, webde):
     assert webde.get("/api/config", cookie=webde.owner).body["build"] == build
     said = subprocess.run([webde.binary, "--version"], capture_output=True, text=True, check=True).stdout
     assert said.startswith(f"webde {version} ({commit}, built "), said
+
+
+def test_apps_start_in_the_home_folder(page, webde):
+    """Wherever WebDE was started; also those D-Bus starts."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    assert os.getcwd() != home, "(or this would show nothing)"
+    assert page.output_of("pwd -P").strip() == home
+    services = f"{webde.folder}/share/dbus-1/services"
+    os.makedirs(services, exist_ok=True)
+    said = f"{webde.folder}/started-in"
+    with open(f"{services}/org.webde.Folder.service", "w") as f:
+        f.write(f"[D-BUS Service]\nName=org.webde.Folder\nExec=/bin/sh -c 'pwd -P > {said}.part; mv {said}.part {said}'\n")
+    page.output_of("dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig")
+    page.spawn("dbus-send --session --dest=org.webde.Folder / org.webde.Folder.Hello")
+    until(lambda: os.path.exists(said), 10, "D-Bus to start it")
+    with open(said) as f:
+        assert f.read().strip() == home
 
 
 def test_windows_are_there_after_reconnecting(session):

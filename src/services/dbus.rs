@@ -197,6 +197,8 @@ impl Bus {
         }
         cmd.args(["--nofork", "--nopidfile", "--nosyslog"])
             .arg(format!("--address={address}"))
+            // (The apps it starts are in the same folder.)
+            .current_dir(crate::session::launch::start_folder())
             .stdin(Stdio::null())
             .stdout(Stdio::null());
         for var in remove {

@@ -137,6 +137,12 @@ fn with_camera(cmd: &str, nixos_wayland: bool, electron: impl Fn(&str, bool) -> 
     format!("{} {SWITCH}{FEATURE}{more}{}", &cmd[..end], &cmd[end..])
 }
 
+/// Where apps start, as in any desktop: the home folder. (WebDE itself may be
+/// anywhere: a system service is in `/`.)
+pub fn start_folder() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_dir()).unwrap_or_else(|| "/".into())
+}
+
 /// Start an app. `token`: for bringing its window to the front, if the user asked for it (a copy
 /// that's running already gets it from the new one).
 pub fn spawn_app(state: &State, cmd: &str, token: Option<String>) {
@@ -144,6 +150,7 @@ pub fn spawn_app(state: &State, cmd: &str, token: Option<String>) {
     let mut command = std::process::Command::new("sh");
     let nixos_wayland = std::env::var_os("NIXOS_OZONE_WL").is_some_and(|v| !v.is_empty());
     command.arg("-c").arg(if state.config.session.camera { with_camera(cmd, nixos_wayland, is_electron) } else { cmd.into() });
+    command.current_dir(start_folder());
     for var in env_remove() {
         command.env_remove(var);
     }
