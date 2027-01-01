@@ -489,4 +489,5 @@ Finished points, moved out of future_work.md with the record of what was done. B
     - *The frame timer runs only while something waits for it (`pump::keep_ticking`).*
     - *A full-screen video: the main thread needs 29 % of a core, was 46. Players put one black pixel behind the video, stretched to the full size, and each of the two million pixels was looked up in it; now it's filled.*
     - *The page asks for its settings and sessions along with whether it's logged in. Over a mobile connection, a reload takes 0.60 s, was 0.66: less than the 0.1 to 0.2 s hoped for.*
+59. A review of 54 to 58 (asked 2027-01-01) found four small things. *Fixed the same day:* an app held up by a slow connection when its window was hidden stood still until it was shown; an idle session could be logged as stuck after a suspend; three more of systemd's variables reached apps; a request given up before it began waited in the client library.
 - Dropped (the user's decision, 2026-12-28): 31, moving Xwayland to xwayland-satellite; and the rest of 3, a live preview of sessions that no tab shows.
