@@ -10,6 +10,11 @@
 //! 2. `password.json` next to config.toml (mode 0600): an Argon2id hash,
 //!    set by `webde --set-password`, the kiosk's setup screen or Settings.
 //!
+//! One that is set but can't be read (the file is missing, the hash isn't
+//! one, password.json is damaged) is still a password: devices stay as they
+//! are, locked ones can't be unlocked until it's repaired, and nobody is
+//! asked to choose a first one.
+//!
 //! Each change bumps an epoch; a device unlocked under an older epoch is
 //! locked. A password in the config is fingerprinted, so changing it there
 //! locks every device too.
@@ -119,6 +124,16 @@ pub fn check_new(password: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// password.json as last read.
+#[derive(Default)]
+struct Slot {
+    saved: Saved,
+    /// When the file was last changed.
+    mtime: Option<SystemTime>,
+    /// It's there, but can't be read.
+    damaged: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Status {
     pub source: Source,
@@ -127,43 +142,84 @@ pub struct Status {
 
 pub struct Password {
     path: PathBuf,
-    saved: Mutex<(Saved, Option<SystemTime>)>,
+    saved: Mutex<Slot>,
+    /// Why the password can't be read, as last logged.
+    logged: Mutex<Option<String>>,
     /// Checks one at a time (Argon2 is slow on purpose).
     verifying: Mutex<()>,
 }
 
 impl Password {
     pub fn open(config_dir: &Path) -> Password {
-        let p = Password { path: config_dir.join("password.json"), saved: Mutex::new((Saved::default(), None)), verifying: Mutex::new(()) };
+        let p = Password { path: config_dir.join("password.json"), saved: Mutex::default(), logged: Mutex::default(), verifying: Mutex::new(()) };
         p.reload(&mut p.saved.lock().unwrap());
         p
     }
 
     /// Read password.json again if it changed (`webde --set-password`).
-    fn reload(&self, slot: &mut (Saved, Option<SystemTime>)) {
+    fn reload(&self, slot: &mut Slot) {
         let mtime = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
-        if mtime.is_some() && mtime == slot.1 {
+        if mtime.is_some() && mtime == slot.mtime && slot.damaged.is_none() {
             return;
         }
-        slot.0 = std::fs::read(&self.path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        slot.1 = mtime;
+        let read = match std::fs::read(&self.path) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
+            Err(e) => Err(e.to_string()),
+        };
+        match read {
+            Ok(saved) => *slot = Slot { saved, mtime, damaged: None },
+            // (What was read before, its epoch above all, still counts.)
+            Err(e) => slot.damaged = Some(format!("{}: {e}", self.path.display())),
+        }
     }
 
-    fn save(&self, slot: &mut (Saved, Option<SystemTime>)) {
-        let data = serde_json::to_vec_pretty(&slot.0).unwrap_or_default();
-        if let Err(e) = write_private(&self.path, &data) {
-            tracing::error!("can't save {}: {e}", self.path.display());
+    /// Write what `slot` holds to password.json.
+    fn save(&self, slot: &mut Slot) -> Result<(), String> {
+        let data = serde_json::to_vec_pretty(&slot.saved).map_err(|e| e.to_string())?;
+        write_private(&self.path, &data).map_err(|e| format!("can't save {}: {e}", self.path.display()))?;
+        slot.mtime = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
+        slot.damaged = None;
+        Ok(())
+    }
+
+    /// Why the password can't be read, if it can't: no password is right
+    /// then, and trying one isn't the user's mistake.
+    pub fn problem(&self, config: &Config) -> Option<String> {
+        match from_config(config) {
+            Err(e) => Some(e),
+            Ok(Some(_)) => None,
+            Ok(None) => {
+                let mut slot = self.saved.lock().unwrap();
+                self.reload(&mut slot);
+                slot.damaged.clone()
+            }
         }
-        slot.1 = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
+    }
+
+    /// Log `problem`, once.
+    fn log(&self, problem: Option<String>) {
+        let mut logged = self.logged.lock().unwrap();
+        if *logged != problem {
+            if let Some(e) = &problem {
+                tracing::error!("the WebDE password can't be read, so locked devices can't be unlocked: {e}");
+            }
+            *logged = problem;
+        }
     }
 
     /// Where the password comes from now, and its epoch.
     pub fn status(&self, config: &Config) -> Status {
         let secret = match from_config(config) {
             Ok(s) => s,
+            // Which one it is isn't known, but there is one. Its
+            // fingerprint stays, so the same one readable again changes
+            // nothing.
             Err(e) => {
-                tracing::error!("{e}; using the password set in WebDE instead");
-                None
+                self.log(Some(e));
+                let mut slot = self.saved.lock().unwrap();
+                self.reload(&mut slot);
+                return Status { source: Source::Config, epoch: slot.saved.epoch };
             }
         };
         let fingerprint = match &secret {
@@ -173,23 +229,26 @@ impl Password {
         };
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
-        if slot.0.fingerprint != fingerprint {
+        self.log(if secret.is_none() { slot.damaged.clone() } else { None });
+        if slot.damaged.is_none() && slot.saved.fingerprint != fingerprint {
             // The config's password appeared, changed or went: every device
             // unlocks again.
-            slot.0.fingerprint = fingerprint;
-            slot.0.epoch += 1;
-            slot.0.changed = now();
-            self.save(&mut slot);
+            slot.saved.fingerprint = fingerprint;
+            slot.saved.epoch += 1;
+            slot.saved.changed = now();
+            if let Err(e) = self.save(&mut slot) {
+                tracing::error!("{e}");
+            }
             tracing::info!("the password in the config changed; every device has to unlock again");
         }
         let source = if secret.is_some() {
             Source::Config
-        } else if slot.0.hash.is_empty() {
+        } else if slot.saved.hash.is_empty() && slot.damaged.is_none() {
             Source::None
         } else {
             Source::Stored
         };
-        Status { source, epoch: slot.0.epoch }
+        Status { source, epoch: slot.saved.epoch }
     }
 
     /// Is it the password?
@@ -201,11 +260,15 @@ impl Password {
         match from_config(config) {
             Ok(Some(Secret::Plain(p))) => sha256(&p) == sha256(password),
             Ok(Some(Secret::Hash(h))) => verify_hash(password, &h),
-            _ => {
+            Err(_) => false,
+            Ok(None) => {
                 let stored = {
                     let mut slot = self.saved.lock().unwrap();
                     self.reload(&mut slot);
-                    slot.0.hash.clone()
+                    if slot.damaged.is_some() {
+                        return false;
+                    }
+                    slot.saved.hash.clone()
                 };
                 !stored.is_empty() && verify_hash(password, &stored)
             }
@@ -218,12 +281,19 @@ impl Password {
         let h = hash(password);
         let mut slot = self.saved.lock().unwrap();
         self.reload(&mut slot);
-        slot.0.hash = h;
-        slot.0.epoch += 1;
-        slot.0.changed = now();
-        self.save(&mut slot);
+        let before = slot.saved.clone();
+        // (Of a damaged file the epoch isn't known: the time is above any
+        // that was counted up to.)
+        let epoch = if slot.damaged.is_some() { before.epoch.max(now()) } else { before.epoch };
+        slot.saved = Saved { hash: h, epoch: epoch + 1, changed: now(), fingerprint: before.fingerprint.clone() };
+        if let Err(e) = self.save(&mut slot) {
+            // The old one still counts: on disk, and so here.
+            slot.saved = before;
+            tracing::error!("the WebDE password wasn't changed: {e}");
+            return Err(format!("The password wasn’t changed: {e}."));
+        }
         tracing::info!("the WebDE password was changed; every other device has to unlock again");
-        Ok(slot.0.epoch)
+        Ok(slot.saved.epoch)
     }
 }
 
@@ -305,5 +375,83 @@ mod tests {
         config.password_file = Some(f);
         assert!(p.status(&config).epoch > s3.epoch);
         assert!(p.verify(&config, "in a file"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("webde-password-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn one_that_cannot_be_read_is_still_a_password() {
+        let d = folder("unreadable");
+        let p = Password::open(&d);
+        let file = d.join("pw");
+        std::fs::write(&file, "in a file\n").unwrap();
+        let mut config = Config { password_file: Some(file.clone()), ..Config::default() };
+        let before = p.status(&config);
+        assert!(p.problem(&config).is_none());
+        // Gone, or empty: nobody is asked to choose a first password, and
+        // no device has to unlock again for it.
+        for broken in [None, Some("")] {
+            match broken {
+                None => std::fs::remove_file(&file).unwrap(),
+                Some(text) => std::fs::write(&file, text).unwrap(),
+            }
+            let s = p.status(&config);
+            assert_eq!((s.source, s.epoch), (Source::Config, before.epoch));
+            assert!(p.problem(&config).is_some());
+            assert!(!p.verify(&config, "in a file"));
+        }
+        std::fs::write(&file, "in a file\n").unwrap();
+        assert_eq!(p.status(&config).epoch, before.epoch, "the same one again isn't a change");
+        assert!(p.verify(&config, "in a file"));
+        config = Config { password_hash: "not a hash".into(), ..Config::default() };
+        assert_eq!(p.status(&config).source, Source::Config);
+        // One set in WebDE before doesn't take over.
+        p.set("correct horse").unwrap();
+        assert!(!p.verify(&config, "correct horse"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_password_json_locks_rather_than_asking_for_a_first_password() {
+        let d = folder("damaged");
+        let config = Config::default();
+        Password::open(&d).set("correct horse").unwrap();
+        std::fs::write(d.join("password.json"), "{\"hash\": \"$arg").unwrap();
+        let p = Password::open(&d);
+        assert_eq!(p.status(&config).source, Source::Stored);
+        assert!(p.problem(&config).is_some());
+        assert!(!p.verify(&config, "correct horse"));
+        // `webde --set-password` repairs it, and locks every device.
+        assert!(p.set("battery staple").unwrap() > 1000);
+        assert!(p.problem(&config).is_none());
+        assert!(p.verify(&config, "battery staple"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_saved_is_an_error_and_changes_nothing() {
+        let d = folder("unsaved");
+        let config = Config::default();
+        let p = Password::open(&d);
+        let epoch = p.set("correct horse").unwrap();
+        // (A folder in the way of the file it writes: permissions wouldn't
+        // stop root.)
+        let kept = std::fs::read(d.join("password.json")).unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        std::fs::write(&d, "").unwrap();
+        assert!(p.set("battery staple").is_err());
+        std::fs::remove_file(&d).unwrap();
+        std::fs::create_dir(&d).unwrap();
+        std::fs::write(d.join("password.json"), kept).unwrap();
+        assert_eq!(p.status(&config).epoch, epoch);
+        assert!(p.verify(&config, "correct horse"));
+        assert!(!p.verify(&config, "battery staple"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

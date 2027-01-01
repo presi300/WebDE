@@ -179,7 +179,7 @@ pub(super) fn follow(server: Arc<Server>) {
 /// Listen on what `networks` asks for now, and on nothing else of it.
 fn update(server: &Arc<Server>) {
     let listening = &server.listening;
-    let networks = super::session_config(server).map(|c| c.networks).unwrap_or_default();
+    let networks = super::current_config(server).networks;
     // `listen` on every address already covers them all.
     let wanted: Vec<SocketAddr> = if listening.main.ip().is_unspecified() {
         Vec::new()

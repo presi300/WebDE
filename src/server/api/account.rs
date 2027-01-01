@@ -70,7 +70,7 @@ pub(super) fn route(stream: &mut Conn, a: &Api) -> Answer {
             }
             let epoch = match server.password.set(new) {
                 Ok(e) => e,
-                Err(e) => return bad(stream, e),
+                Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e})),
             };
             server.access.unlock(&device.id, epoch);
             sweep(server);

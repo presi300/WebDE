@@ -31,6 +31,10 @@ pub(super) fn try_password(server: &Server, device: &crate::login::access::Devic
             return Err(("429 Too Many Requests", json!({"error": "Too many wrong passwords were entered. Try again in a few minutes."}), false));
         }
     }
+    // It can't be read (logged by `status`): not the user's mistake.
+    if server.password.problem(config).is_some() {
+        return Err(("503 Service Unavailable", json!({"error": "WebDE can’t read its password on the server, so nothing can be unlocked. The server’s log says why."}), false));
+    }
     if server.password.verify(config, password) {
         return Ok(());
     }
@@ -228,7 +232,7 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     // Decoded: a typed code may have spaces.
     let token = crate::server::parse::param(&req.query, "t").unwrap_or_default();
     let to = if param("to") == Some("kiosk") { "/?kiosk" } else { "/" };
-    let settings = session_config(server).unwrap_or_default();
+    let (settings, status, lock) = lock_now(server);
     // A ticket from a login service (see trust.rs).
     if let Some(ticket) = param("ticket") {
         let result = server.trust.verify(ticket).and_then(|(msg, service)| {
@@ -250,14 +254,12 @@ pub(super) fn login(server: &Server, stream: &mut Conn, req: &Req, peer: Option<
     }
     // Already logged in (a reload, or the kiosk's browser restarting with
     // its used token): just go on.
-    let (_, _, lock) = lock_now(server);
     if server.access.check(req.header("cookie"), local, &lock).is_some() {
         return respond(stream, "303 See Other", "text/plain", b"logged in", &[("Location", to)]);
     }
-    let epoch = server.password.status(&settings).epoch;
     // (An address that isn't known counts as one that isn't this machine's.)
     let from = if local { None } else { Some(peer.unwrap_or(std::net::Ipv4Addr::UNSPECIFIED.into())) };
-    match server.access.redeem(&token, from, settings.device_links, req.header("user-agent").unwrap_or(""), epoch) {
+    match server.access.redeem(&token, from, settings.device_links, req.header("user-agent").unwrap_or(""), status.epoch) {
         Ok((cookie, device)) => {
             server.access.set_origin(&device.id, &request_origin(req, secure));
             let set = server.access.set_cookie(&cookie, secure);

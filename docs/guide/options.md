@@ -66,6 +66,9 @@ Older versions of WebDE saved every setting in `config.toml`. WebDE converts suc
 it starts, so that it only contains what differs from the built-in defaults. The original is kept as
 `config.toml.bak`. The same applies to `shell.json` (`shell.json.bak`).
 
+If `config.toml` has a mistake in it while WebDE runs, WebDE keeps using the last settings that it
+could read, and the server's log says what's wrong. It doesn't start with such a file.
+
 ## Server and network
 
 | Setting | Default | What it does |

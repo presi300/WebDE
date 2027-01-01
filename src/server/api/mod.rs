@@ -100,18 +100,25 @@ fn receive_file(stream: &mut Conn, req: &Req, dir: &std::path::Path, name: &str)
     if name.is_empty() || !dir.is_dir() {
         return json_response(stream, "400 Bad Request", &json!({"error": "This folder no longer exists."}));
     }
-    let mut path = dir.join(&name);
     let (stem, ext) = match name.rsplit_once('.') {
         Some((a, b)) if !a.is_empty() => (a.to_string(), format!(".{b}")),
         _ => (name.clone(), String::new()),
     };
+    // Made only if it isn't there: another upload of the same name may be
+    // arriving right now.
+    let mut path = dir.join(&name);
     let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{stem} ({n}){ext}"));
-        n += 1;
-    }
+    let mut f = loop {
+        match std::fs::File::create_new(&path) {
+            Ok(f) => break f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                path = dir.join(format!("{stem} ({n}){ext}"));
+                n += 1;
+            }
+            Err(e) => return json_response(stream, "500 Internal Server Error", &json!({"error": e.to_string()})),
+        }
+    };
     let result = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&path)?;
         let copied = std::io::copy(&mut (&mut *stream).take(len), &mut f)?;
         if copied != len {
             return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "upload cut short"));

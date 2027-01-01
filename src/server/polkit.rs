@@ -122,7 +122,9 @@ struct Request {
     writer: Option<Box<dyn Write + Send>>,
     /// Ends the current helper conversation (closing it).
     stop: Option<Box<dyn FnOnce() + Send>>,
-    attempt: u32,
+    /// The last attempt ended without asking for anything (the account is
+    /// locked, say), so another would too: not tried again by itself.
+    given_up: bool,
     done: Arc<Slot<Outcome>>,
 }
 
@@ -244,7 +246,12 @@ impl Auth {
             if let Some(stop) = r.stop.take() {
                 stop(); // its end starts the next attempt, as the new user
             }
+            let start = std::mem::take(&mut r.given_up);
             self.changed(&mut g);
+            drop(g);
+            if start {
+                self.attempt(id);
+            }
             return true;
         }
         if let Some(text) = response {
@@ -275,7 +282,7 @@ impl Auth {
             tracing::info!("authentication asked for {action} ({}), as {user}", session.as_deref().unwrap_or("not a WebDE session"));
             g.requests.push(Request {
                 id, cookie, action, message, icon, command, users, user, session, prompt: None,
-                asked: 0, error: String::new(), info: String::new(), writer: None, stop: None, attempt: 0, done: done.clone(),
+                asked: 0, error: String::new(), info: String::new(), writer: None, stop: None, given_up: false, done: done.clone(),
             });
             self.changed(&mut g);
             id
@@ -299,9 +306,8 @@ impl Auth {
     /// Start a conversation with polkit's helper for request `id`.
     fn attempt(self: &Arc<Self>, id: u64) {
         let (user, cookie) = {
-            let mut g = self.inner.lock().unwrap();
-            let Some(r) = g.requests.iter_mut().find(|r| r.id == id) else { return };
-            r.attempt += 1;
+            let g = self.inner.lock().unwrap();
+            let Some(r) = g.requests.iter().find(|r| r.id == id) else { return };
             (r.user.clone(), r.cookie.clone())
         };
         let started = helper(&user, &cookie);
@@ -329,52 +335,69 @@ impl Auth {
         }
         let auth = self.clone();
         std::thread::spawn(move || {
-            let mut success = false;
-            for line in BufReader::new(reader).lines() {
-                let Ok(line) = line else { break };
-                let line = unescape(&line);
-                let mut g = auth.inner.lock().unwrap();
-                let Some(r) = g.requests.iter_mut().find(|r| r.id == id) else { return };
-                if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_OFF ") {
-                    r.prompt = Some((t.to_string(), false));
-                    r.asked += 1;
-                } else if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_ON ") {
-                    r.prompt = Some((t.to_string(), true));
-                    r.asked += 1;
-                } else if let Some(t) = line.strip_prefix("PAM_ERROR_MSG ") {
-                    r.error = t.to_string();
-                } else if let Some(t) = line.strip_prefix("PAM_TEXT_INFO ") {
-                    r.info = t.to_string();
-                } else if line.starts_with("SUCCESS") {
-                    success = true;
-                    break;
-                } else if line.starts_with("FAILURE") {
-                    break;
-                }
-                auth.changed(&mut g);
+            if auth.converse(id, reader) {
+                std::thread::sleep(RETRY_PAUSE);
+                auth.attempt(id);
             }
-            let mut g = auth.inner.lock().unwrap();
-            let Some(i) = g.requests.iter().position(|r| r.id == id) else { return };
-            if success {
-                let r = g.requests.remove(i);
-                tracing::info!("authenticated for {}", r.action);
-                r.done.put(Outcome::Done);
-                auth.changed(&mut g);
-                return;
-            }
-            // Wrong password (or another user picked): ask again.
-            let r = &mut g.requests[i];
-            r.writer = None;
-            r.stop = None;
-            r.prompt = None;
-            if r.error.is_empty() && r.attempt > 0 {
-                r.error = "Authentication failed. Try again.".into();
-            }
-            auth.changed(&mut g);
-            drop(g);
-            std::thread::sleep(RETRY_PAUSE);
-            auth.attempt(id);
         });
+    }
+
+    /// Follow the helper's conversation to its end. Whether to try again.
+    fn converse(&self, id: u64, reader: impl std::io::Read) -> bool {
+        let (mut success, mut asked, mut said) = (false, false, false);
+        for line in BufReader::new(reader).lines() {
+            let Ok(line) = line else { break };
+            let line = unescape(&line);
+            let mut g = self.inner.lock().unwrap();
+            let Some(r) = g.requests.iter_mut().find(|r| r.id == id) else { return false };
+            if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_OFF ") {
+                r.prompt = Some((t.to_string(), false));
+                r.asked += 1;
+                asked = true;
+            } else if let Some(t) = line.strip_prefix("PAM_PROMPT_ECHO_ON ") {
+                r.prompt = Some((t.to_string(), true));
+                r.asked += 1;
+                asked = true;
+            } else if let Some(t) = line.strip_prefix("PAM_ERROR_MSG ") {
+                r.error = t.to_string();
+                said = true;
+            } else if let Some(t) = line.strip_prefix("PAM_TEXT_INFO ") {
+                r.info = t.to_string();
+            } else if line.starts_with("SUCCESS") {
+                success = true;
+                break;
+            } else if line.starts_with("FAILURE") {
+                break;
+            }
+            self.changed(&mut g);
+        }
+        let mut g = self.inner.lock().unwrap();
+        let Some(i) = g.requests.iter().position(|r| r.id == id) else { return false };
+        if success {
+            let r = g.requests.remove(i);
+            tracing::info!("authenticated for {}", r.action);
+            r.done.put(Outcome::Done);
+            self.changed(&mut g);
+            return false;
+        }
+        // Wrong password (or another user picked, which took `stop`): ask
+        // again. Not if nothing was asked: that would go on forever.
+        let r = &mut g.requests[i];
+        r.given_up = !asked && r.stop.is_some();
+        r.writer = None;
+        r.stop = None;
+        r.prompt = None;
+        if r.given_up {
+            tracing::warn!("authenticating {} for {} ended without a question", r.user, r.action);
+            if !said {
+                r.error = if r.users.len() > 1 { "This user can’t be authenticated now. Choose another user, or cancel." } else { "This user can’t be authenticated now." }.into();
+            }
+        } else if r.error.is_empty() {
+            r.error = "Authentication failed. Try again.".into();
+        }
+        let again = !r.given_up;
+        self.changed(&mut g);
+        again
     }
 }
 
@@ -669,6 +692,32 @@ impl Agent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversation_without_a_question_is_not_repeated() {
+        let auth = Auth { inner: Mutex::default(), cv: Condvar::new(), dir: PathBuf::new() };
+        let ask = |stop: bool, said: &str| {
+            let done = Arc::new(Slot::new());
+            let mut g = auth.inner.lock().unwrap();
+            g.requests = vec![Request {
+                id: 1, cookie: String::new(), action: "test".into(), message: String::new(), icon: String::new(), command: String::new(),
+                users: vec!["a".into()], user: "a".into(), session: None, prompt: None, asked: 0, error: String::new(), info: String::new(),
+                writer: None, stop: stop.then(|| Box::new(|| ()) as Box<dyn FnOnce() + Send>), given_up: false, done,
+            }];
+            drop(g);
+            let again = auth.converse(1, said.as_bytes());
+            let g = auth.inner.lock().unwrap();
+            (again, g.requests.first().map(|r| (r.given_up, r.error.clone())))
+        };
+        // A wrong password: asked again.
+        assert_eq!(ask(true, "PAM_PROMPT_ECHO_OFF Password:\nFAILURE\n"), (true, Some((false, "Authentication failed. Try again.".into()))));
+        // The account is locked: said, and left at that.
+        assert_eq!(ask(true, "PAM_ERROR_MSG The account is locked.\nFAILURE\n"), (false, Some((true, "The account is locked.".into()))));
+        assert_eq!(ask(true, ""), (false, Some((true, "This user can’t be authenticated now.".into()))));
+        // Another user was picked before this one was asked anything.
+        assert!(ask(false, "").0);
+        assert_eq!(ask(true, "SUCCESS\n"), (false, None));
+    }
 
     #[test]
     fn logging_out_ends_webde_when() {

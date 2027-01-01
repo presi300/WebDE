@@ -786,7 +786,7 @@ impl Chat {
             ("ask", id) => {
                 let works_in = v["works_in"].as_str().and_then(|s| sessions::get(&server.dir, s)).filter(|s| s.meta.assistant.is_none());
                 let (session, name) = works_in.map(|s| (s.meta.id, s.meta.name)).unzip();
-                let settings = session_config(server).ok().as_ref().and_then(Settings::of).ok_or_else(|| "The chat is turned off in Settings.".to_string());
+                let settings = Settings::of(&current_config(server)).ok_or_else(|| "The chat is turned off in Settings.".to_string());
                 match settings.and_then(|s| self.ask(s, id, v["text"].as_str().unwrap_or_default(), session, name)) {
                     Ok(id) => reply(json!({"t": "asked", "ref": v["ref"], "id": id})),
                     Err(e) => reply(json!({"t": "failed", "ref": v["ref"], "error": e})),
@@ -877,7 +877,7 @@ pub(super) fn serve(server: &Server, mut stream: Conn, req: &Req, device: &crate
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "403 Forbidden", "text/plain", b"bad origin", &[]);
     }
-    let settings = session_config(server).ok().as_ref().and_then(Settings::of);
+    let settings = Settings::of(&current_config(server));
     if settings.is_none() {
         consume(&mut stream, req.head_len)?;
         return respond(&mut stream, "404 Not Found", "text/plain", b"the chat is off", &[]);

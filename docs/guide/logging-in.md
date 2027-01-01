@@ -98,6 +98,10 @@ changing it in the configuration locks every device. There are three ways:
 - `WEBDE_PASSWORD`: an environment variable. WebDE removes it from its environment when it starts,
   so that apps don't inherit it.
 
+If WebDE can't read this password, for example because the file is missing, devices stay as they are
+and locked ones can't be unlocked until you fix it. The server's log says what's wrong. It never falls
+back to another password.
+
 Otherwise, you set the password in WebDE:
 
 - in the kiosk, when it starts for the first time. It asks before it shows the desktop;

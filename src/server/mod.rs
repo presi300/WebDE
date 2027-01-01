@@ -102,6 +102,9 @@ struct Server {
     /// Held while a password is tried (see `try_password`).
     trying_password: Mutex<()>,
     cli: Cli,
+    /// The settings as last readable, and what's wrong with them since (see
+    /// `current_config`).
+    last_config: Mutex<(Config, String)>,
     config_path: PathBuf,
     dir: PathBuf,
     /// Where it listens (listen.rs).
@@ -197,6 +200,7 @@ pub fn run(cli: Cli, config: Config) -> Result<(), Box<dyn std::error::Error>> {
         password,
         unlock_failures: Mutex::default(),
         trying_password: Mutex::default(),
+        last_config: Mutex::new((config.clone(), String::new())),
         access,
         assistants: crate::login::assistants::Assistants::open(&config_dir),
         trust,
@@ -420,7 +424,7 @@ fn handle(server: &Server, stream: &mut Conn, secure: bool, peer: Option<std::ne
     // Over the tailnet, with only some of its users allowed: others don't
     // even get the login page.
     if let Some(p) = peer.filter(|p| tailscale::on_tailnet(*p)) {
-        let users = lock_now(server).0.tailnet_users;
+        let users = current_config(server).tailnet_users;
         if let Err(e) = server.tailscale.admits(p, &users) {
             consume(stream, req.head_len)?;
             let msg = e.replace('&', "&amp;").replace('<', "&lt;");
@@ -534,11 +538,7 @@ struct Ctx {
 
 /// The settings, the password's state, and the lock times now.
 fn lock_now(server: &Server) -> (Config, crate::login::password::Status, crate::login::access::Lock) {
-    // config.toml unreadable: the system's settings still count (a
-    // password file, say).
-    let config = session_config(server)
-        .or_else(|_| crate::settings::Layers::load_system(&server.cli).and_then(|l| l.config()))
-        .unwrap_or_default();
+    let config = current_config(server);
     let status = server.password.status(&config);
     let lock = crate::login::access::Lock {
         epoch: status.epoch,
@@ -600,6 +600,23 @@ fn restart() {
 /// it (webde-session sets WEBDE_LOGIN_SESSION).
 fn login_session() -> Option<String> {
     std::env::var("WEBDE_LOGIN_SESSION").ok().filter(|v| !v.is_empty()).and_then(|_| std::env::var("XDG_SESSION_ID").ok())
+}
+
+/// The settings as they are now, or, while config.toml can't be read, as
+/// they last could: who may come in, which networks are served and the like
+/// mustn't change because of a typing mistake in it.
+fn current_config(server: &Server) -> Config {
+    let read = session_config(server);
+    let mut last = server.last_config.lock().unwrap();
+    match read {
+        Ok(c) => *last = (c, String::new()),
+        Err(e) if e != last.1 => {
+            tracing::error!("the settings can't be read, so the last ones that could stay in use: {e}");
+            last.1 = e;
+        }
+        Err(_) => {}
+    }
+    last.0.clone()
 }
 
 /// Settings for a new session: every layer as it is now (config.toml may

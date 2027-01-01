@@ -67,6 +67,8 @@ const REFUSED_LOG_EVERY: Duration = Duration::from_secs(600);
 /// Who an address belongs to is asked again after this (a device can
 /// change hands, rarely).
 const WHOIS_FOR: Duration = Duration::from_secs(600);
+/// And after this, if the answer was that it isn't known.
+const WHOIS_AGAIN: Duration = Duration::from_secs(5);
 
 /// Tailscale's state, as the Settings page shows it.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -120,6 +122,14 @@ struct Asked {
     owner: Option<Owner>,
     /// Asked (and answered, or not).
     done: bool,
+}
+
+impl Asked {
+    /// Not to be asked again yet. Not knowing is soon asked about again: it
+    /// mostly passes (Tailscale was starting), and keeps its owner out.
+    fn recent(&self) -> bool {
+        self.at.elapsed() < if self.done && self.owner.is_none() { WHOIS_AGAIN } else { WHOIS_FOR }
+    }
 }
 
 /// The certificate's progress.
@@ -180,7 +190,7 @@ impl Tailscale {
         }
         self.seen.lock().unwrap().insert(device.to_string(), peer);
         let mut whois = self.whois.lock().unwrap();
-        if whois.get(&peer).is_some_and(|a| a.at.elapsed() < WHOIS_FOR) {
+        if whois.get(&peer).is_some_and(Asked::recent) {
             return;
         }
         whois.insert(peer, Asked { at: Instant::now(), owner: None, done: false });
@@ -196,7 +206,7 @@ impl Tailscale {
 
     /// Whose a tailnet address is, asking now (briefly) if it isn't known.
     fn whois_now(&self, peer: IpAddr) -> Option<Owner> {
-        if let Some(a) = self.whois.lock().unwrap().get(&peer).filter(|a| a.done && a.at.elapsed() < WHOIS_FOR) {
+        if let Some(a) = self.whois.lock().unwrap().get(&peer).filter(|a| a.done && a.recent()) {
             return a.owner.clone();
         }
         let owner = run(&["whois", "--json", &peer.to_string()], WHOIS_WAIT).ok().and_then(|out| parse_whois(&out));
@@ -387,7 +397,7 @@ impl Tailscale {
 pub(super) fn follow(server: Arc<Server>) {
     loop {
         // Settings unreadable: as by default.
-        let on = super::session_config(&server).map(|c| c.tailscale).unwrap_or(true);
+        let on = super::current_config(&server).tailscale;
         let before = server.tailscale.names(&server.listening.served());
         server.tailscale.update(on);
         if server.tailscale.names(&server.listening.served()) != before {
@@ -544,6 +554,17 @@ fn run_program(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn not_knowing_whose_an_address_is_is_asked_about_again_soon() {
+        let before = |secs| Instant::now().checked_sub(Duration::from_secs(secs)).expect("the machine runs longer than that");
+        let owner = Some(Owner { user: "a".into(), device: "b".into(), relay: None });
+        let a = |secs, owner: &Option<Owner>, done| Asked { at: before(secs), owner: owner.clone(), done }.recent();
+        assert!(a(60, &owner, true));
+        assert!(!a(60, &None, true), "a failure is no answer for long");
+        assert!(a(1, &None, true), "but isn't asked about at each request");
+        assert!(a(60, &None, false), "one being asked isn't asked twice");
+    }
 
     #[test]
     fn tailnet_addresses() {
