@@ -136,16 +136,20 @@ No graphics card? Leave out the `RENDER_GID` line, and delete `devices` and `gro
 </details>
 
 <details>
-<summary><b>From source</b></summary>
+<summary><b>Fedora, openSUSE or another Linux, from source</b></summary>
 
-1. With Nix installed, run:
+1. [Install what the build needs](docs/guide/install.md#from-source-without-nix). There are commands
+   for Fedora and openSUSE Tumbleweed.
+2. Build WebDE, install it and start it:
 
    ```sh
    git clone https://github.com/presi300/WebDE.git && cd WebDE
-   nix develop -c cargo run --release
+   cargo build --release --locked
+   sudo contrib/install.sh target/release/webde /
+   webde
    ```
 
-2. Open the link it prints, in a browser on the same computer, and set a password.
+3. Open the link it prints, in a browser on the same computer, and set a password.
 
 </details>
 

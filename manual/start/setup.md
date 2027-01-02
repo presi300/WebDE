@@ -5,7 +5,7 @@
 On this page, you install WebDE, open it, let your phone or laptop in, and reach it from anywhere. The
 computer that WebDE runs on is called the **server**, but any PC will do.
 
-<p class="systems" data-question="What does the server run?"><a href="#debian">Debian or Ubuntu</a> <a href="#arch">Arch Linux</a> <a href="#nixos">NixOS</a> <a href="#docker">Docker</a> <a href="#nix">Another Linux</a></p>
+<p class="systems" data-question="What does the server run?"><a href="#debian">Debian or Ubuntu</a> <a href="#arch">Arch Linux</a> <a href="#nixos">NixOS</a> <a href="#docker">Docker</a> <a href="#linux">Fedora, openSUSE or another Linux</a> <a href="#nix">Any Linux, with Nix</a></p>
 
 ## 1. Install WebDE
 
@@ -198,9 +198,108 @@ Then write `image: webde` in `compose.yaml`.
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
 
-WebDE runs on any Linux with the [Nix package manager](https://nixos.org/download/). Turn flakes on for it:
+There's no ready-made package for these systems, so you build WebDE from its source. That takes a few minutes
+and about 3 GB of space. Run everything as your own user.
+
+1. Install what WebDE needs, for building and for running.
+
+   **On Fedora**, where FFmpeg with all its video formats comes from [RPM Fusion](https://rpmfusion.org):
+
+   ```sh
+   sudo dnf install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+   sudo dnf install --allowerasing git cargo clang cmake nasm nodejs npm pkgconf-pkg-config \
+     ffmpeg-devel libdrm-devel mesa-libgbm-devel pipewire-devel libxkbcommon-devel \
+     xorg-x11-server-Xwayland pulseaudio-utils dbus-daemon fontconfig curl
+   ```
+
+   **On openSUSE Tumbleweed**, where it comes from [Packman](https://en.opensuse.org/Additional_package_repositories#Packman):
+
+   ```sh
+   sudo zypper addrepo -cfp 90 https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Tumbleweed/Essentials packman
+   sudo zypper dup --from packman --allow-vendor-change
+   sudo zypper install git cargo clang cmake nasm npm-default pkgconf-pkg-config \
+     ffmpeg-8-libavcodec-devel ffmpeg-8-libavfilter-devel ffmpeg-8-libswscale-devel \
+     libdrm-devel libgbm-devel pipewire-devel libxkbcommon-devel \
+     xwayland pulseaudio-utils dbus-1-daemon fontconfig curl
+   ```
+
+2. Download WebDE and build it:
+
+   ```sh
+   git clone https://github.com/presi300/WebDE
+   cd WebDE
+   cargo build --release --locked
+   ```
+
+3. Install it:
+
+   ```sh
+   sudo contrib/install.sh target/release/webde /
+   sudo systemctl daemon-reload
+   ```
+
+Keep the `WebDE` folder. It makes the next update faster.
+
+<details>
+<summary>On another distribution</summary>
+
+Steps 2 and 3 are the same everywhere. For step 1, look for these in your system's packages:
+
+- **To build it:** Git, a C compiler, Clang, CMake, NASM, `pkg-config`, Rust 1.99 or newer and Node.js 22.12 or
+  newer. If your system's Rust is older, get it from [rustup.rs](https://rustup.rs).
+- **Libraries,** with their development files: FFmpeg 7.1 or newer (`libavcodec`, `libavfilter` and `libswscale`,
+  with x264 and Opus), libdrm, libgbm, PipeWire and libxkbcommon.
+- **To run it:** Xwayland, `dbus-daemon`, `pactl` (from PulseAudio's tools), `fc-list` (from Fontconfig) and
+  `curl`.
+
+Only Fedora 45 and openSUSE Tumbleweed have been tried. It can't be built on these:
+
+- **Ubuntu 24.04, Linux Mint 22** and others based on them: their FFmpeg is too old. Choose **Docker** or
+  **Any Linux, with Nix** at the top of this page.
+- **Systems that don't let you change `/usr`,** such as Fedora Silverblue and Bazzite: choose **Docker**.
+
+Without systemd, WebDE runs, but step 5 doesn't apply.
+
+</details>
+
+<details>
+<summary>Let an AMD or Intel card encode the video on Fedora</summary>
+
+Fedora's own drivers leave this out. Without it, the processor does the work. For AMD:
+
+```sh
+sudo dnf install mesa-va-drivers-freeworld
+```
+
+For Intel:
+
+```sh
+sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install intel-media-driver
+```
+
+</details>
+
+<details>
+<summary>Remove it again</summary>
+
+```sh
+sudo systemctl disable --now webde@$USER
+sudo rm /usr/bin/webde /usr/bin/webde-session \
+  /usr/lib/systemd/system/webde@.service /usr/lib/systemd/user/webde.service \
+  /usr/share/wayland-sessions/webde.desktop /usr/lib/udev/rules.d/60-webde-uinput.rules \
+  /usr/share/man/man1/webde.1.gz
+```
+
+</details>
+
+</div>
+
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
+
+You need the [Nix package manager](https://nixos.org/download/). Turn flakes on for it:
 
 ```sh
 mkdir -p ~/.config/nix
@@ -225,18 +324,30 @@ builds and starts it.
 
 </details>
 
+</div>
+
 <details>
 <summary>If you have an NVIDIA card</summary>
 
-WebDE runs, but without the graphics card. AMD and Intel work.
+WebDE hasn't been tested on NVIDIA yet. It should work with a recent card and a recent version of NVIDIA's own
+driver: the card then encodes the video through Vulkan. If it can't, the processor does it instead.
 
-</details>
+To see which one it is, play a video in WebDE, and look under **Video encoder** in **Settings → Streaming**. We'd
+like to [hear about it](https://github.com/presi300/WebDE/issues), whether it works or not.
+
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
+
+Programs from Nix don't find NVIDIA's driver by themselves. Without it, the processor does everything. Home Manager
+can set it up with
+[`targets.genericLinux.gpu`](https://nix-community.github.io/home-manager/).
 
 </div>
 
+</details>
+
 ## 2. Open it
 
-<div class="on" data-on="debian arch" data-name="Debian and Ubuntu, Arch Linux">
+<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
 
 1. In the terminal, run:
 
@@ -249,7 +360,7 @@ WebDE runs, but without the graphics card. AMD and Intel work.
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
 
 1. In a terminal, run:
 
@@ -274,7 +385,7 @@ on with step 4.
 
 </div>
 
-<div class="on" data-on="debian arch nixos nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Other Linux">
+<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
 
 ![The page that asks for a new password](../images/set-password.webp)
 
@@ -301,7 +412,7 @@ on with step 4.
 Click **New session** to start a desktop. A short tour shows you around, if you like. Then click **Apps** in
 the bottom left corner, and choose an app.
 
-<div class="on" data-on="debian arch docker nix" data-name="Debian and Ubuntu, Arch Linux, Docker, Other Linux">
+<div class="on" data-on="debian arch docker linux nix" data-name="Debian and Ubuntu, Arch Linux, Docker, Fedora, openSUSE and others, Any Linux, with Nix">
 
 When you're done, close the browser tab. Your apps keep running, and they're still there when you come back.
 
@@ -318,7 +429,7 @@ The apps you listed in `compose.yaml` are installed in the background, and appea
 
 ## 4. Let your phone or laptop in
 
-<div class="on" data-on="debian arch nix" data-name="Debian and Ubuntu, Arch Linux, Other Linux">
+<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
 
 At first, only the server itself can open WebDE. Let it use your home network:
 
@@ -355,7 +466,7 @@ Your network can already reach WebDE, so you only have to log the device in.
 > Anyone who logs in can use your apps and files. Only let in networks you trust, and never open WebDE to the
 > internet, for example by forwarding a port in your router.
 
-<div class="on" data-on="debian arch nixos nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Other Linux">
+<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
 
 Then add the device:
 
@@ -379,7 +490,7 @@ Then add the device:
 
 ## 5. Start WebDE with the computer
 
-<div class="on" data-on="debian arch" data-name="Debian and Ubuntu, Arch Linux">
+<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
 
 So far, WebDE runs in your terminal. To have it always ready, even before anyone logs in on the server:
 
@@ -424,6 +535,18 @@ other devices can still connect.
 
 </div>
 
+<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
+
+<details>
+<summary>Show WebDE on the server's own screen</summary>
+
+Install `sway`, `chromium` and `grim` with `dnf` or `zypper`. Then choose **WebDE** on the login screen before you enter
+your password. WebDE fills the screen, and your other devices can still connect.
+
+</details>
+
+</div>
+
 <div class="on" data-on="nixos" data-name="NixOS">
 
 So far, WebDE starts when you choose it on the login screen. To have it always ready, even before anyone logs
@@ -447,7 +570,7 @@ There's nothing to do. The container starts with the computer, unless you stoppe
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
 
 So far, WebDE runs in your terminal. To have it always ready, make it a service of your user:
 
@@ -484,7 +607,7 @@ based on it, take that.
 
 ### With Tailscale
 
-<div class="on" data-on="debian nix" data-name="Debian and Ubuntu, Other Linux">
+<div class="on" data-on="debian linux nix" data-name="Debian and Ubuntu, Fedora, openSUSE and others, Any Linux, with Nix">
 
 1. On the server, install Tailscale:
 
@@ -505,7 +628,7 @@ based on it, take that.
 
 </div>
 
-<div class="on" data-on="debian arch nix" data-name="Debian and Ubuntu, Arch Linux, Other Linux">
+<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
 
 2. In WebDE, go to **Settings → Remote access**, and follow the steps under **Tailscale**. Each one gets a mark
    when it's done. They log the server in, get the certificate and let WebDE use the network.
@@ -644,7 +767,7 @@ Most Linux desktops do. In **Settings → Remote access → VPNs**:
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="linux nix" data-name="Fedora, openSUSE and others, Any Linux, with Nix">
 
 1. Install WireGuard on the server. The package is called `wireguard-tools` on most systems.
 
@@ -719,7 +842,7 @@ step 4: it appears in the same list, often as `wt0` for NetBird.
 
 </details>
 
-<div class="on" data-on="debian arch nix" data-name="Debian and Ubuntu, Arch Linux, Other Linux">
+<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
 
 <details>
 <summary>Scrolling stutters from afar</summary>
@@ -743,12 +866,13 @@ sudo sysctl --system
 - The address has to begin with `https://` and end with `:8080`.
 - Both devices have to be on the same network, or both connected to the VPN. Guest Wi-Fi is often kept apart.
 - Try the other addresses below the QR code.
-- Check that the server's firewall lets WebDE through. With `ufw`, run `sudo ufw allow 8080/tcp`. On NixOS, set
-  `services.webde.openFirewall = true;`.
+- Check that the server's firewall lets WebDE through. With `ufw`, run `sudo ufw allow 8080/tcp`. With
+  `firewalld`, as on Fedora and openSUSE, run `sudo firewall-cmd --permanent --add-port=8080/tcp` and then
+  `sudo firewall-cmd --reload`. On NixOS, set `services.webde.openFirewall = true;`.
 
 </details>
 
-<div class="on" data-on="debian arch nixos nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Other Linux">
+<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
 
 <details>
 <summary>The link has expired</summary>
@@ -765,7 +889,7 @@ webde --login-link --device "My laptop"     # for another device
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
 
 With Nix, write `nix run github:presi300/WebDE --` in place of `webde` in these commands.
 
@@ -782,7 +906,7 @@ Codes work once, for 10 minutes. Get a new one as in step 2.
 
 </div>
 
-<div class="on" data-on="debian arch" data-name="Debian and Ubuntu, Arch Linux">
+<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
 
 <details>
 <summary>The server has no screen</summary>
@@ -798,7 +922,7 @@ webde --login-link --device "My laptop"
 
 </div>
 
-<div class="on" data-on="debian arch" data-name="Debian and Ubuntu, Arch Linux">
+<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
 
 <details>
 <summary>A game controller isn't recognised</summary>
@@ -809,6 +933,18 @@ server's own keyboards. Run this, and restart the computer:
 ```sh
 sudo usermod -aG input $USER
 ```
+
+</details>
+
+</div>
+
+<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
+
+<details>
+<summary>WebDE no longer starts after a system update</summary>
+
+It only runs with the FFmpeg it was built with. If your system got a new one, build and install WebDE again, as in
+"Update WebDE" below.
 
 </details>
 
@@ -866,7 +1002,21 @@ docker compose up -d
 
 </div>
 
-<div class="on" data-on="nix" data-name="Other Linux">
+<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
+
+Updates aren't automatic. In the `WebDE` folder, get the newest source, and build and install it:
+
+```sh
+git pull
+cargo build --release --locked
+sudo contrib/install.sh target/release/webde /
+```
+
+Then choose **Settings → System → Restart WebDE**. Your apps keep running.
+
+</div>
+
+<div class="on" data-on="nix" data-name="Any Linux, with Nix">
 
 Download the new version, and then restart WebDE. Your apps keep running.
 
@@ -879,7 +1029,7 @@ If WebDE runs in a terminal, stop it with **Ctrl+C** there and start it again in
 
 </div>
 
-<div class="on" data-on="debian arch nixos nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Other Linux">
+<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
 
 A desktop that's open during the update stays on the old version. When it suits you, end that session and start a
 new one.

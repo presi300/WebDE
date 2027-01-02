@@ -1,6 +1,7 @@
 # Installing WebDE
 
-This page covers installing WebDE with Nix, on Debian and Ubuntu, on Arch Linux, and from source. It also covers the
+This page covers installing WebDE with Nix, on Debian and Ubuntu, on Arch Linux, and from source on
+Fedora, openSUSE and other systems. It also covers the
 kiosk, which shows WebDE on the server's own screen. NixOS has [a page of its own](nixos.md), and so
 has [WebDE in Docker](docker.md).
 
@@ -101,9 +102,11 @@ It looks for GPU drivers in `/run/opengl-driver`, where NixOS keeps them. On sys
 folder, `nix run github:presi300/WebDE` provides Mesa's drivers (AMD and Intel) for WebDE itself,
 while apps use your system's drivers.
 
-This doesn't cover NVIDIA's own driver, or a package installed with `nix profile install`. Both need
+NVIDIA's own driver, and a package installed with `nix profile install`, need
 `/run/opengl-driver`, which Home Manager's `targets.genericLinux.gpu` can set up. Without it, WebDE
-runs without the GPU.
+runs without the GPU. A WebDE that wasn't built with Nix, such as the packages or
+[one from source](#from-source-without-nix), uses the system's drivers and doesn't need this. On
+either, NVIDIA is [untested](limitations.md#gpus).
 
 ## On Debian and Ubuntu
 
@@ -228,7 +231,63 @@ says so in `server.log` when it starts.
 The NixOS module turns the rule off for you. To keep Linux's default, set
 `boot.kernel.sysctl."net.ipv4.tcp_slow_start_after_idle" = 1;`.
 
-## From source
+## From source, without Nix
+
+For Fedora, openSUSE Tumbleweed and other systems that have no package. The result has the same files
+as the [`.deb`](#on-debian-and-ubuntu), so its setup, service and login screen work the same way.
+
+| What | Needed |
+|---|---|
+| To build | Git, a C compiler, Clang (with libclang), CMake, NASM, `pkg-config`, Rust 1.99 or newer, Node.js 22.12 or newer with npm |
+| Libraries, with headers | FFmpeg 7.1 or newer (`libavcodec`, `libavfilter`, `libswscale`; with x264 and Opus), libdrm, libgbm, PipeWire, libxkbcommon |
+| To run | Xwayland, `dbus-daemon`, `pactl`, `fc-list`, `curl` |
+| For the kiosk | `sway`, a Chromium-based browser, `grim` |
+
+libjpeg-turbo is compiled along with WebDE. To use the system's instead (3.0 or newer), set
+`TURBOJPEG_SOURCE=pkg-config` and `TURBOJPEG_DYNAMIC=1`.
+
+On Fedora, with FFmpeg from RPM Fusion, because Fedora's own lacks H.264:
+
+```sh
+sudo dnf install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install --allowerasing git cargo clang cmake nasm nodejs npm pkgconf-pkg-config \
+  ffmpeg-devel libdrm-devel mesa-libgbm-devel pipewire-devel libxkbcommon-devel \
+  xorg-x11-server-Xwayland pulseaudio-utils dbus-daemon fontconfig curl
+```
+
+Its Mesa also lacks video encoding. For AMD, install `mesa-va-drivers-freeworld` from RPM Fusion, and for
+Intel, `intel-media-driver` from its nonfree repository.
+
+On openSUSE Tumbleweed, with FFmpeg from Packman:
+
+```sh
+sudo zypper addrepo -cfp 90 https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Tumbleweed/Essentials packman
+sudo zypper dup --from packman --allow-vendor-change
+sudo zypper install git cargo clang cmake nasm npm-default pkgconf-pkg-config \
+  ffmpeg-8-libavcodec-devel ffmpeg-8-libavfilter-devel ffmpeg-8-libswscale-devel \
+  libdrm-devel libgbm-devel pipewire-devel libxkbcommon-devel \
+  xwayland pulseaudio-utils dbus-1-daemon fontconfig curl
+```
+
+Then, on any system:
+
+```sh
+git clone https://github.com/presi300/WebDE && cd WebDE
+cargo build --release --locked
+sudo contrib/install.sh target/release/webde /     # puts the files in /usr
+sudo systemctl daemon-reload
+```
+
+- **Tried on** Fedora 45, including the service at boot with SELinux on, and on openSUSE Tumbleweed.
+  Both without a graphics card.
+- **Ubuntu 24.04, Linux Mint 22** and others based on them have FFmpeg 6.1, which is too old. Use
+  Docker or Nix there.
+- **Systems with a read-only `/usr`,** such as Fedora Silverblue, can't take the files. Use Docker.
+- **Updates:** run `git pull`, and then build and install again. This is also needed when the system gets
+  a new major version of FFmpeg.
+- **To remove it,** stop the service and delete what `contrib/install.sh` lists, in `/usr`.
+
+## From source, with Nix
 
 ```sh
 nix develop                          # Rust, Node.js (for the web client), ffmpeg, test apps

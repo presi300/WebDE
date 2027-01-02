@@ -38,8 +38,8 @@ available on the server itself. Only make it available on a network you trust, s
 
 ## GPUs
 
-- **Without NixOS:** `nix run` only provides drivers for AMD and Intel. See
-  [Without NixOS](install.md#without-nixos).
+- **With Nix on other systems:** `nix run` only provides drivers for AMD and Intel. See
+  [the Nix package on other systems](install.md#the-nix-package-on-other-systems).
 - **Without video encoding on the GPU,** every frame is copied to memory, and the processor converts
   its colours and encodes it. Games run, but a 4K window uses a lot of processor time.
 - **Tested hardware:** video encoding on the GPU has only been tested on AMD. Intel should work the
