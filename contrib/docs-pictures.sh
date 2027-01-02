@@ -20,9 +20,12 @@ raw=$(mktemp -d)
 trap 'rm -r "${raw:?}"' EXIT
 
 cd tests/browser
+# (The others are kept if one can't be taken.)
+failed=0
 CHROMIUM=$(command -v chromium) PATH=$bins$PATH XDG_DATA_DIRS=$shares PICTURES=$raw \
-    npx playwright test --config pictures/config.ts ${1:+-g "$1"}
+    npx playwright test --config pictures/config.ts ${1:+-g "$1"} || failed=1
 for picture in "$raw"/*.png; do
     "$webp/bin/cwebp" -quiet -q 82 "$picture" -o "../../manual/images/$(basename "$picture" .png).webp"
 done
 ls -l ../../manual/images
+exit $failed

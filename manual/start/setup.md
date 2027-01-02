@@ -739,3 +739,26 @@ the update stays on the old version. When it suits you, end that session and sta
 
 > [!WARNING]
 > In Docker, an update closes all apps in WebDE. Save your work first. Your files and settings stay.
+
+## Remove WebDE
+
+End your sessions first: click **Sessions** in the bar, then the three dots next to each one, and **End session…**. If WebDE
+starts with the computer, turn that off. On NixOS and in Docker, that isn't needed.
+
+```sh
+sudo systemctl disable --now webde@$USER
+```
+
+Then remove it:
+
+| System | How |
+|---|---|
+| **Debian, Ubuntu** | `sudo apt remove webde` |
+| **Arch Linux** | `sudo pacman -Rs webde-bin` |
+| **Fedora, openSUSE and others** | the commands under "Remove it again" in step 1 |
+| **NixOS** | Take the WebDE lines out of your configuration, and rebuild. |
+| **Docker** | `docker compose down` in the folder with `compose.yaml`. Your files stay. To delete them too, add `--volumes`. They can't be brought back. |
+| **Nix on another Linux** | It isn't installed. If you made the service, run `systemctl --user disable --now webde` in place of the command above, and delete its file. |
+
+Your settings stay in `~/.config/webde`, and the logs in `~/.local/state/webde`. Delete those folders if you don't want them
+any more.

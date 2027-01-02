@@ -31,7 +31,12 @@ writeFileSync(`${home}/.config/katerc`, '[General]\nShow Url Nav Bar=false\nShow
 // an empty one.
 writeFileSync(`${home}/.config/no-drives.xml`, '<machine></machine>\n');
 
-const test = base.extend({});
+// (A camera and a microphone that aren't this machine's.)
+const test = base.extend({
+  launchOptions: [async ({ launchOptions }, use) => use({
+    ...launchOptions, args: [...(launchOptions.args ?? []), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'],
+  }), { scope: 'worker' }],
+});
 test.use({ env: { HOME: home, XDG_CONFIG_HOME: `${home}/.config`, SOLID_FAKEHW: `${home}/.config/no-drives.xml` } });
 test.setTimeout(120_000);
 
@@ -259,5 +264,182 @@ test.describe(() => {
     await expect(page.locator('.shell.mobile .m-nav')).toBeVisible();
     await page.waitForTimeout(1000);
     await save(page, 'phone');
+  });
+});
+
+// -- apps and the bar
+
+const around = (box: { x: number; y: number; width: number; height: number }, by = 24) => {
+  const x = Math.max(0, box.x - by), y = Math.max(0, box.y - by);
+  return { x, y, width: Math.min(1280, box.x + box.width + by) - x, height: Math.min(800, box.y + box.height + by) - y };
+};
+
+test('app-menu', async ({ desktop }) => {
+  await atWork(desktop);
+  await desktop.openLauncher();
+  await expect(desktop.launcher.locator('.app-item').first()).toBeVisible();
+  await save(desktop.page, 'app-menu', { ...around((await desktop.launcher.boundingBox())!), x: 0 });
+});
+
+test('task-preview', async ({ desktop }) => {
+  const { page } = desktop;
+  await atWork(desktop);
+  const more = await desktop.newWindow(() => desktop.spawn(`dolphin --new-window ${home}/Documents`));
+  await more.place(260, 90);
+  await desktop.taskIcon(/Dolphin/).hover();
+  const preview = page.getByRole('tooltip', { name: 'Dolphin: windows' });
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(800);
+  const box = (await preview.boundingBox())!;
+  await save(page, 'task-preview', { x: 0, y: box.y - 24, width: Math.max(640, box.x + box.width + 40), height: 800 - box.y + 24 });
+});
+
+test('quick-settings', async ({ desktop }) => {
+  await atWork(desktop);
+  await desktop.openQuickSettings();
+  const box = (await desktop.quickSettings.boundingBox())!;
+  await save(desktop.page, 'quick-settings', { x: box.x - 24, y: box.y - 24, width: 1280 - box.x + 24, height: 800 - box.y + 24 });
+});
+
+test('notifications', async ({ desktop }) => {
+  const { page, bar } = desktop;
+  await dark(page);
+  const notify = (app: string, title: string, text: string) => desktop.spawn('gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
+    + `--method org.freedesktop.Notifications.Notify '${app}' 0 '' '${title}' '${text}' '[]' '{}' 'int32 -1'`);
+  await notify('Dolphin', 'Copied', '24 pictures are in Pictures now');
+  await notify('Kate', 'Mira', 'Lunch on Saturday at one?');
+  await expect(page.locator('.notifications .k-notification')).toHaveCount(2);
+  await expect(page.locator('.notifications .k-notification')).toHaveCount(0, { timeout: 20_000 });
+  await bar.locator('.clock').click();
+  const box = (await page.locator('.calendar-popover').boundingBox())!;
+  await save(page, 'notifications', { x: box.x - 24, y: box.y - 24, width: 1280 - box.x + 24, height: 800 - box.y + 24 });
+});
+
+test('system-monitor', async ({ desktop }) => {
+  const { page } = desktop;
+  // Nothing else that this machine runs.
+  await page.route('**/api/monitor', async (route) => {
+    const reply = await route.fetch(), all = await reply.json(), seen = new Set<string>();
+    const processes = all.processes.filter((p: { name: string }) => /^(\.?dolphin|\.?kate|\.?kcalc|webde|Xwayland|dbus-daemon)/.test(p.name) && !seen.has(p.name) && seen.add(p.name));
+    await route.fulfill({ response: reply, json: { ...all, processes, system: { ...all.system, hostname: 'desk', processes: processes.length } } });
+  });
+  await atWork(desktop);
+  await desktop.openLauncher();
+  await page.keyboard.type('monitor');
+  await desktop.launcher.locator('.app-item', { hasText: 'System monitor' }).click();
+  await expect(page.locator('.mon-processes')).toContainText('Dolphin');
+  await page.waitForTimeout(2500);
+  const window = page.locator('.window', { has: page.locator('.mon-processes') });
+  await save(page, 'system-monitor', (await window.boundingBox())!);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('screenshot-editor', async ({ desktop }) => {
+  const { page } = desktop;
+  const { text } = await atWork(desktop);
+  await text.focus();
+  await page.keyboard.press('Alt+PrintScreen');
+  const editor = page.locator('.shot-editor');
+  await expect(editor).toBeVisible();
+  const canvas = (await editor.locator('.shot-picture canvas').boundingBox())!;
+  const mark = async (tool: string, from: [number, number], to: [number, number]) => {
+    await editor.getByRole('button', { name: tool, exact: true }).first().click();
+    await page.mouse.move(canvas.x + from[0] * canvas.width, canvas.y + from[1] * canvas.height);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + to[0] * canvas.width, canvas.y + to[1] * canvas.height, { steps: 6 });
+    await page.mouse.up();
+  };
+  await mark('Box', [.145, .345], [.62, .465]);
+  await mark('Arrow', [.85, .65], [.64, .42]);
+  const window = page.locator('.window', { has: editor });
+  await save(page, 'screenshot-editor', (await window.boundingBox())!);
+});
+
+// -- settings and the look
+
+for (const [name, section] of [['settings', undefined], ['appearance', 'appearance'], ['bars', 'desktop'], ['shortcuts', 'shortcuts'], ['streaming', 'streaming']] as const) {
+  test(`set-${name}`, async ({ desktop }) => {
+    const { page, settings } = desktop;
+    await dark(page);
+    await desktop.openSettings(section);
+    if (name === 'settings') await settings.window.getByRole('searchbox').fill('wallpaper');
+    await save(page, `set-${name}`, (await settings.window.boundingBox())!);
+  });
+}
+
+test('widgets', async ({ desktop }) => {
+  const { page } = desktop;
+  const day = Math.floor(Date.now() / 86_400_000) * 86_400, hour = Math.floor(Date.now() / 3_600_000) * 3600;
+  await page.route(/open-meteo\.com/, (route) => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: new URL(route.request().url()).hostname.startsWith('geocoding')
+      ? { results: [{ name: 'Lisbon', admin1: 'Lisboa', country: 'Portugal', latitude: 38.71667, longitude: -9.13333 }] }
+      : {
+        timezone: 'Europe/Lisbon', current: { temperature_2m: 18.2, apparent_temperature: 16, weather_code: 2, wind_speed_10m: 14, is_day: 1 },
+        hourly: { time: [...Array(48)].map((_, i) => hour + i * 3600), temperature_2m: [...Array(48)].map((_, i) => 18 - i % 6), weather_code: Array(48).fill(2), precipitation_probability: Array(48).fill(0), is_day: Array(48).fill(1) },
+        daily: { time: [...Array(6)].map((_, i) => day + i * 86_400), weather_code: [2, 1, 61, 3, 1, 2], temperature_2m_max: [19, 21, 17, 18, 20, 22], temperature_2m_min: [11, 12, 10, 9, 11, 13] },
+      },
+  }));
+  await dark(page);
+  for (const [name, x, y] of [['Calendar', 60, 60], ['Weather', 420, 60], ['Note', 420, 236]] as const) {
+    await desktop.openMenu(desktop.wallpaper, { x: 1200, y: 640 });
+    await desktop.chooseFromMenu('Add widgets…');
+    const picker = page.getByRole('dialog', { name: 'Add widgets' });
+    await picker.getByRole('radio', { name: new RegExp(`^${name}`) }).click();
+    await picker.getByRole('button', { name: 'Add to desktop' }).click();
+    await expect(picker).toBeHidden();
+    await page.evaluate(([x, y]) => webde.shell.update((c: any) => { Object.assign(c.desktop.widgets.at(-1), { x, y }); return c; }), [x, y]);
+  }
+  await page.waitForTimeout(500);
+  const weather = page.locator('.widget-frame.frame-weather');
+  await weather.hover();
+  await weather.getByRole('button', { name: 'Weather settings' }).click();
+  await page.getByRole('dialog', { name: 'Weather settings' }).getByRole('combobox').first().fill('Lisbon');
+  await page.getByRole('option').first().click();
+  await page.keyboard.press('Escape');
+  const note = page.locator('.widget-frame.frame-note').getByRole('textbox').first();
+  await note.fill('Bikes to the workshop\nLunch at Mira’s: bring the salad\nCall Grandma');
+  await note.blur();
+  await page.mouse.move(1200, 600);
+  await save(page, 'widgets');
+});
+
+test('another-look', async ({ desktop }) => {
+  const { page } = desktop;
+  await atWork(desktop);
+  await page.evaluate(() => webde.shell.update((c: any) => { c.bars[0].edge = 'top'; return c; }));
+  await desktop.openSettings('appearance');
+  await desktop.settings.card('theme.scheme', 'latte').click();
+  await page.locator('.window', { has: page.locator('.settings') }).locator('.k-titlebar').getByRole('button', { name: /Close/ }).click();
+  await page.waitForTimeout(1500);
+  await save(page, 'another-look');
+});
+
+// -- another device's microphone and camera
+
+test('share-device', async ({ desktop, webde: server }) => {
+  await dark(desktop.page);
+  const context = await desktop.page.context().browser()!.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1.5, colorScheme: 'dark' });
+  const page = await context.newPage();
+  await page.goto(server.loginLink());
+  await page.getByRole('button', { name: 'Share this device' }).click();
+  await page.getByLabel('Name').fill('My laptop');
+  await save(page, 'share-device');
+  await context.close();
+});
+
+test.describe(() => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  test('phone-apps', async ({ desktop }) => {
+    const { page } = desktop;
+    await dark(page);
+    await page.evaluate(() => webde.manager.create(undefined, true));
+    await expect(page.locator('.shell.mobile .m-nav')).toBeVisible();
+    await page.waitForTimeout(3000); // (until the session takes commands)
+    await desktop.newWindow(() => desktop.spawn('kcalc'));
+    await desktop.newWindow(() => desktop.spawn(`kate -n ${home}/Documents/Weekend.txt`));
+    await page.locator('.m-nav').getByRole('button', { name: 'Open apps' }).click();
+    await page.waitForTimeout(1000);
+    await save(page, 'phone-apps');
   });
 });

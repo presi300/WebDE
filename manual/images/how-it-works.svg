@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 380" width="860" height="380" role="img" aria-label="The server with apps and files, and three devices that show the same desktop in a browser" font-family="system-ui, -apple-system, Segoe UI, Cantarell, sans-serif">
+<rect width="860" height="380" rx="12" fill="#181825"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker></defs>
+<rect x="40" y="60" width="270" height="260" rx="10" fill="#1e1e2e" stroke="#45475a" stroke-width="2"/>
+<text x="175" y="98" font-size="21" fill="#cdd6f4" font-weight="600" text-anchor="middle">The server</text>
+<text x="175" y="124" font-size="15" fill="#a6adc8" font-weight="400" text-anchor="middle">your PC, or one in a cupboard</text>
+<rect x="70" y="146" width="210" height="42" rx="8" fill="#313244" stroke="#313244" stroke-width="2"/>
+<circle cx="94" cy="167" r="8" fill="#89b4fa"/>
+<text x="114" y="173" font-size="17" fill="#cdd6f4" font-weight="400" text-anchor="start">Apps</text>
+<rect x="70" y="200" width="210" height="42" rx="8" fill="#313244" stroke="#313244" stroke-width="2"/>
+<circle cx="94" cy="221" r="8" fill="#a6e3a1"/>
+<text x="114" y="227" font-size="17" fill="#cdd6f4" font-weight="400" text-anchor="start">Files</text>
+<rect x="70" y="254" width="210" height="42" rx="8" fill="#313244" stroke="#313244" stroke-width="2"/>
+<circle cx="94" cy="275" r="8" fill="#f9e2af"/>
+<text x="114" y="281" font-size="17" fill="#cdd6f4" font-weight="400" text-anchor="start">Games</text>
+<line x1="326" y1="190" x2="536" y2="75" stroke="#89b4fa" stroke-width="3" marker-end="url(#a)" marker-start="url(#a)"/>
+<line x1="326" y1="190" x2="536" y2="190" stroke="#89b4fa" stroke-width="3" marker-end="url(#a)" marker-start="url(#a)"/>
+<line x1="326" y1="190" x2="536" y2="305" stroke="#89b4fa" stroke-width="3" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="352" y="172" width="156" height="36" rx="18" fill="#181825"/>
+<text x="430" y="196" font-size="15" fill="#a6adc8" font-weight="400" text-anchor="middle">Wi-Fi, cable or VPN</text>
+<rect x="560" y="28" width="130" height="84" rx="8" fill="#313244" stroke="#7f849c" stroke-width="2"/>
+<rect x="573.0" y="39.760000000000005" width="58.5" height="42.0" rx="4" fill="#89b4fa"/>
+<rect x="614.6" y="53.2" width="59.800000000000004" height="38.64" rx="4" fill="#a6e3a1" stroke="#313244" stroke-width="2"/>
+<rect x="566" y="99" width="118" height="7" rx="3" fill="#7f849c"/>
+<rect x="546" y="114" width="158" height="8" rx="4" fill="#7f849c"/>
+<text x="725" y="70" font-size="17" fill="#cdd6f4" font-weight="600" text-anchor="start">Laptop</text>
+<text x="725" y="93" font-size="15" fill="#a6adc8" font-weight="400" text-anchor="start">in a browser</text>
+<rect x="565" y="148" width="120" height="86" rx="8" fill="#313244" stroke="#7f849c" stroke-width="2"/>
+<rect x="577.0" y="160.04" width="54.0" height="43.0" rx="4" fill="#89b4fa"/>
+<rect x="615.4" y="173.8" width="55.2" height="39.56" rx="4" fill="#a6e3a1" stroke="#313244" stroke-width="2"/>
+<rect x="571" y="221" width="108" height="7" rx="3" fill="#7f849c"/>
+<text x="725" y="186" font-size="17" fill="#cdd6f4" font-weight="600" text-anchor="start">Tablet</text>
+<text x="725" y="209" font-size="15" fill="#a6adc8" font-weight="400" text-anchor="start">in a browser</text>
+<rect x="593" y="260" width="64" height="92" rx="8" fill="#313244" stroke="#7f849c" stroke-width="2"/>
+<rect x="605" y="276" width="16" height="16" rx="4" fill="#89b4fa"/>
+<rect x="629" y="276" width="16" height="16" rx="4" fill="#a6e3a1"/>
+<rect x="605" y="300" width="16" height="16" rx="4" fill="#f9e2af"/>
+<rect x="629" y="300" width="16" height="16" rx="4" fill="#f38ba8"/>
+<text x="725" y="302" font-size="17" fill="#cdd6f4" font-weight="600" text-anchor="start">Phone</text>
+<text x="725" y="325" font-size="15" fill="#a6adc8" font-weight="400" text-anchor="start">in a browser</text>
+</svg>
