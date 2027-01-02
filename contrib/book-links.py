@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An mdBook preprocessor (book.toml runs it) for the links that work on GitHub but not in the book:
-those that leave docs/ go to the repository (`git-repository-url` in book.toml), and those to the
-docs' index, README.md, to the page mdBook makes of it."""
+those that leave the book's folder go to the repository (`git-repository-url` in book.toml), and
+those to its index, README.md, to the page mdBook makes of it."""
 
 import json
 import posixpath
@@ -12,14 +12,14 @@ import sys
 LINK = re.compile(r"\]\((?!\w+:|#)([^)#\s]+)(#[^)\s]*)?\)")
 
 
-def rewrite(text, page, repository):
+def rewrite(text, page, repository, book):
     def link(m):
-        target = posixpath.normpath(posixpath.join("docs", posixpath.dirname(page), m[1]))
+        target = posixpath.normpath(posixpath.join(book, posixpath.dirname(page), m[1]))
         heading = m[2] or ""
-        if target == "docs/README.md":
+        if target == f"{book}/README.md":
             up = posixpath.relpath("index.md", posixpath.dirname(page) or ".")
             return f"]({up}{heading})"
-        if not target.startswith("docs/"):
+        if not target.startswith(f"{book}/"):
             return f"]({repository}/blob/HEAD/{target}{heading})"
         return m[0]
 
@@ -41,5 +41,5 @@ context, book = json.load(sys.stdin)
 repository = context["config"]["output"]["html"]["git-repository-url"].rstrip("/")
 for chapter in chapters(book["items"]):
     if chapter.get("source_path"):
-        chapter["content"] = rewrite(chapter["content"], chapter["source_path"], repository)
+        chapter["content"] = rewrite(chapter["content"], chapter["source_path"], repository, context["config"]["book"]["src"])
 json.dump(book, sys.stdout)

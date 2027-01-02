@@ -1,5 +1,5 @@
 #!/bin/sh
-# Takes the documentation's pictures again (docs/images/), after the desktop's look changes. They're
+# Takes the documentation's pictures again (manual/images/), after the desktop's look changes. They're
 # of a WebDE of their own, with an empty home folder and a few KDE apps, so nothing of yours is in
 # them. What's in each picture: tests/browser/pictures/docs.spec.ts. Run inside `nix develop`:
 #   nix develop -c ./contrib/docs-pictures.sh            all of them
@@ -23,6 +23,6 @@ cd tests/browser
 CHROMIUM=$(command -v chromium) PATH=$bins$PATH XDG_DATA_DIRS=$shares PICTURES=$raw \
     npx playwright test --config pictures/config.ts ${1:+-g "$1"}
 for picture in "$raw"/*.png; do
-    "$webp/bin/cwebp" -quiet -q 82 "$picture" -o "../../docs/images/$(basename "$picture" .png).webp"
+    "$webp/bin/cwebp" -quiet -q 82 "$picture" -o "../../manual/images/$(basename "$picture" .png).webp"
 done
-ls -l ../../docs/images
+ls -l ../../manual/images

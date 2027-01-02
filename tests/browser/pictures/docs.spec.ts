@@ -1,11 +1,12 @@
 // Takes the documentation's pictures (contrib/docs-pictures.sh runs it): each test is one, named as
-// its file in docs/images/.
+// its file in manual/images/.
 
 import type { Locator, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test as base } from '../support/test.ts';
 import type { Desktop } from '../support/desktop.ts';
+import { PASSWORD } from '../support/webde.ts';
 
 const NOTE = `Weekend
 
@@ -146,6 +147,107 @@ test('game-settings', async ({ desktop }) => {
   await page.keyboard.press('Meta+KeyG');
   await expect(page.getByRole('dialog', { name: 'Game settings' }).locator('.game-figures')).toContainText('fps');
   await save(page, 'game-settings');
+});
+
+// -- windows
+
+test('window-menu', async ({ desktop }) => {
+  const { page } = desktop;
+  const { text } = await atWork(desktop);
+  await desktop.openMenu(text.titleBar, { x: 420, y: 12 });
+  const menu = (await desktop.menu.boundingBox())!, bar = (await text.titleBar.boundingBox())!;
+  await save(page, 'window-menu', { x: bar.x - 24, y: bar.y - 24, width: menu.x + menu.width - bar.x + 72, height: menu.y + menu.height - bar.y + 48 });
+});
+
+test('all-windows', async ({ desktop }) => {
+  const { page } = desktop;
+  await atWork(desktop);
+  await page.keyboard.press('Meta+w');
+  await expect(page.locator('.overview .k-wcard')).toHaveCount(3);
+  await save(page, 'all-windows');
+});
+
+test('switcher', async ({ desktop }) => {
+  const { page } = desktop;
+  await atWork(desktop);
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Tab');
+  const box = (await page.locator('.switcher').boundingBox())!;
+  await save(page, 'switcher', { x: Math.max(0, box.x - 40), y: box.y - 40, width: Math.min(1280, box.width + 80), height: box.height + 80 });
+  await page.keyboard.up('Alt');
+});
+
+// -- logging in (with devices and addresses of nobody's)
+
+const day = 86400, now = Date.now() / 1000;
+const device = (id: string, name: string, more: object) => ({ id, name, kind: 'device', created: now - 40 * day, last_seen: now - 60, lock_after: 14 * day, state: 'ok', current: false, ...more });
+
+test('devices', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  await page.route('**/api/devices', async (route) => {
+    const reply = await route.fetch(), all = await reply.json();
+    const like = all.devices[0];
+    await route.fulfill({ response: reply, json: { ...all, devices: [
+      { ...like, ...device('a', 'Desk computer', { kind: 'local', browser: 'Firefox on Linux', current: true }) },
+      { ...like, ...device('b', 'My phone', { browser: 'Safari on iPhone', last_seen: now - 3 * 3600 }) },
+      { ...like, ...device('c', 'Old laptop', { browser: 'Chrome on Windows', last_seen: now - 21 * day, state: 'locked' }) },
+    ] } });
+  });
+  await dark(page);
+  await desktop.openSettings('devices');
+  await expect(settings.window).toContainText('Old laptop');
+  await save(page, 'devices', (await settings.window.boundingBox())!);
+});
+
+test('networks', async ({ desktop }) => {
+  const { page, settings } = desktop;
+  await page.route('**/api/networks', (route) => route.fulfill({ json: {
+    networks: [{ name: 'enp3s0', addrs: ['192.168.1.20'], kind: 'network' }], here: null, listen: false,
+  } }));
+  await dark(page);
+  await desktop.openSettings('remote', 'networks');
+  const setting = settings.setting('networks');
+  await setting.getByRole('switch').nth(1).click();
+  // (To the end: the bar with Save covers the last of it.)
+  await setting.evaluate((part) => { for (let p = part.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight; });
+  await page.waitForTimeout(3000); // (no longer marked as the one that was looked for)
+  const all = (await settings.window.boundingBox())!, part = (await setting.boundingBox())!;
+  await save(page, 'networks', { x: part.x - 24, y: part.y - 48, width: all.x + all.width - part.x + 24, height: all.y + all.height - part.y + 48 });
+});
+
+test.describe(() => {
+  // (The browser reports the requests that are refused.)
+  test.use({ expectedErrors: [/40[13]|WebSocket/] });
+
+  test('locked', async ({ desktop, webde: server }) => {
+    const { page } = desktop;
+    await dark(page);
+    await page.waitForTimeout(1500);
+    await server.setPassword('another password', PASSWORD);
+    await expect(page.getByLabel('WebDE password')).toBeFocused({ timeout: 20_000 });
+    await save(page, 'locked');
+  });
+
+  test('pairing-code', async ({ desktop: { page } }) => {
+    // As another device sees it. (To this browser, it's on the server itself.)
+    await page.route('**/api/me', (route) => route.fulfill({ status: 401, json: { error: 'login', local: false } }));
+    await page.reload();
+    await page.getByLabel('Have a pairing code?').fill('K7QM-4XPA-9TZC');
+    const card = (await page.locator('.login-card').boundingBox())!;
+    await save(page, 'pairing-code', { x: card.x - 40, y: card.y - 40, width: card.width + 80, height: card.height + 80 });
+  });
+});
+
+test('set-password', async ({ desktop: { page } }) => {
+  await page.route('**/api/me', async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...await reply.json(), state: 'setup', password: 'none' } });
+  });
+  await page.reload();
+  const card = page.locator('.login-card');
+  await expect(card).toContainText('Set a password');
+  const box = (await card.boundingBox())!;
+  await save(page, 'set-password', { x: box.x - 40, y: box.y - 40, width: box.width + 80, height: box.height + 80 });
 });
 
 test.describe(() => {
