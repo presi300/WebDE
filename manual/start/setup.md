@@ -7,6 +7,8 @@ computer that WebDE runs on is called the **server**, but any PC will do.
 
 <p class="systems" data-question="What does the server run?"><a href="#debian">Debian or Ubuntu</a> <a href="#arch">Arch Linux</a> <a href="#nixos">NixOS</a> <a href="#docker">Docker</a> <a href="#linux">Fedora, openSUSE or another Linux</a> <a href="#nix">Any Linux, with Nix</a></p>
 
+Your choice only changes steps 1 and 2. The rest is the same for everyone.
+
 ## 1. Install WebDE
 
 <div class="on" data-on="debian" data-name="Debian and Ubuntu">
@@ -407,175 +409,84 @@ on with step 4.
 
 </div>
 
+From here on, the page is the same for every system. Where one needs something else, it says so right there.
+
+> [!TIP]
+> Some steps use the command `webde`. On two systems, write this in its place:
+>
+> - **Docker:** `docker compose exec webde webde`
+> - **Nix on another Linux:** `nix run github:presi300/WebDE --`
+
 ## 3. Start your first app
 
 Click **New session** to start a desktop. A short tour shows you around, if you like. Then click **Apps** in
 the bottom left corner, and choose an app.
 
-<div class="on" data-on="debian arch docker linux nix" data-name="Debian and Ubuntu, Arch Linux, Docker, Fedora, openSUSE and others, Any Linux, with Nix">
+You can close the browser tab at any time. Your apps keep running, and they're still there when you come back.
+Only if you started WebDE from the server's login screen, logging out there ends them.
 
-When you're done, close the browser tab. Your apps keep running, and they're still there when you come back.
+In Docker, the apps you listed in `compose.yaml` are installed in the background, and appear one by one.
 
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-The apps you listed in `compose.yaml` are installed in the background, and appear here one by one.
-
-</div>
-
-> [!TIP]
-> No sound? Click anywhere in the page. Browsers keep a page silent until you do.
+No sound? Click anywhere in the page. Browsers keep a page silent until you do.
 
 ## 4. Let your phone or laptop in
-
-<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
-
-At first, only the server itself can open WebDE. Let it use your home network:
-
-1. Go to **Settings → Remote access**, and scroll down to **Networks**.
-2. Under **Serve WebDE on**, turn on your home network. Its name is often something like `enp3s0` for a cable,
-   or `wlp2s0` for Wi-Fi.
-3. Click **Save**.
-
-![The home network turned on, with the Save button below](../images/networks.webp)
-
-</div>
-
-<div class="on" data-on="nixos" data-name="NixOS">
-
-At first, only the server itself can open WebDE. Let it use your home network: add this to your configuration,
-and rebuild.
-
-```nix
-services.webde = {
-  listen = "0.0.0.0:8080";
-  openFirewall = true;
-};
-```
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-Your network can already reach WebDE, so you only have to log the device in.
-
-</div>
 
 > [!WARNING]
 > Anyone who logs in can use your apps and files. Only let in networks you trust, and never open WebDE to the
 > internet, for example by forwarding a port in your router.
 
-<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
+### Let WebDE use your home network
 
-Then add the device:
+At first, only the server itself can open WebDE. **In Docker,** your network can already reach it, so skip this part.
+
+1. **On NixOS,** open the firewall first. Add this to your configuration, and rebuild:
+
+   ```nix
+   services.webde.openFirewall = true;
+   ```
+
+2. In WebDE, go to **Settings → Remote access**, and scroll down to **Networks**.
+3. Under **Serve WebDE on**, turn on your home network. Its name is often something like `enp3s0` for a cable,
+   or `wlp2s0` for Wi-Fi.
+4. Click **Save**.
+
+![The home network turned on, with the Save button below](../images/networks.webp)
+
+### Add the device
 
 {{#include ../parts/add-device.md}}
 
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-1. Get a code for it, as in step 2:
-
-   ```sh
-   docker compose exec webde webde --login-link --device "My phone"
-   ```
-
-2. On the device, open `https://`, your server's address and `:8080`, such as `https://192.168.1.20:8080`.
-   Continue past the warning about the certificate.
-3. Enter the code there. Ignore the links that the command prints: they only work inside the container.
-
-</div>
+**In Docker,** the link and the QR code don't work, because they contain the container's own address. On the device,
+open `https://`, the server's address and `:8080`, such as `https://192.168.1.20:8080`. Then enter the pairing code
+under **Have a pairing code?**.
 
 ## 5. Start WebDE with the computer
 
-<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
+Then your desktop is always ready, even before anyone logs in on the server. If WebDE runs in a terminal, stop it
+there first, with **Ctrl+C**. Your apps keep running.
 
-So far, WebDE runs in your terminal. To have it always ready, even before anyone logs in on the server:
+- **Debian, Ubuntu, Arch Linux, Fedora, openSUSE and others:** run this, and reload WebDE in your browser.
 
-1. In the terminal, stop WebDE with **Ctrl+C**. Your apps keep running.
-2. Run:
+  ```sh
+  sudo systemctl enable --now webde@$USER
+  ```
 
-   ```sh
-   sudo systemctl enable --now webde@$USER
-   ```
+- **NixOS:** add this with your user name, and rebuild. WebDE is then no longer a choice on the login screen.
 
-3. Reload WebDE in your browser. Your desktop is back.
+  ```nix
+  services.webde = {
+    mode = "session";
+    user = "you";
+  };
+  ```
 
-</div>
-
-<div class="on" data-on="debian" data-name="Debian and Ubuntu">
-
-<details>
-<summary>Show WebDE on the server's own screen</summary>
-
-Choose **WebDE** on the login screen before you enter your password. In GNOME's, use the cog in the corner
-after you choose your name. WebDE then fills the screen, and your other devices can still connect.
-
-</details>
-
-</div>
-
-<div class="on" data-on="arch" data-name="Arch Linux">
+- **Docker:** there's nothing to do. The container starts with the computer, unless you stopped it.
+- **With Nix on another Linux:** make WebDE a service of your user, as below.
 
 <details>
-<summary>Show WebDE on the server's own screen</summary>
+<summary>The service for Nix on another Linux</summary>
 
-Install what it needs:
-
-```sh
-sudo pacman -S sway chromium grim
-```
-
-Then choose **WebDE** on the login screen before you enter your password. WebDE fills the screen, and your
-other devices can still connect.
-
-</details>
-
-</div>
-
-<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
-
-<details>
-<summary>Show WebDE on the server's own screen</summary>
-
-Install `sway`, `chromium` and `grim` with `dnf` or `zypper`. Then choose **WebDE** on the login screen before you enter
-your password. WebDE fills the screen, and your other devices can still connect.
-
-</details>
-
-</div>
-
-<div class="on" data-on="nixos" data-name="NixOS">
-
-So far, WebDE starts when you choose it on the login screen. To have it always ready, even before anyone logs
-in, add this with your user name, and rebuild:
-
-```nix
-services.webde = {
-  mode = "session";
-  user = "you";
-};
-```
-
-WebDE is then no longer on the login screen, and the server's own screen doesn't show it. To use it next to
-another desktop instead, write `mode = "user"`.
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-There's nothing to do. The container starts with the computer, unless you stopped it.
-
-</div>
-
-<div class="on" data-on="nix" data-name="Any Linux, with Nix">
-
-So far, WebDE runs in your terminal. To have it always ready, make it a service of your user:
-
-1. In the terminal, stop WebDE with **Ctrl+C**. Your apps keep running.
-2. Create the file `~/.config/systemd/user/webde.service` with this in it:
+1. Create the file `~/.config/systemd/user/webde.service` with this in it:
 
    ```ini
    [Unit]
@@ -590,14 +501,26 @@ So far, WebDE runs in your terminal. To have it always ready, make it a service 
    WantedBy=default.target
    ```
 
-3. Start it, and let it run without anyone logged in:
+2. Start it, and let it run without anyone logged in:
 
    ```sh
    systemctl --user enable --now webde
    sudo loginctl enable-linger $USER
    ```
 
-</div>
+</details>
+
+<details>
+<summary>Show WebDE on the server's own screen</summary>
+
+Choose **WebDE** on the login screen before you enter your password. In GNOME's, use the cog in the corner after you
+choose your name. WebDE then fills the screen, and your other devices can still connect.
+
+- **Debian, Ubuntu and NixOS:** everything it needs is there already.
+- **Arch Linux, Fedora, openSUSE and others:** install `sway`, `chromium` and `grim` first.
+- **Docker, and Nix on another Linux:** WebDE isn't on the login screen there. Open it in a browser instead.
+
+</details>
 
 ## 6. Use WebDE away from home
 
@@ -607,28 +530,29 @@ based on it, take that.
 
 ### With Tailscale
 
-<div class="on" data-on="debian linux nix" data-name="Debian and Ubuntu, Fedora, openSUSE and others, Any Linux, with Nix">
+1. Install Tailscale on the server:
 
-1. On the server, install Tailscale:
+   - **Debian, Ubuntu, Fedora, openSUSE and most others,** also with Docker or Nix:
 
-   ```sh
-   curl -fsSL https://tailscale.com/install.sh | sh
-   ```
+     ```sh
+     curl -fsSL https://tailscale.com/install.sh | sh
+     ```
 
-</div>
+   - **Arch Linux:**
 
-<div class="on" data-on="arch" data-name="Arch Linux">
+     ```sh
+     sudo pacman -S tailscale
+     sudo systemctl enable --now tailscaled
+     ```
 
-1. On the server, install and start Tailscale:
+   - **NixOS:** add this with your user name, and rebuild:
 
-   ```sh
-   sudo pacman -S tailscale
-   sudo systemctl enable --now tailscaled
-   ```
-
-</div>
-
-<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
+     ```nix
+     services.webde.tailscale = {
+       enable = true;
+       operator = "you";
+     };
+     ```
 
 2. In WebDE, go to **Settings → Remote access**, and follow the steps under **Tailscale**. Each one gets a mark
    when it's done. They log the server in, get the certificate and let WebDE use the network.
@@ -636,87 +560,54 @@ based on it, take that.
    account.
 4. There, open the address that WebDE shows after the last step. Log in once more, because it's a new address.
 
-</div>
+**In Docker,** WebDE can't manage Tailscale, so two of the steps are different, and the warning about the certificate
+stays:
 
-<div class="on" data-on="nixos" data-name="NixOS">
-
-1. Add this with your user name, and rebuild:
-
-   ```nix
-   services.webde.tailscale = {
-     enable = true;
-     operator = "you";
-   };
-   ```
-
-2. In WebDE, go to **Settings → Remote access**, and follow the steps that are still open under **Tailscale**.
-   They log the server in and get the certificate.
-3. Install [Tailscale](https://tailscale.com/download) on your phone or laptop, and log in with the same
-   account.
-4. There, open the address that WebDE shows after the last step. Log in once more, because it's a new address.
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-1. Install Tailscale on the server itself, not in the container, and log it in:
-
-   ```sh
-   curl -fsSL https://tailscale.com/install.sh | sh
-   sudo tailscale up
-   ```
-
-2. Get the server's address in your Tailscale network:
-
-   ```sh
-   tailscale ip -4
-   ```
-
-3. Install [Tailscale](https://tailscale.com/download) on your phone or laptop, and log in with the same
-   account.
-4. There, open `https://`, that address and `:8080`. Log in with a new code, as in step 4 above.
-
-The warning about the certificate stays, because WebDE can't manage Tailscale from inside the container.
-
-</div>
+- **Step 2:** run `sudo tailscale up` on the server, not in the container. Then `tailscale ip -4` shows its address.
+- **Step 4:** open `https://`, that address and `:8080`, and enter a new pairing code.
 
 ### With WireGuard
 
 You need a WireGuard network already, for example one that your router provides, and a configuration file from
 it for the server. Your phone or laptop needs one of its own.
 
-Open the server's file in a text editor first:
+1. Open the server's file in a text editor:
 
-- Under `AllowedIPs`, there should only be the VPN's own addresses, such as `10.0.0.0/24`. With `0.0.0.0/0`, all of
-  the server's traffic goes through the VPN.
-- Delete the line that starts with `DNS`, if there is one. The server doesn't need it.
+   - Under `AllowedIPs`, there should only be the VPN's own addresses, such as `10.0.0.0/24`. With `0.0.0.0/0`, all
+     of the server's traffic goes through the VPN.
+   - Delete the line that starts with `DNS`, if there is one. The server doesn't need it.
 
-Then connect the server:
-
-<div class="on" data-on="debian" data-name="Debian and Ubuntu">
-
-1. Install WireGuard on the server:
+2. In the folder with the file, run this with the file's name. It puts a copy where only root can read it:
 
    ```sh
-   sudo apt install wireguard
+   sudo install -D -m 600 server.conf /etc/wireguard/wg0.conf
    ```
 
-2. Save the file as `/etc/wireguard/wg0.conf`, and connect now and at every start:
+3. Install WireGuard on the server, and connect now and at every start:
 
-   ```sh
-   sudo chmod 600 /etc/wireguard/wg0.conf
-   sudo systemctl enable --now wg-quick@wg0
-   ```
+   - **Most systems,** also with Docker: install the package `wireguard` on Debian and Ubuntu, or `wireguard-tools` on
+     Arch Linux, Fedora, openSUSE and others. Then run:
 
-3. In WebDE, go to **Settings → Remote access → Networks**. Under **Serve WebDE on**, turn on `wg0`, and click
-   **Save**.
-4. Go to **Settings → Devices & login → Add a device**, and create a link. On your phone or laptop, connect to
-   the VPN, and open the link with the server's VPN address.
+     ```sh
+     sudo systemctl enable --now wg-quick@wg0
+     ```
+
+   - **NixOS:** add this, and rebuild:
+
+     ```nix
+     networking.wg-quick.interfaces.wg0.configFile = "/etc/wireguard/wg0.conf";
+     services.webde.openFirewall = true;
+     ```
+
+4. In WebDE, go to **Settings → Remote access → Networks**. Under **Serve WebDE on**, turn on `wg0`, and click
+   **Save**. In Docker, leave this step out.
+5. On your phone or laptop, connect to the VPN. Then [add it](#add-the-device) as in step 4 of this page, but with the
+   server's VPN address.
 
 <details>
-<summary>Do it in WebDE instead, if the server uses NetworkManager</summary>
+<summary>Connect in WebDE's settings instead, if the server uses NetworkManager</summary>
 
-Most Linux desktops do. In **Settings → Remote access → VPNs**:
+Most Linux desktops do. This isn't possible in Docker. In **Settings → Remote access → VPNs**:
 
 1. Click **Import a WireGuard file…**, and choose the file.
 2. Click **Connect** next to it, turn on **Serve WebDE**, and click **Save**.
@@ -727,136 +618,26 @@ Most Linux desktops do. In **Settings → Remote access → VPNs**:
    ```
 
 </details>
-
-</div>
-
-<div class="on" data-on="arch" data-name="Arch Linux">
-
-1. Install WireGuard on the server:
-
-   ```sh
-   sudo pacman -S wireguard-tools
-   ```
-
-2. Save the file as `/etc/wireguard/wg0.conf`, and connect now and at every start:
-
-   ```sh
-   sudo chmod 600 /etc/wireguard/wg0.conf
-   sudo systemctl enable --now wg-quick@wg0
-   ```
-
-3. In WebDE, go to **Settings → Remote access → Networks**. Under **Serve WebDE on**, turn on `wg0`, and click
-   **Save**.
-4. Go to **Settings → Devices & login → Add a device**, and create a link. On your phone or laptop, connect to
-   the VPN, and open the link with the server's VPN address.
-
-<details>
-<summary>Do it in WebDE instead, if the server uses NetworkManager</summary>
-
-Most Linux desktops do. In **Settings → Remote access → VPNs**:
-
-1. Click **Import a WireGuard file…**, and choose the file.
-2. Click **Connect** next to it, turn on **Serve WebDE**, and click **Save**.
-3. To connect at every start, run this in a terminal with the name of your file:
-
-   ```sh
-   nmcli connection modify wg0 connection.autoconnect yes
-   ```
-
-</details>
-
-</div>
-
-<div class="on" data-on="linux nix" data-name="Fedora, openSUSE and others, Any Linux, with Nix">
-
-1. Install WireGuard on the server. The package is called `wireguard-tools` on most systems.
-
-2. Save the file as `/etc/wireguard/wg0.conf`, and connect now and at every start:
-
-   ```sh
-   sudo chmod 600 /etc/wireguard/wg0.conf
-   sudo systemctl enable --now wg-quick@wg0
-   ```
-
-3. In WebDE, go to **Settings → Remote access → Networks**. Under **Serve WebDE on**, turn on `wg0`, and click
-   **Save**.
-4. Go to **Settings → Devices & login → Add a device**, and create a link. On your phone or laptop, connect to
-   the VPN, and open the link with the server's VPN address.
-
-<details>
-<summary>Do it in WebDE instead, if the server uses NetworkManager</summary>
-
-Most Linux desktops do. In **Settings → Remote access → VPNs**:
-
-1. Click **Import a WireGuard file…**, and choose the file.
-2. Click **Connect** next to it, turn on **Serve WebDE**, and click **Save**.
-3. To connect at every start, run this in a terminal with the name of your file:
-
-   ```sh
-   nmcli connection modify wg0 connection.autoconnect yes
-   ```
-
-</details>
-
-</div>
-
-<div class="on" data-on="nixos" data-name="NixOS">
-
-1. Save the file as `/etc/wireguard/wg0.conf`, and let only root read it with
-   `sudo chmod 600 /etc/wireguard/wg0.conf`.
-2. Add this to your configuration, and rebuild:
-
-   ```nix
-   networking.wg-quick.interfaces.wg0.configFile = "/etc/wireguard/wg0.conf";
-   networking.firewall.interfaces.wg0.allowedTCPPorts = [ 8080 ];
-   services.webde.networks = [ "wg0" ];
-   ```
-
-   If you also use Tailscale, write `[ "wg0" "tailscale0" ]`.
-3. Go to **Settings → Devices & login → Add a device**, and create a link. On your phone or laptop, connect to
-   the VPN, and open the link with the server's VPN address.
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-1. Set WireGuard up on the server itself, not in the container. On Debian or Ubuntu, install it with
-   `sudo apt install wireguard`.
-2. Save the file as `/etc/wireguard/wg0.conf`, and connect now and at every start:
-
-   ```sh
-   sudo chmod 600 /etc/wireguard/wg0.conf
-   sudo systemctl enable --now wg-quick@wg0
-   ```
-
-3. On your phone or laptop, connect to the VPN. Open `https://`, the server's VPN address and `:8080`, and log in
-   with a new code, as in step 4 above.
-
-</div>
 
 <details>
 <summary>NetBird and other VPNs based on WireGuard</summary>
 
-Connect the server and your device with the VPN's own program. Then let WebDE use it like a home network, as in
-step 4: it appears in the same list, often as `wt0` for NetBird.
+Connect the server and your device with the VPN's own program. Then let WebDE use it
+[like your home network](#let-webde-use-your-home-network). It appears in the same list, often as `wt0` for NetBird.
 
 </details>
 
-<div class="on" data-on="debian arch linux nix" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others, Any Linux, with Nix">
+### Keep scrolling smooth
 
-<details>
-<summary>Scrolling stutters from afar</summary>
+From afar, scrolling can stutter at first, because Linux slows a connection down after each pause.
 
-Linux slows a connection down after each pause. To turn that off for the whole server:
+- **NixOS and Docker:** this is already turned off for you.
+- **All other systems:** turn it off for the whole server with:
 
-```sh
-echo 'net.ipv4.tcp_slow_start_after_idle = 0' | sudo tee /etc/sysctl.d/60-webde.conf
-sudo sysctl --system
-```
-
-</details>
-
-</div>
+  ```sh
+  echo 'net.ipv4.tcp_slow_start_after_idle = 0' | sudo tee /etc/sysctl.d/60-webde.conf
+  sudo sysctl --system
+  ```
 
 ## If something doesn't work
 
@@ -866,172 +647,95 @@ sudo sysctl --system
 - The address has to begin with `https://` and end with `:8080`.
 - Both devices have to be on the same network, or both connected to the VPN. Guest Wi-Fi is often kept apart.
 - Try the other addresses below the QR code.
-- Check that the server's firewall lets WebDE through. With `ufw`, run `sudo ufw allow 8080/tcp`. With
-  `firewalld`, as on Fedora and openSUSE, run `sudo firewall-cmd --permanent --add-port=8080/tcp` and then
-  `sudo firewall-cmd --reload`. On NixOS, set `services.webde.openFirewall = true;`.
+- The server's firewall has to let WebDE through:
+  - **With `ufw`,** as on Ubuntu: `sudo ufw allow 8080/tcp`
+  - **With `firewalld`,** as on Fedora and openSUSE: `sudo firewall-cmd --permanent --add-port=8080/tcp`, and then
+    `sudo firewall-cmd --reload`
+  - **On NixOS:** `services.webde.openFirewall = true;`
 
 </details>
 
-<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
-
 <details>
-<summary>The link has expired</summary>
+<summary>The link or code has expired</summary>
 
-Links work once, for 10 minutes. Create a new one. If no device is logged in any more, use a terminal on the
-server:
+They work once, for 10 minutes. Create a new one. If no device is logged in any more, use a terminal on the server:
 
 ```sh
 webde --login-link                          # for a browser on the server
-webde --login-link --device "My laptop"     # for another device
+webde --login-link --device "My laptop"     # for another device, and always in Docker
 ```
 
 </details>
 
-</div>
-
-<div class="on" data-on="nix" data-name="Any Linux, with Nix">
-
-With Nix, write `nix run github:presi300/WebDE --` in place of `webde` in these commands.
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
-
-<details>
-<summary>The code has expired</summary>
-
-Codes work once, for 10 minutes. Get a new one as in step 2.
-
-</details>
-
-</div>
-
-<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
-
 <details>
 <summary>The server has no screen</summary>
 
-Connect to it over SSH, and run `webde --menuconfig` in place of steps 2, 4 and 5. In this menu you can set the
-password, turn on a network, open the firewall and start WebDE with the computer. Then get a link for your device:
+Connect to it over SSH, and run `webde --menuconfig`. In this menu you can set the password, turn on a network, open the
+firewall and start WebDE with the computer. Then get a link for your device:
 
 ```sh
 webde --login-link --device "My laptop"
 ```
 
+- **On NixOS,** put the settings from steps 4 and 5 in your configuration instead, and set the password with
+  `webde --set-password`.
+- **In Docker,** you don't need the menu. The password is in `.env`, and the network is open.
+- **With Nix on another Linux,** create the service from step 5 yourself. The menu does the rest.
+
 </details>
-
-</div>
-
-<div class="on" data-on="debian arch linux" data-name="Debian and Ubuntu, Arch Linux, Fedora, openSUSE and others">
 
 <details>
 <summary>A game controller isn't recognised</summary>
 
-When WebDE starts with the computer, your user has to be in the `input` group. Your programs can then also read the
-server's own keyboards. Run this, and restart the computer:
+If the controller is connected to your phone or laptop, press one of its buttons while WebDE is open. If WebDE starts
+with the computer, it also needs permission to pass the controller on:
 
-```sh
-sudo usermod -aG input $USER
-```
+- **NixOS:** it has this already.
+- **Debian, Ubuntu, Arch Linux, Fedora, openSUSE and others:** add your user to the `input` group, and restart the
+  computer. Your programs can then also read the server's own keyboards.
+
+  ```sh
+  sudo usermod -aG input $USER
+  ```
+
+- **With Nix on another Linux:** do the same, but run this first:
+
+  ```sh
+  echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-webde-uinput.rules
+  ```
+
+- **Docker:** in `compose.yaml`, add `/dev/uinput` under `devices`, and under `group_add` the number that
+  `stat -c %g /dev/uinput` prints. Then run `docker compose up -d`.
 
 </details>
-
-</div>
-
-<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
 
 <details>
 <summary>WebDE no longer starts after a system update</summary>
 
-It only runs with the FFmpeg it was built with. If your system got a new one, build and install WebDE again, as in
-"Update WebDE" below.
+WebDE only runs with the FFmpeg it was built with. This concerns systems that get new versions all the time, such as Arch
+Linux, Fedora and openSUSE:
+
+- **If you built it yourself,** build and install it again.
+- **If you installed `webde-bin` on Arch Linux,** `pacman` refuses the FFmpeg update instead. Look for a newer `webde-bin`
+  in the releases. If there's none yet, wait with the update.
 
 </details>
-
-</div>
-
-<div class="on" data-on="arch" data-name="Arch Linux">
-
-<details>
-<summary>pacman refuses to update ffmpeg</summary>
-
-WebDE only runs with the FFmpeg it was built with. Look for a newer `webde-bin` in the releases, and install it. If
-there's none yet, wait with the update. If you built WebDE from source, build it again.
-
-</details>
-
-</div>
 
 ## Update WebDE
 
-<div class="on" data-on="debian" data-name="Debian and Ubuntu">
+Updates aren't automatic.
 
-Updates aren't automatic. Download the new `.deb` and install it as in step 1. Then choose **Settings → System →
-Restart WebDE**. Your apps keep running.
+| System | Get the new version | Then |
+|---|---|---|
+| **Debian, Ubuntu** | Download the new `.deb`, and install it as in step 1. | Restart WebDE |
+| **Arch Linux** | Download the new `webde-bin`, and install it as in step 1. | Restart WebDE |
+| **Fedora, openSUSE and others** | Run `git pull` in the `WebDE` folder. Then build and install it as in step 1. | Restart WebDE |
+| **NixOS** | Run `nix flake update webde` in the folder with your `flake.nix`, and rebuild. | Log out and in, if you start WebDE from the login screen |
+| **Docker** | Run `docker compose pull`. | Run `docker compose up -d` |
+| **Nix on another Linux** | Run `nix build --refresh --no-link github:presi300/WebDE`. | Run `systemctl --user restart webde`. In a terminal, stop WebDE with **Ctrl+C** and start it again |
 
-</div>
-
-<div class="on" data-on="arch" data-name="Arch Linux">
-
-Updates aren't automatic. Download the new `webde-bin` and install it as in step 1. Then choose **Settings → System →
-Restart WebDE**. Your apps keep running.
-
-</div>
-
-<div class="on" data-on="nixos" data-name="NixOS">
-
-In the folder with your `flake.nix`, run this, and rebuild:
-
-```sh
-nix flake update webde
-```
-
-If you start WebDE from the login screen, log out and in again.
-
-</div>
-
-<div class="on" data-on="docker" data-name="Docker">
+To restart WebDE, choose **Settings → System → Restart WebDE**. Your apps keep running. A desktop that's open during
+the update stays on the old version. When it suits you, end that session and start a new one.
 
 > [!WARNING]
-> This closes all apps in WebDE. Save your work first. Your files and settings stay.
-
-```sh
-docker compose pull
-docker compose up -d
-```
-
-</div>
-
-<div class="on" data-on="linux" data-name="Fedora, openSUSE and others">
-
-Updates aren't automatic. In the `WebDE` folder, get the newest source, and build and install it:
-
-```sh
-git pull
-cargo build --release --locked
-sudo contrib/install.sh target/release/webde /
-```
-
-Then choose **Settings → System → Restart WebDE**. Your apps keep running.
-
-</div>
-
-<div class="on" data-on="nix" data-name="Any Linux, with Nix">
-
-Download the new version, and then restart WebDE. Your apps keep running.
-
-```sh
-nix build --refresh --no-link github:presi300/WebDE
-systemctl --user restart webde
-```
-
-If WebDE runs in a terminal, stop it with **Ctrl+C** there and start it again in place of the second line.
-
-</div>
-
-<div class="on" data-on="debian arch nixos linux nix" data-name="Debian and Ubuntu, Arch Linux, NixOS, Fedora, openSUSE and others, Any Linux, with Nix">
-
-A desktop that's open during the update stays on the old version. When it suits you, end that session and start a
-new one.
-
-</div>
+> In Docker, an update closes all apps in WebDE. Save your work first. Your files and settings stay.
