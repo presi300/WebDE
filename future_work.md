@@ -12,7 +12,7 @@ Work for whenever I have more Claude tokens. Finished points are moved to [done_
 
 Keep these in mind while working on improvements. They need to be fixed ASAP, but in a way that doesn't result in duplicated work (e.g. no need to fix a UI bug right before rewriting that UI, as the rewrite may fix the bug or reintroduce it later). Fixing bugs has higher priority than the improvements.
 
-4. Steam Big Picture mostly works without fuss, however games failed to launch and its overlay struggled getting controller input. Controllers worked perfectly fine otherwise (Mac client). *Waiting for a bug report with Steam run at the Debug log level.*
+None known.
 
 More will be added as I use WebDE more.
 
@@ -20,15 +20,9 @@ More will be added as I use WebDE more.
 
 ### Order
 
-1. 18, when a real slow connection shows what's left to do.
-2. Weak hardware (see "Basic functionality"). Measured 2026-12-24 with CPU limits on a fast machine, 1366×768, everything drawn by the CPU, not on real weak devices:
-    - The server needs little: about 1 % of a core and 47 MB for an idle session. With one core, a scrolling terminal keeps its 28 frames a second and a 720p film 29; with half a core 24 and 9, where the player's own drawing takes most of the CPU.
-    - A browser with half a core is where it hurts, and see-through panels (their blur) cost it the most: without them typing shows after 26 ms instead of 44, and windows are dragged at 44 frames a second instead of 30.
-    - Fixed: Settings drew every animated wallpaper's picture before it appeared, each time (first opening 2.2 s, now 1.3); a slow browser was reported as a slow connection.
-    - Done 2026-12-24 (mockup, https://claude.ai/artifact/MnqRh4mXxkFdCuR7jspYGi, approved): "Translucent panels" is each browser's own choice, and Automatic makes them solid in one that keeps falling behind. With half a core it did, and the shell drew 31 frames a second instead of 13 while a web page scrolled; at full speed it didn't.
-    - Left: a try on a real weak device.
+1. 60, the documentation.
+2. 18, when a real slow connection shows what's left to do.
 3. What's under "Prepare for release".
-4. The extra apps, last.
 
 10, 12 and 30 are filler between larger items.
 
@@ -42,16 +36,8 @@ More will be added as I use WebDE more.
     - If hitches are left when the bitrate changes: libva itself takes a bitrate with any frame, without the keyframe FFmpeg needs. It would mean encoding without FFmpeg, or patching its calls.
 30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
-    - Later, move to a newer Smithay, which has most of these fixes (not the parts that are ours). Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. 0.7.1 (2026-12-16) has only small fixes, none of which we need. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs can go. The drawing for zero-copy (src/picture/gpu.rs, `draw`) uses its renderer too.
-43. Video encoding on more GPUs, NVIDIA's above all (added 2026-12-24). Without VAAPI (NVIDIA's driver), video is encoded by the CPU. There's no NVIDIA card here: it's to exist for people who can try it, labelled as untested.
-    - *Done 2026-12-24: each encoder is a file of its own that says what it can do (HEVC, frames straight from the GPU, another bitrate as it runs), and the rest goes by that instead of asking for VAAPI. A new one is a file, a `Kind` and its place in `candidates` (src/picture/video.rs), then the option, Settings and docs.*
-    - Vulkan Video, merged 2026-12-24: the same code on every GPU, so most of it can be tried here. FFmpeg's `h264_vulkan` and `hevc_vulkan` encode on the RX 6800 XT (1080p, from memory).
-        1. Frames from memory: VAAPI, then Vulkan, then x264; `vulkan` as a choice of its own, to try it where VAAPI works. A window it doesn't take (too small, too many at once) goes to x264 alone, without giving Vulkan up for the others. It must never pick a software driver (llvmpipe), and take the GPU windows are drawn on. *Done 2026-12-24 (src/picture/vulkan.rs), tried on the RX 6800 XT only: H.264 and HEVC, colours, keyframes on demand, a window too big for it.*
-        2. Frames from the GPU, as with VAAPI. *Done 2026-12-24 (src/picture/vulkan_frames.rs), tried on the RX 6800 XT only: a shader of ours converts the colours and scales, since FFmpeg here is built without `scale_vulkan`. Don't map a buffer from outside straight into the encoder (FFmpeg's `hwmap`): that crashed the GPU's video unit, and from then on every encoder took 500 ms a frame (`Fence fallback timer expired on ring vcn_enc` in the kernel log).*
-        3. *Done 2026-12-24: each window's thread keeps the GPU open for Vulkan from one encoder to the next. Another bitrate needs a new encoder, and opening one took 38 ms, now 2 (VAAPI: 7).*
-    - NVENC, branch `nvenc`: for cards and drivers without Vulkan's encoding, if someone who can try it needs it. FFmpeg has it already; nothing of it can be tried here.
-    - Drawing with Vulkan instead of OpenGL was looked at and isn't worth it (2026-12-24). Smithay 0.7 draws with OpenGL ES and has no Vulkan renderer, so ours would be one from scratch, and what it draws is a few textured rectangles a window: 0.1–0.2 ms on the main loop at 1440p, about 0.5 ms of the GPU with VAAPI's colour conversion, against about 6 ms to encode (8 in done_work.md). OpenGL's buffers go to Vulkan as they are.
-        - What cost time around it was reading frames back, 7 ms a frame at 1440p on the main loop. *Fixed 2026-12-24 (`Gpu::fetch`): most of that wasn't waiting for the GPU, as first thought, but the CPU copying the pixels. Now the GPU draws the window for every encoder and copies it to memory, and the encoder's thread reads it there. A 1440p vkcube on the RX 6800 XT: main loop 7 ms a frame → under 0.2; Vulkan 42–56 frames a second → 60, x264 56–60 → 60 (the machine was busy with other things both times). Windows without a GPU buffer, and those see-through all over, go the old way.*
+    - Moving to a newer Smithay isn't planned (2027-01-02): ours is tuned and tested, and its fixes can be taken one by one, as the patch already does. Reasons to look again: a security hole whose fix can't be taken alone, or something WebDE needs that only newer code has. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs could go.
+60. Documentation for people, apart from the one for coding agents (asked 2027-01-02): the website gets pages that are easy to read, with pictures, and the detailed ones stay as files on GitHub. Both say the same. Needs an approved plan first.
 
 ## Basic functionality
 
@@ -60,14 +46,6 @@ More will be added as I use WebDE more.
 - The web shell works well on even modest/low-end hardware... In fact, such client hardware should be prioritized when it comes to shell performance, while still being "comfortable enough" for more capable clients (TL;DR: the shell needs to be customizable enough to run on even very modest clients while providing enough QoL to more capable clients).
 - The auth needs to be secure. While we'll still recommend never exposing WebDE to the internet directly, we need to put in reasonable effort to ensure at least a reasonable level of security with the built-in auth.
 
-## Extra apps to build
-
-After all the improvements and bug fixes:
-
-1. Text editor
-2. Terminal emulator
-3. File manager
-
 ## Prepare for release
 
 - Make sure all tests pass, all basic functionality works and the UI is consistent. The text of the whole UI was rewritten to one set of rules on 2026-12-24 (docs/DESIGN.md, "Words"), and what broke at the largest text size put right. Settings got its new layout the same day.
@@ -75,6 +53,18 @@ After all the improvements and bug fixes:
 
 ## Pinned for later
 
+- Trying WebDE on even weaker hardware. Pinned 2027-01-02: it runs well on a Ryzen 3 PRO 2200G. What was measured and fixed is in done_work.md, 61.
+- Extra apps: a text editor, a terminal emulator and a file manager. Pinned 2027-01-02, out of scope for now.
+- 43, pinned 2027-01-02 as there's nothing to try it on:
+    43. Video encoding on more GPUs, NVIDIA's above all (added 2026-12-24). Without VAAPI (NVIDIA's driver), video is encoded by the CPU. There's no NVIDIA card here: it's to exist for people who can try it, labelled as untested.
+        - *Done 2026-12-24: each encoder is a file of its own that says what it can do (HEVC, frames straight from the GPU, another bitrate as it runs), and the rest goes by that instead of asking for VAAPI. A new one is a file, a `Kind` and its place in `candidates` (src/picture/video.rs), then the option, Settings and docs.*
+        - Vulkan Video, merged 2026-12-24: the same code on every GPU, so most of it can be tried here. FFmpeg's `h264_vulkan` and `hevc_vulkan` encode on the RX 6800 XT (1080p, from memory).
+            1. Frames from memory: VAAPI, then Vulkan, then x264; `vulkan` as a choice of its own, to try it where VAAPI works. A window it doesn't take (too small, too many at once) goes to x264 alone, without giving Vulkan up for the others. It must never pick a software driver (llvmpipe), and take the GPU windows are drawn on. *Done 2026-12-24 (src/picture/vulkan.rs), tried on the RX 6800 XT only: H.264 and HEVC, colours, keyframes on demand, a window too big for it.*
+            2. Frames from the GPU, as with VAAPI. *Done 2026-12-24 (src/picture/vulkan_frames.rs), tried on the RX 6800 XT only: a shader of ours converts the colours and scales, since FFmpeg here is built without `scale_vulkan`. Don't map a buffer from outside straight into the encoder (FFmpeg's `hwmap`): that crashed the GPU's video unit, and from then on every encoder took 500 ms a frame (`Fence fallback timer expired on ring vcn_enc` in the kernel log).*
+            3. *Done 2026-12-24: each window's thread keeps the GPU open for Vulkan from one encoder to the next. Another bitrate needs a new encoder, and opening one took 38 ms, now 2 (VAAPI: 7).*
+        - NVENC, branch `nvenc`: for cards and drivers without Vulkan's encoding, if someone who can try it needs it. FFmpeg has it already; nothing of it can be tried here.
+        - Drawing with Vulkan instead of OpenGL was looked at and isn't worth it (2026-12-24). Smithay 0.7 draws with OpenGL ES and has no Vulkan renderer, so ours would be one from scratch, and what it draws is a few textured rectangles a window: 0.1–0.2 ms on the main loop at 1440p, about 0.5 ms of the GPU with VAAPI's colour conversion, against about 6 ms to encode (8 in done_work.md). OpenGL's buffers go to Vulkan as they are.
+            - What cost time around it was reading frames back, 7 ms a frame at 1440p on the main loop. *Fixed 2026-12-24 (`Gpu::fetch`): most of that wasn't waiting for the GPU, as first thought, but the CPU copying the pixels. Now the GPU draws the window for every encoder and copies it to memory, and the encoder's thread reads it there. A 1440p vkcube on the RX 6800 XT: main loop 7 ms a frame → under 0.2; Vulkan 42–56 frames a second → 60, x264 56–60 → 60 (the machine was busy with other things both times). Windows without a GPU buffer, and those see-through all over, go the old way.*
 - 16, the kiosk: configure networking (joining Wi-Fi from WebDE on the machine's own screen). Pinned 2026-12-24: the user can't test the kiosk at the moment.
 - 5, a login for WebDE itself: WebDE-auth (step C: passkeys, password + TOTP, recovery codes; axum/tokio/SQLite), then OIDC/forward-auth, NixOS auto-pairing and Docker (step D), and the web login greeter. Pinned 2026-12-09. The requirements and the design:
     - PAM (regular Linux user auth).
