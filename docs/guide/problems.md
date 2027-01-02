@@ -1,36 +1,20 @@
-# Fix a problem
+# Common problems
 
-Find what you see, and try the steps in order.
+This page lists what people run into most often, by what they see, and what to check. What doesn't work
+yet is in the [known limitations](limitations.md), and how to get more details in
+[Logs](logs.md).
 
 ## WebDE doesn't open on another device
 
 1. Check that the address begins with `https://` and ends with `:8080`.
-2. Check that both devices are on the same network. Guest Wi-Fi is often kept apart.
+2. Check that both devices are on the same network, or both connected to the VPN. Guest Wi-Fi is often kept apart.
 3. On the server, go to **Settings → Remote access**, and check that your network is turned on under
    **Serve WebDE on**.
 4. Let WebDE through the server's firewall:
 
-<details>
-<summary>Debian or Ubuntu</summary>
-
-If you use `ufw`, run:
-
-```sh
-sudo ufw allow 8080/tcp
-```
-
-</details>
-
-<details>
-<summary>NixOS</summary>
-
-Add this to your configuration and rebuild:
-
-```nix
-services.webde.openFirewall = true;
-```
-
-</details>
+   - `ufw`: `sudo ufw allow 8080/tcp`
+   - `firewalld`: `sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload`
+   - NixOS: `services.webde.openFirewall = true;`
 
 ## I can't log in
 
@@ -75,7 +59,8 @@ from **Apps** in WebDE: it offers to close the other one and open it here.
 ## Password prompts appear on the server's own screen
 
 This happens when you start WebDE from a desktop on the server. Log out there, and choose **WebDE** on
-the login screen, or [start WebDE with the computer](upkeep.md#start-webde-with-the-computer).
+the login screen, or start WebDE with the computer (on [Debian, Ubuntu and Arch Linux](install.md#on-debian-and-ubuntu), or on
+[NixOS](nixos.md#how-webde-starts)).
 
 ## An app is stuck
 
@@ -89,4 +74,4 @@ Go to **Settings → About**, and click **Bug report** under **Logs and bug repo
 the cause. Read it before you share it, because it contains file names and window titles. Then
 [tell us what happened](https://github.com/presi300/WebDE/issues).
 
-What isn't meant to work yet is in the [known limitations](../guide/limitations.md).
+What isn't meant to work yet is in the [known limitations](limitations.md).

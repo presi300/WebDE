@@ -1,10 +1,10 @@
-# The website and the documentation (contrib/pages.sh), on GitHub Pages.
+# The website and the manual (contrib/pages.sh), on GitHub Pages.
 name: Website
 
 on:
   push:
     branches: [master, main]
-    paths: [docs/**, web/**, book.toml, contrib/docker/compose.yaml, contrib/book-links.py, contrib/book/**, contrib/pages.sh, flake.lock, .github/workflows/docs.yml]
+    paths: [manual/**, web/**, book.toml, contrib/docker/compose.yaml, contrib/book-links.py, contrib/book/**, contrib/pages.sh, flake.lock, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:

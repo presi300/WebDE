@@ -1,0 +1,23 @@
+# The pages of docs/ as they were when the manual was last compared with them (tests/docs.py).
+docs/APPS.md 4d637615854077fd
+docs/PRODUCT.md b2a8c8f42b644492
+docs/SHELLS.md 575110264a6c12ca
+docs/guide/assistants.md b97dddb9948cf07f
+docs/guide/controllers.md 921d13a2f90e559d
+docs/guide/desktop.md b101fb502dcfb31b
+docs/guide/docker.md a4682bcd12ac9e59
+docs/guide/install.md 40b5fb1188a7f0bf
+docs/guide/limitations.md 1b63f472837ae071
+docs/guide/logging-in.md 168f03c8d5e255f9
+docs/guide/logs.md f5bf39ec2a1b3a57
+docs/guide/meetings.md 375112c6b58ce193
+docs/guide/nixos.md 493a371ceb9c910f
+docs/guide/options.md a28e1ecb217b7be9
+docs/guide/other-devices.md 4d88beb96f6699d7
+docs/guide/problems.md 60f344b52e437e55
+docs/guide/screenshots.md f0730a76808df940
+docs/guide/sessions.md 878f2846b291aed6
+docs/guide/shortcuts.md dbef7d83aa9cb783
+docs/guide/vpn.md 1ed09d5c8f605439
+docs/guide/windows.md 4209cd48500bd8d6
+docs/reference/streaming.md e565e8ae0a0e4e87

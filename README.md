@@ -2,14 +2,14 @@
 
 **A Linux desktop you use in a web browser.**
 
-[Website](https://presi300.github.io/WebDE/) | [Get started](https://presi300.github.io/WebDE/docs/start/get-started.html) | [Documentation](docs/README.md) | [Releases](https://github.com/presi300/WebDE/releases)
+[Website](https://presi300.github.io/WebDE/) | [Get started](https://presi300.github.io/WebDE/docs/start/setup.html) | [Manual](https://presi300.github.io/WebDE/docs/) | [Releases](https://github.com/presi300/WebDE/releases)
 
 [![Checks](https://github.com/presi300/WebDE/actions/workflows/checks.yml/badge.svg?branch=master)](https://github.com/presi300/WebDE/actions/workflows/checks.yml)
 
 Your apps run on one computer, the **server**. You open them in a browser tab on a laptop, a tablet
 or a phone, and find everything as you left it.
 
-![A WebDE desktop with a file manager, a text editor and a calculator](docs/images/desktop.webp)
+![A WebDE desktop with a file manager, a text editor and a calculator](manual/images/desktop.webp)
 
 > [!NOTE]
 > WebDE is a working proof of concept, so expect rough edges.
@@ -24,9 +24,9 @@ or a phone, and find everything as you left it.
 - **A layout for phones,** with one app at a time and an on-screen keyboard.
 
 <p align="center">
-  <img src="docs/images/phone.webp" width="22%" alt="A mobile session on a phone, with its home screen">
+  <img src="manual/images/phone.webp" width="22%" alt="A mobile session on a phone, with its home screen">
   &nbsp;
-  <img src="docs/images/game-settings.webp" width="70%" alt="Game settings over a full-screen game of patience">
+  <img src="manual/images/game-settings.webp" width="70%" alt="Game settings over a full-screen game of patience">
 </p>
 
 ## Install
@@ -155,24 +155,30 @@ No graphics card? Leave out the `RENDER_GID` line, and delete `devices` and `gro
 
 Then click **New session**, and start an app from **Apps** in the bottom left corner.
 
-At first, only the server itself can open WebDE, except in Docker. To let your phone or laptop in,
-[add your other devices](docs/start/get-started.md#3-add-your-other-devices).
+At first, only the server itself can open WebDE, except in Docker. For your phone or laptop,
+[let it in](https://presi300.github.io/WebDE/docs/start/setup.html#4-let-your-phone-or-laptop-in).
 
 ## Security
 
 > [!WARNING]
 > Anyone who logs in can use your apps and files. Only open WebDE to networks you trust, and never to
-> the internet. Away from home, use [a VPN such as Tailscale](docs/start/devices.md).
+> the internet. Away from home, use [a VPN such as Tailscale](https://presi300.github.io/WebDE/docs/start/setup.html#6-use-webde-away-from-home).
 
 Each device logs in once, with a link that works one time. Connections from other devices are
-encrypted unless you turn that off. [More about logging in](docs/guide/logging-in.md).
+encrypted unless you turn that off. [More about logging in](https://presi300.github.io/WebDE/docs/devices/logging-in.html).
 
 ## Learn more
 
-- [Find your way around the desktop](docs/start/desktop.md)
-- [Use WebDE on a phone](docs/start/phone.md) or [play games](docs/start/games.md)
-- [Update, start at boot or remove WebDE](docs/start/upkeep.md)
-- [Fix a problem](docs/start/problems.md), and [what doesn't work yet](docs/guide/limitations.md)
+**[The manual](https://presi300.github.io/WebDE/docs/)** has pictures, and explains everything step by step:
+
+- [Your first minutes](https://presi300.github.io/WebDE/docs/start/desktop.html)
+- [Use WebDE on a phone](https://presi300.github.io/WebDE/docs/devices/phone.html) or [play games](https://presi300.github.io/WebDE/docs/games/play.html)
+- [Installation and setup](https://presi300.github.io/WebDE/docs/start/setup.html), also how to update, start at boot or remove WebDE
+- [Fix a problem](https://presi300.github.io/WebDE/docs/help/problems.html), and [what doesn't work yet](https://presi300.github.io/WebDE/docs/help/limits.html)
+
+**For developers and coding agents:**
+
+- [The documentation in detail](docs/README.md)
 - [Change WebDE's code](CONTRIBUTING.md)
 
 ## Licence

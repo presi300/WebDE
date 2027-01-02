@@ -1,5 +1,5 @@
 #!/bin/sh
-# What's on GitHub Pages, in target/pages: the website (web/packages/site), the documentation
+# What's on GitHub Pages, in target/pages: the website (web/packages/site), the manual
 # (book.toml) in docs/, and for each of its pages a redirect from where it was before the website
 # took its place. Run inside `nix develop`, with the address if it's another:
 #   nix develop -c ./contrib/pages.sh [https://…/]

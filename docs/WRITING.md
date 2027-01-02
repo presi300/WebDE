@@ -7,18 +7,49 @@ for files and links, and [DESIGN.md](DESIGN.md#words) the words WebDE uses.
 
 ## Know which kind of page you're writing
 
-| | Start here | Guide and reference |
-|---|---|---|
-| Folder | `docs/start/` | `docs/guide/`, `docs/reference/` |
-| The reader | wants to do something, now, and has never seen the code | looks up one fact |
-| They read | from top to bottom, once | one heading or one table row |
-| It has | the usual way to do it | every option, exception and limit |
-| Length | 300 to 500 words, without what's folded | as long as the facts need |
-| Pictures | one or two, more if they replace text | seldom |
+WebDE's documentation exists twice, with the same information:
 
-When a page tries to be both, people give up on it. Put the usual way in `docs/start/`, the rest in
-the guide, and a link between them. A fact that both need, such as a warning about safety, may be in
-both, in one sentence.
+| | The manual | The docs |
+|---|---|---|
+| Folder | `manual/` | `docs/` |
+| Where it's read | on [the website](https://presi300.github.io/WebDE/docs/) | as files, on GitHub or in an editor |
+| The reader | uses WebDE, and has never seen the code | develops it, or is a coding agent |
+| They read | from top to bottom, once | one heading or one table row, found by searching |
+| It has | the usual way, and the rest folded | every option, exception and limit, with exact names |
+| Length | 300 to 500 words, without what's folded | as long as the facts need |
+| Pictures | one or two, more if they replace text | none |
+
+Most of this page is about the manual, because it's the harder one. For `docs/`, be exact and brief, and say each
+thing in one place.
+
+**Only in `docs/`:** how WebDE works inside. That's `docs/reference/` and the pages about the code. The manual
+explains it in plain words on two pages (`manual/build/`), and links there.
+
+**One text for everyone.** Don't split a page by operating system. Give the steps once, and say what differs where it
+differs. Only the steps of the installation have a chooser.
+
+## Keep both the same
+
+Each page of the manual says at its top which pages of `docs/` it covers:
+
+```markdown
+<!-- covers: docs/guide/sessions.md, docs/guide/windows.md -->
+```
+
+When one of those changes, `tests/docs.py` fails. Then:
+
+1. Read what changed (`git diff`), and the pages of the manual that the check names.
+2. Change them if something that a user does, sees or runs into is different now.
+3. Say that you've compared them:
+
+   ```sh
+   python3 tests/docs.py --compared docs/guide/sessions.md
+   ```
+
+This writes the page's checksum to `manual/covers.txt`. Commit it with the change. Don't run it only to make the check
+pass: nothing else notices when the two differ.
+
+The other way round, nothing checks. If you add a fact to the manual, look for it in `docs/`, and add it there too.
 
 ## Before you write
 
@@ -33,19 +64,19 @@ Answer these in a few words each. If you can't, the page isn't ready to be writt
 ## Write it
 
 - **Start with the reader's goal.** One or two sentences, and then the first step. No "This page
-  covers…" in `docs/start/`.
+  covers…".
 - **One thing at a time.** One action to a step, one idea to a paragraph, three sentences or fewer.
 - **Say what to do, then why,** and the why only if it changes what the reader does.
-- **Give one way.** If there are three, choose the best one and link to the others.
+- **Give one way.** If there are three, choose the best one and fold the others.
 - **Use the words on the screen,** in bold, exactly as they're written there: **Create link**.
 - **Say what they'll see** after a step that could go wrong, so that they know it worked.
 - **Keep the reader on the page.** Never send them to another page to come back later ("do this
   there, then go to step 3"): they lose their place. Put the steps here. If they differ by system or
   only some readers need them, [fold them](#pictures-boxes-and-tables). Links are for reading more,
   not for finishing the task. Send someone away only if the page would be unreadable otherwise.
-- **Leave out how it works.** Protocols, file names, environment variables and limits belong in the
-  guide or the reference.
-- **Leave out the rare case.** If it matters to one reader in twenty, link to it.
+- **Leave out how it works.** Protocols and the names of things in the code belong in `docs/`.
+- **Fold the rare case.** What matters to one reader in twenty goes into a `<details>` with a line that
+  tells the others to skip it.
 - **Talk to the reader** as "you", in the present tense. Write like someone explaining it at the
   next desk. No selling ("powerful", "seamless") and no belittling ("simply", "just", "obviously").
 
@@ -98,6 +129,6 @@ Don't take them by hand, or they can't be repeated when WebDE's look changes.
 - Follow the steps in a WebDE of your own, exactly as written.
 - Take out a quarter of the words. What did the reader lose? Usually nothing.
 - Can they finish without leaving the page?
-- Does one reader see more than 500 words, with only their own folds open? Then it's two pages, or part of it belongs in the guide.
+- Does one reader see more than 500 words, with only their own folds open? Then it's two pages, or part of it should be folded.
 - Look at the page itself with `nix develop -c mdbook serve`, also as narrow as a phone.
 - Run `nix develop -c ./tests/all.sh docs book`.

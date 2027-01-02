@@ -77,8 +77,9 @@ test('its links into the documentation lead to headings that exist', async ({ pa
   expect(links.length).toBeGreaterThan(4);
   for (const link of links) {
     const [, name, heading] = /\/docs\/(?:(.+)\.html(?:#(.+))?)?$/.exec(link)!;
-    const text = readFileSync(`${ROOT}/docs/${name ?? 'README'}.md`, 'utf8');
-    if (heading) expect(text.match(/^#+ .+$/gm)!.map((h) => h.replace(/^#+ /, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/ /g, '-')), link).toContain(heading);
+    const text = readFileSync(`${ROOT}/manual/${name ?? 'README'}.md`, 'utf8');
+    // (Or a choice of the page's chooser.)
+    if (heading && !text.includes(`href="#${heading}"`)) expect(text.match(/^#+ .+$/gm)!.map((h) => h.replace(/^#+ /, '').toLowerCase().replace(/[^\w\s-]/g, '').replace(/ /g, '-')), link).toContain(heading);
   }
 });
 

@@ -231,6 +231,23 @@ says so in `server.log` when it starts.
 The NixOS module turns the rule off for you. To keep Linux's default, set
 `boot.kernel.sysctl."net.ipv4.tcp_slow_start_after_idle" = 1;`.
 
+## Updating and removing it
+
+| Installed with | Update | Remove |
+|---|---|---|
+| the `.deb` | install the new one with `apt` | `sudo apt remove webde` |
+| `webde-bin` | install the new one with `pacman -U` | `sudo pacman -Rs webde-bin` |
+| source | `git pull`, then build and install again | delete what `contrib/install.sh` lists, in `/usr` |
+| [NixOS](nixos.md#update-it) | `nix flake update webde`, then rebuild | take it out of the configuration, and rebuild |
+| [Docker](docker.md#update-it) | `docker compose pull && docker compose up -d` | `docker compose down`, with `--volumes` to delete the files too |
+| `nix run` | `nix run --refresh github:presi300/WebDE` | nothing is installed |
+
+- **After an update,** restart WebDE in Settings → System, or with its service. Sessions keep running, except
+  in Docker. Those from before the update stay on the old version until they end, and say so.
+- **Before you remove it,** end the sessions, and stop the service with
+  `sudo systemctl disable --now webde@$USER`.
+- **What stays:** the settings in `~/.config/webde` and the logs in `~/.local/state/webde`.
+
 ## From source, without Nix
 
 For Fedora, openSUSE Tumbleweed and other systems that have no package. The result has the same files

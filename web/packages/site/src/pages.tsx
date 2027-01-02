@@ -110,16 +110,16 @@ export const WAYS: Record<'nixos' | 'debian' | 'docker' | 'nix', Way> = {
     ],
     after: <>
       <p>Log out, and choose WebDE on the login screen.</p>
-      <p>If you use <a href="https://nix-community.github.io/stylix" target="_blank" rel="noopener">Stylix</a>, WebDE takes its colours, wallpaper, fonts, icons and cursor, with nothing to set up. <a href={`${DOCS}guide/nixos.html#stylix`} target="_blank" rel="noopener">More about Stylix in WebDE</a></p>
+      <p>If you use <a href="https://nix-community.github.io/stylix" target="_blank" rel="noopener">Stylix</a>, WebDE takes its colours, wallpaper, fonts, icons and cursor, with nothing to set up. <a href={`${DOCS}server/nixos.html#take-the-look-from-stylix`} target="_blank" rel="noopener">More about Stylix in WebDE</a></p>
     </>,
-    guide: { name: 'Full NixOS guide', page: 'guide/nixos.html' },
+    guide: { name: 'Full NixOS guide', page: 'start/setup.html#nixos' },
   },
   debian: {
     label: 'Debian, Ubuntu',
     before: <>For Debian 13 and Ubuntu 26.04. Download the <a href={`${REPO}/releases`} target="_blank" rel="noopener">package for your system</a> first.</>,
     blocks: [{ name: 'In the folder with the package', code: 'sudo apt install ./webde-*.deb\nwebde' }],
     after: <p>Open the login link it prints. WebDE is now on your login screen too.</p>,
-    guide: { name: 'Full Debian and Ubuntu guide', page: 'guide/install.html#on-debian-and-ubuntu' },
+    guide: { name: 'Full Debian and Ubuntu guide', page: 'start/setup.html#debian' },
   },
   docker: {
     label: 'Docker',
@@ -135,14 +135,14 @@ docker compose up -d` },
       <p>Open https://localhost:8080, accept the certificate, and enter the code under “Have a pairing code?”.</p>
       <p>Your whole network can reach this port. To keep it to this machine, write "127.0.0.1:8080:8080" instead.</p>
     </>,
-    guide: { name: 'Full Docker guide', page: 'guide/docker.html' },
+    guide: { name: 'Full Docker guide', page: 'start/setup.html#docker' },
   },
   nix: {
     label: 'Try with Nix',
     before: 'On any Linux with Nix and flakes, without installing anything.',
     blocks: [{ name: 'In a terminal', code: 'nix run github:presi300/WebDE' }],
     after: <p>Open the login link it prints.</p>,
-    guide: { name: 'Full Nix guide', page: 'guide/install.html#with-nix' },
+    guide: { name: 'Full Nix guide', page: 'start/setup.html#nix' },
   },
 };
 

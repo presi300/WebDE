@@ -59,7 +59,7 @@ without the version and the checksums. Each release has `webde-bin` as a package
 filled-in `PKGBUILD`s of the other two. (The `…-arch-x86_64.tar.zst` is what `webde-bin` is made of.)
 
 **They aren't in the AUR yet:** it takes no new accounts (December 2026). Once it does, make the three
-packages there, and change what the README, `docs/start/` and `docs/guide/install.md` say about Arch.
+packages there, and change what the README, `manual/start/setup.md` and `docs/guide/install.md` say about Arch.
 For each release, after it's published, at its tag:
 
 1. Run `contrib/arch/aur.sh`. It needs Docker, and leaves a folder for each package in `target/aur/`.
@@ -150,19 +150,22 @@ The packages need Docker, nothing else.
 ## The website and the documentation
 
 GitHub Pages has both, at <https://presi300.github.io/WebDE/>: [the website](reference/website.md), and
-the documentation in `docs/` there. `contrib/pages.sh` puts them together. The documentation was at the
+the manual (`manual/`) in `docs/` there. `contrib/pages.sh` puts them together. The documentation was at the
 top before, so each of its pages has a redirect there.
 
 To have them somewhere else, give the script the address, and put `target/pages/` there:
 `nix develop -c ./contrib/pages.sh https://webde.example.org/`. A domain of your own also works with
 GitHub Pages (Settings → Pages → Custom domain); the workflow then uses it by itself.
 
-[mdBook](https://rust-lang.github.io/mdBook/) makes the documentation from `docs/`, set up in `book.toml`.
+[mdBook](https://rust-lang.github.io/mdBook/) makes the manual's pages from `manual/`, set up in `book.toml`.
+The files in `docs/` are only on GitHub.
 
-- A new page needs a line in `docs/SUMMARY.md` (the website's table of contents) as well as in
-  [the index](README.md). `tests/docs.py` says so if one is missing.
-- Links are written as for GitHub. `contrib/book-links.py` points those that leave `docs/` (to the
-  tests, say) at the repository.
+- A new page needs a line in `manual/SUMMARY.md`, the website's table of contents. `tests/docs.py` says so if
+  it's missing.
+- If a page moves or goes, add a redirect from its old address in `book.toml`. Release notes and other websites
+  link to it. The pages that were on the website before it had a manual of its own are there already.
+- Links are written as for GitHub. `contrib/book-links.py` points those that leave `manual/` (to
+  `docs/`, say) at the repository.
 
 ## Changing the packages
 

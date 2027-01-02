@@ -183,10 +183,14 @@ How to run and write them: [tests/README.md](../tests/README.md).
 [WRITING.md](WRITING.md) says how to write a page that people want to read. Read it before you write
 or change one. The rules for files and links:
 
-- **One topic per page,** in one of four places: `docs/start/` for the first steps, short and with
-  pictures, `docs/guide/` for everything about using WebDE,
-  `docs/reference/` for how it behaves in detail, `docs/` itself for changing it or building on
-  it. A new page gets a line in [the index](README.md) and in `docs/SUMMARY.md`, the website's table of contents.
+- **Twice, for two readers:** `manual/` is the website, for people who use WebDE. `docs/` is for
+  developers and coding agents, and stays on GitHub. What a user can do, see or run into is in both.
+  Change both at once: `tests/docs.py` fails until the manual's pages were compared with what changed
+  (see [WRITING.md](WRITING.md#keep-both-the-same)).
+- **One topic per page.** In `docs/`, `docs/guide/` is for everything about using WebDE,
+  `docs/reference/` for how it behaves in detail, and `docs/` itself for changing it or building on
+  it. A new page gets a line in [the index](README.md). In `manual/`, it gets one in `manual/SUMMARY.md`,
+  the website's table of contents.
 - **Say it once,** in the page it belongs to, and link there from elsewhere.
 - **Headings are what people search for:** the thing's name, in a few words. A heading, not a
   bold line, for anything someone may look up or link to. Each page starts with a sentence or

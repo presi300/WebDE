@@ -28,7 +28,7 @@ It's a whole desktop in about 200 lines, without a framework. You need Node.js a
    ```
 
 3. Open WebDE. Your desktop now has nothing but windows and a small bar.
-4. Change something in `examples/minimal-shell/src`, build it again, and reload the page.
+4. Change something in `web/examples/minimal-shell/src`, build it again, and reload the page.
 
 To go back to WebDE's own shell, start it without the option.
 

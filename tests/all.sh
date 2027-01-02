@@ -52,7 +52,7 @@ bundle() {
     [ "$size" -le "$BUNDLE_BUDGET" ]
 }
 
-# The website, all but its look: the pages, and the links out of docs/.
+# The manual's pages (the website), all but their look, and the links out of manual/.
 book() { mdbook build 2>&1 | { ! grep -E 'WARN|ERROR'; } && [ -f target/book/index.html ]; }
 
 run docs python3 tests/docs.py

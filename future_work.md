@@ -20,9 +20,8 @@ More will be added as I use WebDE more.
 
 ### Order
 
-1. 60, the documentation.
-2. 18, when a real slow connection shows what's left to do.
-3. What's under "Prepare for release".
+1. 18, when a real slow connection shows what's left to do.
+2. What's under "Prepare for release".
 
 10, 12 and 30 are filler between larger items.
 
@@ -37,7 +36,6 @@ More will be added as I use WebDE more.
 30. Smithay, our patched copy (added 2026-12-11). WebDE uses Smithay 0.7.0 with a patch of ours, kept in `vendor/smithay`; vendor/README.md describes the patch exactly.
     - **Push the patched version to a git repository of its own**, and have Cargo.toml (and nix/package.nix) use it from there, so the 270 files leave this repo.
     - Moving to a newer Smithay isn't planned (2027-01-02): ours is tuned and tested, and its fixes can be taken one by one, as the patch already does. Reasons to look again: a security hole whose fix can't be taken alone, or something WebDE needs that only newer code has. Tried 2026-12-11 against `18f064c3`: 27 build errors at first, and drag and drop, tablets and pointer constraints were rewritten. The unreleased code can also drag and drop between X11 and Wayland apps: with it, src/wayland/xdnd.rs could go.
-60. Documentation for people, apart from the one for coding agents (asked 2027-01-02): the website gets pages that are easy to read, with pictures, and the detailed ones stay as files on GitHub. Both say the same. Needs an approved plan first.
 
 ## Basic functionality
 

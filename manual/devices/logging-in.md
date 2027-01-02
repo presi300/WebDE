@@ -63,7 +63,7 @@ off. Your apps kept running all the time.
 After five wrong passwords, the device is logged out, and has to be let in again.
 
 **To lock a device sooner or later,** go to **Settings → Devices & login**, and click **Edit** next to it.
-You can choose from 5 minutes to 90 days.
+You can choose from 5 minutes to 90 days. WebDE asks for the password first.
 
 ## Lost a device?
 
@@ -131,6 +131,9 @@ never logged out after wrong passwords. You have to wait longer after each one i
 
 WebDE can also leave the login to a service with passkeys or one-time codes. The one planned for this,
 WebDE-auth, isn't available yet.
+
+Once you have one: under **Settings → Devices & login**, click **Pair a login service**, and enter the code in the service. Your
+browsers then show a button for it. Such a login lasts 12 hours. **Unpair** ends it for everyone who came in that way.
 
 </details>
 

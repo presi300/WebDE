@@ -1,4 +1,4 @@
-<!-- covers: docs/guide/logging-in.md, docs/guide/logs.md, docs/guide/sessions.md, docs/guide/shortcuts.md -->
+<!-- covers: docs/guide/problems.md, docs/guide/logging-in.md, docs/guide/logs.md, docs/guide/sessions.md, docs/guide/shortcuts.md -->
 
 # Fix a problem
 

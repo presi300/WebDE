@@ -3,12 +3,12 @@
 WebDE is a Linux desktop used from a web browser: the apps run on one machine, the windows and the
 desktop around them are drawn by a web page.
 
-**New here?** [Get started](start/get-started.md), and then [find your way around the
-desktop](start/desktop.md). What WebDE offers is in [the project's README](../README.md).
+**If you only want to use WebDE,** read [the manual](https://presi300.github.io/WebDE/docs/) instead: it's easier to read, and has
+pictures. Its files are in [manual/](../manual/README.md).
 
-The other pages are for looking things up. Each page covers one topic and begins by saying which. To find something, search these files for the
-name of the option, message or feature: each is described in one place, under a heading of its own
-or in a table row.
+These files are for developers and coding agents, and for anyone who wants every detail. Each page covers one topic and begins
+by saying which. To find something, search these files for the name of the option, message or feature: each is described in one
+place, under a heading of its own or in a table row.
 
 ## Where to look
 
@@ -23,6 +23,7 @@ or in a table row.
 | an AI assistant such as Claude Code to use apps in WebDE | [AI assistants](guide/assistants.md) |
 | to share your screen in a meeting | [Share your screen](guide/meetings.md#share-your-screen) |
 | to know why something is slow or soft | [Streaming](reference/streaming.md) |
+| to fix something common | [Common problems](guide/problems.md) |
 | to know whether something is meant to work | [Known limitations](guide/limitations.md) |
 | to help with WebDE | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | to make a release, or know what CI does | [CI and releases](RELEASING.md) |
@@ -31,20 +32,9 @@ or in a table row.
 | a message between the page and a session | [Wire protocol](reference/wire-protocol.md) |
 | where something is in the code | [ARCHITECTURE.md](ARCHITECTURE.md#where-things-live) |
 
-## Start here
-
-- [Get started](start/get-started.md): install WebDE, open it, and add your other devices
-- [Find your way around the desktop](start/desktop.md): the bar, windows, and coming back later
-- [Use WebDE on all your devices](start/devices.md): away from home, as an app, moving files, a lost device
-- [Use WebDE on a phone](start/phone.md): the layout for phones, and getting around in it
-- [Play games](start/games.md): full screen, controllers, and settings while you play
-- [Keep several desktops](start/sessions.md): switching, continuing elsewhere, and after a crash
-- [Keep WebDE running and up to date](start/upkeep.md): starting with the computer, updating, removing
-- [Fix a problem](start/problems.md): no picture, no sound, no login, and what to send us
-
 ## Guide: everything about each part
 
-- [Installing WebDE](guide/install.md): with Nix, Debian and Ubuntu, the kiosk, from source
+- [Installing WebDE](guide/install.md): with Nix, Debian, Ubuntu and Arch, the kiosk, from source, updating and removing
 - [WebDE on NixOS](guide/nixos.md): step by step, the login screen, servers, Stylix, the module's options
 - [WebDE in Docker](guide/docker.md): a desktop in a container, and adding apps to it
 - [Options](guide/options.md): every setting, launch option and environment variable
@@ -66,6 +56,7 @@ or in a table row.
   what apps need to see a camera, and sharing your screen
 - [Game controllers](guide/controllers.md): and the access they need
 - [Logs, bug reports and builds](guide/logs.md)
+- [Common problems](guide/problems.md): what to check first
 - [Known limitations](guide/limitations.md)
 
 ## Reference: how it behaves in detail

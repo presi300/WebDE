@@ -29,14 +29,17 @@ fn the_manual_page_has_every_option() {
     assert!(page.contains("Default: 127.0.0.1:8080.") && !page.contains("[default:"));
 }
 
-/// The guide's tables have every option, too.
+/// The guide's tables have every option, too, and so does the manual's page.
 #[test]
 fn the_guide_has_every_option() {
-    let guide = include_str!("../../docs/guide/options.md");
+    let pages = [
+        ("docs/guide/options.md", include_str!("../../docs/guide/options.md")),
+        ("manual/settings/file.md", include_str!("../../manual/settings/file.md")),
+    ];
     for arg in Cli::command().get_arguments().filter(|a| !a.is_hide_set() && !a.is_positional()) {
         let long = arg.get_long().unwrap();
-        if !["help", "version"].contains(&long) {
-            assert!(guide.contains(&format!("--{long}")), "--{long} isn't in docs/guide/options.md");
+        for (name, page) in pages.iter().filter(|_| !["help", "version"].contains(&long)) {
+            assert!(page.contains(&format!("--{long}")), "--{long} isn't in {name}");
         }
     }
 }
