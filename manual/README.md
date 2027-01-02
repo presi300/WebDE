@@ -5,6 +5,6 @@ and you can open them from a laptop, a tablet or a phone.
 
 These pages are a sample of the new manual:
 
-- [Install WebDE on Debian or Ubuntu](install/debian.md)
+- [Installation and setup](start/setup.md)
 - [Arrange your windows](everyday/windows.md)
 - [Log in, lock and log out devices](devices/logging-in.md)

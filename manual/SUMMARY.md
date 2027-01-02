@@ -6,7 +6,7 @@
 
 # Get started
 
-- [Install WebDE on Debian or Ubuntu](install/debian.md)
+- [Installation and setup](start/setup.md)
 
 # Everyday use
 

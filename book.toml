@@ -17,6 +17,7 @@ command = "python3 contrib/book-links.py"
 # WebDE's look: the headings' font, and mdBook's light and dark (navy) themes in WebDE's colours.
 theme = "contrib/book"
 additional-css = ["contrib/book/webde.css"]
+additional-js = ["contrib/book/systems.js"]
 default-theme = "light"
 preferred-dark-theme = "navy"
 no-section-label = true
